@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { ArrowLeft, Cake, ChevronLeft, ChevronRight, Phone, Search, UsersRound, X } from "lucide-react";
+import { ArrowLeft, Ban, Cake, ChevronLeft, ChevronRight, Coins, Gift, History, Phone, Search, Stamp, UsersRound, X } from "lucide-react";
 import { loadLoyaltyCustomerDetailAction, loadLoyaltyCustomersAction, suspendLoyaltyCustomerCardAction } from "@/app/actions/loyalty-customers";
-import type { LoyaltyCustomerBalance, LoyaltyCustomerDetail, LoyaltyCustomerPage, LoyaltyCustomerRow } from "@/lib/loyalty/customer-directory-types";
+import type { LoyaltyCustomerBalance, LoyaltyCustomerDetail, LoyaltyCustomerPage, LoyaltyCustomerRow, LoyaltyHistoryEntry } from "@/lib/loyalty/customer-directory-types";
 import { CustomerCardMessage } from "./customer-card-message";
 import styles from "./customer-directory.module.css";
 
@@ -35,6 +35,41 @@ function CustomerBalances({ loyalty, name }: { loyalty: LoyaltyCustomerBalance |
     {loyalty.affordablePointRewards !== null && <div><dt>خيارات الاستبدال بالنقاط</dt><dd>{number.format(loyalty.affordablePointRewards)}</dd></div>}
   </dl>;
   return <div className={styles.balanceGroups}>{loyalty.mode === "points" ? [points, stamps] : [stamps, points]}</div>;
+}
+
+const historyTime = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
+const HISTORY_LIMIT = 200;
+
+function historyLabel(entry: LoyaltyHistoryEntry) {
+  const amount = entry.amount === null ? "" : number.format(Math.abs(entry.amount));
+  switch (entry.kind) {
+    case "stamp": return { icon: Stamp, tone: entry.voided ? "voided" : "stamp", title: entry.voided ? "ختم ملغي" : entry.amount && entry.amount > 1 ? `${amount} أختام` : "ختم", note: entry.after !== null && !entry.voided ? `أصبحت الأختام ${number.format(entry.after)}` : null };
+    case "void": return { icon: Ban, tone: "muted", title: "إلغاء ختم", note: null };
+    case "reward_earned": return { icon: Gift, tone: "reward", title: "استحق مكافأة", note: entry.title };
+    case "redeem": case "reward_redeemed": return { icon: Gift, tone: "redeem", title: "صرف مكافأة", note: entry.title };
+    case "points_added": return { icon: Coins, tone: "stamp", title: `${amount} نقطة`, note: entry.after !== null ? `أصبح الرصيد ${number.format(entry.after)}` : null };
+    case "points_spent": return { icon: Coins, tone: "redeem", title: `استبدال ${amount} نقطة`, note: entry.title };
+  }
+}
+
+function CustomerHistory({ history }: { history: LoyaltyHistoryEntry[] | null | undefined }) {
+  if (history === undefined) return null;
+  return <section className={styles.history} aria-label="سجل الأختام والمكافآت">
+    <h4><History size={18} aria-hidden="true" /> سجل الأختام والمكافآت</h4>
+    {history === null ? <p className={styles.noCard}>تعذر تحميل السجل حاول مرة أخرى</p>
+      : history.length === 0 ? <p className={styles.noCard}>لا توجد أختام أو مكافآت مسجلة لهذا العميل</p>
+      : <>
+        <ol>{history.map((entry, index) => {
+          const label = historyLabel(entry); const Icon = label.icon; const date = new Date(entry.at);
+          return <li key={`${entry.at}-${entry.kind}-${index}`} data-tone={label.tone}>
+            <span className={styles.historyIcon} aria-hidden="true"><Icon size={16} /></span>
+            <span className={styles.historyText}><strong>{label.title}</strong>{label.note && <small>{label.note}</small>}</span>
+            <time dateTime={entry.at}>{Number.isNaN(date.getTime()) ? entry.at : historyTime.format(date)}</time>
+          </li>;
+        })}</ol>
+        {history.length >= HISTORY_LIMIT && <p className={styles.noCard}>يعرض آخر {number.format(HISTORY_LIMIT)} عملية</p>}
+      </>}
+  </section>;
 }
 
 function SuspendCard({ customerId, cardId, onSuspended }: { customerId: string; cardId: string; onSuspended: () => void }) {
@@ -115,6 +150,7 @@ export function LoyaltyCustomerDetailDialog({ customer, onClose, downloadedOnly 
           {detail?.loyalty && <p>{detail.loyalty.mode === "points" ? "بطاقة نقاط" : "بطاقة أختام"}</p>}
         </div>
         {detail && <CustomerBalances loyalty={detail.loyalty} name={detail.name} />}
+        {detail?.loyalty && <CustomerHistory history={detail.history} />}
         <div className={styles.contact} aria-busy={!detail && !error}>
           {error ? <div className={styles.detailError}><p role="alert">{error}</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>إعادة المحاولة</button></div>
             : detail ? <dl><dt><Phone size={18} aria-hidden="true" /> رقم الجوال</dt><dd>{detail.phone ? <bdi dir="ltr">{detail.phone}</bdi> : <span className={styles.missingPhone}>رقم الجوال غير متوفر</span>}</dd>{detail.phoneCountryName && <><dt>دولة رقم الجوال</dt><dd>{detail.phoneCountryName}</dd></>}{detail.birthdayEnabled ? <><dt className={styles.nextTerm}><Cake size={18} aria-hidden="true" /> تاريخ الميلاد</dt><dd>{detail.birthDate ? <span className={styles.birthDate}>{birthDateLabel(detail.birthDate)}</span> : <span className={styles.missingPhone}>لم يسجل تاريخ الميلاد</span>}</dd></> : null}</dl>

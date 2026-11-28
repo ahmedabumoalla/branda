@@ -126,3 +126,22 @@
 .cardSuspension p { margin: 8px 0; }
 .cardSuspension button { margin-inline-end: 8px; min-height: 44px; padding: 8px 16px; border: 1px solid var(--directory-line); border-radius: 11px; color: var(--directory-red); background: var(--directory-paper); font: inherit; cursor: pointer; }
 .cardSuspension button:disabled { opacity: .65; cursor: wait; }
+
+.history { margin: 0 0 16px; padding: 12px; border: 1px solid var(--directory-line); border-radius: 12px; }
+.history h4 { margin: 0 0 10px; display: flex; align-items: center; gap: 6px; font-size: 15px; color: var(--directory-wine); }
+.history ol { margin: 0; padding: 0; list-style: none; max-height: 320px; overflow-y: auto; overscroll-behavior: contain; }
+.history li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 9px 2px; }
+.history li + li { border-top: 1px solid var(--directory-line); }
+.historyIcon { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--directory-blush); color: var(--directory-red); }
+.history li[data-tone="reward"] .historyIcon { background: #fdf3dc; color: #9a6a00; }
+.history li[data-tone="redeem"] .historyIcon { background: #e6f4ea; color: #1e7a3c; }
+.history li:is([data-tone="muted"], [data-tone="voided"]) .historyIcon { background: #f1f0f0; color: var(--directory-muted); }
+.history li[data-tone="voided"] strong { color: var(--directory-muted); text-decoration: line-through; }
+.historyText { min-width: 0; display: grid; gap: 1px; }
+.historyText strong { font-size: 14px; }
+.historyText small { font-size: 12px; color: var(--directory-muted); overflow-wrap: anywhere; }
+.history time { font-size: 12px; color: var(--directory-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 520px) {
+  .history li { grid-template-columns: auto minmax(0, 1fr); }
+  .history time { grid-column: 2; white-space: normal; }
+}

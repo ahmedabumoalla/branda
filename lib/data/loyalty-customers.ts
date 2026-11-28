@@ -4,7 +4,7 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { createClient } from "@/lib/supabase/server";
 import { FAROUJ_CAFE_ID, faroujCustomerPhone, phoneRegionName } from "@/lib/loyalty/customer-phone";
-import type { LoyaltyCustomerDetail, LoyaltyCustomerPage } from "@/lib/loyalty/customer-directory-types";
+import type { LoyaltyCustomerDetail, LoyaltyCustomerPage, LoyaltyHistoryKind } from "@/lib/loyalty/customer-directory-types";
 
 const filterSchema = z.object({ page: z.number().int().min(0).max(100000).default(0), query: z.string().trim().max(100).default(""), downloadedOnly: z.boolean().default(false) });
 const count = z.number().int().nonnegative();
@@ -21,6 +21,11 @@ const directoryDetail = z.object({
   id: z.string().uuid(), name: z.string(), phone: z.string().nullable(),
   birthdayEnabled: z.boolean(), birthDate: z.string().nullable(), loyalty,
 });
+const historyEntries = z.array(z.object({
+  at: z.string(), kind: z.string(), amount: z.number().nullable(), after: z.number().nullable(),
+  voided: z.boolean(), title: z.string().nullable(), card: z.number().int().nullable(),
+})).transform(rows => rows.filter((row): row is typeof row & { kind: LoyaltyHistoryKind } => HISTORY_KINDS.includes(row.kind as LoyaltyHistoryKind)));
+const HISTORY_KINDS: LoyaltyHistoryKind[] = ["stamp", "void", "redeem", "reward_earned", "reward_redeemed", "points_added", "points_spent"];
 
 async function directoryContext() {
   const cafe = await requireOwnerCafeContext();
@@ -52,10 +57,15 @@ export async function getOwnerLoyaltyCustomerDetail(id: unknown, downloadedOnly:
   const customerId = z.string().uuid().parse(id);
   const membersOnly = z.boolean().parse(downloadedOnly);
   const { db, cafeId, isOwner } = await directoryContext();
-  const { data, error } = await db.rpc("loyalty_customer_directory_detail", {
-    p_cafe: cafeId, p_customer: customerId, p_members_only: membersOnly,
-  });
+  const args = { p_cafe: cafeId, p_customer: customerId, p_members_only: membersOnly };
+  const [{ data, error }, historyResult] = await Promise.all([
+    db.rpc("loyalty_customer_directory_detail", args),
+    db.rpc("loyalty_customer_directory_history", args),
+  ]);
   if (error || !data) throw new Error("Customer unavailable");
+  // The dated history is an addition: the profile still opens if it cannot be read.
+  const parsedHistory = historyResult.error ? null : historyEntries.safeParse(historyResult.data);
+  const history = parsedHistory?.success ? parsedHistory.data : null;
   const detail = directoryDetail.parse(data);
   const region = cafeId === FAROUJ_CAFE_ID && detail.phone ? faroujCustomerPhone(detail.phone)?.region : null;
   const { data: cards, error: cardsError } = await db.from("loyalty_cards")
@@ -66,6 +76,7 @@ export async function getOwnerLoyaltyCustomerDetail(id: unknown, downloadedOnly:
     ...detail,
     ...(region ? { phoneCountryName: phoneRegionName(region, "ar") } : {}),
     canSuspendCards: isOwner,
+    history,
     cards: (cards ?? []).map(card => ({
       id: String(card.id), number: card.display_number ?? null,
       branch: (Array.isArray(card.branch) ? card.branch[0] : card.branch)?.name ?? null,
