@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createLoyaltySessionToken, loyaltyIdentityHash } from "@/lib/auth/loyalty-session-token";
+import { dispatchScheduledCardLink, serviceRatingQuestion } from "@/lib/whatsapp/scheduled-card-link";
 import { getGoogleWalletSaveState } from "@/lib/wallet/google";
 import { financeCustomerReceiptSchema } from "@/lib/finance/customer-receipt";
 import { createFinanceCustomerReceiptPdf } from "@/lib/data/finance-customer-receipt";
@@ -32,7 +33,7 @@ export function hospitalCustomerMessage(context: CustomerContext) {
   }
   if (!row.cafeId || !row.profileId || !row.cardId) throw new Error("Hospital loyalty identity missing");
   const token = createLoyaltySessionToken({ slug: row.brand.slug, cafeId: row.cafeId, profileId: row.profileId, phoneHash: loyaltyIdentityHash(row.phone) });
-  return ["يا هلا فيك في MND", "بطاقة الولاء جاهزة لك", "افتح بطاقتك وأضفها إلى محفظة جوالك", `https://barndaksa.com/loyalty/${row.brand.slug}/access?token=${encodeURIComponent(token)}`].join("\n\n");
+  return ["يا هلا فيك في MND", "بطاقة الولاء جاهزة لك", "افتح بطاقتك وأضفها إلى محفظة جوالك", `https://barndaksa.com/loyalty/${row.brand.slug}/access?token=${encodeURIComponent(token)}&card=${encodeURIComponent(row.cardId)}`, serviceRatingQuestion].join("\n\n");
 }
 
 /** Customer delivery is enabled on production; explicit false is an emergency stop. Local and preview never dispatch. */
@@ -68,9 +69,14 @@ export async function runHospitalCustomerMessages(cafeId?: string) {
         if (!row.invoiceEnabled || !row.document) { await finish("skipped"); continue; }
         if (!isGreenApiFinanceReceiptConfigured()) { await finish("not_sent"); continue; }
         pdf = await createFinanceCustomerReceiptPdf(row.document);
-      } else sender = await selectGreenApiPlatformSender();
+      } else if (row.kind === "account") sender = await selectGreenApiPlatformSender();
       message = hospitalCustomerMessage(row);
     } catch { await finish("not_sent"); continue; }
+    if (row.kind === "loyalty_card") {
+      const result = await dispatchScheduledCardLink(client, "hospital", identity.id, identity.lease_token, { phone: row.phone, message });
+      await finish(result.status === "deferred" ? "not_sent" : result.status, result.providerMessageId);
+      continue;
+    }
     // Recheck live owner preference and wallet-download state immediately before dispatch
     const approved = await client.rpc("hospital_customer_message_authorize", params);
     if (approved.error) { await finish("not_sent"); continue; }

@@ -34,34 +34,6 @@ function selector({ rows, accounts, env = { GREEN_API_ID_INSTANCE: '111', GREEN_
 }
 const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tariff: 'PARTNER', isPartner: true, deleted: false, isExpired: false, apiTokenInstance: `token-${id}-fixture`, apiUrl: 'https://7700.api.greenapi.com', ...extra });
 
-function worker({ paused, notify, primaryReady = false, jobs, off = false, loco = null, meramSender = null, rewards = false }) {
-  const finished = [], sent = [], messages = [], claims = [];
-  const queue = [...jobs];
-  const exports = {};
-  new Function('require', 'exports', 'process', transpile('lib/loyalty/read-card-links.ts'))(name => ({
-    'server-only': {},
-    '@/lib/commerce/meram-profile': { MERAM_CAFE_ID: '98fd33d5-522d-46e7-adeb-34b04a665f4f' },
-    '@/lib/auth/brand-phone': loadAuthHelper('@/lib/auth/brand-phone'),
-    '@/lib/data/account-cancellation': { brandAllowsNewWork: async () => true },
-    '@/lib/supabase/admin': { createAdminClient: () => ({ async rpc(fn, args) {
-      if (fn === 'claim_stamp_card_link_v3') { claims.push(args); return { data: args.p_primary_ready ? queue.shift() ?? null : null, error: null }; }
-      finished.push([args.p_id, args.p_status]); return { data: true, error: null };
-    } }) },
-    '@/lib/auth/loyalty-session-token': { createLoyaltySessionToken: () => 'fixture', loyaltyIdentityHash: () => 'fixture' },
-    '@/lib/whatsapp/green-api': {
-      isGreenApiLoyaltyWelcomeReady: async () => primaryReady,
-      sendGreenApiLoyaltyWelcome: async input => { sent.push(['platform', input.phone]); return { status: 'queued', providerMessageId: 'p' }; },
-      sendGreenApiCustomerMessage: async (sender, input) => { messages.push(input.message); sent.push([sender.idInstance, input.phone]); return { status: 'queued', providerMessageId: 'n' }; },
-    },
-    '@/lib/whatsapp/customer-routing': { selectLocoLoyaltySender: async () => loco, selectBrandLoyaltySender: async () => null, selectVerifiedBrandWhatsAppSender: async cafe => { assert.equal(cafe, '98fd33d5-522d-46e7-adeb-34b04a665f4f'); return meramSender; } },
-    '@/lib/whatsapp/brand-connection-types': { LOCO_CAFE_ID: 'loco', WAHED_MASOUB_CAFE_ID: 'wahed' },
-    '@/lib/whatsapp/notification-sender': { selectNotificationSender: async () => notify },
-    '@/lib/wallet/google': { getGoogleWalletSaveState: async () => false },
-  })[name] ?? (() => { throw new Error(`Unmocked dependency ${name}`); })(), exports, { env: { ...(paused ? { BRANDA_ACCESS_MESSAGES_ONLY: 'true' } : {}), ...(off ? { BRANDA_PLATFORM_CARD_LINKS: 'off' } : {}), ...(rewards ? { BRANDA_REWARD_NOTICES: 'on' } : {}) } });
-  return { exports, finished, sent, messages, claims };
-}
-const job = id => ({ id, claimToken: 't', cafeId: 'brand', profileId: 'p', cardId: 'c', brandSlug: 'brand', brandName: 'Brand', phone: '966500000001', cardCreated: true, googleIssued: false });
-
 (async () => {
   let checks = 0;
 
@@ -106,83 +78,8 @@ const job = id => ({ id, claimToken: 't', cafeId: 'brand', profileId: 'p', cardI
     assert.equal(await x.selectNotificationSender(1_000), null); checks++;
   }
 
-  const notify = { apiUrl: 'https://7700.api.greenapi.com', idInstance: 'notify', apiTokenInstance: 'fixture-token' };
-  // Only a verified new cashier-by-phone issue gets the Meram invitation.
-  {
-    const meram = { ...job('new'), cafeId: '98fd33d5-522d-46e7-adeb-34b04a665f4f', meramCashierPhoneIssue: true };
-    const repeat = { ...meram, id: 'repeat', cardCreated: false, meramCashierPhoneIssue: false };
-    const pager = { ...meram, id: 'pager', meramCashierPhoneIssue: false };
-    const x = worker({ paused: true, off: true, notify, meramSender: { idInstance: 'meram-private' }, primaryReady: true, jobs: [meram, repeat, pager] });
-    await x.exports.dispatchStampCardLinks(3);
-    assert.deepEqual(x.sent, [['meram-private', meram.phone]]);
-    assert.deepEqual(x.finished, [['new', 'queued'], ['repeat', 'skipped'], ['pager', 'skipped']]);
-    const offline = worker({ paused: true, off: true, notify, primaryReady: true, jobs: [meram] });
-    await offline.exports.dispatchStampCardLinks(1);
-    assert.deepEqual(offline.sent, []);
-    assert.deepEqual(offline.finished, [['new', 'deferred']]);
-    const reward = { ...repeat, id: 'reward', privateSenderRequested: true, meramRewardEarned: true, stampsInCycle: 0, purchasesRequired: 5 };
-    const unearned = { ...reward, id: 'ordinary', meramRewardEarned: false };
-    const privateAccount = { idInstance: 'meram-private' };
-    for (const notificationsAccount of [notify, null]) {
-      const fresh = { ...meram, meramRewardEarned: true };
-      const enabled = worker({ paused: true, off: true, rewards: true, notify: notificationsAccount, meramSender: privateAccount, jobs: [reward, unearned, fresh] });
-      await enabled.exports.dispatchStampCardLinks(3);
-      assert.deepEqual(enabled.finished, [['reward', 'queued'], ['ordinary', 'skipped'], ['new', 'queued']]);
-      assert.deepEqual(enabled.sent, [[privateAccount.idInstance, reward.phone], [privateAccount.idInstance, fresh.phone]]);
-      assert.match(enabled.messages[0], /استحقيت مكافأة/);
-      assert.match(enabled.messages[1], /بطاقة الولاء جاهزة/);
-    }
-    const disconnected = worker({ paused: true, off: true, rewards: true, notify, primaryReady: true, jobs: [reward] });
-    await disconnected.exports.dispatchStampCardLinks(1);
-    assert.deepEqual(disconnected.sent, []);
-    assert.deepEqual(disconnected.finished, [['reward', 'deferred']]);
-    checks++;
-  }
-
-  // Access-only switch on and the notifications number ready: card links go out from it, never from Branda's primary
-  {
-    const x = worker({ paused: true, notify, jobs: [job('a'), job('b'), job('c')] });
-    const result = await x.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(x.sent, [['notify', '966500000001'], ['notify', '966500000001']], 'the normal send budget applies');
-    assert.deepEqual(x.finished, [['a', 'queued'], ['b', 'queued']]); assert.equal(result.queued, 2); assert.equal(result.skipped, 0); checks++;
-  }
-  // Access-only switch on and the notifications number unavailable: jobs are closed unsent, nothing waits
-  {
-    const x = worker({ paused: true, notify: null, jobs: [job('a'), job('b'), job('c')] });
-    const result = await x.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(x.sent, []); assert.deepEqual(x.finished, [['a', 'skipped'], ['b', 'skipped'], ['c', 'skipped']]); assert.equal(result.skipped, 3); checks++;
-  }
-  // User decision of 2026-11-22, BRANDA_PLATFORM_CARD_LINKS "off": no Branda number sends a card link, whatever is
-  // connected and whatever the access-only switch says; waiting jobs are closed unsent; a brand's own number still sends
-  for (const paused of [true, false]) {
-    const x = worker({ paused, off: true, notify, primaryReady: true, jobs: [job('a'), job('b'), job('c')] });
-    const result = await x.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(x.sent, [], 'nothing leaves the notifications number or the primary');
-    assert.deepEqual(x.finished, [['a', 'skipped'], ['b', 'skipped'], ['c', 'skipped']]); assert.equal(result.skipped, 3); checks++;
-    const own = { idInstance: 'loco-own' };
-    const y = worker({ paused, off: true, notify, primaryReady: true, loco: own, jobs: [job('a'), { ...job('l'), cafeId: 'loco' }, job('b')] });
-    await y.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(y.sent, [['loco-own', '966500000001']], 'the brand with its own sender is not affected');
-    assert.deepEqual(y.finished, [['a', 'skipped'], ['l', 'queued'], ['b', 'skipped']]); checks++;
-  }
-  {
-    const config = fs.readFileSync('next.config.ts', 'utf8');
-    assert.match(config, /BRANDA_PLATFORM_CARD_LINKS: "off"/, 'the card link from Branda numbers stays off until the user asks otherwise');
-    checks++;
-  }
-  // Switch off: the notifications number still carries card links; the primary is only the fallback
-  {
-    const x = worker({ paused: false, notify, primaryReady: true, jobs: [job('a')] });
-    await x.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(x.sent, [['notify', '966500000001']]); checks++;
-    const y = worker({ paused: false, notify: null, primaryReady: true, jobs: [job('a')] });
-    await y.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(y.sent, [['platform', '966500000001']]); checks++;
-    const z = worker({ paused: false, notify: null, primaryReady: false, jobs: [job('a')] });
-    await z.exports.dispatchStampCardLinks(2);
-    assert.deepEqual(z.sent, []); assert.deepEqual(z.claims, [{p_primary_ready:false,p_loco_ready:false}], 'check only for eligible private senders when the platform is unavailable'); assert.deepEqual(z.finished, []); checks++;
-  }
-
+  await require('./check-scheduled-card-links.cjs')();
+  checks++;
   // Verification codes (user decision 2026-11-22): the notifications number first, Branda's primary and first
   // standby only when it is not connected or refuses, and never the same code twice
   const env = {
@@ -296,7 +193,7 @@ const job = id => ({ id, claimToken: 't', cafeId: 'brand', profileId: 'p', cardI
     assert.match(greenSource, /if \(notify && await probeSenderReady\(notify\)\) \{/, 'the state is read right before a code is sent');
     assert.match(fs.readFileSync('lib/auth/otp-delivery.ts', 'utf8'), /await selectBrandOtpSender\(job\.cafe_id!\)/);
     assert.match(fs.readFileSync('lib/whatsapp/company-document.ts', 'utf8'), /selectBrandCustomerSender\(cafeId\)/);
-    assert.match(fs.readFileSync('lib/loyalty/read-card-links.ts', 'utf8'), /selectNotificationSender\(\)/);
+    assert.match(fs.readFileSync('lib/whatsapp/scheduled-card-link.ts', 'utf8'), /selectNotificationSender\(\)/);
     // Meram order notices always use its own verified number.
     assert.doesNotMatch(fs.readFileSync('lib/commerce/meram-notifications.ts', 'utf8'), /selectNotificationSender/);
     const users = [];
@@ -306,7 +203,7 @@ const job = id => ({ id, claimToken: 't', cafeId: 'brand', profileId: 'p', cardI
       else if (/\.tsx?$/.test(entry.name) && /whatsapp\/notification-sender"/.test(fs.readFileSync(file, 'utf8'))) users.push(file);
     });
     ['app', 'lib', 'components'].forEach(walk);
-    assert.deepEqual(users.sort(), ['lib/loyalty/read-card-links.ts', 'lib/salon/worker.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/green-api.ts']);
+    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
     checks++;
   }
 

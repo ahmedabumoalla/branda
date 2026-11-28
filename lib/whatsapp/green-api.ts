@@ -365,6 +365,15 @@ export async function isGreenApiCustomerSenderReady(sender: GreenApiCustomerSend
   try { return await otpSenderReady(validateOtpSender(sender)); } catch { return false; }
 }
 
+/** This narrowly scoped exception is called after the database grants a card-link send slot. */
+export async function postScheduledCardLink(sender: GreenApiCustomerSender, input: { phone: string; message: string }) {
+  if (process.env.BRANDA_PLATFORM_CARD_LINKS !== "on" || isGreenApiBackupOnly() ||
+      !supportedMobile.test(input.phone) || input.message.length > 2000 ||
+      !/^https:\/\/barndaksa\.com\/loyalty\/[a-z0-9-]+(?:\/access\?token=[^\s]+)?$/m.test(input.message) ||
+      sender.idInstance === process.env.GREEN_API_OTP_BACKUP_ID_INSTANCE?.trim()) throw new Error("INVALID_SCHEDULED_CARD_LINK");
+  return postCustomerText(validateOtpSender(sender), input, 10_000);
+}
+
 /** Exactly one POST. Selection/failover must finish before calling this function. */
 export async function sendGreenApiCustomerMessage(sender: GreenApiCustomerSender, input: { phone: string; message: string }, timeoutMs = 10_000, kind: "otp" | "other" = "other"): Promise<{ status: "queued" | "rejected" | "unknown"; providerMessageId?: string }> {
   const validPhone = supportedMobile.test(input.phone);

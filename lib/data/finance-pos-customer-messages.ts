@@ -4,7 +4,8 @@ import { brandAllowsNewWork } from '@/lib/data/account-cancellation';
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isGreenApiFinanceReceiptConfigured, selectOperationalDeliveryConfig, sendGreenApiCustomerMessage, sendGreenApiFinanceReceipt } from "@/lib/whatsapp/green-api";
+import { isGreenApiFinanceReceiptConfigured, sendGreenApiFinanceReceipt } from "@/lib/whatsapp/green-api";
+import { dispatchScheduledCardLink, serviceRatingQuestion } from "@/lib/whatsapp/scheduled-card-link";
 import { syncWalletCardByCode } from "@/lib/wallet";
 import { financeCustomerReceiptSchema } from "@/lib/finance/customer-receipt";
 import { createFinanceCustomerReceiptPdf } from "./finance-customer-receipt";
@@ -29,6 +30,7 @@ export function financePosCustomerMessage(job: CustomerMessageJob) {
     ...(row.loyaltyStatus === "stamped" ? ["تم تسجيل ختم مشترياتك على بطاقة الولاء"] : row.loyaltyStatus === "pending_enrollment" ? ["ختم مشترياتك محفوظ ويُضاف إلى بطاقتك بعد تسجيل اسمك ورقم جوالك"] : []),
     ...(row.loyaltyStatus !== "unavailable" && row.includeCardLink !== false ? ["افتح بطاقة الولاء وأضفها إلى محفظة جوالك", `https://barndaksa.com/loyalty/${encodeURIComponent(row.slug)}`] : []),
     `أُرسلت عبر برندة نيابة عن ${row.brandName.slice(0,100)}`,
+    ...(row.invoiceEnabled === false && row.includeCardLink !== false ? [serviceRatingQuestion] : []),
   ].join("\n");
 }
 
@@ -78,8 +80,15 @@ export async function dispatchFinancePosCustomerMessages(cafeId?: string) {
           if(parsed.data.cardCode)walletCodes.delete(parsed.data.cardCode);
         } else try {
           const result = parsed.data.invoiceEnabled === false
-            ? await sendGreenApiCustomerMessage(await selectOperationalDeliveryConfig(jobCafeId), { phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data) })
+            ? await dispatchScheduledCardLink(client, "pos", parsed.data.id, parsed.data.leaseToken, { phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data) })
             : await sendGreenApiFinanceReceipt({ phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data), pdf: pdf!, invoiceNumber: parsed.data.receipt.number }, jobCafeId);
+          if (result.status === "deferred" || result.status === "skipped") {
+            const { data: settled, error } = await client.rpc("settle_unsent_pos_card_link", {
+              p_id: parsed.data.id, p_token: parsed.data.leaseToken, p_retry: result.status === "deferred",
+            });
+            if (error || !settled) needsReview++;
+            continue;
+          }
           status = result.status; messageId = result.providerMessageId;
           errorCode = ("errorCode" in result && typeof result.errorCode === "string" ? result.errorCode : undefined) ?? `customer_message_${status}`;
         } catch { status = "unknown"; errorCode = "customer_media_exception"; }

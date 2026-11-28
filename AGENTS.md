@@ -54,6 +54,9 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## WhatsApp numbers
 
+- 2026-11-29: Automated customer loyalty card links for every brand use one database-backed five-minute minimum interval. Use Branda primary from midnight to noon in Asia/Riyadh and Branda notifications from noon to midnight. Ask for a 1–5 service rating by WhatsApp reply. This supersedes the older card-link restrictions below. Keep unrelated WhatsApp flows independent.
+
+
 These are the names the user uses. Use the same names with the user and in the handoff
 
 - Primary number (الرقم الأساسي): settings `GREEN_API_*`. The login message an administrator sends to a brand owner when an account is created. Since 2026-11-22 it carries a verification code only when the notifications number is not connected or refuses

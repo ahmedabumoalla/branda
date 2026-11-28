@@ -173,21 +173,8 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     assert.equal(x.posts().length, 1); checks++;
   }
 
-  // Card link jobs of Branda's numbers are claimed and closed as skipped, never sent and never left waiting
-  {
-    const source = fs.readFileSync('lib/loyalty/read-card-links.ts', 'utf8');
-    assert.match(source, /const paused = process\.env\.BRANDA_ACCESS_MESSAGES_ONLY\?\.trim\(\) === "true";/);
-    assert.match(source, /p_primary_ready: claimPlatform/);
-    // Since 2026-11-22 the notifications number carries these links; they are closed unsent only when it is unavailable
-    assert.match(source, /const drain = platformOff \|\| \(paused && !notifySender\);/);
-    // The exceptions are a stamp that completes the card and the one brand the user named on 2026-11-22:
-    // scripts/check-minimal-platform-messages.cjs covers both
-    assert.match(source, /if \(drain && usesPlatformNumber && !earnedReward && !namedLink\) \{ await finish\("skipped"\); continue; \}/);
-    assert.ok(source.indexOf('if (drain && usesPlatformNumber && !earnedReward && !namedLink)') < source.indexOf('const input = { phone: job.phone'), 'the skip happens before any message is built or sent');
-    assert.ok(source.indexOf(': notifySender ? await sendGreenApiCustomerMessage(notifySender, input)') < source.indexOf(': primaryReady ? await sendGreenApiLoyaltyWelcome(input)'), 'the notifications number is tried before Branda\'s primary');
-    checks++;
-  }
-
+  await require('./check-scheduled-card-links.cjs')();
+  checks++;
   const config = fs.readFileSync('next.config.ts', 'utf8');
   const state = /env: \{ BRANDA_ACCESS_MESSAGES_ONLY: "(true|false)"[,} ]/.exec(config)?.[1];
   assert.ok(state, 'The incident switch must stay declared in next.config.ts as "true" or "false"');

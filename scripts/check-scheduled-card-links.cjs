@@ -1,0 +1,73 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const ts = require("typescript");
+
+function load(file, mocks, clock) {
+  const code = ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const result = {};
+  new Function("require", "exports", "process", "Date", code)(name => {
+    if (name === "server-only") return {};
+    if (!Object.hasOwn(mocks, name)) throw Error("Missing mock " + name);
+    return mocks[name];
+  }, result, { env: { BRANDA_PLATFORM_CARD_LINKS: "on", BRANDA_REWARD_NOTICES: "on" } }, clock);
+  return result;
+}
+
+async function verify() {
+  let instant, ready = true, reservation = "ready", crossBoundary, wallet, cancelled = false, job, failPost = false;
+  const sent = [], finished = [];
+  class Clock extends Date { constructor() { super(instant); } }
+  const routing = load("lib/whatsapp/scheduled-card-link.ts", {
+    "@/lib/whatsapp/notification-sender": { selectNotificationSender: async () => ready ? "notifications" : null },
+    "@/lib/whatsapp/green-api": { isGreenApiBackupOnly: () => false, getGreenApiCustomerPlatformSenders: () => ({ primary: "primary", backup: "invalid" }),
+      isGreenApiCustomerSenderReady: async () => ready,
+      postScheduledCardLink: async (sender, input) => { sent.push({sender, input}); if (failPost) throw Error("timeout"); return {status: "queued", providerMessageId: "fixture"}; } },
+  }, Clock);
+  const admin = { rpc: async (name, args) => {
+    if (name === "claim_stamp_card_link_v4") { const data = job; job = null; return { data }; }
+    if (name === "finish_stamp_card_link_v2") { finished.push(args); return { data: true }; }
+    assert.equal(name, "reserve_scheduled_card_link");
+    assert.equal(args.p_token, "lease");
+    if (crossBoundary) instant = crossBoundary;
+    return { data: reservation };
+  }};
+  const dispatch = () => routing.dispatchScheduledCardLink(admin, "hospital", "job", "lease", { phone: "fixture", message: "fixture" });
+  for (const [utc, lane] of [["20:59:59", "notifications"], ["21:00:00", "primary"], ["08:59:59", "primary"], ["09:00:00", "notifications"]]) {
+    instant = "2026-11-29T" + utc + "Z";
+    assert.equal(routing.cardLinkSenderAt(new Date(instant)), lane);
+    assert.equal((await dispatch()).status, "queued");
+    assert.equal(sent.at(-1).sender, lane);
+  }
+  ready = false;
+  for (const hour of ["05", "18"]) { instant = "2026-11-29T" + hour + ":00:00Z"; assert.equal((await dispatch()).status, "deferred"); }
+  ready = true;
+  instant = "2026-11-29T08:59:59Z"; crossBoundary = "2026-11-29T09:00:00Z";
+  assert.equal((await dispatch()).status, "deferred"); crossBoundary = null;
+  for (const [permit, status] of [["skip", "skipped"], ["wait", "deferred"]]) { reservation = permit; assert.equal((await dispatch()).status, status); }
+  assert.equal(sent.length, 4);
+  reservation = "ready";
+  const worker = load("lib/loyalty/read-card-links.ts", {
+    "@/lib/whatsapp/scheduled-card-link": routing, "@/lib/supabase/admin": { createAdminClient: () => admin },
+    "@/lib/loyalty/customer-phone": {}, "@/lib/auth/brand-phone": { canonicalBrandMobile: /^9665[0-9]{8}$/ },
+    "@/lib/auth/loyalty-session-token": { createLoyaltySessionToken: () => "signed", loyaltyIdentityHash: () => "hash" },
+    "@/lib/data/account-cancellation": { brandAllowsNewWork: async () => !cancelled },
+    "@/lib/wallet/google": { getGoogleWalletSaveState: async () => { if (wallet === "error") throw Error("timeout"); return wallet; } },
+  }, Clock);
+  const base = { id: "job", claimToken: "lease", cafeId: "brand", profileId: "profile", cardId: "card", brandSlug: "test", brandName: "Test", phone: "966500000001", googleIssued: true };
+  for (const rewardEarned of [false, true]) {
+    job = { ...base, rewardEarned }; await worker.dispatchStampCardLinks();
+    assert.equal(finished.at(-1).p_status, "queued");
+    const message = sent.at(-1).input.message;
+    assert.ok(message.includes(routing.serviceRatingQuestion) && message.includes("token=signed&card=card"));
+    assert.equal(message.includes("مبروك"), rewardEarned);
+  }
+  for (const [saved, blocked, outcome] of [[true, false, "skipped"], ["error", false, "deferred"], [false, true, "skipped"]]) {
+    wallet = saved; cancelled = blocked; job = base; await worker.dispatchStampCardLinks();
+    assert.equal(finished.at(-1).p_status, outcome);
+  }
+  assert.equal(sent.length, 6);
+  failPost = true; cancelled = false; job = base;
+  await worker.dispatchStampCardLinks(); assert.equal(finished.at(-1).p_status, "unknown"); assert.equal(sent.length, 7);
+}
+module.exports = verify;
+if (require.main === module) verify().then(() => console.log("PASS card-link schedule, sender boundaries, wallet eligibility, feedback and ambiguous dispatch (mock provider)")).catch(e => { console.error(e); process.exitCode = 1; });

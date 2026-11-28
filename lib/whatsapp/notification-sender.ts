@@ -3,9 +3,7 @@ import { getGreenApiPartnerInstanceRecords } from "@/lib/whatsapp/green-api-part
 import { getGreenApiMarketingAccount } from "@/lib/whatsapp/green-api-marketing";
 import type { GreenApiCustomerSender } from "@/lib/whatsapp/green-api";
 
-/** Branda's notifications number, which the user also calls the second standby number (رقم رسائل الإشعارات أو
- * الرقم الاحتياطي الثاني). Named by the user on 2026-11-22. It carries the loyalty card link message so that the
- * primary number and the first standby stay free for verification codes. It never carries verification codes. */
+/** Branda's notifications number is verified by its WhatsApp account phone. */
 export const NOTIFICATION_SENDER_PHONE = "966558891694";
 
 const FOUND_FOR_MS = 3 * 60_000;
