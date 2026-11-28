@@ -56,7 +56,7 @@ async function brandAsset(member: Pick<WalletMember, "logoUrl" | "cafeName" | "p
   return Buffer.concat(chunks);
 }
 
-const BRAND_LOGO_VERSION = "contrast-v1";
+const BRAND_LOGO_VERSION = "contrast-v2";
 
 function relativeLuminance(r: number, g: number, b: number) {
   const linear = (value: number) => { const channel = value / 255; return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4; };
@@ -78,7 +78,9 @@ function inkLogoOnItsCard(pixels: Uint8ClampedArray, background: string, foregro
     visible++;
     if (contrast(relativeLuminance(pixels[index], pixels[index + 1], pixels[index + 2]), cardLuminance) < 1.7) faint++;
   }
-  if (!visible || faint / visible < 0.7) return;
+  // Only a cut-out mark is redrawn. A photo or a filled square keeps its own
+  // colours, otherwise the whole square would turn into one flat block.
+  if (!visible || visible > (pixels.length / 4) * 0.85 || faint / visible < 0.7) return;
   const text = hexRgb(foreground);
   const ink = text && contrast(relativeLuminance(text[0], text[1], text[2]), cardLuminance) >= 3 ? text
     : cardLuminance > 0.179 ? [0, 0, 0] : [255, 255, 255];
