@@ -1,5 +1,15 @@
+export const ALARJWAN_SLUG = "brand-7b8810b540bf";
+export const ALARJWAN_LOGO = "/menu-logos/alarjwan-purple.png";
+export const ALARJWAN_REVERSE_LOGO = "/menu-logos/alarjwan-white-on-purple.png";
+
 /** Presentation for the brands explicitly using the approved editorial menu */
 export function editorialBrand(slug: string) {
+  if (slug === ALARJWAN_SLUG) return {
+    name: "حلويات الأرجوان", community: "الأرجوان", wordmark: "ALARJWAN",
+    logo: ALARJWAN_LOGO, hero: "",
+    note: "حلويات الأرجوان", caption: "ALARJWAN SWEETS", mood: "حلا ومخبوزات",
+    description: "كيك وبقلاوة وحلويات مشكلة من قائمة الأرجوان",
+  };
   if (slug === "shahi-w-hail") return {
     name: "شاهي وهيل", community: "شاهي وهيل", wordmark: "TEA & HEEL",
     logo: "/menu-logos/shahi-transparent-v2.webp", hero: "/menu-art/shahi-tea-editorial-v1.webp",

@@ -13,6 +13,32 @@
   --card-paper: #fffdf8;
   color-scheme: light;
 }
+/* Al Arjwan uses the supplied violet wordmark on light paper in the shared layout. */
+.theme.alarjwan {
+  --kath-brown: #3a125c;
+  --kath-espresso: #2b1042;
+  --kath-gold: #e6d7ef;
+  --kath-ivory: #fffcff;
+  --rast-blush: #eee5f5;
+  --rast-muted: #65556e;
+  --rast-border: #ddd0e6;
+  --card-paper: #fff;
+}
+.alarjwan.theme .wordmark { filter: none; }
+.alarjwan.theme .hero header p,
+.alarjwan.theme .hero header button,
+.alarjwan.theme .wordmark + div { color: #3a125c; }
+.alarjwan.theme .hero header button { background: #fffcff; }
+.alarjwan.theme .hero::before {
+  background: linear-gradient(180deg, #fffcff 0, #fffcff calc(var(--rast-brand-height) - 24px), transparent calc(var(--rast-brand-height) + 96px)),
+    linear-gradient(90deg, #210e35ed, #210e35bb 40%, #210e3529 78%);
+}
+@media (max-width: 640px) {
+  .alarjwan.theme .hero::before {
+    background: linear-gradient(180deg, #fffcff 0, #fffcff calc(var(--rast-brand-height) - 24px), #210e3533 calc(var(--rast-brand-height) + 60px), #210e35eb calc(var(--rast-brand-height) + 240px));
+  }
+}
+
 .theme .hero {
   --rast-wordmark-height: clamp(140px, 20vw, 240px);
   background: var(--kath-brown);

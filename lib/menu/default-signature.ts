@@ -1,4 +1,5 @@
 import { buildCustomIdentityContrastTokens, getContrastRatio } from "@/lib/cafe/color-contrast";
+import { ALARJWAN_SLUG } from "@/lib/menu/editorial-brand";
 import type { SignatureBrand } from "./signature-brands";
 import { menuDisplayText, type StandaloneMenu } from "@/lib/menu/standalone-menu";
 
@@ -13,7 +14,7 @@ export function usesDefaultSignatureMenu(category: string | null | undefined, cr
 }
 
 export function defaultSignatureBrand(menu: StandaloneMenu): SignatureBrand | null {
-  if (menu.presentation !== "signature" || !["cafes_coffee", "restaurants", "butcher_shops"].includes(menu.businessCategory ?? "")) return null;
+  if (menu.slug === ALARJWAN_SLUG || menu.presentation !== "signature" || !["cafes_coffee", "restaurants", "butcher_shops"].includes(menu.businessCategory ?? "")) return null;
   const input = menu.appearance?.palette;
   const color = (key: string, fallback: string) => /^#[a-f\d]{6}$/i.test(input?.[key] ?? "") ? input![key] : fallback;
   const palette = { primary: color("primary", "#354438"), secondary: color("secondary", "#6b7057"), button: color("button", "#354438"), background: color("background", "#f7f3e9"), text: color("text", "#252c25"), accent: color("accent", "#dac49a") };

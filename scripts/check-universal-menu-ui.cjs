@@ -171,4 +171,14 @@ if(process.env.MENU_BASELINE_FILE) {
   console.log('PASS fourteen standalone menu SSR baselines unchanged outside the requested shared footer credit');
 }
 console.log('PASS universal menu service gates own-brand links offers expiry event details existing layout and published pricing');
+const { ALARJWAN_SLUG, ALARJWAN_LOGO, ALARJWAN_REVERSE_LOGO } = load('lib/menu/editorial-brand.ts');
+const ajwan = { ...base, slug: ALARJWAN_SLUG, presentation: 'signature', businessCategory: 'restaurants',
+  logoUrl: '/live-brand-logo.webp', products: [{ ...product, images: [{ url: '/own-cake.webp', alt: 'كيك' }] }] };
+assert.equal(load('lib/menu/default-signature.ts').defaultSignatureBrand(ajwan), null);
+const ajwanHtml = render({ ...ajwan, loyaltyEnabled: true });
+for (const expected of ['حلويات الأرجوان', ALARJWAN_LOGO, ALARJWAN_REVERSE_LOGO, '/own-cake.webp', 'rast-menu-items', '/loyalty/' + ALARJWAN_SLUG]) assert(ajwanHtml.includes(expected));
+for (const other of ['KATH COFFEE', 'KAWAKIB', 'كاث', 'hospitality-hero', '/loyalty/rast']) assert(!ajwanHtml.includes(other));
+const ajwanEmpty = render({ ...ajwan, products: [], logoUrl: null });
+assert(ajwanEmpty.includes(ALARJWAN_LOGO) && !ajwanEmpty.includes('/loyalty/' + ALARJWAN_SLUG));
+console.log('PASS Al Arjwan editorial layout, original identity, catalog, empty state and loyalty');
 console.log('PASS Kath editorial identity, own loyalty gates, dashboard data replacement and empty catalog');

@@ -20,7 +20,7 @@ import spotlight from "./rast-spotlight.module.css";
 import kath from "./kath-menu.module.css";
 import { KathLoyaltyEntry } from "./kath-loyalty-entry";
 import { kathResponsiveImage } from "@/lib/menu/kath-images";
-import { editorialBrand } from "@/lib/menu/editorial-brand";
+import { ALARJWAN_SLUG, ALARJWAN_REVERSE_LOGO, editorialBrand } from "@/lib/menu/editorial-brand";
 import shahi from "./shahi-menu.module.css";
 import majlis from "./shahi-majlis.module.css";
 import { ShahiHero, ShahiLoyalty, ShahiClosing } from "./shahi-menu-scenes";
@@ -205,36 +205,40 @@ export function ProductDetails({ product, products, close, browse, position, tot
 
 function RastHero({ menu, onSearch, onShare }: { menu: StandaloneMenu; onSearch: () => void; onShare: () => void }) {
   const isCustomEditorial = menu.slug !== "rast";
+  const isAlarjwan = menu.slug === ALARJWAN_SLUG;
   const isShahi = menu.slug === "shahi-w-hail";
   const brand = editorialBrand(menu.slug);
   const brandName = isCustomEditorial ? brand.name : "مقهى الكواكب";
+  const hero = isAlarjwan
+    ? menu.appearance?.heroUrl || menu.products.find(product => product.available && product.images.length)?.images[0].url
+    : isCustomEditorial ? brand.hero : "/menu-art/rast-coffee-editorial-v1.webp";
   return <section className={`${s.rastHero}${isCustomEditorial ? ` ${kath.hero}` : ""}${isShahi ? ` ${shahi.hero}` : ""}`} aria-label={`مرحبًا في ${brandName}`}>
     {/* Decorative brand atmosphere behind the entire opening, never a catalog product. */}
     <div className={`${s.rastHeroBackdrop}${isCustomEditorial ? ` ${kath.heroBackdrop}` : ""}`} aria-hidden="true">
-      <FoodImage src={isCustomEditorial ? brand.hero : "/menu-art/rast-coffee-editorial-v1.webp"} alt="" priority />
+      {hero && <FoodImage src={hero} alt="" sizes="100vw" priority />}
     </div>
     <header className={s.rastHeader}>
       <div className={s.heroActions}>
         <MenuServices menu={menu} compact />
         <button type="button" className={s.heroIcon} onClick={onSearch} aria-label="البحث في المنيو"><Search aria-hidden="true" /></button>
       </div>
-      <p className={s.rastHeaderNote}>{isShahi ? brand.note : "قهوة تفاصيل لحظات"}</p>
+      <p className={s.rastHeaderNote}>{isCustomEditorial ? brand.note : "قهوة تفاصيل لحظات"}</p>
       <button type="button" className={s.heroIcon} onClick={onShare} aria-label="مشاركة رابط المنيو"><Share2 aria-hidden="true" /></button>
     </header>
     <div className={s.rastMasthead}>
-      <FoodImage src={menu.logoUrl || (isCustomEditorial ? brand.logo : "/menu-logos/kawakib-transparent-20261008.png")} alt={menu.name} className={`${s.rastWordmark}${isCustomEditorial ? ` ${kath.wordmark}` : ""}${isShahi ? ` ${shahi.wordmark}` : ""}`} priority />
-      <div className={s.rastMastheadCaption}><span>مساحتك للحظة أحلى</span><span dir="ltr">{isShahi ? brand.caption : "COFFEE & GOOD MOMENTS"}</span></div>
+      <FoodImage src={isAlarjwan ? brand.logo : menu.logoUrl || (isCustomEditorial ? brand.logo : "/menu-logos/kawakib-transparent-20261008.png")} alt={menu.name} className={`${s.rastWordmark}${isCustomEditorial ? ` ${kath.wordmark}` : ""}${isShahi ? ` ${shahi.wordmark}` : ""}`} priority />
+      <div className={s.rastMastheadCaption}><span>مساحتك للحظة أحلى</span><span dir="ltr">{isCustomEditorial ? brand.caption : "COFFEE & GOOD MOMENTS"}</span></div>
     </div>
     <div className={s.rastHeroGrid}>
       <div className={s.rastHeroCopy}>
         <p className={s.rastEyebrow}>أهلًا بك في {brandName}</p>
         <h1>خذ وقتك<br /><span>هذا مزاجك</span></h1>
-        <p className={s.rastHeroDescription}>{isShahi ? brand.description : "قهوة تحبّها حلا يكمّلها ولحظة تستاهل تعيشها على مهلك"}</p>
+        <p className={s.rastHeroDescription}>{isCustomEditorial ? brand.description : "قهوة تحبّها حلا يكمّلها ولحظة تستاهل تعيشها على مهلك"}</p>
         <a href="#rast-menu-items" className={s.rastExplore}>اكتشف قائمتنا<ArrowDownLeft aria-hidden="true" /></a>
         <p className={s.rastHeroFootnote}><span aria-hidden="true" />لكل وقت اختيار يليق به</p>
       </div>
     </div>
-    <div className={`${s.rastRibbon}${isCustomEditorial ? ` ${kath.ribbon}` : ""}${isShahi ? ` ${shahi.ribbon}` : ""}`} aria-hidden="true"><span>{brandName} على ذوقك</span><span>{isShahi ? brand.mood : "قهوة ومزاج"}</span><span dir="ltr">{isShahi ? brand.wordmark : isCustomEditorial ? "KATH COFFEE & MORE" : "SLOW DOWN SIP ENJOY"}</span></div>
+    <div className={`${s.rastRibbon}${isCustomEditorial ? ` ${kath.ribbon}` : ""}${isShahi ? ` ${shahi.ribbon}` : ""}`} aria-hidden="true"><span>{brandName} على ذوقك</span><span>{isCustomEditorial ? brand.mood : "قهوة ومزاج"}</span><span dir="ltr">{isAlarjwan || isShahi ? brand.wordmark : isCustomEditorial ? "KATH COFFEE & MORE" : "SLOW DOWN SIP ENJOY"}</span></div>
   </section>;
 }
 
@@ -250,10 +254,11 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
   const isDoubleB = menu.slug === "double-b-bistro";
   const isRast = menu.slug === "rast";
   const isKath = menu.slug === "kat-coffe";
+  const isAlarjwan = menu.slug === ALARJWAN_SLUG;
   const isShahi = menu.slug === "shahi-w-hail";
   const isTaza = menu.slug === "taza";
   const isDeli = menu.slug === "delicake";
-  const isCustomEditorial = isKath || isShahi || isTaza || isDeli;
+  const isCustomEditorial = isKath || isShahi || isTaza || isDeli || isAlarjwan;
   const isEditorial = isRast || isCustomEditorial;
   const displayName = isDoubleB ? "دبل بي" : menuDisplayText(menu.name);
   const heroImage = isDoubleB ? "/menu-art/double-b-hero.webp" : menu.products.find((product) => product.images.length)?.images[0]?.url;
@@ -300,7 +305,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
     shareTimer.current = setTimeout(() => setShareMessage(""), 4000);
   }
 
-  return <KathImages.Provider value={isCustomEditorial}><main className={`${s.menu} ${s.venueMenu} ${s.referenceMenu} ${isEditorial ? s.rastMenu : ""}${isCustomEditorial ? ` ${kath.theme}` : ""}${isShahi ? ` ${majlis.theme}` : ""}${isTaza ? ` ${taza.theme}` : ""}${isDeli ? ` ${deli.theme}` : ""}`} dir="rtl"
+  return <KathImages.Provider value={isCustomEditorial}><main className={`${s.menu} ${s.venueMenu} ${isAlarjwan ? kath.alarjwan : ""} ${s.referenceMenu} ${isEditorial ? s.rastMenu : ""}${isCustomEditorial ? ` ${kath.theme}` : ""}${isShahi ? ` ${majlis.theme}` : ""}${isTaza ? ` ${taza.theme}` : ""}${isDeli ? ` ${deli.theme}` : ""}`} dir="rtl"
     style={isCustomEditorial ? { "--product-image-background": isDeli ? "transparent" : "#fff" } as CSSProperties : undefined}>
     {isDeli && <DeliBackground />}
     <a href={isEditorial ? "#rast-menu-items" : "#menu-catalog"} className={s.skipLink}>انتقل إلى الأصناف</a>
@@ -323,7 +328,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
     {isRast && <RastConnect />}
     {isKath && <RastConnect previewBrand={editorialBrand(menu.slug).name} />}
     {isRast && menu.loyaltyEnabled && <RastLoyaltyEntry menu={menu} />}
-    {isKath && <KathLoyaltyEntry menu={menu} />}
+    {(isKath || isAlarjwan) && <KathLoyaltyEntry menu={menu} />}
     {isShahi && <ShahiLoyalty menu={menu} />}
     {isTaza && <TazaLoyalty menu={menu} />}
     {isDeli && <DeliLoyalty menu={menu} />}
@@ -334,7 +339,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
       {isEditorial && !isTaza && !isDeli && <RastSpotlight menu={menu} onSelect={setSelected} />}
       {isDeli ? <div className={deli.catalogIntro} id="rast-menu-items"><div><p>منيو ديلي كيك</p><h2>لكل لحظة <span>طعم حلو</span></h2></div><span dir="ltr">A LITTLE SLICE OF JOY</span></div> : isTaza ? <div className={taza.catalogIntro} id="rast-menu-items"><div><p>قائمة تازا</p><h2>اختيارات على <span>ذوقك</span></h2></div><p dir="ltr">CRAFTED COFFEE<br />SWEET MOMENTS</p></div> : isShahi ? <div className={majlis.catalogIntro} id="rast-menu-items"><div><p>قائمة شاهي وهيل</p><h2>وش نجهّز لك؟</h2></div><p>من أول رشفة<br />إلى آخر لقمة</p></div> : isEditorial && <div className={s.rastCatalogHeading} id="rast-menu-items">
         <div><p className={s.rastEyebrow}>قائمة {isCustomEditorial ? editorialBrand(menu.slug).name : "مقهى الكواكب"}</p><h2>وش يكمّل <span>مزاجك؟</span></h2></div>
-        <p>{isShahi ? "من أول رشفة لآخر لقمة" : "من أول قهوة لآخر لقمة"}<br />اختَر لحظتك المفضّلة</p>
+        <p>{isAlarjwan ? "من البقلاوة للكيك" : isShahi ? "من أول رشفة لآخر لقمة" : "من أول قهوة لآخر لقمة"}<br />اختَر لحظتك المفضّلة</p>
       </div>}
       <div className={s.toolbar} data-deli-part={isDeli ? "toolbar" : undefined}>
         <LayoutGroup id={`menu-categories-${menu.slug}`}><nav className={`${s.categories}${isShahi ? ` ${majlis.categories}` : ""}`} aria-label="أقسام المنيو" data-deli-part={isDeli ? "categories" : undefined}>
@@ -393,7 +398,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
       {isDeli ? <DeliClosing menu={menu} /> : isTaza ? <TazaClosing menu={menu} /> : isShahi ? <ShahiClosing menu={menu} /> : isEditorial ? <section className={`${s.rastClosing}${isCustomEditorial ? ` ${kath.closing}` : ""}`} aria-label={menu.name}>
         <p className={s.rastEyebrow}>كل مرة لحظة حلوة</p><h2>نفس المكان<br /><span>مزاج يتجدّد</span></h2>
         <a href="#menu-catalog" className={s.rastClosingLink}>نرجع لشي تشتهيه<ArrowUpLeft aria-hidden="true" /></a>
-        <FoodImage src={menu.logoUrl || (isCustomEditorial ? editorialBrand(menu.slug).logo : "/menu-logos/kawakib-transparent-20261008.png")} alt={menu.name} className={s.rastClosingLogo} />
+        <FoodImage src={isAlarjwan ? ALARJWAN_REVERSE_LOGO : menu.logoUrl || (isCustomEditorial ? editorialBrand(menu.slug).logo : "/menu-logos/kawakib-transparent-20261008.png")} alt={menu.name} className={s.rastClosingLogo} />
       </section> : <section className={s.brandSignature} aria-label={menu.name}>{menu.logoUrl ? <FoodImage src={menu.logoUrl} alt={menu.name} className={s.footerLogo} /> : <span className={s.footerName}>{displayName}</span>}<p>لحظتك أحلى مع {displayName}</p><a href="#menu-catalog" className={s.signatureReturn}>نرجع لشي تشتهيه <span aria-hidden="true">↑</span></a></section>}
       <div><span>المنيو الرقمي</span><a className={s.platformCredit} href="https://barndaksa.com" aria-label="بواسطة برندة — اكتشف المنصة">
         <span>بواسطة</span>
