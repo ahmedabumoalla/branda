@@ -56,7 +56,7 @@ async function brandAsset(member: Pick<WalletMember, "logoUrl" | "cafeName" | "p
   return Buffer.concat(chunks);
 }
 
-const BRAND_LOGO_VERSION = "contrast-v2";
+const BRAND_LOGO_VERSION = "contrast-v3";
 
 function relativeLuminance(r: number, g: number, b: number) {
   const linear = (value: number) => { const channel = value / 255; return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4; };
@@ -68,19 +68,27 @@ const hexRgb = (value: string) => /^#[\da-f]{6}$/i.test(value) ? value.slice(1).
 /** Card colours are taken from the logo, so a one-colour logo can match its own
  * card and vanish. When most of the visible logo is too close to the card,
  * draw the same shape in the card's text colour instead. */
-function inkLogoOnItsCard(pixels: Uint8ClampedArray, background: string, foreground: string) {
+function inkLogoOnItsCard(pixels: Uint8ClampedArray, width: number, height: number, background: string, foreground: string) {
   const card = hexRgb(background);
   if (!card) return;
   const cardLuminance = relativeLuminance(card[0], card[1], card[2]);
-  let visible = 0, faint = 0;
-  for (let index = 0; index < pixels.length; index += 4) {
-    if (pixels[index + 3] < 96) continue;
+  const ratioAt = (pixel: number) => contrast(relativeLuminance(pixels[pixel * 4], pixels[pixel * 4 + 1], pixels[pixel * 4 + 2]), cardLuminance);
+  const shown = (pixel: number) => pixels[pixel * 4 + 3] >= 96;
+  let visible = 0, faint = 0, inner = 0, innerReadable = 0;
+  for (let pixel = 0; pixel < width * height; pixel++) {
+    if (!shown(pixel)) continue;
     visible++;
-    if (contrast(relativeLuminance(pixels[index], pixels[index + 1], pixels[index + 2]), cardLuminance) < 1.7) faint++;
+    if (ratioAt(pixel) < 1.7) faint++;
+    // A badge (a disc or box in the card colour with a clear mark inside) is
+    // already legible. Edge pixels are left out: they carry the old backdrop.
+    const x = pixel % width, y = (pixel - x) / width;
+    if (x < 2 || y < 2 || x >= width - 2 || y >= height - 2) continue;
+    if (!shown(pixel - 2) || !shown(pixel + 2) || !shown(pixel - 2 * width) || !shown(pixel + 2 * width)) continue;
+    inner++;
+    if (ratioAt(pixel) >= 2.2) innerReadable++;
   }
-  // Only a cut-out mark is redrawn. A photo or a filled square keeps its own
-  // colours, otherwise the whole square would turn into one flat block.
-  if (!visible || visible > (pixels.length / 4) * 0.85 || faint / visible < 0.7) return;
+  // Only a cut-out mark is redrawn. A photo or a filled square keeps its own colours.
+  if (!visible || visible > width * height * 0.85 || faint / visible < 0.7 || innerReadable / Math.max(inner, 1) >= 0.03) return;
   const text = hexRgb(foreground);
   const ink = text && contrast(relativeLuminance(text[0], text[1], text[2]), cardLuminance) >= 3 ? text
     : cardLuminance > 0.179 ? [0, 0, 0] : [255, 255, 255];
@@ -97,7 +105,7 @@ async function renderBrandLogo(member: Pick<WalletMember, "logoUrl" | "cafeName"
     .resize(640, 400, { fit: "inside", withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const pixels = new Uint8ClampedArray(data);
   clearUniformLogoBackground(pixels, info.width, info.height);
-  inkLogoOnItsCard(pixels, member.program.cardBackground, member.program.cardForeground);
+  inkLogoOnItsCard(pixels, info.width, info.height, member.program.cardBackground, member.program.cardForeground);
   data.set(pixels);
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).trim()
     .resize(640, 200, { fit: "contain", background: "#00000000" }).png().toBuffer();
