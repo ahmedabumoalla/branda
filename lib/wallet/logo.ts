@@ -56,8 +56,37 @@ async function brandAsset(member: Pick<WalletMember, "logoUrl" | "cafeName" | "p
   return Buffer.concat(chunks);
 }
 
+const BRAND_LOGO_VERSION = "contrast-v1";
+
+function relativeLuminance(r: number, g: number, b: number) {
+  const linear = (value: number) => { const channel = value / 255; return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4; };
+  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+}
+const contrast = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+const hexRgb = (value: string) => /^#[\da-f]{6}$/i.test(value) ? value.slice(1).match(/../g)!.map(part => parseInt(part, 16)) : null;
+
+/** Card colours are taken from the logo, so a one-colour logo can match its own
+ * card and vanish. When most of the visible logo is too close to the card,
+ * draw the same shape in the card's text colour instead. */
+function inkLogoOnItsCard(pixels: Uint8ClampedArray, background: string, foreground: string) {
+  const card = hexRgb(background);
+  if (!card) return;
+  const cardLuminance = relativeLuminance(card[0], card[1], card[2]);
+  let visible = 0, faint = 0;
+  for (let index = 0; index < pixels.length; index += 4) {
+    if (pixels[index + 3] < 96) continue;
+    visible++;
+    if (contrast(relativeLuminance(pixels[index], pixels[index + 1], pixels[index + 2]), cardLuminance) < 1.7) faint++;
+  }
+  if (!visible || faint / visible < 0.7) return;
+  const text = hexRgb(foreground);
+  const ink = text && contrast(relativeLuminance(text[0], text[1], text[2]), cardLuminance) >= 3 ? text
+    : cardLuminance > 0.179 ? [0, 0, 0] : [255, 255, 255];
+  for (let index = 0; index < pixels.length; index += 4) { pixels[index] = ink[0]; pixels[index + 1] = ink[1]; pixels[index + 2] = ink[2]; }
+}
+
 export async function walletBrandLogo(member: Pick<WalletMember, "logoUrl" | "cafeName" | "program">) {
-  const key = walletArtifactKey(JSON.stringify([walletBaseUrl(), process.env.NEXT_PUBLIC_SUPABASE_URL, member.logoUrl, member.cafeName, member.program.cardBackground]));
+  const key = walletArtifactKey(JSON.stringify([BRAND_LOGO_VERSION, walletBaseUrl(), process.env.NEXT_PUBLIC_SUPABASE_URL, member.logoUrl, member.cafeName, member.program.cardBackground, member.program.cardForeground]));
   return cachedLogo(key, () => renderBrandLogo(member));
 }
 
@@ -66,6 +95,7 @@ async function renderBrandLogo(member: Pick<WalletMember, "logoUrl" | "cafeName"
     .resize(640, 400, { fit: "inside", withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const pixels = new Uint8ClampedArray(data);
   clearUniformLogoBackground(pixels, info.width, info.height);
+  inkLogoOnItsCard(pixels, member.program.cardBackground, member.program.cardForeground);
   data.set(pixels);
   return sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).trim()
     .resize(640, 200, { fit: "contain", background: "#00000000" }).png().toBuffer();
