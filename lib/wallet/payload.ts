@@ -1,3 +1,4 @@
+import { pointsCreditTerms, pointsCreditValue } from "@/lib/loyalty/points-program";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import type { WalletMember } from "./types";
 import { walletArtifactKey } from "./artifact-cache";
@@ -79,16 +80,20 @@ export function buildGoogleObject(member: WalletMember, issuerId: string, artwor
     loyaltyPoints: points ? { label: en ? "Points" : "رصيد النقاط", balance: { int: balance } } : (isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo)
       ? { label: en ? "Rewards" : "مكافآت جاهزة", balance: { string: String(member.card.availableRewards) } }
       : { label: member.program.stampLabel, balance: { string: `${member.card.stampsInCycle} / ${member.program.purchasesRequired}` } },
-    secondaryLoyaltyPoints: affordable ? { label: en ? "Ready to redeem" : "متاحة للاستبدال", balance: { string: `${affordable.reward} · ${affordable.points} ${en ? "points" : "نقطة"}` } }
+    secondaryLoyaltyPoints: points?.credit
+      ? { label: en ? "Balance value" : "قيمة الرصيد", balance: { string: pointsCreditValue(points.credit, balance, member.language) } }
+      : affordable ? { label: en ? "Ready to redeem" : "متاحة للاستبدال", balance: { string: `${affordable.reward} · ${affordable.points} ${en ? "points" : "نقطة"}` } }
       : next ? { label: next.reward, balance: { string: en ? `${next.points - balance} points to go` : `باقي ${next.points - balance} نقطة` } } : (isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo)
       ? { label: en ? "Stamps to reward" : "أختام للمكافأة", balance: { int: Math.max(0, member.program.purchasesRequired - member.card.stampsInCycle) } }
       : { label: member.language === "en" ? "Rewards" : "المكافآت المتاحة", balance: { int: member.card.availableRewards } },
     // PATCH must clear this card's points-only module when the program returns to stamps.
-    ...(member.program.pointsProgram ? { textModulesData: points
+    ...(member.program.pointsProgram ? { textModulesData: points?.credit
+      ? [{ id: "creditTerms", header: en ? "Invoice discount" : "خصم من الفاتورة", body: pointsCreditTerms(points.credit, member.language) }]
+      : points
       ? [{ id: "pointsPath", header: en ? "Reward milestones" : "مسار المكافآت", body: describePointsRewards(points.milestones, balance, member.language) }]
       : [] } : {}),
     merchantLocations: walletLocations(member),
     hexBackgroundColor: walletColors(member).background,
-    ...(artworkUrl ? { heroImage: { sourceUri: { uri: artworkUrl }, contentDescription: { defaultValue: { language: member.language ?? "ar", value: points ? (en ? "Points reward milestones" : "مسار مكافآت النقاط") : member.program.stampLabel } } } } : {}),
+    ...(artworkUrl ? { heroImage: { sourceUri: { uri: artworkUrl }, contentDescription: { defaultValue: { language: member.language ?? "ar", value: points?.credit ? (en ? "Balance value" : "قيمة الرصيد") : points ? (en ? "Points reward milestones" : "مسار مكافآت النقاط") : member.program.stampLabel } } } } : {}),
   };
 }

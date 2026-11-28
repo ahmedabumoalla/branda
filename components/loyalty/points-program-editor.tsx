@@ -38,7 +38,7 @@ export function PointsProgramEditor({ saved, draft, onChange, onSaved }: Props) 
       }
       setLatest(null);
       onSaved(result.program);
-      setNotice(result.program.mode === "points" ? "تم حفظ تسعيرة النقاط ومسار المكافآت" : "تم حفظ نظام الأختام");
+      setNotice(result.program.mode === "points" ? "تم حفظ إعدادات كسب النقاط واستبدالها" : "تم حفظ نظام الأختام");
       router.refresh();
     } catch { setError("تعذر تأكيد الحفظ حدّث الصفحة للتحقق من نظام البطاقة"); }
     finally { setBusy(false); }
@@ -65,6 +65,21 @@ export function PointsProgramEditor({ saved, draft, onChange, onSaved }: Props) 
           <label className={s.field}><span>النقاط المقابلة</span><input dir="ltr" type="number" inputMode="numeric" min="1" max="1000000" step="1" required value={draft.rateQuantity || ""} onChange={e => change({ rateQuantity: Number(e.target.value) })} /></label>
         </div>
         <p className={s.hint}>تُضاف النقاط الكاملة لكل فاتورة بعد تقريب الكسر للأسفل</p>
+        <h3 className={styles.title}>طريقة استبدال النقاط</h3>
+        <div className={styles.choices} role="radiogroup" aria-label="طريقة استبدال النقاط">
+          <label className={styles.choice}><input type="radio" name="redemption" checked={!draft.credit} onChange={() => change({ credit: undefined })} />مكافآت محددة</label>
+          <label className={styles.choice}><input type="radio" name="redemption" checked={!!draft.credit}
+            onChange={() => change({ milestones: (latest ?? saved).milestones, credit: (latest ?? saved).credit ?? { valueSar: 1, minPoints: 1, maxPoints: 100 } })} />خصم من الفاتورة</label>
+        </div>
+        {draft.credit ? <div className={s.settingsGrid}>
+          {([["valueSar", "قيمة النقطة عند الصرف بالريال"], ["minPoints", "أقل عدد نقاط لكل عملية صرف"], ["maxPoints", "أعلى عدد نقاط لكل عملية صرف"]] as const).map(([key, label]) =>
+            <label key={key} className={s.field}><span>{label}</span>
+              <input type="number" dir="ltr" step={key === "valueSar" ? 0.01 : 1}
+                min={key === "valueSar" ? 0.01 : key === "maxPoints" ? draft.credit!.minPoints || 1 : 1}
+                max={key === "valueSar" ? 1000000 : 1000000000} required value={draft.credit![key] || ""}
+                onChange={e => change({ credit: { ...draft.credit!, [key]: Number(e.target.value) } })} />
+            </label>)}
+        </div> : <>
         <h3 className={styles.title}>مراحل المكافآت</h3>
         <p className={s.sectionDescription}>حدّد تكلفة كل مكافأة بالنقاط من الأقل إلى الأعلى ويُخصم هذا العدد من رصيد العميل عند تأكيد الصرف</p>
         <ol className={styles.tiers}>{draft.milestones.map((tier, i) => <li key={i}>
@@ -73,12 +88,13 @@ export function PointsProgramEditor({ saved, draft, onChange, onSaved }: Props) 
           <button type="button" className={s.secondary} aria-label={`حذف المرحلة ${i + 1}`} onClick={() => change({ milestones: draft.milestones.filter((_, j) => j !== i) })}>حذف</button>
         </li>)}</ol>
         {draft.milestones.length < 20 && <button type="button" className={s.secondary} onClick={() => change({ milestones: [...draft.milestones, { points: 0, reward: "" }] })}><Plus aria-hidden="true" />إضافة مرحلة</button>}
+        </>}
       </>}
 
       {latest && <section aria-label="الإعدادات المحفوظة">
         <h3 className={styles.title}>الإعدادات المحفوظة حاليًا</h3>
         {latest.mode === "points" ? <><p>كل {latest.rateSar} ريال تمنح {latest.rateQuantity} نقطة</p>
-          <ul>{latest.milestones.map(tier => <li key={tier.points}>{tier.points} نقطة — {tier.reward}</li>)}</ul></> : <p>نظام الأختام</p>}
+          {latest.credit ? <p>قيمة النقطة {latest.credit.valueSar} ريال والحد من {latest.credit.minPoints} إلى {latest.credit.maxPoints} نقطة</p> : <ul>{latest.milestones.map(tier => <li key={tier.points}>{tier.points} نقطة — {tier.reward}</li>)}</ul>}</> : <p>نظام الأختام</p>}
         <button className={s.secondary} type="button" onClick={() => { onSaved(latest); setLatest(null); setError(""); }}>استخدام النسخة المحفوظة</button>
       </section>}
       <div className={styles.save}><button className={s.primary} type="submit" disabled={busy}><Save aria-hidden="true" />{busy ? "جارٍ الحفظ" : latest ? "تأكيد حفظ تعديلاتي" : "حفظ نظام البطاقة"}</button></div>

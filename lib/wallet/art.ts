@@ -33,7 +33,7 @@ export function verifyWalletArtToken(cardId: string, token: string) {
 export function walletArtUrl(member: WalletMember) {
   const appearance = walletArtifactKey(JSON.stringify([walletColors(member), member.program.purchasesRequired, member.logoUrl, member.cafeName, member.bannerUrl, ...((isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo) ? [MQAS77_WALLET_VERSION] : [])]));
   const points = member.program.pointsProgram;
-  const pointsVersion = points?.mode === "points" ? ":" + walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.card.availableLoyaltyPoints, points.milestones])) : "";
+  const pointsVersion = points?.mode === "points" ? ":" + walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.card.availableLoyaltyPoints, points.credit ?? points.milestones])) : "";
   const selected = brandStampStyle(member.cafeSlug, member.program.stampStyle);
   // A logo stamp carries its rendition version so wallets fetch the improved artwork.
   const style = selected === "brand" ? `brand:${STAMP_LOGO_VERSION}` : selected;
@@ -91,9 +91,9 @@ export async function walletStampArtwork(member: WalletMember, scale: 1 | 2 | 3 
   if (points?.mode === "points") {
     const { background, foreground, accent } = walletColors(member);
     const balance = member.card.availableLoyaltyPoints ?? 0;
-    const key = walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.language ?? "ar", points.milestones, balance, background, foreground, accent, scale, dark]));
+    const key = walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.language ?? "ar", points.credit ?? points.milestones, balance, background, foreground, accent, scale, dark]));
     return cachedArtwork(key, async () => {
-      const svg = await walletPointsSvg(points.milestones, balance, background, foreground, accent, scale, member.language);
+      const svg = await walletPointsSvg(points.milestones, balance, background, foreground, accent, scale, member.language, points.credit);
       return sharp(Buffer.from(svg)).png().toBuffer();
     });
   }

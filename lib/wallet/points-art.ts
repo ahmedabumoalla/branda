@@ -1,6 +1,6 @@
 import path from "node:path";
 import sharp from "sharp";
-import type { PointsMilestone } from "@/lib/loyalty/points-program";
+import { pointsCreditValue, type PointsCredit, type PointsMilestone } from "@/lib/loyalty/points-program";
 
 const arabicDigits = new Intl.NumberFormat("ar-SA-u-nu-arab");
 const fontFile = path.join(process.cwd(), "public/fonts/tajawal-bold.ttf");
@@ -53,7 +53,7 @@ function trackSection(from: Point, to: Point, progress: number) {
   return { base: curve(c1, c2, to), lit: curve(first, second, tip), tip };
 }
 
-export async function walletPointsSvg(milestones: PointsMilestone[], balance: number, surface: string, foreground: string, accent: string, scale: number, language: "ar" | "en" = "ar") {
+export async function walletPointsSvg(milestones: PointsMilestone[], balance: number, surface: string, foreground: string, accent: string, scale: number, language: "ar" | "en" = "ar", credit?: PointsCredit) {
   const en = language === "en";
   const direction = en ? 1 : -1;
   const next = milestones.findIndex(tier => tier.points > balance);
@@ -70,6 +70,13 @@ export async function walletPointsSvg(milestones: PointsMilestone[], balance: nu
   };
   const ink = contrast(foreground) >= 4.5 ? foreground : surfaceLight > .18 ? "#101418" : "#ffffff";
   const highlight = contrast(accent) >= 3 ? accent : ink;
+  if (credit) {
+    const [title, value] = await Promise.all([
+      label(en ? "Balance value" : "قيمة رصيد النقاط", 18, ink, 325, 187.5, 30),
+      label(pointsCreditValue(credit, balance, language), 36, ink, 325, 187.5, 66),
+    ]);
+    return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${375 * scale}" height="${144 * scale}" viewBox="0 0 375 144">${title}${value}</svg>`;
+  }
   const origin = { x: en ? 15 : 360, y: 64 };
   let previous = origin;
   let lastPrice = start ? milestones[start - 1].points : 0;

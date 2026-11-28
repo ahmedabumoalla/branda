@@ -148,6 +148,17 @@ try {
     previousStrip = signed["strip.png"];
     assert((await sharp(signed["strip@3x.png"]).metadata()).width === 1125);
   }
+  const cashMember = { ...memberWithPoints(101), language: "en" };
+  cashMember.program.pointsProgram.credit = { valueSar: .25, minPoints: 10, maxPoints: 100 };
+  const invoicePass = unpackStoredZip(await apple.issueApplePass(cashMember));
+  const fields = JSON.parse(invoicePass["pass.json"]).storeCard;
+  assert.equal(fields.secondaryFields.find(f => f.key === "creditValue").value, "25.25 SAR");
+  assert(!fields.secondaryFields.some(f => f.key === "nextReward"));
+  assert.match(fields.backFields.find(f => f.key === "creditTerms").value, /10 to 100/);
+  const googleCredit = payload.buildGoogleObject(cashMember, "123456789");
+  assert.equal(googleCredit.secondaryLoyaltyPoints.balance.string, "25.25 SAR");
+  assert.equal(googleCredit.textModulesData[0].id, "creditTerms");
+  assert.notDeepEqual(invoicePass["strip.png"], previousStrip);
   const { walletBrandLogo } = load("lib/wallet/logo.ts");
   for (const [background, expected] of [["#151515", 255], ["#ffffff", 0]]) {
     const fallback = { ...member, cafeSlug: "fallback", cafeName: "Fallback brand", logoUrl: null,

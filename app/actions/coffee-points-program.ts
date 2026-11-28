@@ -12,6 +12,11 @@ const programSchema = z.object({
   mode: z.enum(["stamps", "points"]),
   rateSar: z.number().min(0.01).max(1_000_000).multipleOf(0.01),
   rateQuantity: z.number().int().min(1).max(1_000_000),
+  credit: z.object({
+    valueSar: z.number().min(0.01).max(1_000_000).multipleOf(0.01),
+    minPoints: z.number().int().min(1).max(1_000_000_000),
+    maxPoints: z.number().int().min(1).max(1_000_000_000),
+  }).refine(v => v.maxPoints >= v.minPoints).optional(),
   milestones: z.array(z.object({
     points: z.number().int().min(1).max(1_000_000_000),
     reward: z.string().trim().min(1).max(100),
@@ -26,13 +31,14 @@ export async function saveCoffeePointsProgram(input: PointsProgram, expected: Po
   const parsed = programSchema.safeParse(input);
   const previous = programSchema.safeParse(expected);
   if (!parsed.success || !previous.success) {
-    return { ok: false as const, message: "تحقق من تسعيرة النقاط وأسماء المكافآت وحدود كل مرحلة" };
+    return { ok: false as const, message: "تحقق من تسعيرة النقاط وحدود الصرف وبيانات المكافآت" };
   }
   const { mode, rateSar, rateQuantity, milestones } = parsed.data;
-  if (mode === "points" && (!milestones.length || milestones.some((tier, i) => i > 0 && tier.points <= milestones[i - 1].points))) {
+  if (mode === "points" && ((!parsed.data.credit && !milestones.length) || milestones.some((tier, i) => i > 0 && tier.points <= milestones[i - 1].points))) {
     return { ok: false as const, message: "أضف مكافأة واحدة على الأقل ورتّب المراحل من الأقل نقاطًا إلى الأعلى" };
   }
-  const { error } = await (await createClient()).rpc("save_loyalty_points_program", {
+  const { error } = await (await createClient()).rpc(parsed.data.credit || previous.data.credit ? "save_loyalty_points_terms" : "save_loyalty_points_program", {
+    ...(parsed.data.credit || previous.data.credit ? { p_credit: parsed.data.credit ?? null } : {}),
     p_cafe_id: cafe.id, p_mode: mode, p_rate_sar: rateSar,
     p_rate_quantity: rateQuantity, p_milestones: milestones, p_expected: previous.data,
   });

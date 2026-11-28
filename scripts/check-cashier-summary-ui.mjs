@@ -177,11 +177,15 @@ controller.clear();
 {
   const scope = { cafeId: 'coffee', cashierId: 'shift' };
   const writes = [], rewards = [{ points: 100, reward: 'Coffee' }, { points: 200, reward: 'Cake' }];
-  let balance = 250, outcome = 'uncertain';
+  let balance = 250, outcome = 'uncertain', credit = null;
   const { CashierPointsRedemption } = load('components/rast-loyalty/cashier-points-redemption.tsx', {
     ...stubs, react: { ...hooks, useId: () => 'member' },
     '@/app/actions/cashier-invoice-points': {
-      inspectPointsCardAction: async () => ({ code: 'MEMBER', customerName: 'Sam', pointsBalance:balance, affordableRewards:rewards.filter(r=>r.points<=balance) }),
+      inspectPointsCardAction: async () => ({ code: 'MEMBER', customerName: 'Sam', pointsBalance:balance, credit, affordableRewards:rewards.filter(r=>r.points<=balance) }),
+      async redeemCashierInvoiceCreditAction(input) {
+        writes.push(input);
+        return { ok:true, discountSar:5, remainingSar:2.5, pointsBalance:100, pointsSpent:20 };
+      },
       async redeemCashierPointsAction(input) {
         writes.push(input);
         if (outcome === 'uncertain') { balance = 50; throw Error('Lost response after commit'); }
@@ -211,5 +215,20 @@ controller.clear();
   balance=250; await search(); radios()[1].props.onChange(); renderSpend();
   outcome='stale'; await button('Confirm points deduction and redeem reward').props.onClick(); renderSpend();
   check(radios().length===1 && text(tree).includes('Coffee') && !text(tree).includes('Cake'),'Changed balance reloads options and clears old choice');
+  credit = {valueSar:.25,minPoints:10,maxPoints:100}; await search();
+  function setCreditField(id, value) {
+    all().find(n=>n.props.id===id).props.onChange({target:{value}}); renderSpend();
+  }
+  setCreditField('member-invoice','٧٫٥٠'); setCreditField('member-points','٣١');
+  check(button('Confirm discount and redeem points').props.disabled,'Invoice total caps redemption');
+  setCreditField('member-points','٩');
+  check(button('Confirm discount and redeem points').props.disabled,'Minimum points enforced in preview');
+  setCreditField('member-points','٢٠');
+  check(text(tree).includes('Discount SAR 5. Amount due SAR 2.5. Remaining points 100'),'Cashier sees amount due before confirming');
+  await button('Confirm discount and redeem points').props.onClick(); renderSpend();
+  equal(writes.at(-1).invoiceHalalas,750,'Cashier passes exact minor units to the credit action');
+  equal(writes.at(-1).cost,20,'Cashier spends only the selected points');
+  check(text(tree).includes('Invoice discount SAR 5. Amount due SAR 2.5'),'Receipt shows remaining amount due');
+
 }
 console.log(`PASS: ${checks} cashier summary UI assertions; real controller/hook and handlers, deferred storage/network, selected confirmation, stale-response isolation, zero/null/rollover, locales, redemption and CSS`);

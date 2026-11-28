@@ -69,6 +69,19 @@ async function run() {
   databaseError = { code: "PGRST202" }; assert.match((await saveCoffeePointsProgram(points, stamps)).message, /تحديث النقاط في قاعدة البيانات/);
   databaseError = null;
   assert.deepEqual((await saveCoffeePointsProgram({ ...points, mode: "stamps" }, points)).program, { ...points, mode: "stamps" });
+  const credit = { valueSar: 0.25, minPoints: 10, maxPoints: 100 };
+  const invoiceProgram = { ...points, milestones: [], credit };
+  assert.match(render(invoiceProgram), /قيمة النقطة عند الصرف بالريال/);
+  assert.doesNotMatch(render(invoiceProgram), /تكلفة المكافأة بالنقاط/);
+  for (const bad of [{ ...credit, minPoints: 101 }, { ...credit, valueSar: 0.001 }, { ...credit, maxPoints: 2.5 }]) {
+    assert.equal((await saveCoffeePointsProgram({ ...invoiceProgram, credit: bad }, points)).ok, false);
+  }
+  assert.deepEqual((await saveCoffeePointsProgram(invoiceProgram, points)).program, invoiceProgram);
+  assert.equal(writes.at(-1).name, "save_loyalty_points_terms");
+  assert.deepEqual(writes.at(-1).args.p_credit, credit);
+  assert.deepEqual((await saveCoffeePointsProgram(points, invoiceProgram)).program, points);
+  assert.equal(writes.at(-1).args.p_credit, null);
+  assert.equal(config.pointsCreditValue(credit, 101, "en"), "25.25 SAR");
   // The conflict snapshot replaces the expected revision only after the owner sees it.
   const state = [];
   const submissions = [];

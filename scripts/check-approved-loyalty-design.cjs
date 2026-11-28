@@ -32,12 +32,12 @@ clearLogoBackdrop(pixels, 7, 7);
 assert.equal(pixels[3], 0); assert.equal(pixels[(2 * 7 + 2) * 4 + 3], 255); assert.equal(pixels[(3 * 7 + 3) * 4 + 3], 255, 'Enclosed white logo details survive');
 const alpha = Uint8Array.from(pixels); clearLogoBackdrop(pixels, 7, 7); assert.deepEqual(pixels, alpha, 'Transparent marks are not recolored or erased');
 
-const uiStubs = { 'next/link': { __esModule: true, default: 'a' }, 'next/image': { __esModule: true, default: ({ unoptimized, priority, ...props }) => React.createElement('img', props) } };
+const uiStubs = { 'next/link': { __esModule: true, default: ({scroll, prefetch, ...props}) => React.createElement('a', props) }, 'next/image': { __esModule: true, default: ({ unoptimized, priority, ...props }) => React.createElement('img', props) } };
 const { RastStampCard } = load('components/rast-loyalty/rast-stamp-card.tsx', uiStubs);
 const { loyaltyTheme } = load('components/rast-loyalty/loyalty-theme.ts');
 const { PointsRewardPath } = load('components/loyalty/points-reward-path.tsx');
 const milestones = [{ points: 200, reward: 'قهوة' }, { points: 500, reward: 'قهوة وحلا' }];
-const { RastMemberCard } = load('components/rast-loyalty/rast-member-card.tsx', { ...uiStubs, 'next/navigation': { useRouter: () => ({}) } });
+const { RastMemberCard } = load('components/rast-loyalty/rast-member-card.tsx', { ...uiStubs, 'next/navigation': { usePathname: () => '/loyalty/member', useSearchParams: () => new URLSearchParams(), useRouter: () => ({}) } });
 const memberPage = renderToStaticMarkup(React.createElement(RastMemberCard, {
   identity: { slug: 'test-cafe', name: 'Coffee', logoUrl: null }, walletAvailability: { apple: true, google: true }, loadedAt: Date.now(),
   member: { card: { cardCode: 'COFFEE-CARD', availableLoyaltyPoints: 11 }, program: { pointsProgram: { mode: 'points', milestones } },
@@ -46,6 +46,10 @@ const memberPage = renderToStaticMarkup(React.createElement(RastMemberCard, {
 assert(memberPage.includes('/api/wallet/apple/COFFEE-CARD') && memberPage.includes('/api/wallet/google/COFFEE-CARD'));
 assert(memberPage.includes('مكافآت الأختام السابقة') && memberPage.includes('OLD-VOUCHER'));
 assert(memberPage.includes('باقي 189 نقطة') && !memberPage.includes('متاحة للاستبدال'));
+const credits = renderToStaticMarkup(React.createElement(PointsRewardPath, {
+  language: 'en', balance: 101, milestones, credit: { valueSar: 0.25, minPoints: 10, maxPoints: 100 },
+}));
+assert(credits.includes('25.25 SAR') && credits.includes('10 to 100') && !credits.includes('قهوة'));
 for (const [balance, affordable, remaining] of [[0, 0, 200], [211, 1, 289], [11, 0, 189], [625, 2, 0]]) {
   const markup = renderToStaticMarkup(React.createElement(PointsRewardPath, { balance, milestones }));
   assert(markup.includes(`<bdi>${balance}</bdi>`), 'The card shows the real balance, including zero or above its last threshold');
@@ -106,7 +110,7 @@ assert(!html.includes('#F6BE18') && html.includes('--card-background:#4a281d'));
 let opening=false;
 const enrollmentStubs={...uiStubs,
   react:{...React,useState:value=>[value==='details'?'done':value,()=>{}],useTransition:()=>[opening,()=>{}]},
-  'next/navigation':{useRouter:()=>({refresh:()=>assert.fail('SSR must not issue a refresh')})},
+  'next/navigation':{usePathname:()=>'/loyalty/signup',useSearchParams:()=>new URLSearchParams(),useRouter:()=>({refresh:()=>assert.fail('SSR must not issue a refresh')})},
   '@/app/actions/loyalty-experience':{},
 };
 const {RastEnrollment}=load('components/rast-loyalty/rast-enrollment.tsx',enrollmentStubs);

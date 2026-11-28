@@ -1,6 +1,7 @@
 import { LoyaltyLanguageLink } from "@/components/rast-loyalty/loyalty-language-link";
 import type { LoyaltyLanguage } from "@/lib/loyalty/customer-language";
 import type { LoyaltyCardProgram } from "@/lib/data/loyalty-cards";
+import { pointsCreditTerms } from "@/lib/loyalty/points-program";
 import Image from "next/image";
 import { ArrowUpLeft, Gift, ScanLine, ShieldCheck } from "lucide-react";
 import type { LoyaltyIdentity } from "@/lib/loyalty/experience-types";
@@ -15,7 +16,8 @@ type Props = { language?: LoyaltyLanguage; identity: LoyaltyIdentity; program: P
 export function LoyaltyQrLanding({ language = "ar", identity, program, signupUrl }: Props) {
   const en = language === "en";
   const points = program.pointsProgram?.mode === "points" ? program.pointsProgram : null;
-  const reward = points?.milestones[0]?.reward || program.rewardName;
+  const credit = points?.credit;
+  const reward = credit ? (en ? "Invoice discount" : "خصم من الفاتورة") : points?.milestones[0]?.reward || program.rewardName;
   const plant = brandStampArtwork(identity.slug);
   const logo = identity.logoDisplayUrl || identity.logoUrl;
   return <main className={s.page} style={loyaltyTheme(identity)} lang={language} dir={en ? "ltr" : "rtl"} data-botanical={Boolean(plant)}>
@@ -29,8 +31,8 @@ export function LoyaltyQrLanding({ language = "ar", identity, program, signupUrl
       <div className={s.story}>
         <span className={s.eyebrow}><Gift size={17} aria-hidden="true" />{en ? "Earn rewards with us" : "مكانك معنا له مكافأة"}</span>
         <h1 id="loyalty-title">{en ? "Every visit counts" : "زياراتك تكبر"}<span>{en ? "Get closer to your reward" : "ومكافأتك تقرّب"}</span></h1>
-        <p>{points ? (en ? "Earn points on purchases and redeem them for rewards" : "اجمع نقاطًا على مشترياتك واستبدلها بمكافآت") : <>{en ? "Collect" : "اجمع"} <strong>{program.purchasesRequired} {en ? "stamps" : "أختام"}</strong> {en ? "to earn your reward" : "واستمتع بمكافأتك"}</>}</p>
-        <div className={s.reward}>{logo && <Image src={plant ? "/together/logo.webp" : logo} alt={en ? `${identity.name} logo` : `شعار ${identity.name}`} width={48} height={48} unoptimized />}<div><span>{en ? "Your next reward" : "مكافأتك القادمة"}</span><strong>{reward}</strong></div></div>
+        <p>{credit ? pointsCreditTerms(credit, language) : points ? (en ? "Earn points on purchases and redeem them for rewards" : "اجمع نقاطًا على مشترياتك واستبدلها بمكافآت") : <>{en ? "Collect" : "اجمع"} <strong>{program.purchasesRequired} {en ? "stamps" : "أختام"}</strong> {en ? "to earn your reward" : "واستمتع بمكافأتك"}</>}</p>
+        <div className={s.reward}>{logo && <Image src={plant ? "/together/logo.webp" : logo} alt={en ? `${identity.name} logo` : `شعار ${identity.name}`} width={48} height={48} unoptimized />}<div><span>{credit ? (en ? "Redeem points for" : "استبدل نقاطك مقابل") : en ? "Your next reward" : "مكافأتك القادمة"}</span><strong>{reward}</strong></div></div>
       </div>
       <div className={s.scan}>
         <div className={s.qrFrame}><RastQrCode value={signupUrl} label={en ? `${identity.name} loyalty signup code` : `رمز التسجيل في ولاء ${identity.name}`} /></div>
@@ -40,7 +42,7 @@ export function LoyaltyQrLanding({ language = "ar", identity, program, signupUrl
         <span className={s.sameDevice}>{en ? "On your phone? Tap the button to open your card" : "تتصفح من جوالك؟ افتح البطاقة مباشرة من الزر"}</span>
       </div>
       <footer className={s.footer}><ShieldCheck size={16} aria-hidden="true" /><span>{en ? "Use your name and mobile number to open your card" : "أضف اسمك ورقم جوالك لتكون بطاقتك معك"}</span></footer>
-      {program.terms && <details className={s.terms}><summary>{en ? "Reward terms" : "شروط الحصول على المكافأة"}</summary><p>{program.terms}</p></details>}
+      {!credit && program.terms && <details className={s.terms}><summary>{en ? "Reward terms" : "شروط الحصول على المكافأة"}</summary><p>{program.terms}</p></details>}
     </section>
     <span className={s.powered}>{en ? "Powered by Branda" : "بواسطة برندة"}</span>
   </main>;

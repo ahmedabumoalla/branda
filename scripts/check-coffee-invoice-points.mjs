@@ -88,6 +88,9 @@ try {
   await db.exec(await migration("20261121221223_coffee_invoice_points.sql"));
   await db.exec(await migration("20261121234500_universal_loyalty_points.sql"));
   await db.exec(await migration("20261122100400_loyalty_points_settings_conflict.sql"));
+  const directory = await migration("20261122103000_loyalty_customer_totals.sql");
+  await db.exec(directory.slice(directory.indexOf("CREATE FUNCTION brand_finance_private.loyalty_customer_balance"), directory.indexOf("REVOKE ALL")));
+  await db.exec(await migration("20261128234000_loyalty_invoice_credit.sql"));
   await db.exec("set check_function_bodies=on");
   // Exercise the ledger guards even when an older environment grants direct writes.
   await db.exec("grant select,update on loyalty_cards,cafe_loyalty_programs to authenticated");
@@ -207,6 +210,47 @@ try {
   assert.deepEqual(attempts.map(a=>a.ok).sort(),[false,true]);
   assert.equal((await options()).pointsBalance,11);
   assert.equal(await scalar("select count(*)::int from customer_reward_redemptions"),4);
+  const terms = {valueSar:0.25,minPoints:2,maxPoints:10};
+  const setCredit = (config, expected=null) => db.query("select save_loyalty_points_terms($1,'points',2,1,$2,$3,$4)",
+    [demo,JSON.stringify(tiers),expected && JSON.stringify(expected),config && JSON.stringify(config)]);
+  const debit = (cost, invoice=10, rate=.25, id=randomUUID(), balance=11) =>
+    scalar("select redeem_loyalty_invoice_credit('session','CARD',$1,$2,$3,$4,$5)",[id,cost,invoice,rate,balance]);
+  await assert.rejects(()=>setCredit({...terms,maxPoints:1}));
+  await db.exec("set role authenticated");
+  await assert.rejects(()=>db.query("update cafe_loyalty_programs set points_credit=$1 where cafe_id=$2",[JSON.stringify(terms),demo]),{code:"42501"});
+  await setCredit(terms);
+  await assert.rejects(()=>debit(4),{code:"42501"});
+  await db.exec("reset role");
+  assert.deepEqual((await options()).credit,terms);
+  assert.deepEqual((await options()).affordableRewards,[]);
+  await assert.rejects(()=>save("points"),{code:"PT409"});
+  assert.equal((await spend(200,"Coffee")).errorCode,"points_reward_changed");
+  assert.equal((await debit(4,1,.50)).errorCode,"points_terms_changed");
+  assert.equal((await debit(1)).errorCode,"points_credit_limit");
+  assert.equal((await debit(11)).errorCode,"points_credit_limit");
+  assert.equal((await debit(8,1)).errorCode,"discount_exceeds_invoice");
+  assert.equal((await debit(4,1,.25,randomUUID(),99)).errorCode,"points_balance_changed");
+  await db.exec("set test.denied='loyalty.redeem'");
+  await assert.rejects(()=>debit(4),{code:"42501"});
+  await db.exec("set test.denied=''; set test.approval='pending'");
+  const creditId=randomUUID();
+  assert.equal((await debit(4,2,.25,creditId)).status,"approval_pending");
+  await db.exec("set test.approval='approved'");
+  const receipt=await debit(4,2,.25,creditId);
+  assert.deepEqual([receipt.pointsSpent,receipt.discountSar,receipt.remainingSar,receipt.pointsBalance],[4,1,1,7]);
+  assert.equal((await debit(4,2,.25,creditId)).replayed,true);
+  await assert.rejects(()=>debit(4,3,.25,creditId),/conflict/);
+  assert.equal((await debit(8,3,.25,randomUUID(),7)).errorCode,"insufficient_points");
+  const races=await Promise.all([debit(7,1.75,.25,randomUUID(),7),debit(7,1.75,.25,randomUUID(),7)]);
+  assert.equal(races.filter(x=>x.ok).length,1);
+  assert.equal(races.find(x=>x.ok).remainingSar,0);
+  assert.equal((await options()).pointsBalance,0);
+  assert.equal(await scalar("select (metadata->>'discountSar')::float8 from customer_reward_instances where metadata->>'requestId'=$1",[creditId]),1);
+  await setCredit(null);
+  assert.equal((await debit(4,2,.25,creditId)).replayed,true);
+  assert.equal((await debit(4)).errorCode,"points_terms_changed");
+  assert.deepEqual(await scalar("select points_milestones from cafe_loyalty_programs where cafe_id=$1",[demo]),tiers);
+  console.log("Invoice credit: limits, unchanged rewards, stale terms, authorization, approval, partial/full invoice, exact receipt, concurrency and replay passed");
   await db.exec("update cafe_cashiers set active=false");
   await assert.rejects(() => earn(6,later),{code:"42501"});
   console.log("Coffee invoice points: earning, affordable rewards, 211-200=11, repeated redemption, insufficient balance, replay, approval and stamp isolation passed");

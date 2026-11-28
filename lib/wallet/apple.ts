@@ -1,4 +1,5 @@
 import "server-only";
+import { pointsCreditTerms, pointsCreditValue } from "@/lib/loyalty/points-program";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import sharp from "sharp";
 import { PKPass, PassType } from "passkit-generator";
@@ -80,16 +81,21 @@ export async function issueApplePass(member: WalletMember, options: { standalone
   const points = member.program.pointsProgram;
   if (points?.mode === "points") {
     const balance = member.card.availableLoyaltyPoints ?? 0;
-    const next = nextPointsReward(points.milestones, balance);
-    const affordable = points.milestones.findLast(tier => tier.points <= balance);
     style.headerFields.push({ key: "points", label: en ? "Points balance" : "رصيد النقاط", value: balance, changeMessage: en ? "Your points balance is now %@" : "رصيد نقاطك الآن %@" });
-    if (affordable) {
-      style.secondaryFields.push({ key: "availableReward", label: en ? "Ready to redeem" : "متاحة للاستبدال", value: affordable.reward });
-      style.auxiliaryFields.push({ key: "redemptionCost", label: en ? "Redemption cost" : "تكلفة الاستبدال", value: en ? `${affordable.points} points` : `${affordable.points} نقطة` });
+    if (points.credit) {
+      style.secondaryFields.push({ key: "creditValue", label: en ? "Balance value" : "قيمة الرصيد", value: pointsCreditValue(points.credit, balance, member.language) });
+      style.backFields.push({ key: "creditTerms", label: en ? "Invoice discount" : "خصم من الفاتورة", value: pointsCreditTerms(points.credit, member.language) });
+    } else {
+      const next = nextPointsReward(points.milestones, balance);
+      const affordable = points.milestones.findLast(tier => tier.points <= balance);
+      if (affordable) {
+        style.secondaryFields.push({ key: "availableReward", label: en ? "Ready to redeem" : "متاحة للاستبدال", value: affordable.reward });
+        style.auxiliaryFields.push({ key: "redemptionCost", label: en ? "Redemption cost" : "تكلفة الاستبدال", value: en ? `${affordable.points} points` : `${affordable.points} نقطة` });
+      }
+      if (next) style.secondaryFields.push({ key: "nextReward", label: en ? "Next reward" : "المكافأة القادمة", value: next.reward });
+      if (next) style.auxiliaryFields.push({ key: "pointsRemaining", label: en ? "Points to go" : "نقاط متبقية", value: next.points - balance });
+      style.backFields.push({ key: "rewardPath", label: en ? "Reward milestones" : "مسار المكافآت", value: describePointsRewards(points.milestones, balance, member.language) });
     }
-    if (next) style.secondaryFields.push({ key: "nextReward", label: en ? "Next reward" : "المكافأة القادمة", value: next.reward });
-    if (next) style.auxiliaryFields.push({ key: "pointsRemaining", label: en ? "Points to go" : "نقاط متبقية", value: next.points - balance });
-    style.backFields.push({ key: "rewardPath", label: en ? "Reward milestones" : "مسار المكافآت", value: describePointsRewards(points.milestones, balance, member.language) });
     if (member.card.availableRewards > 0) style.backFields.push({ key: "vouchers", label: en ? "Available reward vouchers" : "قسائم المكافآت المتاحة", value: member.card.availableRewards });
   } else {
     style.headerFields.push({ key: "stamps", label: member.program.stampLabel, value: `${member.card.stampsInCycle} / ${member.program.purchasesRequired}`, changeMessage: en ? "Your stamp balance is now %@" : "رصيد الأختام الآن %@" });

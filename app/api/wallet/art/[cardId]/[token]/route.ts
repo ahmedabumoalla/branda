@@ -18,8 +18,9 @@ export async function GET(request: Request, context: Context) {
     const points = member.program.pointsProgram;
     let artworkMember = member;
     if (points?.mode === "points" && new URL(request.url).searchParams.get("lang") === "en") {
-      const translate = await englishLoyaltyCopy(points.milestones.map(tier => tier.reward));
-      const milestones = points.milestones.map(tier => ({ ...tier, reward: translate(tier.reward) }));
+      const visible = points.credit ? [] : points.milestones;
+      const translate = await englishLoyaltyCopy(visible.map(tier => tier.reward));
+      const milestones = visible.map(tier => ({ ...tier, reward: translate(tier.reward) }));
       artworkMember = { ...member, language: "en", program: { ...member.program, pointsProgram: { ...points, milestones } } };
     }
     const image = await walletStampArtwork(artworkMember);

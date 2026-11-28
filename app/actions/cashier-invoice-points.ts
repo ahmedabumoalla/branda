@@ -55,7 +55,7 @@ export async function inspectPointsCardAction(scope: Scope, identifier: string) 
     createAdminClient().rpc("get_loyalty_points_options", { p_session_token: session.token, p_card_code: code }),
   ]);
   if (options.error || options.data?.ok !== true) throw new Error("تعذر قراءة رصيد البطاقة");
-  const current = z.object({ pointsBalance: z.number().int().nonnegative(), affordableRewards }).parse(options.data);
+  const current = z.object({ pointsBalance: z.number().int().nonnegative(), affordableRewards, credit: z.object({ valueSar: z.number().positive(), minPoints: z.number().int().positive(), maxPoints: z.number().int().positive() }).nullish() }).parse(options.data);
   return { code, customerName: card.customerName, ...current };
 }
 
@@ -110,4 +110,28 @@ export async function redeemCashierPointsAction(input: z.infer<typeof redemption
   refreshWallet(result.cardCode);
   return { ok: true as const, pointsSpent: result.pointsSpent, pointsBalance: result.pointsBalance, reward: result.reward,
     replayed: result.replayed === true, affordableRewards: result.affordableRewards };
+}
+
+const invoiceSpend = redemption.omit({ reward: true }).extend({
+  invoiceHalalas: z.number().int().min(1).max(100_000_000),
+  valueSar: z.number().min(0.01).max(1_000_000).multipleOf(0.01),
+}).strict();
+
+export async function redeemCashierInvoiceCreditAction(input: z.infer<typeof invoiceSpend>) {
+  const parsed = invoiceSpend.parse(input);
+  const session = await pointsSession(parsed.scope);
+  const { data, error } = await createAdminClient().rpc("redeem_loyalty_invoice_credit", {
+    p_session_token: session.token, p_card_code: parsed.cardCode, p_request_id: parsed.requestId,
+    p_cost: parsed.cost, p_invoice_sar: parsed.invoiceHalalas / 100, p_value_sar: parsed.valueSar,
+    p_expected_balance: parsed.expectedBalance,
+  });
+  if (error?.message?.includes("Scan request conflict")) return { ok: false as const, reason: "request_conflict" };
+  if (error) throw new Error("تعذر تأكيد خصم النقاط");
+  if (data?.ok === false) return { ok: false as const, reason: String(data.errorCode ?? data.status) };
+  const receipt = z.object({ ok: z.literal(true), status: z.literal("points_redeemed"), cardCode,
+    pointsSpent: z.number().int().positive(), pointsBalance: z.number().int().nonnegative(), reward: z.string(),
+    discountSar: z.number().positive(), remainingSar: z.number().nonnegative(), replayed: z.boolean().optional(),
+  }).parse(data);
+  refreshWallet(receipt.cardCode);
+  return { ...receipt, replayed: receipt.replayed === true };
 }

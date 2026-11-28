@@ -4,7 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import type { useInvoicePointsOutbox } from "./use-invoice-points-outbox";
 import { useCashierLanguage } from "@/components/cashier/cashier-language";
 import type { PointsProgram } from "@/lib/loyalty/points-program";
-import { normalizeLoyaltyDigits } from "@/lib/loyalty/read-identifier";
+import { invoiceHalalas } from "@/lib/loyalty/invoice-amount";
 import { RastCameraScanner } from "./rast-camera-scanner";
 import styles from "./rast-cashier.module.css";
 
@@ -45,14 +45,6 @@ export function InvoicePointsHistory({ queue }: { queue: Queue }) {
   </section>;
 }
 const field = "min-h-11 w-full min-w-0 rounded-xl border border-[var(--cashier-ink)]/30 bg-white px-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2";
-
-function invoiceHalalas(input: string) {
-  const value = normalizeLoyaltyDigits(input).replace("٫", ".");
-  if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(value)) return 0;
-  const [riyals, fraction = ""] = value.split(".");
-  const amount = Number(riyals) * 100 + Number(fraction.padEnd(2, "0"));
-  return amount <= 100_000_000 ? amount : 0;
-}
 
 export function CashierInvoicePoints({ queue, program }: { queue: Queue; program: PointsProgram }) {
   const { t, locale } = useCashierLanguage();

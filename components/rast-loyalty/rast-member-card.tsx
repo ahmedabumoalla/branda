@@ -75,7 +75,7 @@ export function RastMemberCard({ language = "ar", identity, member, walletAvaila
       <div className={s.memberIntro}>
         <span className={s.eyebrow}>{en ? loyaltyText(identity.name, language) : `أنت من ${loyaltyCommunityName(identity)}`}</span>
         <h1>{en ? "Welcome back" : "يا هلا برجعتك"} <span className={s.memberName}><bdi>{member.card.customerName}</bdi></span></h1>
-        <p className={s.intro}>{en ? (points ? `${balance} points` : member.rewards.length ? "Your reward is ready to redeem" : `${remaining} ${remaining === 1 ? "stamp" : "stamps"} to your next reward`) : points ? pointsProgressText(points.milestones, balance) : member.rewards.length ? "لك مكافأة بانتظارك خلّ زيارتك الجاية أحلى" : remaining === 1 ? "باقي ختم واحد ومكافأتك تنتظرك" : `باقي ${remaining} أختام على مكافأتك نشوفك على خير`}</p>
+        <p className={s.intro}>{points?.credit ? (en ? "Use your points for an invoice discount" : "استخدم نقاطك للخصم من الفاتورة") : en ? (points ? `${balance} points` : member.rewards.length ? "Your reward is ready to redeem" : `${remaining} ${remaining === 1 ? "stamp" : "stamps"} to your next reward`) : points ? pointsProgressText(points.milestones, balance) : member.rewards.length ? "لك مكافأة بانتظارك خلّ زيارتك الجاية أحلى" : remaining === 1 ? "باقي ختم واحد ومكافأتك تنتظرك" : `باقي ${remaining} أختام على مكافأتك نشوفك على خير`}</p>
         <div className={s.walletSection}>
           <h2>{en ? "Add your loyalty card" : identity.slug === "taza" ? "حمّل بطاقة الولاء من هنا" : "خلّ بطاقتك قريبة"}</h2><p>{en ? "Save your card to your mobile wallet and show it to the cashier" : identity.slug === "taza" ? "اضغط على محفظة جوالك بالأسفل ثم اختر إضافة لحفظ بطاقتك واعرضها عند الكاشير في كل زيارة" : "أضفها لمحفظة جوالك واعرضها عند الكاشير"}</p>
           <div className={s.walletButtons}>
@@ -88,7 +88,7 @@ export function RastMemberCard({ language = "ar", identity, member, walletAvaila
       </div>
       <div className={s.memberCardColumn}>
         {points ? <>
-          <PointsRewardPath language={language} balance={balance} milestones={points.milestones} />
+          <PointsRewardPath language={language} balance={balance} credit={points.credit} milestones={points.milestones} />
           <div className={`${s.memberQr} ${s.pointsQr}`}><RastQrCode value={member.card.cardCode} label={en ? "Your code to earn and redeem points at the checkout" : "رمز بطاقتك لجمع النقاط واستبدالها عند الكاشير"} /><div><strong>{en ? "Show your card at the checkout" : "اعرض بطاقتك للكاشير"}</strong><p>{en ? "Earn points on your purchase or spend them on a reward" : "اجمع نقاط الفاتورة أو اختر مكافأة لخصم تكلفتها من رصيدك"}</p><span dir="ltr">{member.card.displayNumber || member.card.cardCode}</span></div></div>
         </> : <RastStampCard language={language} identity={identity} customerName={member.card.customerName} stamps={member.card.stampsInCycle} required={member.program.purchasesRequired} rewardName={member.program.rewardName} cardCode={member.card.cardCode} displayNumber={member.card.displayNumber} stampStyle={member.program.stampStyle} />}
         {(!points || member.rewards.length > 0) && <section className={s.rewards} aria-labelledby="rast-rewards-title">
