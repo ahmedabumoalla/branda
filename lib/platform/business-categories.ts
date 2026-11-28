@@ -15,7 +15,7 @@ export type BusinessCategoryId =
   | "furniture"
   | "events_conferences";
 
-export const AVAILABLE_BUSINESS_CATEGORY_IDS = ["cafes_coffee", "restaurants", "butcher_shops", "hair_salons", "gifts_flowers", "retail_stores", "car_washes"] as const;
+export const AVAILABLE_BUSINESS_CATEGORY_IDS = ["cafes_coffee", "restaurants", "butcher_shops", "hair_salons", "gifts_flowers", "retail_stores", "car_washes", "massage_centers"] as const;
 export const SELF_SIGNUP_CATEGORIES = [...AVAILABLE_BUSINESS_CATEGORY_IDS, "other"] as const;
 
 export const BUSINESS_CATEGORIES: {
@@ -29,7 +29,7 @@ export const BUSINESS_CATEGORIES: {
   { id: "restaurants", label: "مطاعم", available: true, dashboardPath: "/dashboard", icon: "Utensils" },
   { id: "butcher_shops", label: "ملحمة", available: true, dashboardPath: "/dashboard", icon: "Beef" },
   { id: "car_washes", label: "مغاسل سيارات", available: true, dashboardPath: "/dashboard", icon: "Car" },
-  { id: "massage_centers", label: "مراكز مساج", available: false, dashboardPath: null, icon: "Sparkles" },
+  { id: "massage_centers", label: "مراكز المساج والعناية الشخصية", available: true, dashboardPath: "/dashboard", icon: "Sparkles" },
   { id: "beauty_centers", label: "مراكز تجميل", available: false, dashboardPath: null, icon: "Scissors" },
   { id: "hair_salons", label: "صالونات الحلاقة الرجالية", available: true, dashboardPath: "/dashboard", icon: "Scissors" },
   { id: "gifts_flowers", label: "متاجر الهدايا والورود", available: true, dashboardPath: "/dashboard", icon: "Flower2" },

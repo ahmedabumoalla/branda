@@ -1,11 +1,12 @@
 import type { BusinessCategoryId } from "@/lib/platform/business-categories";
 
-export type BusinessKind = "cafe" | "restaurant" | "butcher" | "barbershop" | "events" | "gifts" | "clothing" | "retail" | "car_wash" | "other";
+export type BusinessKind = "cafe" | "restaurant" | "butcher" | "barbershop" | "events" | "gifts" | "clothing" | "retail" | "car_wash" | "spa" | "other";
 
 export function resolveBusinessKind(
   category?: string | null
 ): BusinessKind {
   if (category === "car_washes") return "car_wash";
+  if (category === "massage_centers") return "spa";
   if (category === "other") return "other";
   if (category === "hair_salons") return "barbershop";
   if (category === "clothing_stores") return "clothing";
@@ -123,6 +124,11 @@ const eventsCopy: BusinessCopy = {
 
 export function getBusinessCopy(category?: string | null): BusinessCopy {
   const kind = resolveBusinessKind(category);
+  if (kind === "spa") return {
+    kind, categoryId: "massage_centers", brandNoun: "مركز مساج وعناية شخصية", casualNoun: "مركز", pageNoun: "صفحة المركز",
+    itemSingular: "خدمة", itemPlural: "الخدمات", menuSearchPlaceholder: "ابحث عن خدمة",
+    freeRewardName: "جلسة مجانية", loyaltyUnitSingular: "زيارة", loyaltyUnitPlural: "زيارات", loyaltyUnitLit: "زيارات مضيئة",
+  };
   if (kind === "car_wash" || kind === "other") {
     const wash = kind === "car_wash";
     return {
