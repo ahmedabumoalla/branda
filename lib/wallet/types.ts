@@ -14,6 +14,7 @@ export type WalletMember = {
   bannerUrl?: string | null;
   /** undefined keeps the legacy single location; [] explicitly clears locations */
   branchLocations?: WalletBranchLocation[];
+  privateNotice?: string;
   walletLinks?: WalletLink[];
   experience: {
     rewardValidityDays: number;

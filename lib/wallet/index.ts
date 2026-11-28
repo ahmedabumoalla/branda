@@ -3,8 +3,9 @@ import { brandAllowsNewWork } from '@/lib/data/account-cancellation';
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getWalletReadiness } from "./config";
 import { issueApplePass as generateApplePass, pushAppleDevice } from "./apple";
-import { issueGoogleSaveUrl as generateGoogleSaveUrl, updateGooglePass, notifyGoogleBrand } from "./google";
+import { issueGoogleSaveUrl as generateGoogleSaveUrl, updateGooglePass, notifyGoogleBrand, notifyGoogleCard } from "./google";
 import type { WalletMember, WalletDeliveryResult } from "./types";
+import { withPrivateNotice } from "./private-pass";
 import { walletInLanguage } from "./language";
 import { appleUpdateTag } from "./update-tags";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
@@ -28,7 +29,7 @@ async function trackIssuedPass(member: WalletMember, provider: "apple" | "google
 
 export async function issueApplePass(member: WalletMember) {
   if (!await brandAllowsNewWork(member.card.cafeId)) throw new Error('BRAND_ARCHIVED');
-  const pass = await generateApplePass(member);
+  const pass = await generateApplePass(await withPrivateNotice(member));
   await trackIssuedPass(member, "apple");
   return pass;
 }
@@ -178,6 +179,54 @@ export async function syncWalletCardByCode(code: string) {
   return result;
 }
 
+type PrivateNoticeJob = {
+  id: string; cafe_id: string; card_id: string; private_customer_id: string;
+  title: string; body: string; attempts: number; delivery_state?: unknown;
+};
+
+async function deliverPrivateNotice(job: PrivateNoticeJob) {
+  if (!job.card_id || !job.private_customer_id) throw new Error("wallet_private_target_missing");
+  const result = skipped();
+  const db = createAdminClient();
+  const { data: target, error } = await db.from("loyalty_cards")
+    .select("card_code,customer_profiles!loyalty_cards_customer_same_cafe!inner(status,blocked_at)")
+    .eq("id", job.card_id).eq("cafe_id", job.cafe_id).eq("customer_profile_id", job.private_customer_id)
+    .eq("status", "active").eq("customer_profiles.status", "active").is("customer_profiles.blocked_at", null).maybeSingle();
+  if (error) throw new Error("wallet_private_target_unavailable");
+  if (!target || !await brandAllowsNewWork(job.cafe_id)) return result;
+  const { loadWalletMemberByCode } = await import("@/lib/data/loyalty-experience");
+  const member = await loadWalletMemberByCode(target.card_code);
+  if (!member || member.card.id !== job.card_id || member.card.cafeId !== job.cafe_id) return result;
+  const { data: passes, error: passError } = await db.from("wallet_passes").select("provider")
+    .eq("card_id", job.card_id).eq("cafe_id", job.cafe_id);
+  if (passError) throw new Error("wallet_tracking_unavailable");
+  const previous = job.delivery_state as Partial<WalletDeliveryResult> | undefined;
+  if (previous?.google?.status === "accepted") result.google = previous.google;
+  else if (member.program.googleWalletEnabled && passes?.some(pass => pass.provider === "google")) {
+    try {
+      await notifyGoogleCard(member, job.title, job.body, job.id);
+      result.google = { status: "accepted", count: 1 };
+    } catch (error) { result.google = providerFailed(error); }
+  }
+  if (previous?.apple?.status === "accepted") result.apple = previous.apple;
+  else if (member.program.appleWalletEnabled && passes?.some(pass => pass.provider === "apple")) {
+    try {
+      const pushed = await pushRegistrations(job.cafe_id, job.card_id);
+      result.apple = { status: pushed.status, count: pushed.count };
+    } catch (error) { result.apple = providerFailed(error); }
+  }
+  return result;
+}
+
+export async function dispatchPrivateNotice(cafeId: string, cardId: string, jobId: string) {
+  const { data: job, error } = await createAdminClient().from("wallet_notification_jobs")
+    .update({ status: "processing", attempts: 1, claimed_at: new Date().toISOString() })
+    .eq("id", jobId).eq("cafe_id", cafeId).eq("card_id", cardId).eq("kind", "private_message")
+    .eq("status", "pending").eq("attempts", 0).select().maybeSingle();
+  if (error) throw new Error("wallet_job_unavailable");
+  if (job) await finishJob(job.id, await deliverPrivateNotice(job), job.attempts);
+}
+
 async function deliverBrandMessage(cafeId: string, title: string, body: string, messageId: string, previous?: WalletDeliveryResult) {
   const result = skipped();
   if (!await brandAllowsNewWork(cafeId)) return result;
@@ -249,7 +298,8 @@ export async function retryWalletNotificationJobs(limit = 10, cardIds?: string[]
     const state = job.delivery_state && typeof job.delivery_state === "object" ? job.delivery_state as WalletDeliveryResult : undefined;
     try {
       if (job.kind === "message") result = await deliverBrandMessage(job.cafe_id, job.title ?? "", job.body ?? "", job.id, state);
-      else if (job.card_id) {
+      else if (job.kind === "private_message") result = await deliverPrivateNotice(job);
+      else if (job.kind === "sync" && job.card_id) {
         const { data: card, error: cardError } = await db.from("loyalty_cards").select("card_code").eq("id", job.card_id).eq("cafe_id", job.cafe_id).maybeSingle();
         if (cardError) throw new Error("wallet_card_unavailable");
         const member = card ? await loadWalletMemberByCode(card.card_code) : null;

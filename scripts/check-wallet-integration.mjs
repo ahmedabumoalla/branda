@@ -255,6 +255,10 @@ try {
   assert.notDeepEqual(denseMap, await art.walletStampArtwork(renamed, 1, true), "A custom reward rename must redraw its own map label");
   assert(sampleApple.signature.length && !sampleFields.webServiceURL && !sampleFields.authenticationToken);
   assert.equal(sampleFields.storeCard.headerFields[0].value, 211);
+  const privateText = "Only this customer";
+  const privatePass = JSON.parse(unpackStoredZip(await apple.issueApplePass({ ...member, privateNotice: privateText }))["pass.json"]);
+  assert(privatePass.storeCard.backFields.some(f => f.key === "offer" && f.changeMessage === "%@" && f.value.includes(privateText)));
+  assert(!JSON.stringify(pass).includes(privateText));
   const sampleCalls = calls.length;
   const sampleToken = google.googleCoffeeSampleSaveUrl(demoMember).split("/save/")[1].split(".");
   assert(verify("RSA-SHA256", Buffer.from(sampleToken.slice(0, 2).join(".")), publicKey, Buffer.from(sampleToken[2], "base64url")));
@@ -303,6 +307,14 @@ try {
   await google.notifyGoogleBrand(member.card.cafeId, "Offer", "Coffee", "job-one");
   await google.notifyGoogleBrand(member.card.cafeId, "Offer", "Coffee", "job-one");
   assert.equal(calls.filter(([url]) => url.endsWith("/addMessage")).length, 1, "Retry reads existing ID to avoid repeat notifications");
+  const privateStart = calls.length;
+  await google.notifyGoogleCard(member, "Private", privateText, "private-one");
+  await google.notifyGoogleCard(member, "Private", privateText, "private-one");
+  const targetUrl = "/loyaltyObject/" + payload.googleObjectId(process.env.GOOGLE_WALLET_ISSUER_ID, member);
+  assert(calls.slice(privateStart).every(([url]) => url.endsWith(targetUrl) || url.endsWith(targetUrl + "/addMessage")));
+  assert.equal(calls.slice(privateStart).filter(([url]) => url.endsWith("/addMessage")).length, 1);
+  assert(![...stored].some(([url, value]) => !url.endsWith(targetUrl) && JSON.stringify(value).includes(privateText)));
+
   globalThis.fetch = async () => new Response(null, { status: 403 });
   await assert.rejects(google.issueGoogleSaveUrl(member), /google_wallet_update_403/);
   let snapshotReads = 0;

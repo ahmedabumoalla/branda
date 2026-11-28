@@ -39,7 +39,7 @@ const member = { cafeSlug: "rast", card: { id: "card-test", cardCode: "TEST_CARD
 function queryFor(run) {
   const state = { filters: [] };
   const query = {};
-  for (const method of ["select", "eq", "neq", "in", "gt", "lte", "or", "order", "range", "limit", "update", "insert", "upsert", "delete", "maybeSingle"]) {
+  for (const method of ["select", "eq", "is", "neq", "in", "gt", "lte", "or", "order", "range", "limit", "update", "insert", "upsert", "delete", "maybeSingle"]) {
     query[method] = (...args) => { state.filters.push([method, ...args]); if (["update", "insert", "upsert"].includes(method)) state[method] = args[0]; return query; };
   }
   query.then = (resolve, reject) => Promise.resolve(run(state)).then(resolve, reject);
@@ -68,9 +68,13 @@ for (const tag of [tags.appleUpdateTag(timestamp), timestamp, encodeURIComponent
 let dbCalls = 0, generated = 0;
 const steps = [], writes = [];
 const service = load("lib/wallet/webservice.ts", { ...baseStubs,
-  "./apple": { ...baseStubs["./apple"], issueApplePass: async () => { generated++; return Buffer.from("signed-test-bundle"); } },
+  "./apple": { ...baseStubs["./apple"], issueApplePass: async scoped => { assert.equal(scoped.privateNotice, "private fixture"); generated++; return Buffer.from("signed-test-bundle"); } },
   "@/lib/data/loyalty-experience": { loadWalletMemberByCode: async () => { steps.push("snapshot"); return member; } },
-  "@/lib/supabase/admin": { createAdminClient: () => { dbCalls++; return { from: () => queryFor(state => {
+  "@/lib/supabase/admin": { createAdminClient: () => { dbCalls++; return { rpc: async (name, args) => {
+    assert.equal(name, "latest_private_wallet_notice");
+    assert.deepEqual(args, { p_cafe: member.card.cafeId, p_card: member.card.id });
+    return { data: "private fixture" };
+  }, from: () => queryFor(state => {
     if (state.update) writes.push(state); else steps.push("version");
     return { data: { card_id: member.card.id, updated_at: timestamp } };
   }) }; } },
@@ -96,6 +100,44 @@ for (const existing of [false, true]) {
   const registration = new Request("https://wallet.example.test", { method: "POST", headers: { authorization: "ApplePass test" }, body: JSON.stringify({ pushToken: "a".repeat(64) }) });
   assert.equal((await registrationService.registerAppleDevice(registration, "registered-device-123", "pass.test", member.card.cardCode)).status, existing ? 200 : 201);
   assert.equal(queued, existing ? 0 : 1, "New installation queues a reconciliation without duplicate registration pushes");
+}
+
+{
+  const job = { id: "job-private", cafe_id: member.card.cafeId, card_id: member.card.id, private_customer_id: "customer-one", kind: "private_message",
+    attempts: 1, title: "Private", body: "Only the selected card" };
+  const pushed = [], googleTargets = [];
+  let delivery;
+  const worker = load("lib/wallet/index.ts", {
+    ...baseStubs,
+    "@/lib/data/account-cancellation": { brandAllowsNewWork: async () => true },
+    "@/lib/data/loyalty-experience": { loadWalletMemberByCode: async () => ({ ...member, program: { ...member.program, googleWalletEnabled: true } }) },
+    "./apple": { pushAppleDevice: async token => pushed.push(token) },
+    "./google": { notifyGoogleBrand: () => assert.fail("private message reached broadcast route"),
+      notifyGoogleCard: async target => googleTargets.push(target.card.id) },
+    "@/lib/supabase/admin": { createAdminClient: () => ({ from: table => queryFor(state => {
+      const has = (field, value) => state.filters.some(([op, key, val]) => op === "eq" && key === field && val === value);
+      if (table === "wallet_notification_jobs") {
+        assert(has("id", job.id));
+        if (state.update?.status === "processing") {
+          assert(has("kind", "private_message") && has("cafe_id", job.cafe_id) && has("card_id", job.card_id));
+          return { data: job };
+        }
+        delivery = state.update; return { data: null };
+      }
+      assert(has("cafe_id", job.cafe_id));
+      if (table === "loyalty_cards") {
+        assert(has("id", job.card_id) && has("customer_profile_id", job.private_customer_id));
+        return { data: { card_code: member.card.cardCode } };
+      }
+      assert(has("card_id", job.card_id));
+      if (table === "wallet_passes") return { data: [{provider:"google"}, {provider:"apple"}] };
+      if (table === "wallet_apple_registrations") return { data: [{ push_token: "target-device", card_id: job.card_id }] };
+      assert.fail("Unexpected table " + table);
+    }) }) },
+  });
+  await worker.dispatchPrivateNotice(job.cafe_id, job.card_id, job.id);
+  assert.deepEqual(googleTargets, [job.card_id]); assert.deepEqual(pushed, ["target-device"]);
+  assert.equal(delivery.status, "sent");
 }
 
 for (const scenario of ["accepted", "410", "no-response", "closed", "timeout"]) {

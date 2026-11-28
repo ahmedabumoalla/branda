@@ -145,3 +145,9 @@
   .history li { grid-template-columns: auto minmax(0, 1fr); }
   .history time { grid-column: 2; white-space: normal; }
 }
+
+.privateNotice { display: grid; gap: 12px; margin-block: 12px; }
+.privateNotice label { display: grid; gap: 5px; }
+.privateNotice input, .privateNotice textarea { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid var(--directory-line); border-radius: 10px; padding: 10px; color: inherit; background: var(--directory-paper); font: inherit; }
+.privateNotice textarea { resize: vertical; }
+.privateNotice button { justify-self: start; }

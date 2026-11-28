@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ArrowLeft, Ban, Cake, ChevronLeft, ChevronRight, Coins, Gift, History, Phone, Search, Stamp, UsersRound, X } from "lucide-react";
 import { loadLoyaltyCustomerDetailAction, loadLoyaltyCustomersAction, suspendLoyaltyCustomerCardAction } from "@/app/actions/loyalty-customers";
 import type { LoyaltyCustomerBalance, LoyaltyCustomerDetail, LoyaltyCustomerPage, LoyaltyCustomerRow, LoyaltyHistoryEntry } from "@/lib/loyalty/customer-directory-types";
+import { PrivateWalletNotice } from "./private-wallet-notice";
 import { CustomerCardMessage } from "./customer-card-message";
 import styles from "./customer-directory.module.css";
 
@@ -161,6 +162,7 @@ export function LoyaltyCustomerDetailDialog({ customer, onClose, downloadedOnly 
           {card.status === "suspended" ? <p role="status">بطاقة الولاء موقوفة</p> : <>
             {detail.canSuspendCards && <SuspendCard customerId={customer.id} cardId={card.id} onSuspended={() => setDetail(current =>
               current && { ...current, cards: current.cards?.map(item => item.id === card.id ? { ...item, status: "suspended" } : item) })} />}
+            {detail.canSendPrivateNotice && <PrivateWalletNotice customerId={detail.id} cardId={card.id} name={detail.name} />}
             {detail.phone && <CustomerCardMessage customerId={customer.id} cardId={card.id} downloadedOnly={downloadedOnly} />}
           </>}
         </section>)}

@@ -76,6 +76,7 @@ export async function getOwnerLoyaltyCustomerDetail(id: unknown, downloadedOnly:
     ...detail,
     ...(region ? { phoneCountryName: phoneRegionName(region, "ar") } : {}),
     canSuspendCards: isOwner,
+    canSendPrivateNotice: isOwner,
     history,
     cards: (cards ?? []).map(card => ({
       id: String(card.id), number: card.display_number ?? null,
@@ -92,4 +93,19 @@ export async function suspendOwnerLoyaltyCard(id: unknown, cardId: unknown) {
     p_cafe: cafeId, p_customer: z.string().uuid().parse(id), p_card: z.string().uuid().parse(cardId),
   });
   if (error) throw new Error("Card suspension failed");
+}
+
+export async function enqueueOwnerPrivateNotice(input: unknown) {
+  const { customerId, cardId, requestId, title, body } = z.object({
+    customerId: z.string().uuid(), cardId: z.string().uuid(), requestId: z.string().uuid(),
+    title: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(240),
+  }).strict().parse(input);
+  const { db, cafeId, isOwner } = await directoryContext();
+  if (!isOwner) throw new Error("private_notice_denied");
+  const { data, error } = await db.rpc("enqueue_private_wallet_notice", {
+    p_cafe: cafeId, p_customer: customerId, p_card: cardId, p_request: requestId, p_title: title, p_body: body,
+  });
+  if (error?.code === "PT422") return null;
+  if (error || data !== requestId) throw new Error("private_notice_unavailable");
+  return { cafeId, cardId, jobId: requestId };
 }
