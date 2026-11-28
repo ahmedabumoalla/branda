@@ -147,11 +147,14 @@ export function LoyaltyCustomerDetailDialog({ customer, onClose, downloadedOnly 
         </header>
         <div className={styles.identity}>
           <span className={styles.largeAvatar} aria-hidden="true">{initials(detail?.name || customer.name)}</span>
-          <h3 id={headingId}>{detail?.name || customer.name}</h3>
-          {detail?.loyalty && <p>{detail.loyalty.mode === "points" ? "بطاقة نقاط" : "بطاقة أختام"}</p>}
+          <div><h3 id={headingId}>{detail?.name || customer.name}</h3>
+          {detail?.loyalty && <p>{detail.loyalty.mode === "points" ? "بطاقة نقاط" : "بطاقة أختام"}</p>}</div>
         </div>
+        {detail?.canSendPrivateNotice && <PrivateWalletNotice key={detail.id} customerId={detail.id} cards={(detail.cards ?? []).filter(card => card.status === "active")} name={detail.name} />}
+        <div className={styles.detailColumns}><div>
         {detail && <CustomerBalances loyalty={detail.loyalty} name={detail.name} />}
         {detail?.loyalty && <CustomerHistory history={detail.history} />}
+        </div><div>
         <div className={styles.contact} aria-busy={!detail && !error}>
           {error ? <div className={styles.detailError}><p role="alert">{error}</p><button className={styles.retry} type="button" onClick={() => setRetry((value) => value + 1)}>إعادة المحاولة</button></div>
             : detail ? <dl><dt><Phone size={18} aria-hidden="true" /> رقم الجوال</dt><dd>{detail.phone ? <bdi dir="ltr">{detail.phone}</bdi> : <span className={styles.missingPhone}>رقم الجوال غير متوفر</span>}</dd>{detail.phoneCountryName && <><dt>دولة رقم الجوال</dt><dd>{detail.phoneCountryName}</dd></>}{detail.birthdayEnabled ? <><dt className={styles.nextTerm}><Cake size={18} aria-hidden="true" /> تاريخ الميلاد</dt><dd>{detail.birthDate ? <span className={styles.birthDate}>{birthDateLabel(detail.birthDate)}</span> : <span className={styles.missingPhone}>لم يسجل تاريخ الميلاد</span>}</dd></> : null}</dl>
@@ -162,11 +165,11 @@ export function LoyaltyCustomerDetailDialog({ customer, onClose, downloadedOnly 
           {card.status === "suspended" ? <p role="status">بطاقة الولاء موقوفة</p> : <>
             {detail.canSuspendCards && <SuspendCard customerId={customer.id} cardId={card.id} onSuspended={() => setDetail(current =>
               current && { ...current, cards: current.cards?.map(item => item.id === card.id ? { ...item, status: "suspended" } : item) })} />}
-            {detail.canSendPrivateNotice && <PrivateWalletNotice customerId={detail.id} cardId={card.id} name={detail.name} />}
             {detail.phone && <CustomerCardMessage customerId={customer.id} cardId={card.id} downloadedOnly={downloadedOnly} />}
           </>}
         </section>)}
         {detail?.phone && detail.cards?.length === 0 && <CustomerCardMessage customerId={customer.id} downloadedOnly={downloadedOnly} />}
+        </div></div>
         <footer className={styles.detailFooter}><button type="button" onClick={onClose}>إغلاق الملف</button></footer>
       </div>
     </dialog>

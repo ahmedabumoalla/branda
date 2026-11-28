@@ -75,17 +75,19 @@
 .skeletonAvatar { width: 45px; height: 45px; border-radius: 15px; background: var(--directory-blush); }
 .skeletonLine { display: block; width: min(180px, 55%); height: 13px; border-radius: 8px; background: var(--directory-line); animation: directory-pulse 1.6s ease-in-out infinite; }
 .skeletonRow:nth-child(even) .skeletonLine { width: min(130px, 40%); }
-.dialog { padding: 0; width: min(440px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; overflow: auto; border: 1px solid var(--directory-line); border-radius: var(--directory-radius); background: var(--directory-paper); box-shadow: 0 24px 100px #20071240; }
+.dialog { padding: 0; box-sizing: border-box; width: min(900px, calc(100vw - 24px)); max-width: calc(100vw - 24px); max-height: calc(100dvh - 32px); margin: auto; overflow: auto; border: 1px solid var(--directory-line); border-radius: var(--directory-radius); background: var(--directory-paper); box-shadow: 0 24px 100px #20071240; }
 .dialog::backdrop { background: #20071273; backdrop-filter: blur(5px); }
 .dialog[open] { animation: directory-enter 180ms ease-out; }
-.detailCard { padding: 18px 24px 24px; }
+.detailCard { padding: clamp(16px, 3vw, 30px); }
+.detailColumns { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 22px; }
+.detailColumns > div { min-width: 0; }
 .detailHeader { display: flex; justify-content: space-between; align-items: center; gap: 15px; color: var(--directory-muted); font-size: 12px; }
 .close { margin-inline-end: -8px; }
-.identity { padding: 16px 8px 30px; text-align: center; }
-.largeAvatar { display: grid; place-items: center; width: 80px; height: 80px; margin: 0 auto 18px; border-radius: 26px; background: var(--directory-wine); color: var(--directory-paper); font-size: 26px; font-weight: 700; box-shadow: 0 0 0 6px var(--directory-blush); }
+.identity { display: flex; gap: 16px; align-items: center; padding: 8px 0 16px; text-align: start; }
+.largeAvatar { display: grid; place-items: center; width: 52px; height: 52px; flex-shrink: 0; margin: 0; border-radius: 16px; background: var(--directory-wine); color: var(--directory-paper); font-size: 26px; font-weight: 700; box-shadow: 0 0 0 6px var(--directory-blush); }
 .identity h3 { font-size: 25px; line-height: 1.5; overflow-wrap: anywhere; margin: 0; }
 .identity p { margin: 7px 0 0; color: var(--directory-muted); font-size: 13px; }
-.contact { padding: 23px; min-height: 117px; border: 1px solid var(--directory-line); border-radius: 17px; background: #faf6f5; }
+.contact { padding: 16px; border: 1px solid var(--directory-line); border-radius: 17px; background: #faf6f5; }
 .contact dl { margin: 0; }
 .contact dt { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--directory-muted); }
 .contact dd { margin: 13px 0 0; font-size: 23px; letter-spacing: .04em; font-weight: 700; overflow-wrap: anywhere; }
@@ -116,7 +118,7 @@
   .customerName { font-size: 15px; }
   .openProfile { padding-inline-start: 3px; }
   .pagination { flex-direction: column; }
-  .detailCard { padding-inline: 18px; }
+  .detailCard { padding-inline: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .directory *, .dialog, .dialog * { animation: none !important; transition: none !important; }
@@ -146,8 +148,15 @@
   .history time { grid-column: 2; white-space: normal; }
 }
 
+@media (max-width: 720px) {
+  .detailColumns { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+}
+.noticeSection { margin-block: 0 18px; }
+.noticeTrigger, .privateNotice button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 10px; background: var(--directory-wine); color: var(--directory-paper); font: inherit; font-weight: 700; cursor: pointer; }
+.noticeSection button:disabled { opacity: .65; cursor: default; }
+.noticeSection p { margin-block: 8px; }
 .privateNotice { display: grid; gap: 12px; margin-block: 12px; }
 .privateNotice label { display: grid; gap: 5px; }
-.privateNotice input, .privateNotice textarea { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid var(--directory-line); border-radius: 10px; padding: 10px; color: inherit; background: var(--directory-paper); font: inherit; }
+.privateNotice select, .privateNotice input, .privateNotice textarea { box-sizing: border-box; width: 100%; min-height: 44px; border: 1px solid var(--directory-line); border-radius: 10px; padding: 10px; color: inherit; background: var(--directory-paper); font: inherit; }
 .privateNotice textarea { resize: vertical; }
 .privateNotice button { justify-self: start; }

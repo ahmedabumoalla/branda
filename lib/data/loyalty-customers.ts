@@ -76,7 +76,7 @@ export async function getOwnerLoyaltyCustomerDetail(id: unknown, downloadedOnly:
     ...detail,
     ...(region ? { phoneCountryName: phoneRegionName(region, "ar") } : {}),
     canSuspendCards: isOwner,
-    canSendPrivateNotice: isOwner,
+    canSendPrivateNotice: true,
     history,
     cards: (cards ?? []).map(card => ({
       id: String(card.id), number: card.display_number ?? null,
@@ -100,8 +100,7 @@ export async function enqueueOwnerPrivateNotice(input: unknown) {
     customerId: z.string().uuid(), cardId: z.string().uuid(), requestId: z.string().uuid(),
     title: z.string().trim().min(1).max(80), body: z.string().trim().min(1).max(240),
   }).strict().parse(input);
-  const { db, cafeId, isOwner } = await directoryContext();
-  if (!isOwner) throw new Error("private_notice_denied");
+  const { db, cafeId } = await directoryContext();
   const { data, error } = await db.rpc("enqueue_private_wallet_notice", {
     p_cafe: cafeId, p_customer: customerId, p_card: cardId, p_request: requestId, p_title: title, p_body: body,
   });
