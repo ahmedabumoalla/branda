@@ -1,4 +1,4 @@
-import type { BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { MINOR_UNIT_EXCEPTIONS, REGION_CURRENCY } from "./world-currencies";
 
 // ISO 4217 codes/minor units: SIX List One, verified 2026-11-24.
 // https://www.six-group.com/dam/download/financial-information/data-center/iso-currrency/lists/list-one.xml
@@ -28,18 +28,42 @@ export const ARAB_ACCOUNT_CURRENCIES = {
   SO: { currencyCode: "SOS", currencyLabel: "ش.ص", currencyName: "شلن صومالي", fractionDigits: 2 },
   DJ: { currencyCode: "DJF", currencyLabel: "ف.ج", currencyName: "فرنك جيبوتي", fractionDigits: 0 },
   KM: { currencyCode: "KMF", currencyLabel: "ف.ق", currencyName: "فرنك قمري", fractionDigits: 0 },
-} as const satisfies Record<BrandPhoneCountry, { currencyCode: string; currencyLabel: string; currencyName: string; fractionDigits: number }>;
+} as const;
 
-export type AccountCurrency = typeof ARAB_ACCOUNT_CURRENCIES[BrandPhoneCountry];
-export type AccountCurrencyCode = AccountCurrency["currencyCode"];
+export type AccountCurrencyCode = typeof REGION_CURRENCY[keyof typeof REGION_CURRENCY];
+export type AccountCurrency = {
+  currencyCode: AccountCurrencyCode;
+  currencyName: string;
+  currencyLabel: string;
+  fractionDigits: number;
+};
+
+const currencies = new Map<string, AccountCurrency>(
+  Object.values(ARAB_ACCOUNT_CURRENCIES).map(currency => [currency.currencyCode, currency]),
+);
+const names = new Intl.DisplayNames(["ar"], { type: "currency" });
+// These two current ISO codes postdate the ICU data in supported Node runtimes.
+const recentNames: Readonly<Record<string, string>> = {
+  XCG: "غيلدر كاريبي",
+  ZWG: "ذهب زيمبابوي",
+};
+for (const code of Object.values(REGION_CURRENCY)) {
+  if (currencies.has(code)) continue;
+  currencies.set(code, {
+    currencyCode: code,
+    currencyName: recentNames[code] ?? names.of(code) ?? code,
+    currencyLabel: code,
+    fractionDigits: MINOR_UNIT_EXCEPTIONS[code] ?? 2,
+  });
+}
 
 export function currencyForCountry(country: string | null | undefined): AccountCurrency {
-  return Object.hasOwn(ARAB_ACCOUNT_CURRENCIES, country ?? "")
-    ? ARAB_ACCOUNT_CURRENCIES[country as BrandPhoneCountry] : ARAB_ACCOUNT_CURRENCIES.SA;
+  if (!country || !Object.hasOwn(REGION_CURRENCY, country)) return ARAB_ACCOUNT_CURRENCIES.SA;
+  return currencyByCode(REGION_CURRENCY[country as keyof typeof REGION_CURRENCY]);
 }
 
 export function currencyByCode(code: string | null | undefined): AccountCurrency {
-  return Object.values(ARAB_ACCOUNT_CURRENCIES).find(currency => currency.currencyCode === code) ?? ARAB_ACCOUNT_CURRENCIES.SA;
+  return currencies.get(code ?? "") ?? ARAB_ACCOUNT_CURRENCIES.SA;
 }
 
 export function formatAccountAmount(amount: number, code?: string, locale = "ar-SA") {

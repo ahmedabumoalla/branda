@@ -1,4 +1,5 @@
 "use client";
+import { getBrandCountry } from "@/lib/auth/brand-phone";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -51,7 +52,7 @@ export function FinancePhoneStaff({ snapshot, disabled, onRefresh, onEdit }: { s
       }}>
         {error && <p role="alert" className={styles.error}>{error}</p>}
         <fieldset disabled={pending} className={styles.form} style={{ border: 0, padding: 0, margin: 0 }}>
-          {dialog === "new" ? <div className={styles.fields}><Field label="اسم المستخدم"><input name="name" required minLength={2} maxLength={100} autoComplete="off" /></Field><Field label="رقم الجوال"><input name="phone" required type="tel" dir="ltr" inputMode="tel" maxLength={30} autoComplete="off" placeholder="05xxxxxxxx" /></Field><Field label="الصلاحية"><select name="role" defaultValue="cashier">{financeStaffRoles.map(role => <option key={role} value={role}>{financeRoleLabels[role]}</option>)}</select></Field></div> : <p className={styles.notice}>تغيير كلمة مرور {dialog.name} ينهي جلساته السابقة ويحتاج الدخول بالكلمة الجديدة</p>}
+          {dialog === "new" ? <div className={styles.fields}><Field label="اسم المستخدم"><input name="name" required minLength={2} maxLength={100} autoComplete="off" /></Field><Field label="رقم الجوال"><input name="phone" required type="tel" dir="ltr" inputMode="tel" maxLength={30} autoComplete="off" placeholder={getBrandCountry(snapshot.cafe.phoneCountry ?? "SA").placeholder} /></Field><Field label="الصلاحية"><select name="role" defaultValue="cashier">{financeStaffRoles.map(role => <option key={role} value={role}>{financeRoleLabels[role]}</option>)}</select></Field></div> : <p className={styles.notice}>تغيير كلمة مرور {dialog.name} ينهي جلساته السابقة ويحتاج الدخول بالكلمة الجديدة</p>}
           <Field label="كلمة المرور" hint={SALES_CASHIER_PASSWORD_HINT}><input name="password" type="password" required maxLength={128} autoComplete="new-password" dir="ltr" /></Field>
           <Field label="تأكيد كلمة المرور"><input name="confirmation" type="password" required maxLength={128} autoComplete="new-password" dir="ltr" /></Field>
           {dialog === "new" && <p className={styles.notice}>سلّم المستخدم رقم الدخول وكلمة المرور مباشرة ثم يفتح بوابة الكاشير</p>}

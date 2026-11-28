@@ -45,7 +45,7 @@ try {
   publicBrand = { id: "public-cafe" }; const priorReads = adminReads;
   ok((await cafeLookup.getCafeBySlug("public-cafe"))?.id === "public-cafe" && adminReads === priorReads, "existing public cafe resolution remains unchanged");
   const types = await load("lib/salon/types.ts");
-  const currency = await load("lib/currency/account-currency.ts");
+  const currency = await load("lib/currency/account-currency.ts", { "./world-currencies": await load("lib/currency/world-currencies.ts") });
   const currencyImports = { "@/lib/currency/account-currency": currency };
   const loyaltyTheme = await load("components/rast-loyalty/loyalty-theme.ts");
   const salonTheme = await load("components/salon/salon-theme.ts", { "@/components/rast-loyalty/loyalty-theme": loyaltyTheme });
@@ -73,7 +73,7 @@ try {
     return b;
   }
   const digits = await load("lib/auth/input-digits.ts");
-  const brandPhone = await load("lib/auth/brand-phone.ts", { "@/lib/auth/input-digits": digits, "@/lib/auth/arab-phone-rules": await load("lib/auth/arab-phone-rules.ts") });
+  const brandPhone = await load("lib/auth/brand-phone.ts", { "@/lib/auth/input-digits": digits, "@/lib/auth/world-phone-plans": await load("lib/auth/world-phone-plans.ts"), "@/lib/loyalty/world-mobile-rules": await load("lib/loyalty/world-mobile-rules.ts"), "@/lib/auth/arab-phone-rules": await load("lib/auth/arab-phone-rules.ts") });
   const signing = { "@/lib/auth/brand-phone": brandPhone, "@/lib/barndaksa/env": { getSupabaseServiceRoleKey: () => "test-secret-only-never-production" } };
   const loyaltySessions = await load("lib/auth/loyalty-session-token.ts", signing);
   let linkContext = [{ cafe_id: cafeId, profile_id: id, slug: "salon-test", phone: "966500000001" }];

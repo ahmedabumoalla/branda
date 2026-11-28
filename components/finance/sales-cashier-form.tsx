@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { getBrandCountry, inferPhoneCountry } from "@/lib/auth/brand-phone";
+import { getBrandCountry, inferEnteredPhoneCountry } from "@/lib/auth/brand-phone";
 import { Field } from "./finance-ui";
 import { EmployeePermissionFields, readEmployeePermissions } from "./employee-permission-fields";
 import { cashierPermissionsFromEmployeePolicy } from "@/lib/finance/employee-permissions";
@@ -16,7 +16,7 @@ export function SalesCashierForm({ snapshot, pending, error, onCancel, onSubmit 
   const [visible, setVisible] = useState(false);
   const [localError, setLocalError] = useState("");
   const [phone, setPhone] = useState("");
-  const detectedCountry = inferPhoneCountry(phone);
+  const detectedCountry = inferEnteredPhoneCountry(phone, snapshot.cafe.phoneCountry ?? "SA");
   const busy = useRef(false);
   return <form className={styles.form} onSubmit={async event => {
     event.preventDefault(); if (pending || busy.current) return;

@@ -1,4 +1,5 @@
 "use client";
+import { getBrandCountry } from "@/lib/auth/brand-phone";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { Eye, EyeOff, LoaderCircle } from "lucide-react";
 import { updateAdminBrandOwnerAction } from "@/app/actions/admin-brand-onboarding";
@@ -30,7 +31,7 @@ export function BrandOwnerEditor({ cafe, disabled, onBusyChange, onSaved, close 
     <fieldset className={s.fields} disabled={pending || disabled}>
       <legend>{prepared ? "استكمال بيانات المالك" : "بيانات المالك والدخول"}</legend>
       <label><span className={s.fieldTitle}>اسم المالك</span><input name="ownerName" defaultValue={cafe.ownerName} minLength={2} maxLength={120} autoComplete="name" /></label>
-      <label><span className={s.fieldTitle}>جوال الدخول والواتساب</span><input name="phone" defaultValue={cafe.ownerPhone} dir="ltr" type="tel" inputMode="tel" maxLength={24} placeholder="05xxxxxxxx" autoComplete="tel" /></label>
+      <label><span className={s.fieldTitle}>جوال الدخول والواتساب</span><input name="phone" defaultValue={cafe.ownerPhone} dir="ltr" type="tel" inputMode="tel" maxLength={24} placeholder={getBrandCountry(cafe.phoneCountry ?? "SA").placeholder} autoComplete="tel" /></label>
       <label><span className={s.fieldTitle}>البريد الإلكتروني <small>اختياري</small></span><input name="email" type="email" defaultValue={cafe.ownerEmail} dir="ltr" maxLength={254} autoComplete="email" /></label>
       <div className={s.field}><label htmlFor={passwordId} className={s.fieldTitle}>كلمة المرور <small>{passwordSaved ? "محفوظة" : "لم تُحدد"}</small></label><div className={s.password}><input id={passwordId} name="password" type={visible ? "text" : "password"} dir="ltr" minLength={8} maxLength={72} pattern="\S+" autoComplete="new-password" aria-describedby={`${passwordId}-help`} /><button type="button" onClick={() => setVisible(value => !value)} aria-label={visible ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{visible ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div><small id={`${passwordId}-help`} className={s.fieldHint}>{passwordSaved ? "اتركها فارغة للاحتفاظ بكلمة المرور أو اكتب كلمة جديدة" : "٨ أحرف على الأقل بدون مسافات مطلوبة قبل إرسال بيانات الدخول"}</small></div>
     </fieldset>

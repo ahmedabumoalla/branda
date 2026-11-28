@@ -47,7 +47,7 @@ let checks = 0;
 function account(scenario = {}) {
   const log = [], created = [], replaced = [], staged = [];
   const answer = {
-    rpc: name => name === "admin_brand_onboarding_status" ? { data: scenario.delivery ? [{ cafeId: cafe, state: scenario.delivery }] : [], error: null } : { data: null, error: null },
+    rpc: name => name === "admin_pending_signup_cafes" ? { data: [], error: null } : name === "admin_brand_onboarding_status" ? { data: scenario.delivery ? [{ cafeId: cafe, state: scenario.delivery }] : [], error: null } : { data: null, error: null },
     user: () => ({ data: { user: scenario.user ?? { id: owner, phone: "966511111111", email: null, user_metadata: { full_name: "Owner" } } }, error: null }),
     authUpdate: () => ({ error: scenario.authError ?? null }),
     query(call) {
@@ -126,7 +126,7 @@ const profileInput = { cafeId: cafe, brandName: "Brand", brandNameEn: "", slug: 
   const fields = renderFields();
   const country = fields.find(n => n.props.name === "phoneCountry");
   assert.equal(country.props.value, "SA");
-  assert.deepEqual(country.props.children.map(o => o.props.value), load("lib/auth/brand-phone.ts").ARAB_COUNTRIES.map(item => item.code));
+  assert.deepEqual(country.props.children.map(o => o.props.value), load("lib/auth/brand-phone.ts").BRAND_COUNTRIES.map(item => item.code));
   country.props.onChange({target: {value: "PS"}});
   fields.find(n => n.props.name === "planIds").props.onChange({target: {checked: true}});
   const FormData = global.FormData;
@@ -152,12 +152,18 @@ const profileInput = { cafeId: cafe, brandName: "Brand", brandNameEn: "", slug: 
   assert.equal(calls.at(-1).p_fingerprint, JSON.stringify(draft));
   await assert.rejects(() => onboarding.createAdminBrandAccount({...draft,phoneCountry:"XX"}));
   checks++;
-  for (const country of load("lib/auth/brand-phone.ts").ARAB_COUNTRIES) {
+  const { BRAND_COUNTRIES, inferPhoneCountry: inferCountry } = load("lib/auth/brand-phone.ts");
+  for (const country of BRAND_COUNTRIES) {
     await onboarding.createAdminBrandAccount({...draft,phoneCountry:country.code,phone:country.placeholder});
     assert.equal(calls.at(-1).p_draft.phoneCountry,country.code);
     assert.equal(calls.at(-1).p_draft.phone,`${country.callingCode}${country.example}`);
-    await onboarding.createAdminBrandAccount({...draft,phone:`+${country.callingCode}${country.example}`});
-    assert.equal(calls.at(-1).p_draft.phoneCountry,country.code);
+    const phone = `+${country.callingCode}${country.example}`;
+    if (inferCountry(phone)) {
+      await onboarding.createAdminBrandAccount({...draft,phone});
+      assert.equal(calls.at(-1).p_draft.phoneCountry,country.code);
+    } else {
+      await assert.rejects(() => onboarding.createAdminBrandAccount({...draft,phone}));
+    }
     checks++;
   }
   // New account: the picked packages are required, verified before anything is created and applied afterwards

@@ -7,7 +7,7 @@ function load(file, mocks = {}) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function('require', 'exports', code)(name => {
     if (name in mocks) return mocks[name];
-    if (['@/lib/auth/input-digits', '@/lib/auth/owner-phone', '@/lib/auth/brand-phone', '@/lib/auth/arab-phone-rules', '@/lib/commerce/meram-profile'].includes(name)) return load(name.slice(2) + '.ts');
+    if (['@/lib/auth/input-digits', '@/lib/auth/owner-phone', '@/lib/auth/brand-phone', '@/lib/auth/arab-phone-rules', '@/lib/auth/world-phone-plans', '@/lib/loyalty/world-mobile-rules', '@/lib/commerce/meram-profile'].includes(name)) return load(name.slice(2) + '.ts');
     if (name === '@/lib/data/account-cancellation') return { brandAllowsNewWork: async () => true, brandSlugAllowsNewWork: async () => true };
     if (name === 'zod' || name === 'node:crypto') return require(name);
     if (name === 'server-only') return {};

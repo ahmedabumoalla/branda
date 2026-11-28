@@ -40,7 +40,7 @@ import {
 } from "@/lib/auth/phone-otp";
 import { normalizeBrandPhone } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountryBySlug } from "@/lib/data/brand-phone-country";
-import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
+import { normalizeAuthPhone, normalizeOwnerPhone } from "@/lib/auth/owner-phone";
 import { linkCustomerAfterSupabasePhoneOtp } from "@/lib/auth/customer-phone-auth";
 import { recordNewCustomerRegistration, type RegistrationSource } from "@/lib/analytics/registration-attribution";
 
@@ -181,8 +181,8 @@ export async function loginOwnerAction(
       if (owner.data?.id) {
         const account = await admin.auth.admin.getUserById(String(owner.data.id));
         const user = account.data.user;
-        const verifiedPhone = user?.phone ? normalizeOwnerPhone(user.phone) : null;
-        if (user?.app_metadata?.owner_onboarding_id && user.phone_confirmed_at && user.phone && !user.email && verifiedPhone && verifiedPhone === normalizeOwnerPhone(String(owner.data.phone ?? ""))) {
+        const verifiedPhone = user?.phone ? normalizeAuthPhone(user.phone) : null;
+        if (user?.app_metadata?.owner_onboarding_id && user.phone_confirmed_at && user.phone && !user.email && verifiedPhone && (verifiedPhone === normalizeAuthPhone(String(owner.data.phone ?? "")) || verifiedPhone === normalizeOwnerPhone(String(owner.data.phone ?? "")))) {
           const result = await supabase.auth.signInWithPassword({ phone: user.phone, password });
           if (result.data.user?.id === owner.data.id) {
             authData = result.data;

@@ -60,10 +60,22 @@ const rows = h => nodes(withClass(h, "desktopTable")[0]).filter(node => node.typ
 let checks = 1;
 async function test(run) { await run(); checks++; }
 await test(() => {
-  const { ARAB_COUNTRIES } = loadAlias('@/lib/auth/brand-phone');
-  const international = cafes.map((cafe,index)=>({...cafe,phoneCountry:ARAB_COUNTRIES[index%22].code}));
+  const dataset = cafes.map((cafe, i) => ({ ...cafe, signupPending: i === 0 || i === 24 }));
+  const h = harness("BrandDirectory", { ...props, cafes: dataset });
+  const pendingTab = () => nodes(h.render()).find(n => n.type === "button" && n.props.children?.[0] === "بانتظار التفعيل");
+  assert.equal(pendingTab().props.children[1].props.children, "2");
+  pendingTab().props.onClick();
+  assert.deepEqual(rows(h).map(row => row.key), ["brand-0", "brand-24"]);
+  assert(html(h).includes("statusPending"));
+  dataset[0].signupPending = false;
+  assert.equal(pendingTab().props.children[1].props.children, "1");
+  assert.deepEqual(rows(h).map(row => row.key), ["brand-24"]);
+});
+await test(() => {
+  const { BRAND_COUNTRIES } = loadAlias('@/lib/auth/brand-phone');
+  const international = BRAND_COUNTRIES.map((country,index)=>({...cafes[index % cafes.length],id:"country-"+country.code,phoneCountry:country.code}));
   const h = harness('BrandDirectory',{...props,cafes:international});
-  for (const country of ARAB_COUNTRIES) {
+  for (const country of BRAND_COUNTRIES) {
     byLabel(h,'دولة العلامة').props.onChange({target:{value:country.code}});
     assert.deepEqual(rows(h).map(row=>row.key),international.filter(cafe=>cafe.phoneCountry===country.code).map(cafe=>cafe.id));
     assert.equal(byLabel(h,'الصفحة السابقة').props.disabled,true);

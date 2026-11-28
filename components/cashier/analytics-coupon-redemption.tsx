@@ -1,5 +1,5 @@
 "use client";
-import type { BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { getBrandCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 
 import { startTransition, useEffect, useRef, useState } from "react";
 import { TicketPercent } from "lucide-react";
@@ -146,7 +146,7 @@ export function AnalyticsCouponRedemption({ phoneCountry = "SA" }: { phoneCountr
         <label className={styles.field} htmlFor="analytics-coupon-code">{copy("رمز الكوبون", "Coupon code")}
           <input id="analytics-coupon-code" ref={codeInput} value={code} onChange={event => edit(setCode, event.target.value)} dir="ltr" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={60} placeholder="BC-…" aria-describedby="analytics-coupon-help" required /></label>
         <label className={styles.field} htmlFor="analytics-coupon-phone">{copy("رقم جوال العميل", "Customer phone")}
-          <input id="analytics-coupon-phone" value={phone} onChange={event => edit(setPhone, event.target.value)} dir="ltr" type="tel" inputMode="tel" autoComplete="off" maxLength={30} placeholder="05xxxxxxxx" required /></label>
+          <input id="analytics-coupon-phone" value={phone} onChange={event => edit(setPhone, event.target.value)} dir="ltr" type="tel" inputMode="tel" autoComplete="off" maxLength={30} placeholder={getBrandCountry(phoneCountry).placeholder} required /></label>
         <label className={styles.field} htmlFor="analytics-coupon-subtotal">{copy("الفاتورة قبل الخصم بالريال", "Invoice before discount in SAR")}
           <input id="analytics-coupon-subtotal" value={subtotal} onChange={event => edit(setSubtotal, event.target.value)} dir="ltr" inputMode="decimal" autoComplete="off" maxLength={12} placeholder="0.00" required /></label>
       </fieldset>

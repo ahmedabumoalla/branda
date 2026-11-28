@@ -1,4 +1,3 @@
-import { ARAB_COUNTRIES, canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import "server-only";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { z } from "zod";
@@ -6,7 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { readMaintenanceSessionCookie } from "@/lib/platform/maintenance";
-import { normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { BRAND_COUNTRIES, canonicalBrandMobile, normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { marketingConfigured } from "@/lib/marketing/crypto";
 import { MarketingError as BrandWhatsAppError, readMarketingConnection, marketingConnectionCredentials, refreshMarketingConnection, runMarketingConnectionAction } from "@/lib/data/marketing";
 import { LOCO_CAFE_ID, supportsBrandWhatsAppConnection, type BrandWhatsAppDashboard, type BrandWhatsAppResult } from "@/lib/whatsapp/brand-connection-types";
@@ -14,9 +13,10 @@ import type { GreenApiMarketingCredentials } from "@/lib/whatsapp/green-api-mark
 
 export { BrandWhatsAppError };
 
+const submittedPhone = z.string().max(30).refine(value => BRAND_COUNTRIES.some(country => Boolean(normalizeBrandPhone(value, country.code))), "تحقق من رقم الجوال ودولة الحساب");
 const brandPhoneSchema = (country: BrandPhoneCountry) => z.string().max(30).transform(value => normalizeBrandPhone(value, country)).refine((value): value is string => Boolean(value), "تحقق من رقم الجوال ودولة الحساب");
-const actionSchema = (country: BrandPhoneCountry) => z.discriminatedUnion("action", [
-  z.object({ action: z.literal("connect"), phone: brandPhoneSchema(country) }).strict(),
+const actionSchema = (country?: BrandPhoneCountry) => z.discriminatedUnion("action", [
+  z.object({ action: z.literal("connect"), phone: country ? brandPhoneSchema(country) : submittedPhone }).strict(),
   z.object({ action: z.enum(["refresh", "qr", "disconnect"]) }).strict(),
 ]);
 
@@ -69,7 +69,7 @@ async function dashboard(context: Context): Promise<BrandWhatsAppDashboard> {
 export async function getBrandWhatsAppDashboard() { return dashboard(await requireBrandWhatsAppContext()); }
 
 export async function runBrandWhatsAppAction(raw: unknown): Promise<BrandWhatsAppResult> {
-  if (!ARAB_COUNTRIES.some(country => actionSchema(country.code).safeParse(raw).success)) throw new BrandWhatsAppError("راجع الطلب وأدخل رقم جوال صحيح لدولة الحساب");
+  if (!actionSchema().safeParse(raw).success) throw new BrandWhatsAppError("راجع الطلب وأدخل رقم جوال صحيح لدولة الحساب");
   const context = await requireBrandWhatsAppContext();
   const input = actionSchema(context.phoneCountry).safeParse(raw);
   if (!input.success) throw new BrandWhatsAppError("راجع الطلب وأدخل رقم جوال صحيح لدولة الحساب");

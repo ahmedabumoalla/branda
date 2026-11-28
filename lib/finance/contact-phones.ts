@@ -1,7 +1,7 @@
 import { normalizeBrandPhone, normalizeInternationalPhone, getBrandCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { normalizeInputDigits } from "@/lib/auth/input-digits";
 
-/** Staff mobiles may belong to another Arab country; local numbers use the account country */
+/** Staff mobiles may belong to another country; local numbers use the account country */
 export function normalizeEmployeeContactPhones(record: Record<string, unknown>, country: BrandPhoneCountry) {
   for (const key of ["mobile", "phone"] as const) {
     const raw = record[key];

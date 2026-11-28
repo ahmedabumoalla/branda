@@ -3,7 +3,7 @@ import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { requirePlatformAdmin } from "@/lib/data/cafes";
 import { createAdminBrandAccount, updateAdminBrandOwner } from "@/lib/data/admin-brand-onboarding";
 import { replacePreparedBrandPlans } from "@/lib/data/admin-brand-subscriptions";
-import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
+import { normalizeAuthPhone } from "@/lib/auth/owner-phone";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS } from "@/lib/platform/business-categories";
 import { adminBrandOwnerFor, adminBrandPlanIdsSchema, adminBrandProfileSchema, type AdminBrandAccountWithPlansInput, type AdminBrandOwnerInput, type AdminBrandProfileInput, type BrandOwnerDelivery } from "@/lib/platform/brand-onboarding";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -66,7 +66,7 @@ export async function saveAdminBrandOwner(input: AdminBrandOwnerInput): Promise<
   const user = account.data?.user;
   if (account.error || !user) throw new Error("تعذر قراءة حساب دخول المالك حاول مجددًا");
   // The phone is the login only when the account already signs in with one; an email login keeps its address
-  const loginPhone = user.phone ? normalizeOwnerPhone(user.phone) ?? user.phone.replace(/\D/g, "") : "";
+  const loginPhone = user.phone ? normalizeAuthPhone(user.phone) ?? user.phone.replace(/\D/g, "") : "";
   const emailIsLogin = Boolean(user.email) && !String(user.email).endsWith(PLACEHOLDER_EMAIL);
   const phoneIsLogin = Boolean(loginPhone);
   if (phoneIsLogin && !phone) throw new Error("لا يمكن إزالة جوال دخول محفوظ يمكنك استبداله برقم صحيح");

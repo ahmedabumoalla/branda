@@ -1,6 +1,6 @@
 "use client";
 
-import { normalizeInternationalPhone, ARAB_COUNTRIES, getBrandCountry, inferPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { normalizeInternationalPhone, BRAND_COUNTRIES, getBrandCountry, inferEnteredPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
@@ -21,7 +21,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
   const [mode, setMode] = useState<"whatsapp" | "password">("whatsapp");
   const [country, setCountry] = useState<BrandPhoneCountry>("SA");
   const [phone, setPhone] = useState("");
-  const detectedCountry = inferPhoneCountry(phone);
+  const detectedCountry = inferEnteredPhoneCountry(phone, country);
   const [code, setCode] = useState("");
   const [codeSent, setCodeSent] = useState(false);
   const [retryAt, setRetryAt] = useState(0);
@@ -37,7 +37,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
   async function requestCode() {
     const normalized = normalizeInternationalPhone(phone, country);
     if (!normalized) { setMessage("أدخل رقم جوال صحيحًا"); return; }
-    const result = await requestCashierOtpAction(normalized);
+    const result = await requestCashierOtpAction(`+${normalized}`);
     setMessage(result.message);
     if (result.retryAfterSeconds) {
       setRemaining(result.retryAfterSeconds);
@@ -123,7 +123,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
             </span>
           </label>
           </> : <>
-            <label className={styles.field}>{t("دولة رقم الجوال")}<select value={detectedCountry ?? country} onChange={event => { if (isBrandPhoneCountry(event.target.value)) setCountry(event.target.value); }} disabled={codeSent || Boolean(detectedCountry)}>{ARAB_COUNTRIES.map(item => <option key={item.code} value={item.code}>{t(item.name)} (+{item.callingCode})</option>)}</select></label>
+            <label className={styles.field}>{t("دولة رقم الجوال")}<select value={detectedCountry ?? country} onChange={event => { if (isBrandPhoneCountry(event.target.value)) setCountry(event.target.value); }} disabled={codeSent || Boolean(detectedCountry)}>{BRAND_COUNTRIES.map(item => <option key={item.code} value={item.code}>{t(item.name)} (+{item.callingCode})</option>)}</select></label>
             <label className={styles.field}>{t("رقم واتساب")}
               <input type="tel" dir="ltr" inputMode="tel" autoComplete="tel" required maxLength={30} readOnly={codeSent} value={phone}
                 onChange={event => setPhone(event.target.value)} placeholder={getBrandCountry(country).placeholder} />

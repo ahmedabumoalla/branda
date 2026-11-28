@@ -68,7 +68,7 @@ await test('Meram staff challenge uses only its own number even without a platfo
 await test('Palestinian WhatsApp code keeps the explicit country',async()=>{
  const before=sent.length;assert.equal((await api.requestCashierOtp('+970 59 123 4567')).ok,true);assert.equal(sent[before].phoneNormalized,'970591234567');
 });
-for (const country of load('lib/auth/brand-phone.ts',mocks).ARAB_COUNTRIES) await test(`staff OTP country ${country.code}`,async()=>{
+for (const country of load('lib/auth/brand-phone.ts',mocks).BRAND_COUNTRIES) await test(`staff OTP country ${country.code}`,async()=>{
  const before=sent.length;assert.equal((await api.requestCashierOtp(`+${country.callingCode}${country.example}`)).ok,true);assert.equal(sent[before].phoneNormalized,`${country.callingCode}${country.example}`);
 });
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server');

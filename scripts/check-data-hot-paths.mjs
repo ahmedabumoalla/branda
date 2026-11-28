@@ -16,11 +16,38 @@ function query(resolve){const q=new Proxy({}, {get:(_,key)=>key==='then'?(yes,no
 // Execute the real directory mapper: the number of HTTP calls grows per batch,
 // not ten times per brand, and errors never become invented zero statistics.
 for(const count of [0,1,205]) {
-  const cafes=Array.from({length:count},(_,i)=>({id:`brand-${i}`,slug:`brand-${i}`,created_at:'2026-01-01',cafe_settings:{},cafe_members:[]}));
+  const cafes=Array.from({length:count},(_,i)=>({
+    id:`00000000-0000-4000-8000-${String(count-i).padStart(12,'0')}`,
+    slug:`brand-${i}`,created_at:'2026-01-01T00:00:00Z',cafe_settings:{},cafe_members:[],
+  }));
+  const pendingIds=cafes.filter((_,index)=>index%2===0).map(cafe=>cafe.id);
   const calls=[];
-  const client={from:table=>{calls.push(table);assert.equal(table,'cafes');return query(()=>({data:cafes}));},rpc:async(name,args)=>{calls.push(name);return {data:name==='admin_brand_onboarding_status'?[]:args.p_cafe_ids.map(cafe_id=>({cafe_id,products_count:3,offers_count:1,branches_count:1,customers_count:4,orders_count:1500,experience_submissions_count:2,experience_rewards_count:1,loyalty_cards_count:4,support_tickets_count:0,total_revenue:3750}))};}};
+  let directoryPage=0;
+  const client={
+    from(table) {
+      calls.push(table);
+      if(table==='cafes') return query(()=>({data:directoryPage++===0?cafes:[]}));
+      assert.equal(table,'brand_account_cancellations');
+      return query(()=>({data:[]}));
+    },
+    async rpc(name,args) {
+      calls.push(name);
+      if(name==='admin_brand_onboarding_status')return {data:[]};
+      if(name==='admin_pending_signup_cafes'){
+        assert.deepEqual(args,{p_cafe_id:null});
+        return {data:pendingIds};
+      }
+      assert.equal(name,'admin_brand_directory_metrics_v2');
+      return {data:args.p_cafe_ids.map(cafe_id=>({cafe_id,products_count:3,offers_count:1,branches_count:1,
+        customers_count:4,orders_count:1500,experience_submissions_count:2,experience_rewards_count:1,
+        loyalty_cards_count:4,loyalty_stamps_count:7,support_tickets_count:0,total_revenue:3750}))};
+    },
+  };
   const mod=load('lib/data/admin.ts',{
     '@/lib/supabase/server':{createClient:async()=>client},
+    '@/lib/data/admin-directory-rows':load('lib/data/admin-directory-rows.ts'),
+    '@/lib/data/admin-brand-logos':{getAdminBrandLogos:async()=>new Map()},
+    '@/lib/whatsapp/admin-sender-summary':{mapAdminWhatsAppSummary:()=>({source:'branda'})},
     '@/lib/supabase/admin':{createAdminClient:()=>({from:()=>query(()=>({data:[]}))})},
     '@/lib/data/cafes':{requirePlatformAdmin:async()=>({id:'admin'})},
     '@/lib/platform/maintenance':{makeMaintenanceAccountNumber:()=>''},
@@ -29,13 +56,20 @@ for(const count of [0,1,205]) {
   });
   const result=await mod.getAdminCafes();
   check(result.length===count,'all brands preserved');
-  check(calls.filter(v=>v==='admin_brand_directory_metrics').length===Math.ceil(count/100),'one metrics request per bounded batch');
+  check(calls.filter(v=>v==='admin_brand_directory_metrics_v2').length===Math.ceil(count/100),'one metrics request per bounded batch');
+  check(calls.filter(name=>name==='admin_pending_signup_cafes').length===1,'one activation status request per directory list');
+  assert.deepEqual(result.map(cafe=>cafe.signupPending),cafes.map(cafe=>pendingIds.includes(cafe.id)));checks++;
   if(count)check(result[0].totalRevenue===3750&&result[0].totalOrders===1500&&result[0].productsCount===3,'complete database aggregates mapped');
 }
 {
   let reads=0;
   const mod=load('lib/data/admin.ts',{'@/lib/data/cafes':{requirePlatformAdmin:async()=>{throw Error('denied');}},'@/lib/supabase/server':{createClient:async()=>{reads++;}}});
   await assert.rejects(()=>mod.getAdminCafes(),/denied/);check(reads===0,'denied admin never reads metrics');
+}
+
+if (process.argv.includes('--directory')) {
+  console.log(`PASS ${checks} directory batching, pending activation status and authorization checks`);
+  process.exit(0);
 }
 
 // Authorized wallet composition reads the card once and enriches only after the

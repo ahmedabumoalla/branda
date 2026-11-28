@@ -94,7 +94,7 @@ try {
   expect((await POST(request('{"user":{}}'))).status,400,"invalid signed payload rejected");
   expect((await POST(request("x".repeat(32769)))).status,413,"oversized payload rejected");
   expect(adminCalls,0,"invalid payload cannot consume dispatch admission");
-  expect((await POST(request(body("+12025550123")))).status,403,"unsupported phone rejected");
+  expect((await POST(request(body("+1202555")))).status,403,"unsupported phone rejected");
   expect(adminCalls,0,"invalid phone does not query database");
   admittedSlug="rast";
   expect((await POST(request())).status,200,"admitted public Rast phone bypasses old test phone list");

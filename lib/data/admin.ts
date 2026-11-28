@@ -557,9 +557,12 @@ export async function getAdminCafes(cafeIdFilter?: string): Promise<PlatformCafe
   await requirePlatformAdmin();
   const supabase = await createClient();
 
-  const [rows, onboarding] = await Promise.all([
+  const [rows, onboarding, approvals] = await Promise.all([
     getAdminDirectoryRows(supabase, cafeIdFilter), supabase.rpc("admin_brand_onboarding_status"),
+    supabase.rpc("admin_pending_signup_cafes", { p_cafe_id: cafeIdFilter ?? null }),
   ]);
+  if (approvals.error || !Array.isArray(approvals.data)) throw new Error("تعذر تحميل حالة تفعيل الحسابات");
+  const pendingIds = new Set<string>(approvals.data);
   if (onboarding.error) throw onboarding.error;
   const deliveryByCafe = new Map<string, PlatformCafe["ownerDelivery"]>(
     (Array.isArray(onboarding.data) ? onboarding.data : []).map((row: { cafeId: string } & NonNullable<PlatformCafe["ownerDelivery"]>) => [row.cafeId, { state: row.state, sentAt: row.sentAt, detailsReady: row.detailsReady, passwordReady: row.passwordReady }]),
@@ -614,6 +617,7 @@ export async function getAdminCafes(cafeIdFilter?: string): Promise<PlatformCafe
 
       return {
         id: cafeId,
+        signupPending: pendingIds.has(cafeId),
         slug,
         name: String(row.name ?? ""),
         nameEn: String(row.name_en ?? ""),

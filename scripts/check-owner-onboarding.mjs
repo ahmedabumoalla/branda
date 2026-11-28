@@ -24,7 +24,7 @@ for(const input of ["0511111111", "511111111", "+966 51 111 1111", "00966 51 111
   await test(()=>assert.equal(phoneUtils.normalizeSaudiPhone(input),"966511111111"));
 for(const input of ["", "+971501111111", "+447700900123", "051111", "٠٥١١١١١١١١١", "12345"])
   await test(()=>assert.equal(phoneUtils.normalizeSaudiPhone(input),null));
-const { normalizeOwnerPhone }=load("lib/auth/owner-phone.ts");
+const { normalizeOwnerPhone, normalizeAuthPhone }=load("lib/auth/owner-phone.ts");
 for (const phone of ["+970 59 123 4567", "00970591234567", "٠٥٩١٢٣٤٥٦٧", "۰۵۹۱۲۳۴۵۶۷"]) await test(()=>assert.equal(normalizeOwnerPhone(phone,"970"),"970591234567"));
 await test(()=>assert.equal(normalizeOwnerPhone("0591234567"),"966591234567"));
 for (const phone of ["+970551234567","+97059123","+972591234567"]) await test(()=>assert.equal(normalizeOwnerPhone(phone),null));
@@ -68,15 +68,63 @@ for (const [accountCountry, expected] of [["SA","966591234567"],["PS","970591234
   assert.equal(p_draft.accountCountry, accountCountry);
   assert.equal(p_phone, expected);
 });
-for (const country of load("lib/auth/brand-phone.ts").ARAB_COUNTRIES) await test(async () => {
+const { BRAND_COUNTRIES, inferPhoneCountry: inferCountry } = load("lib/auth/brand-phone.ts");
+for (const country of BRAND_COUNTRIES) await test(async () => {
   for (const input of [{ accountCountry: country.code, phone: country.placeholder }, { phone: `+${country.callingCode}${country.example}` }]) {
     const c = context();
-    assert((await c.api.requestOwnerOnboarding({ ...valid, ...input })).ok);
+    const result = await c.api.requestOwnerOnboarding({ ...valid, ...input });
+    if (!input.accountCountry && !inferCountry(input.phone)) { assert(!result.ok); continue; }
+    assert(result.ok, country.code);
     const draft = c.events.find(event => event.name === "begin_owner_onboarding").args.p_draft;
     assert.equal(draft.accountCountry, country.code);
     assert.equal(draft.phone, `${country.callingCode}${country.example}`);
     assert.equal(draft.planChoice, "loyalty");
   }
+});
+// Exercise the actual form callbacks: a shared calling code alone must not silently select a country.
+await test(async () => {
+  const shared = BRAND_COUNTRIES.find(item => !inferCountry("+" + item.callingCode + item.example));
+  assert(shared);
+  const state = [], requests = [];
+  let cursor = 0;
+  const hooks = {
+    useState(initial) {
+      const slot = cursor++;
+      if (!(slot in state)) state[slot] = initial;
+      return [state[slot], next => { state[slot] = typeof next === "function" ? next(state[slot]) : next; }];
+    },
+    useRef(initial) { const slot = cursor++; return state[slot] ??= { current: initial }; },
+  };
+  const Page = load("app/register/page.tsx", {
+    react: hooks, "next/link": {}, "@/components/ui/barndaksa-logo": {},
+    "@/app/actions/auth": { requestOwnerRegistrationOtpAction: async input => {
+      requests.push(input); return {ok:true, message:"sent"};
+    }},
+  }).default;
+  function fields() {
+    cursor = 0;
+    const nodes = [];
+    function visit(node) {
+      if (Array.isArray(node)) { node.forEach(visit); return; }
+      if (node?.props) { nodes.push(node); visit(node.props.children); }
+    }
+    visit(Page());
+    return nodes;
+  }
+  const tel = () => fields().find(node => node.type === "input" && node.props.type === "tel");
+  const country = () => fields().find(node => node.type === "select" && Array.isArray(node.props.children) && node.props.children.length === BRAND_COUNTRIES.length);
+  const submit = () => fields().find(node => node.type === "form").props.onSubmit({preventDefault(){}});
+  fields().find(node => node.type === "select" && node.props.value === "").props.onChange({ target:{value:"restaurants"} });
+  const canonical = "+" + shared.callingCode + shared.example;
+  tel().props.onChange({target:{value:canonical}});
+  assert.equal(country().props.value, "SA");
+  await submit();
+  assert.equal(requests.length, 0);
+  country().props.onChange({target:{value:shared.code}});
+  tel().props.onChange({target:{value:canonical}});
+  await submit();
+  assert.equal(requests[0].accountCountry,shared.code);
+  assert.equal(requests[0].phone,canonical);
 });
 for (const [accountCountry, phone] of [["SA","+970591234567"],["PS","+966591234567"]]) await test(async () => {
   const c = context();
@@ -145,7 +193,7 @@ function loginContext(options={}) {
   const user={id:"owner",phone:"+966511111111",email:options.attachedEmail?"unverified@example.invalid":undefined,phone_confirmed_at:options.unconfirmed?null:"2026-10-09",app_metadata:options.noMarker?{}:{owner_onboarding_id:"verified"},user_metadata:{}};
   Object.assign(stubs,{
     "next/headers":{},"next/navigation":{},
-    "@/lib/auth/owner-phone":{normalizeOwnerPhone},
+    "@/lib/auth/owner-phone":{normalizeOwnerPhone,normalizeAuthPhone},
     "@/lib/auth/phone-otp":{normalizeSaudiPhone:raw=>raw.replace(/\D/g,"").replace(/^05/,"9665")},
     "@/lib/supabase/server":{createClient:async()=>({auth:{signInWithPassword:async input=>{calls.push(input);if(options.serviceError)return {data:{user:null,session:null},error:options.serviceError};return input.phone&&!options.badPassword?{data:{user:{...user,id:options.foreignUser?"foreign":"owner"},session:{}},error:null}:{data:{user:null,session:null},error:{code:"invalid_credentials"}};},signOut:async()=>{calls.push("signOut");}},from:table=>chain(table==="profiles"?{id:"owner",full_name:"Owner",email:valid.email,role:"cafe_owner",status:"active"}:{cafe_id:"cafe",cafes:{id:"cafe",business_category:"cafes_coffee"}})})},
     "@/lib/supabase/admin":{createAdminClient:()=>({from:()=>chain({id:"owner",phone:options.phoneMismatch?"966522222222":"966511111111"}),auth:{admin:{getUserById:async()=>({data:{user}})}}})},

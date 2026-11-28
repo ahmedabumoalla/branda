@@ -35,7 +35,7 @@ for (const country of phone.ARAB_COUNTRIES) {
     eq(normalizeOwnerPhone(input,country.callingCode),canonical,`${country.code} owner`);
   }
   for (const input of ["+"+canonical,"00"+canonical,canonical]) {
-    eq(phone.inferPhoneCountry(input),country.code,`${country.code} detection`);
+    eq(phone.inferPhoneCountry(input,country.code),country.code,`${country.code} selected-region detection`);
     eq(phone.normalizeInternationalPhone(input,"SA"),canonical,`${country.code} foreign employee`);
     eq(resolveReadMethod("code",input,country.code),"phone",`${country.code} scanner detection`);
   }
@@ -56,4 +56,40 @@ eq(phone.normalizeBrandPhone("0591234567","SA"),"966591234567","local country di
 eq(phone.normalizeBrandPhone("+970551234567","PS"),null,"invalid Palestine prefix");
 eq(phone.inferPhoneCountry("20123456"),null,"Tunisian local is not Egyptian international");
 eq(phone.normalizeBrandPhone("20123456","TN"),"21620123456","Tunisian local preserved");
-console.log(`PASS Arab phones: ${checks} actual normalization, country isolation and country detection checks across all22countries; no network/messages`);
+const countries = phone.BRAND_COUNTRIES;
+eq(countries.length,245,"all geographic libphonenumber regions");
+eq(new Set(phone.BRAND_COUNTRY_CODES).size,245,"unique ISO region selectors");
+for (const region of ["VA","PS","US","CA","ET","BR","AR","DE","IN","CN","ID","AU","FJ","NZ","XK","TW"]) {
+  eq(phone.isBrandPhoneCountry(region),true,region+" selectable");
+}
+for (const country of countries) {
+  const canonical = country.callingCode + country.example;
+  eq(phone.getBrandCountry(country.code).name.length >= 2,true,country.code+" has a name");
+  eq(phone.normalizeBrandPhone(country.placeholder,country.code),canonical,country.code+" national example");
+  for (const form of [canonical, "+"+canonical, "00"+canonical]) {
+    eq(phone.normalizeBrandPhone(form,country.code),canonical,country.code+" international");
+    eq(phone.inferPhoneCountry(form,country.code),country.code,country.code+" explicit shared region");
+    eq(normalizeOwnerPhone(form,country.code),canonical,country.code+" owner login");
+  }
+  eq(phone.canonicalBrandMobile.test(canonical),true,country.code+" sender eligibility");
+  eq(phone.normalizeAuthPhone(canonical),canonical,country.code+" canonical Auth identity");
+  eq(phone.normalizeAuthPhone("+"+canonical),canonical,country.code+" Auth international form");
+  eq(phone.normalizeBrandPhone(canonical+"9999999999",country.code),null,country.code+" E164 maximum");
+}
+for (const [country,local,expected] of [
+  ["AR","011 15 2345 6789","5491123456789"],
+  ["BR","0 21 11 96123 4567","5511961234567"],
+  ["HU","06 20 123 4567","36201234567"],
+  ["CA","(416) 555-0123","14165550123"],
+  ["US","(415) 555-2671","14155552671"],
+  ["AG","4641234","12684641234"],
+  ["VA","+39 3123456789","393123456789"],
+]) eq(phone.normalizeBrandPhone(local,country),expected,country+" domestic format");
+eq(phone.inferPhoneCountry("+393123456789"),null,"shared Italy/Vatican mobile cannot infer country");
+eq(phone.normalizeBrandPhone("+1 416 555 0123","US"),null,"Canada area code rejected for a US account");
+eq(phone.normalizeBrandPhone("+1 415 555 2671","CA"),null,"US area code rejected for a Canadian account");
+eq(phone.normalizeBrandPhone("+1 4641234","AG"),null,"international notation requires the complete area code");
+eq(phone.normalizeInternationalPhone("+393123456789","SA"),"393123456789","shared identity accepted for international login");
+eq(phone.inferEnteredPhoneCountry("4195550123","US"),null,"local typing does not switch region");
+eq(phone.inferEnteredPhoneCountry("+393123456789","VA"),"VA","keep shared country selected");
+console.log(`PASS global brand phones: ${checks} normalization, validation, eligibility and country isolation checks across ${countries.length} regions`);

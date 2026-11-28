@@ -49,3 +49,5 @@
 @keyframes exportSpin { to { transform: rotate(360deg); } }
 .createButton { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 11px 17px; border-radius: 11px; border: 1px solid #e5bd7660; background: #e5bd76; color: #241c11; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
 @media (max-width: 760px) { .header { flex-wrap: wrap; gap: 18px; } .headerActions { width: 100%; } }
+
+.statusPending { display: inline-flex; align-items: center; padding: 4px 9px; border: 1px solid #755e39; border-radius: 7px; color: #ffd79a; background: #3d3020; font-size: 12px; white-space: nowrap; }

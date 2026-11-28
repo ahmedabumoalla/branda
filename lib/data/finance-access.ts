@@ -15,7 +15,7 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { getOwnerFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { getBrandFinanceSnapshot } from "@/lib/data/brand-finance";
-import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
+import { normalizeAuthPhone, normalizeOwnerPhone } from "@/lib/auth/owner-phone";
 import { normalizeBrandPhone, normalizeInternationalPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry, getBrandPhoneCountryBySlug } from "@/lib/data/brand-phone-country";
 import { getSupabaseServiceRoleKey, requireSupabaseAnonKey, requireSupabaseUrl } from "@/lib/barndaksa/env";
@@ -144,7 +144,7 @@ export async function resetSalesCashierPassword(phone: string, code: string, pas
     const eligible = await createAdminClient().rpc("brand_finance_sales_cashier_phone_enabled", { p_phone: normalized });
     if (eligible.error || eligible.data !== true) return { ok: false as const, message: "تعذر تسجيل الدخول تحقق من الرمز وصلاحية حساب الكاشير" };
     const { data, error } = await supabase.auth.verifyOtp({ phone: `+${normalized}`, token, type: "sms" });
-    if (error || !data.user || !data.session?.access_token || !data.session.refresh_token || data.session.user.id !== data.user.id || normalizeOwnerPhone(data.user.phone ?? "") !== normalized) {
+    if (error || !data.user || !data.session?.access_token || !data.session.refresh_token || data.session.user.id !== data.user.id || normalizeAuthPhone(data.user.phone ?? "") !== normalized) {
       return { ok: false as const, message: "الرمز غير صحيح أو منتهي اطلب رمزًا جديدًا" };
     }
     // Derive authorization and the password target from this freshly verified session.
@@ -177,7 +177,7 @@ export async function resetSalesCashierPassword(phone: string, code: string, pas
 export async function provisionSalesCashier(input: { name: string; phone: string; password: string; posPermissions?: unknown; employeePermissions?: unknown }) {
   const cafe = await requireOwnerCafeContext();
   const phone = normalizeInternationalPhone(input.phone, await getBrandPhoneCountry(cafe.id));
-  const parsed = salesCashierSchema.parse({ ...input, phone: phone ?? "" });
+  const parsed = salesCashierSchema.parse({ ...input, phone: phone ? `+${phone}` : "" });
   const maintenance = cafe.role === "platform_admin" ? await getFinanceCashierMaintenance(cafe.id) : null;
   if (cafe.role !== "owner" && !maintenance) throw new SalesCashierCreationError("owner_required");
   if (!featureCodesAllow(await getOwnerFeatureCodes(), "finance")) throw new SalesCashierCreationError("finance_required");
@@ -334,7 +334,7 @@ async function requirePhoneStaffOwner() {
 export async function provisionFinancePhoneStaff(input: z.input<typeof phoneStaffSchema>) {
   const { cafe, supabase } = await requirePhoneStaffOwner();
   const phone = normalizeInternationalPhone(input.phone, await getBrandPhoneCountry(cafe.id));
-  const parsed = phoneStaffSchema.parse({ ...input, phone: phone ?? "" });
+  const parsed = phoneStaffSchema.parse({ ...input, phone: phone ? `+${phone}` : "" });
   const admin = createAdminClient();
   const created = await admin.auth.admin.createUser({
     phone: `+${parsed.phone}`, password: parsed.password, phone_confirm: true,

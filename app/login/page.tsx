@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowUpLeft, Eye, EyeOff, Fingerprint, Gift, LayoutGrid, LoaderCircle, LockKeyhole, Mail, ShieldCheck, Store, X } from "lucide-react";
 import { useRef, useState, type FormEvent } from "react";
 import { loginOwnerAction, requestPasswordResetAction } from "@/app/actions/auth";
-import { normalizeInternationalPhone, ARAB_COUNTRIES, inferPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { normalizeInternationalPhone, BRAND_COUNTRIES, inferEnteredPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { normalizeInputDigits } from "@/lib/auth/input-digits";
 import { BarndaksaLogo } from "@/components/ui/barndaksa-logo";
 import styles from "./login.module.css";
@@ -17,7 +17,7 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [phoneCountry, setPhoneCountry] = useState<BrandPhoneCountry>("SA");
   const phoneIdentity = /^\+?\d+$/.test(normalizeInputDigits(email).replace(/[\s()-]/g, ""));
-  const detectedCountry = inferPhoneCountry(email);
+  const detectedCountry = inferEnteredPhoneCountry(email, phoneCountry);
   const [password, setPassword] = useState("");
   const [visible, setVisible] = useState(false);
   const [resetEmail, setResetEmail] = useState("");
@@ -38,7 +38,7 @@ export default function LoginPage() {
         setLoading(false);
         return;
       }
-      const result = await loginOwnerAction(identity, password);
+      const result = await loginOwnerAction(phoneIdentity ? `+${identity}` : identity, password);
       if (!result.ok || !result.redirectTo) {
         setLoginMessage(result.message);
         setLoading(false);
@@ -117,7 +117,7 @@ export default function LoginPage() {
               <div className={styles.field}>
                 {phoneIdentity && <><label htmlFor="login-country">دولة رقم الجوال</label>
                   <select className={styles.country} id="login-country" value={detectedCountry ?? phoneCountry} onChange={event => { if (isBrandPhoneCountry(event.target.value)) setPhoneCountry(event.target.value); }} disabled={Boolean(detectedCountry)}>
-                    {ARAB_COUNTRIES.map(country => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}
+                    {BRAND_COUNTRIES.map(country => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}
                   </select></>}
                 <label htmlFor="login-identity">البريد الإلكتروني أو الجوال أو اسم الدخول</label>
                 <div className={styles.inputWrap}>

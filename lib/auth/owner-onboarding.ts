@@ -5,7 +5,6 @@ import { cookies, headers } from "next/headers";
 import { z } from "zod";
 import { getSupabaseServiceRoleKey } from "@/lib/barndaksa/env";
 import { normalizeBrandPhone, inferPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
-import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
 import { normalizeInputDigits } from "@/lib/auth/input-digits";
 import { SELF_SIGNUP_CATEGORIES } from "@/lib/platform/business-categories";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -43,14 +42,15 @@ export const ownerOnboardingSchema = z.object({
     ctx.addIssue({ code: "custom", path: ["customCategoryName"], message: "اكتب اسم التصنيف" });
     return z.NEVER;
   }
-  const phone = draft.accountCountry ? normalizeBrandPhone(draft.phone, draft.accountCountry) : normalizeOwnerPhone(draft.phone);
+  // Older forms submitted international digits without a separate country field.
+  const accountCountry = draft.accountCountry ?? inferPhoneCountry(draft.phone) ?? "SA";
+  const phone = normalizeBrandPhone(draft.phone, accountCountry);
   if (!phone) {
     ctx.addIssue({ code: "custom", path: ["phone"], message: "تحقق من رقم الجوال ودولة الحساب" });
     return z.NEVER;
   }
-  // Older registration forms sent the selected calling code as part of the phone.
   return { ...draft, customCategoryName: draft.category === "other" ? draft.customCategoryName : undefined,
-    phone, accountCountry: draft.accountCountry ?? inferPhoneCountry(phone) ?? "SA" };
+    phone, accountCountry };
 });
 export type OwnerOnboardingInput = z.input<typeof ownerOnboardingSchema>;
 export type OwnerOnboardingResult = { ok: boolean; message: string; retryAfterSeconds?: number; redirectTo?: string | null };
@@ -81,7 +81,7 @@ export async function requestOwnerOnboarding(input: OwnerOnboardingInput): Promi
       brandNameEn: "اكتب اسم العلامة بالإنجليزية من حرفين إلى ١٢٠ حرفًا دون رموز خاصة",
       ownerName: "اكتب اسم المسؤول من حرفين إلى ١٢٠ حرفًا",
       phone: "أدخل رقم جوال صحيحًا لدولة الحساب أو اكتبه مع مفتاح الدولة",
-      accountCountry: "اختر دولة الحساب من الدول العربية المتاحة",
+      accountCountry: "اختر دولة الحساب",
       email: "البريد الإلكتروني غير صحيح صححه أو اتركه فارغًا فهو اختياري",
       mapsUrl: "أدخل رابطًا صحيحًا من خرائط Google أو اتركه فارغًا",
       couponCode: "كوبون الخصم يجب ألا يتجاوز ٣٠ حرفًا",

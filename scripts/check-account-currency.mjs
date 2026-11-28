@@ -41,6 +41,24 @@ for (const [country, code] of Object.entries(expected)) {
   assert.equal(rule.fractionDigits, isoMinorUnits, country + " decimal places");
   assert.equal(currency.currencyByCode(code), rule);
 }
+const { REGION_CURRENCY } = load("lib/currency/world-currencies.ts");
+const { worldMobileRules } = load("lib/loyalty/world-mobile-rules.ts");
+const regions = new Set(worldMobileRules.map(rule => rule[1]));
+assert.deepEqual(Object.keys(REGION_CURRENCY).sort(), [...regions].sort());
+for (const region of regions) {
+  const rule = currency.currencyForCountry(region);
+  assert.equal(rule.currencyCode, REGION_CURRENCY[region], region);
+  assert.equal(currency.currencyByCode(rule.currencyCode), rule);
+  assert.match(rule.currencyName, /[\u0600-\u06ff]/u, region + " Arabic currency name");
+}
+for (const [region, code, digits] of [
+  ["US","USD",2], ["CA","CAD",2], ["GB","GBP",2], ["FR","EUR",2], ["JP","JPY",0],
+  ["IN","INR",2], ["KR","KRW",0], ["BR","BRL",2], ["LS","LSL",2], ["BG","EUR",2],
+  ["ZW","ZWG",2], ["CW","XCG",2], ["XK","EUR",2], ["VA","EUR",2],
+]) {
+  assert.equal(currency.currencyForCountry(region).currencyCode, code);
+  assert.equal(currency.currencyByCode(code).fractionDigits, digits);
+}
 assert.equal(currency.currencyForCountry(undefined).currencyCode, "SAR");
 assert.equal(currency.currencyForCountry("__proto__").currencyCode, "SAR");
 assert.equal(currency.formatAccountAmount(10000, "IQD", "en-US"), "10,000");
@@ -94,4 +112,4 @@ for (const code of ["IQD", "SAR"]) {
   assert(html.includes(currency.menuCurrencyLabel(code)), "Public catalog currency label");
   assert(html.includes(code === "IQD" ? "25.123" : "25.12"), "Public catalog uses its currency precision");
 }
-console.log("Account currency: 22 country mappings and ISO minor units, owner/public Iraqi/Saudi rendering, account isolation, legacy formatting and read failures passed");
+console.log("Account currency: world country mappings and ISO minor units, owner/public Iraqi/Saudi rendering, account isolation, legacy formatting and read failures passed");

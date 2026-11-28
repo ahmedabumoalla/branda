@@ -24,7 +24,7 @@ function load(file, mocks = {}, cache = new Map()) {
   return result;
 }
 
-const { ARAB_COUNTRIES } = load("lib/auth/brand-phone.ts");
+const { BRAND_COUNTRIES } = load("lib/auth/brand-phone.ts");
 const { normalizeEmployeeContactPhones, normalizeFinanceContactPhones } = load("lib/finance/contact-phones.ts");
 let country = "SA", role = "owner", enabled = true, checks = 0;
 const cafe = { id: "94b9326e-9fd1-4b15-aa70-008ac4387f4b", slug: "fixture-brand", name: "Fixture brand" };
@@ -55,7 +55,7 @@ const { normalizeStaffPhone } = load("lib/staff/brand-staff-server.ts", { ...moc
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async () => { throw Error("Network forbidden in isolated staff checks"); };
 try {
-  for (const item of ARAB_COUNTRIES) {
+  for (const item of BRAND_COUNTRIES) {
     country = item.code;
     const canonical = `${item.callingCode}${item.example}`;
     const employee = { mobile: item.placeholder };
@@ -102,5 +102,5 @@ try {
   await assert.rejects(() => finance.provisionSalesCashier({ name: "Fixture", phone: "+201012345678", password: "Test-pass1" }));
   assert.equal(created.length, before);
   checks += 4;
-  console.log(`PASS Arab staff identity: ${checks} actual finance/Loco/HR country and authorization groups; no live calls`);
+  console.log(`PASS international staff identity: ${checks} actual finance/Loco/HR country and authorization groups; no live calls`);
 } finally { globalThis.fetch = originalFetch; }

@@ -89,7 +89,12 @@ function BrandActivity({ cafe }: { cafe: PlatformCafe }) {
   ].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{number.format(Number(value))}</dd></div>)}</dl>;
 }
 
+function directoryStatus(cafe: PlatformCafe) {
+  return cafe.signupPending && !cafe.cancellation ? "بانتظار التفعيل" : cafe.status;
+}
+
 function BrandStatus({ cafe }: { cafe: PlatformCafe }) {
+  if (directoryStatus(cafe) === "بانتظار التفعيل") return <span className={s.statusPending}>بانتظار التفعيل{cafe.status === "موقوف" ? " · العلامة موقوفة" : ""}</span>;
   return <span className={cafe.status === "نشط" ? s.statusActive : s.statusStopped}><i aria-hidden="true" />{cafe.status}</span>;
 }
 
@@ -108,14 +113,15 @@ export function BrandDirectory({ cafes, plans, onManage, onCreate, configError }
   const [exportMessage, setExportMessage] = useState<{ kind: "success" | "error"; text: string } | null>(null);
   const exportPending = useRef(false);
   const countryCafes = cafes.filter(cafe => !country || (cafe.phoneCountry ?? "SA") === country);
-  const active = countryCafes.filter(cafe => cafe.status === "نشط").length;
+  const pending = countryCafes.filter(cafe => directoryStatus(cafe) === "بانتظار التفعيل").length;
+  const active = countryCafes.filter(cafe => directoryStatus(cafe) === "نشط").length;
   const cancelled = countryCafes.filter(cafe => Boolean(cafe.cancellation)).length;
   const subscribed = countryCafes.filter(cafe => cafe.hasActivePlan).length;
   const revenue = countryCafes.reduce((sum, cafe) => sum + cafe.totalRevenue, 0);
   const term = query.trim().toLocaleLowerCase();
   const filtered = countryCafes.filter(cafe => {
     const matchesQuery = !term || [cafe.name, cafe.ownerName, cafe.ownerPhone, cafe.ownerEmail, cafe.slug, cafe.maintenanceAccountNumber].some(value => value?.toLocaleLowerCase().includes(term));
-    return matchesQuery && (status === "all" || cafe.status === status) && (subscription === "all" || (subscription === "active" ? Boolean(cafe.hasActivePlan) : !cafe.hasActivePlan));
+    return matchesQuery && (status === "all" || directoryStatus(cafe) === status) && (subscription === "all" || (subscription === "active" ? Boolean(cafe.hasActivePlan) : !cafe.hasActivePlan));
   });
   if (sort === "name") filtered.sort((a, b) => a.name.localeCompare(b.name, "ar"));
   if (sort === "products") filtered.sort((a, b) => (b.productsCount ?? 0) - (a.productsCount ?? 0));
@@ -206,7 +212,7 @@ export function BrandDirectory({ cafes, plans, onManage, onCreate, configError }
           <label className={s.select}><span>الاشتراك</span><select aria-label="حالة الاشتراك" value={subscription} onChange={event => { setSubscription(event.target.value); setPage(1); }}><option value="all">كل الاشتراكات</option><option value="active">اشتراك فعال</option><option value="inactive">بدون اشتراك فعال</option></select></label>
           <label className={s.select}><span>الترتيب</span><select aria-label="ترتيب العلامات" value={sort} onChange={event => { setSort(event.target.value); setPage(1); }}><option value="default">الترتيب الافتراضي</option><option value="name">حسب الاسم</option><option value="products">الأكثر منتجات</option></select></label>
         </div>
-        <div className={s.filterRow}><div className={s.statusFilters} role="group" aria-label="حالة العلامة">{[["all", "كل العلامات", countryCafes.length], ["نشط", "النشطة", active], ["موقوف", "الموقوفة", countryCafes.length - active - cancelled], ["ملغى بطلب المستخدم", "الملغاة والمؤرشفة", cancelled]].map(([value, label, count]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => { setStatus(String(value)); setPage(1); }}>{label}<span>{number.format(Number(count))}</span></button>)}</div>{hasFilters && <button type="button" className={s.reset} onClick={reset}>مسح التصفية</button>}</div>
+        <div className={s.filterRow}><div className={s.statusFilters} role="group" aria-label="حالة العلامة">{[["all", "كل العلامات", countryCafes.length], ["بانتظار التفعيل", "بانتظار التفعيل", pending], ["نشط", "النشطة", active], ["موقوف", "الموقوفة", countryCafes.length - active - pending - cancelled], ["ملغى بطلب المستخدم", "الملغاة والمؤرشفة", cancelled]].map(([value, label, count]) => <button key={value} type="button" aria-pressed={status === value} onClick={() => { setStatus(String(value)); setPage(1); }}>{label}<span>{number.format(Number(count))}</span></button>)}</div>{hasFilters && <button type="button" className={s.reset} onClick={reset}>مسح التصفية</button>}</div>
         {visible.length > 0 ? <>
           <div className={s.desktopTable} role="region" aria-label="جدول العلامات التجارية" tabIndex={0}><table><caption className={s.srOnly}>العلامات التجارية وباقاتها ومؤشرات نشاطها</caption><thead><tr>{["العلامة ورقم الصيانة", "الباقة والاشتراك", "البطاقات والأختام والمنتجات", "النشاط والخدمات", "حالة العلامة", "الإدارة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{visible.map(cafe => <tr key={cafe.id}>
             <td><BrandIdentity cafe={cafe} onManage={onManage} /></td><td><BrandPlanSummary cafe={cafe} plans={plans} /></td><td><BrandCounts cafe={cafe} /></td><td><BrandActivity cafe={cafe} /></td><td><BrandStatus cafe={cafe} /></td><td><ManageButton cafe={cafe} onManage={onManage} /></td>

@@ -9,7 +9,7 @@ import styles from "./register.module.css";
 import { normalizeInputDigits } from "@/lib/auth/input-digits";
 import { BUSINESS_CATEGORIES, SELF_SIGNUP_CATEGORIES } from "@/lib/platform/business-categories";
 
-import { normalizeBrandPhone, ARAB_COUNTRIES, getBrandCountry, inferPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { normalizeBrandPhone, BRAND_COUNTRIES, getBrandCountry, inferEnteredPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 
 const steps = ["بيانات العلامة", "تحقق واتساب", "كلمة المرور"];
 function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -35,10 +35,10 @@ export default function RegisterPage() {
   const [resendAt, setResendAt] = useState(0);
   const update = (field: keyof typeof draft, value: string) => setDraft(current => ({ ...current, [field]: value }));
   async function sendCode() {
-    if (!normalizedPhone) { setMessage("تحقق من رقم الجوال ومفتاح الدولة"); return; }
+    if (!normalizedPhone) { setMessage("تحقق من رقم الجوال واختر دولة الحساب المطابقة له"); return; }
     const selectedCategory = SELF_SIGNUP_CATEGORIES.find(id => id === category);
     if (!selectedCategory) { setMessage("اختر تصنيف النشاط"); return; }
-    const result = await requestOwnerRegistrationOtpAction({ ...draft, phone: normalizedPhone, accountCountry, planChoice: "loyalty",
+    const result = await requestOwnerRegistrationOtpAction({ ...draft, phone: `+${normalizedPhone}`, accountCountry, planChoice: "loyalty",
       category: selectedCategory, customCategoryName: selectedCategory === "other" ? customCategoryName.trim() : undefined });
     setMessage(result.message);
     if (result.retryAfterSeconds) setResendAt(Date.now() + result.retryAfterSeconds * 1000);
@@ -109,14 +109,14 @@ export default function RegisterPage() {
               {SELF_SIGNUP_CATEGORIES.map(id => <option key={id} value={id}>{id === "other" ? "غير ذلك" : BUSINESS_CATEGORIES.find(item => item.id === id)?.label}</option>)}
             </select></Field>
             {category === "other" && <Field label="اسم التصنيف"><input value={customCategoryName} onChange={event => setCustomCategoryName(event.target.value)} required maxLength={80} /></Field>}
-            <Field label="دولة الحساب"><select value={accountCountry} onChange={event => { if (isBrandPhoneCountry(event.target.value)) { countryChosen.current = true; setAccountCountry(event.target.value); } }}>{ARAB_COUNTRIES.map(country => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select></Field>
+            <Field label="دولة الحساب"><select value={accountCountry} onChange={event => { if (isBrandPhoneCountry(event.target.value)) { countryChosen.current = true; setAccountCountry(event.target.value); } }}>{BRAND_COUNTRIES.map(country => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select></Field>
             <p className={styles.note}>تُستخدم دولة الحساب لتحديد مفتاح جوال الموظفين والعملاء</p>
             </div>
             <div className={styles.fieldGroup}><h3><UserRound size={18} aria-hidden="true" /> بيانات المسؤول</h3>
             <Field label="اسم المسؤول"><input placeholder="الاسم الكامل" value={draft.ownerName} onChange={event => update("ownerName", event.target.value)} required minLength={2} maxLength={120} autoComplete="name" /></Field>
             <div className={styles.columns}>
               <Field label="البريد الإلكتروني (اختياري)"><input type="email" placeholder="name@example.com" value={draft.email} onChange={event => update("email", event.target.value)} maxLength={254} autoComplete="email" dir="ltr" /></Field>
-              <Field label="رقم الجوال المرتبط بواتساب"><input type="tel" placeholder={getBrandCountry(accountCountry).placeholder} value={draft.phone} onChange={event => { update("phone", event.target.value); const detected = inferPhoneCountry(event.target.value); if (!countryChosen.current && detected) setAccountCountry(detected); }} required maxLength={64} autoComplete="tel" dir="ltr" /></Field>
+              <Field label="رقم الجوال المرتبط بواتساب"><input type="tel" placeholder={getBrandCountry(accountCountry).placeholder} value={draft.phone} onChange={event => { update("phone", event.target.value); const detected = inferEnteredPhoneCountry(event.target.value, accountCountry); if (!countryChosen.current && detected) setAccountCountry(detected); }} required maxLength={64} autoComplete="tel" dir="ltr" /></Field>
             </div>
             <p className={styles.hint}><ShieldCheck size={15} aria-hidden="true" /> سنرسل رمز التحقق إلى رقم واتساب هذا</p></div>
             <details className={styles.coupon}><summary><TicketPercent size={18} aria-hidden="true" /> لديك كوبون خصم؟ <span>اختياري</span></summary><Field label="كوبون الخصم"><input placeholder="أدخل رمز الكوبون" value={draft.couponCode} onChange={event => update("couponCode", event.target.value)} maxLength={30} dir="ltr" autoCapitalize="characters" /></Field></details>

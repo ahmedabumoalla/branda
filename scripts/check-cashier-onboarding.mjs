@@ -70,7 +70,7 @@ try {
   const invalidCases = [
     ["short name", { fullName: "x" }], ["newline name", { fullName: "Test\nEmployee" }],
     ["long name", { fullName: "x".repeat(81) }],
-    ["bad phone", { phone: "123" }], ["international phone", { phone: "+12025550123" }],
+    ["bad phone", { phone: "123" }], ["invalid international phone", { phone: "+1202555" }],
   ];
   for (const [label, patch] of invalidCases) await check(`reject ${label} before mutation`, async () => {
     const before = calls.length;
@@ -103,7 +103,7 @@ try {
     assert.equal(calls.length, before + 1);
     brandCountry = "SA";
   });
-  for (const country of load("lib/auth/brand-phone.ts", {}).ARAB_COUNTRIES) await check(`staff identity country ${country.code}`, async () => {
+  for (const country of load("lib/auth/brand-phone.ts", {}).BRAND_COUNTRIES) await check(`staff identity country ${country.code}`, async () => {
     brandCountry = country.code;
     const local = (await createOwnerCashier({ ...input, phone: country.placeholder })).cashier.phone;
     assert.equal(local, `+${country.callingCode}${country.example}`);
