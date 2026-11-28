@@ -186,3 +186,9 @@
 .operationNotice { padding: 24px 0; color: var(--muted); line-height: 1.8; }
 .metricValue { display: block; margin: 8px 0; font-size: 28px; font-weight: 500; color: var(--ink); font-variant-numeric: tabular-nums; }
 .operations :global(.font-black), .operations :global(.font-bold) { font-weight: 500; }
+
+.welcomeImage { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 16px; margin: 0 0 18px; padding: 14px 16px; border: 1px solid rgba(217, 163, 63, .45); border-radius: 16px; background: linear-gradient(135deg, #fffaf0, #f8eedb); }
+.welcomeImage h3 { margin: 0; font-size: 15px; }
+.welcomeImage p { margin: 2px 0 0; font-size: 12.5px; color: #7a6255; }
+.welcomeImage p[role="alert"] { flex-basis: 100%; color: #970e29; }
+.welcomeImageActions { display: flex; flex-wrap: wrap; gap: 8px; }
