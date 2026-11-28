@@ -1,12 +1,13 @@
 "use client";
 import { useRef, useState } from "react";
 import { Eye, EyeOff, LoaderCircle, UserPlus } from "lucide-react";
+import { AccountCountryPicker } from "./account-country-picker";
 import { BrandDialog } from "./brand-details-dialog";
 import { createAdminBrandAccountAction } from "@/app/actions/admin-brand-onboarding";
 import type { PlatformCafe, PlatformPlan } from "@/lib/platform/admin-data";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import type { AdminBrandAccountInput } from "@/lib/platform/brand-onboarding";
-import { BRAND_COUNTRIES, getBrandCountry, inferEnteredPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { getBrandCountry, inferEnteredPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import s from "./brand-onboarding.module.css";
 import d from "./brand-details.module.css";
 
@@ -46,7 +47,7 @@ export function BrandAccountCreate({ plans = [], close, onCreated }: { plans?: P
       <div className={s.note}>صلاحيات الباقات المختارة متاحة فور الإنشاء وتبدأ مدة التجربة بعد إرسال تفاصيل الدخول عبر واتساب</div>
       <fieldset disabled={pending} className={s.fields}>
         <legend>بيانات العلامة</legend>
-        <label><span className={s.fieldTitle}>دولة الحساب</span><select name="phoneCountry" value={phoneCountry} onChange={event => { if (isBrandPhoneCountry(event.target.value)) { countryChosen.current = true; setPhoneCountry(event.target.value); } }}>{BRAND_COUNTRIES.map(country => <option key={country.code} value={country.code}>{country.name} (+{country.callingCode})</option>)}</select></label>
+        <AccountCountryPicker value={phoneCountry} onChange={code => { countryChosen.current = true; setPhoneCountry(code); }} />
         <label><span className={s.fieldTitle}>اسم العلامة</span><input name="brandName" required minLength={2} maxLength={120} autoFocus autoComplete="organization" /></label>
         <label><span className={s.fieldTitle}>الاسم بالإنجليزية <small>اختياري</small></span><input name="brandNameEn" dir="ltr" maxLength={120} onChange={event => { if (!slugEdited.current) setSlug(event.target.value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)); }} /></label>
         <label><span className={s.fieldTitle}>الرابط المختصر <small>اختياري</small></span><input name="slug" dir="ltr" minLength={3} maxLength={60} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={slug} onChange={event => { slugEdited.current = true; setSlug(event.target.value.toLowerCase()); }} aria-describedby="new-brand-slug-hint" /><small id="new-brand-slug-hint" className={s.fieldHint}>نجهّز رابطًا تلقائيًا إذا تركته فارغًا أو اكتب مثل <bdi>my-brand</bdi></small></label>

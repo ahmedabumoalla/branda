@@ -46,3 +46,16 @@
 @keyframes turn { to { transform: rotate(360deg); } }
 @media (max-width: 600px) { .form { padding: 22px 18px; } .fields, .plans { grid-template-columns: 1fr; } .welcome { padding: 16px; } .actions button { width: 100%; } }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+
+.countryPicker { min-width: 0; font-size: 14px; }
+.countryInput { position: relative; }
+.fields .countryInput input { padding-inline-end: 38px; }
+.countryInput svg { position: absolute; inset-inline-end: 14px; top: 50%; transform: translateY(-50%); pointer-events: none; color: var(--muted); }
+.countryOptions, .countryEmpty { margin: 5px 0 0; padding: 4px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); }
+.countryOptions { position: relative; list-style: none; max-height: min(240px, 34vh); overflow-y: auto; overscroll-behavior: contain; }
+.countryOptions:empty { display: none; }
+.countryOptions li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 10px; min-height: 42px; border-radius: 6px; cursor: pointer; }
+.countryOptions li:hover, .countryOptions li[data-active] { background: #e5bd761c; color: var(--accent); }
+.countryOptions li[aria-selected="true"] { font-weight: 700; }
+.countryOptions bdi { color: var(--muted); }
+.countryEmpty { padding: 12px; color: var(--muted); }

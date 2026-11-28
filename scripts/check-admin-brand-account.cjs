@@ -102,9 +102,41 @@ const profileInput = { cafeId: cafe, brandName: "Brand", brandNameEn: "", slug: 
       return [states[slot], next => { states[slot] = typeof next === "function" ? next(states[slot]) : next; }];
     },
   };
+  {
+    const { AccountCountryPicker } = load("components/admin/account-country-picker.tsx", {
+      react: { ...hooks, useId: () => "picker", useEffect() {} },
+    });
+    let selected = "SA";
+    function renderPicker() {
+      index = 0;
+      const root = AccountCountryPicker({ value: selected, onChange: value => { selected = value; } });
+      function walk(node) {
+        if (Array.isArray(node)) return node.flatMap(walk);
+        return node?.props ? [node, ...walk(node.props.children)] : [];
+      }
+      return walk(root);
+    }
+    const input = () => renderPicker().find(node => node.props.role === "combobox").props;
+    const options = () => renderPicker().filter(node => node.props.role === "option");
+    const type = text => input().onChange({target:{value:text}});
+    const press = key => input().onKeyDown({key,nativeEvent:{},preventDefault(){},stopPropagation(){}});
+    input().onFocus();
+    assert.equal(options().length, 245);
+    type("الامارات"); assert.equal(options()[0].key, "AE");
+    type("٠٠٩٧١"); assert.deepEqual(options().map(item=>item.key), ["AE"]);
+    type("cAnAdA"); press("Enter"); assert.equal(selected, "CA");
+    input().onFocus(); type("+1"); const shared = options(); assert(shared.length > 1);
+    press("ArrowDown"); press("Enter"); assert.equal(selected, shared[1].key);
+    const prior = selected;
+    input().onFocus(); type("مفتاح غير موجود"); assert.equal(options().length, 0);
+    press("Enter"); press("Escape"); assert.equal(selected, prior); assert.equal(input()["aria-expanded"],false);
+    input().onFocus(); type("يابان"); options()[0].props.onClick(); assert.equal(selected,"JP");
+    input().onFocus(); type("France"); input().onBlur(); assert.equal(selected,"JP");
+    states.length = 0; index = 0;
+  }
   const c = account({activePlans:["menu"]});
   const { BrandAccountCreate } = load("components/admin/brand-account-create.tsx", {
-    react: hooks, "./brand-details-dialog": {},
+    react: hooks, "./brand-details-dialog": {}, "./account-country-picker": {AccountCountryPicker:"country-picker"},
     "@/app/actions/admin-brand-onboarding": { createAdminBrandAccountAction: async input => {
       await c.api.createAdminBrandAccountWithPlans(input);
       await onboarding.createAdminBrandAccount(c.created.at(-1));
@@ -124,10 +156,9 @@ const profileInput = { cafeId: cafe, brandName: "Brand", brandNameEn: "", slug: 
     return fields;
   }
   const fields = renderFields();
-  const country = fields.find(n => n.props.name === "phoneCountry");
+  const country = fields.find(n => n.type === "country-picker");
   assert.equal(country.props.value, "SA");
-  assert.deepEqual(country.props.children.map(o => o.props.value), load("lib/auth/brand-phone.ts").BRAND_COUNTRIES.map(item => item.code));
-  country.props.onChange({target: {value: "PS"}});
+  country.props.onChange("PS");
   fields.find(n => n.props.name === "planIds").props.onChange({target: {checked: true}});
   const FormData = global.FormData;
   try {
