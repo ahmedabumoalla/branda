@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { defaultLoyaltyExperience } from "@/lib/loyalty/experience-types";
+import { canChooseCutleryStamp } from "@/lib/loyalty/stamp-style";
 import { MAX_NEARBY_PERIODS, nearbyScheduleSchema, type NearbyPeriod } from "@/lib/loyalty/nearby-schedule";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
@@ -30,6 +31,12 @@ const text = (value: unknown) => (typeof value === "string" ? value : value == n
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const NOT_OWNER = "ما قدرنا نتحقق إن هذا الرقم هو رقم دخول صاحب الحساب";
 const NEARBY_PLACED = "ضبطنا موقع القرب للبطاقة على موقع الفرع";
+/** The stamp shapes an owner may choose, by the same rule as the rewards page of the dashboard. */
+const STAMP_SHAPES: Record<string, string> = { ceramic: "كوب سيراميك", paper: "كوب ورقي", meal: "طبق وجبة ساخنة", cutlery: "شوكة وسكين", star: "نجمة", check: "علامة صح داخل دائرة", brand: "شعار العلامة", scissors: "مقص الحلاقة", comb: "مشط العناية" };
+function allowedStampShapes(category: string): string[] {
+  const own = category === "hair_salons" ? ["scissors", "comb"] : ["ceramic", "paper", "meal"];
+  return [...own, ...(canChooseCutleryStamp(category) ? ["cutlery"] : []), "star", "check", "brand"];
+}
 
 /** Brands whose owner signs in with this phone. An empty list on any doubt. */
 export async function ownedBrands(phone: string): Promise<OwnedBrand[]> {
@@ -85,6 +92,11 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
       lines.push(p
         ? `برنامج الولاء: ${p.enabled ? "مفعّل والتسجيل مفتوح" : "غير مفعّل"} · عدد الأختام للمكافأة: ${Number(p.purchases_required)} · اسم المكافأة: ${text(p.reward_name)} · صلاحية المكافأة بالأيام: ${Number((experience.data as Row | null)?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays)}`
         : "برنامج الولاء: غير مهيأ في الحساب");
+      if (p) {
+        const design = p.card_design && typeof p.card_design === "object" ? p.card_design as Row : {};
+        const shape = text(design.stampStyle) || (brand.category === "hair_salons" ? "scissors" : "ceramic");
+        lines.push(`شكل الختم الحالي: ${STAMP_SHAPES[shape] ?? shape} · الأشكال المتاحة لهذا الحساب: ${allowedStampShapes(brand.category).map(key => STAMP_SHAPES[key]).join("، ")}`);
+      }
       const interval = Number((experience.data as Row | null)?.stamp_interval_minutes ?? 0);
       lines.push(`المدة بين الختم والختم لنفس البطاقة: ${interval > 0 ? `${interval} دقيقة` : "المعتاد في المنصة (30 ثانية)"}`);
       const list = (branches.data ?? []) as Row[];
@@ -138,6 +150,9 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   if (stamps > 0 && (!Number.isInteger(stamps) || stamps > 100)) return [fail("عدد الأختام لازم يكون رقم من 1 إلى 100")];
   if (reward && (reward.length < 2 || reward.length > 80)) return [fail("اسم المكافأة لازم يكون من حرفين إلى 80 حرف")];
   if (validity > 0 && (!Number.isInteger(validity) || validity > 365)) return [fail("صلاحية المكافأة لازم تكون من يوم إلى 365 يوم")];
+  const shape = setup.stamp_shape === "unchanged" ? "" : setup.stamp_shape;
+  // The shape asked for is set exactly, or refused with what is available: never replaced by another
+  if (shape && !allowedStampShapes(brand.category).includes(shape)) return [fail(`شكل ${STAMP_SHAPES[shape] ?? shape} غير متاح لهذا الحساب، المتاح: ${allowedStampShapes(brand.category).map(key => STAMP_SHAPES[key]).join("، ")}`)];
 
   const [program, experience] = await Promise.all([
     db.from("cafe_loyalty_programs").select("*").eq("cafe_id", brand.id).maybeSingle(),
@@ -163,7 +178,13 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
     cardAccent: text(p.card_accent),
     appleWalletEnabled: p.apple_wallet_enabled === true,
     googleWalletEnabled: p.google_wallet_enabled === true,
+    // Sent only when the shape changes: without this key the saved card design is kept as it is
+    ...(shape ? { cardDesign: { ...(p.card_design && typeof p.card_design === "object" && !Array.isArray(p.card_design) ? p.card_design as Row : {}), stampStyle: shape } } : {}),
   };
+  if (shape === "brand") {
+    const logo = (await db.from("cafe_settings").select("logo_storage_path,logo_url").eq("cafe_id", brand.id).maybeSingle()).data as Row | null;
+    if (!logo?.logo_storage_path && !logo?.logo_url) return [fail("شكل شعار العلامة يحتاج شعار محفوظ في الحساب، أرسل لنا الشعار أول")];
+  }
   const currentKind = text(x?.reward_kind) || "custom";
   const p_experience = {
     rewardValidityDays: validity > 0 ? validity : Number(x?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays),
@@ -180,6 +201,7 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   if (stamps > 0) done.push(ok(`ضبطنا عدد الأختام للمكافأة على ${stamps}`));
   if (reward) done.push(ok(`ضبطنا المكافأة: ${reward}`));
   if (validity > 0) done.push(ok(`ضبطنا صلاحية المكافأة على ${validity} يوم`));
+  if (shape) done.push(ok(`ضبطنا شكل الختم على ${STAMP_SHAPES[shape]}`));
   if (setup.enable_loyalty) done.push(ok(wasEnabled ? "برنامج الولاء مفعّل والتسجيل مفتوح" : "فعّلنا برنامج الولاء وفتحنا التسجيل"));
   return done;
 }
@@ -473,7 +495,7 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   };
   const loyaltyOff = fail("خدمة الولاء غير مفعّلة في باقة حسابك حالياً، الفريق بيساعدك فيها");
 
-  const wantsLoyalty = setup.stamps_required > 0 || Boolean(setup.reward_name.trim()) || setup.reward_validity_days > 0 || setup.enable_loyalty;
+  const wantsLoyalty = setup.stamps_required > 0 || Boolean(setup.reward_name.trim()) || setup.reward_validity_days > 0 || setup.enable_loyalty || setup.stamp_shape !== "unchanged";
   const wantsBranches = setup.branches.length > 0;
   const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
   const wantsOffer = setup.front_offer_mode !== "unchanged";

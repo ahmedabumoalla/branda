@@ -4,6 +4,7 @@ import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import { AGENT_INSTRUCTIONS } from "@/lib/whatsapp/agent/knowledge";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS } from "@/lib/platform/business-categories";
+import { recordAgentUsage } from "@/lib/whatsapp/agent/usage";
 
 export const AGENT_MODEL = "claude-opus-5-5";
 
@@ -17,6 +18,7 @@ const Setup = z.object({
   reward_name: z.string(),
   reward_validity_days: z.number(),
   stamp_interval_minutes: z.number(),
+  stamp_shape: z.enum(["unchanged", "ceramic", "paper", "meal", "cutlery", "star", "check", "brand", "scissors", "comb"]),
   enable_loyalty: z.boolean(),
   branches: z.array(z.object({ name: z.string(), location: z.string(), address: z.string(), nearby_message: z.string() })),
   nearby_periods_mode: z.enum(["unchanged", "set", "off"]),
@@ -108,6 +110,8 @@ export async function decideReply(history: HistoryItem[], chatContext: string): 
     output_config: { effort: "low", format: betaZodOutputFormat(Decision) },
     messages,
   });
+  // A refused or cut-off answer was still paid for
+  recordAgentUsage("reply", response);
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
   return response.parsed_output ?? null;
 }
@@ -125,6 +129,7 @@ export async function structuredCall<S extends z.ZodType>(schema: S, system: str
     output_config: { effort: "low", format: betaZodOutputFormat(schema) },
     messages: [{ role: "user", content: prompt }],
   });
+  recordAgentUsage("short", response);
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
   return (response.parsed_output as z.infer<S> | null) ?? null;
 }

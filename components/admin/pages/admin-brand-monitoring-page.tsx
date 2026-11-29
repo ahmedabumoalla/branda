@@ -7,6 +7,8 @@ import type { BrandHealth } from "@/lib/admin/brand-health";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { approveAgentDraftAction, rejectAgentDraftAction, setAgentOutreachAction, setBrandOutreachAction } from "@/app/actions/admin-agent-drafts";
 import s from "./admin-brand-monitoring-page.module.css";
+import { AdminAgentReport } from "./admin-agent-report";
+import type { AgentReport, TeamContact, TeamSettings } from "@/lib/data/agent-report";
 
 type Filter = "all" | BrandHealth | "expiring";
 
@@ -99,7 +101,11 @@ function DraftCard({ draft }: { draft: AgentDraftView }) {
   );
 }
 
-export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt }: { brands: MonitoredBrand[]; drafts: AgentDraftView[]; summary: AgentSummary; generatedAt: string }) {
+export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt, report = null, team = null }: {
+  brands: MonitoredBrand[]; drafts: AgentDraftView[]; summary: AgentSummary; generatedAt: string;
+  report?: AgentReport | null; team?: { settings: TeamSettings; contacts: TeamContact[]; appointments: TeamContact[] } | null;
+}) {
+  const [tab, setTab] = useState<"brands" | "agent">("brands");
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
   const [showTests, setShowTests] = useState(false);
@@ -156,6 +162,12 @@ export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt 
         </div>
       </header>
 
+      <div className={s.tabs} role="tablist" aria-label="أقسام المراقبة">
+        <button type="button" role="tab" aria-selected={tab === "brands"} className={tab === "brands" ? s.tabActive : ""} onClick={() => setTab("brands")}><Store aria-hidden="true" />العلامات</button>
+        <button type="button" role="tab" aria-selected={tab === "agent"} className={tab === "agent" ? s.tabActive : ""} onClick={() => setTab("agent")}><Bot aria-hidden="true" />تقرير الوكيل والمتابعة{team?.appointments.length ? <b>{team.appointments.length}</b> : null}</button>
+      </div>
+
+      {tab === "agent" ? <AdminAgentReport report={report} team={team} brands={brands} /> : <>
       <section className={s.pulse} aria-label="توزيع حالة العلامات">
         {ORDER.filter(key => counts[key] > 0).map(key => (
           <span key={key} className={`${s.pulseSegment} ${HEALTH[key].tone}`} style={{ flexGrow: counts[key] / total }} title={`${HEALTH[key].label}: ${counts[key]}`} />
@@ -247,6 +259,7 @@ export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt 
         ))}
         {!list.length ? <p className={s.empty}>ما فيه علامات بهالفلتر</p> : null}
       </section>
+      </>}
     </div>
   );
 }

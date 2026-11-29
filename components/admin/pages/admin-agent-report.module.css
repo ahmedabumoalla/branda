@@ -1,0 +1,71 @@
+/* Lives inside the monitoring page and uses its colour tokens (--surface, --raised, --line, --ink, --muted, --gold …) */
+.report { display: grid; gap: 18px; margin-top: 22px; min-width: 0; }
+.block { min-width: 0; padding: 22px 24px; border-radius: 24px; border: 1px solid var(--line); background: linear-gradient(160deg, rgba(232, 191, 119, .06), transparent 42%), var(--surface); }
+.block > h3 { display: flex; align-items: center; gap: 10px; margin: 0 0 16px; font-size: 19px; font-weight: 800; }
+.block > h3 svg { width: 21px; height: 21px; color: var(--gold); flex: none; }
+.dim { margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+.note { margin: 10px 0 0; color: var(--gold); font-size: 13px; }
+.empty { margin: 10px 0 0; padding: 18px; border-radius: 16px; border: 1px dashed var(--line); color: var(--muted); text-align: center; }
+
+.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+.figure { display: grid; gap: 3px; min-width: 0; padding: 15px 16px; border-radius: 18px; border: 1px solid var(--line); background: var(--raised); }
+.figureIcon { width: 32px; height: 32px; display: grid; place-items: center; border-radius: 10px; background: rgba(232, 191, 119, .14); color: var(--gold); }
+.figureIcon svg { width: 17px; height: 17px; }
+.figureLabel { color: var(--muted); font-size: 13px; }
+.figure strong { font-size: 26px; font-weight: 800; line-height: 1.2; color: var(--ink); direction: ltr; text-align: right; }
+.figure small { color: var(--dim); font-size: 12px; }
+
+.creditForm { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 16px; }
+.creditForm label { display: grid; gap: 5px; min-width: 0; flex: 1 1 180px; color: var(--muted); font-size: 12px; }
+.report input { width: 100%; min-height: 44px; padding: 9px 12px; border-radius: 12px; border: 1px solid var(--line); background: #0f0c0a; color: var(--ink); font: inherit; }
+.report input:focus-visible { outline: 2px solid var(--gold); outline-offset: 1px; }
+.report button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 9px 16px; border: 0; border-radius: 12px; cursor: pointer; font: inherit; font-weight: 700; color: #241708; background: linear-gradient(90deg, var(--gold), #f6d79b); }
+.report button:disabled { opacity: .55; cursor: default; }
+.report button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.report button svg { width: 16px; height: 16px; }
+.report .ghost { color: var(--ink); background: transparent; border: 1px solid var(--line); font-weight: 600; }
+.fine { margin: 14px 0 0; padding: 0 18px 0 0; color: var(--dim); font-size: 12px; display: grid; gap: 4px; }
+
+.tableScroll { overflow-x: auto; border-radius: 16px; border: 1px solid var(--line); }
+.tableScroll:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 14px; }
+.table th, .table td { padding: 12px 14px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.table thead th { color: var(--muted); font-size: 12px; font-weight: 600; background: var(--raised); }
+.table tbody tr:last-child th, .table tbody tr:last-child td { border-bottom: 0; }
+.table tbody th { font-weight: 700; }
+.table td b { color: var(--gold); font-weight: 800; }
+.soFar { color: var(--muted); }
+
+.followed, .contacts { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 10px; }
+.followed li, .contacts li { display: grid; gap: 8px; min-width: 0; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--raised); }
+.followed li > div:first-child, .contacts li > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.followed strong, .contacts strong { font-size: 15px; font-weight: 800; }
+.followed .dim, .contacts .dim { margin: 0; font-size: 12px; }
+.contacts p { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tags span { padding: 4px 10px; border-radius: 99px; font-size: 12px; border: 1px solid var(--line); color: var(--muted); }
+.tags .good { color: var(--active); border-color: color-mix(in srgb, var(--active) 40%, var(--line)); }
+.tags .bad { color: var(--alert); border-color: color-mix(in srgb, var(--alert) 40%, var(--line)); }
+.tags .now { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
+
+.teamGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--raised); }
+.card h4, .subhead { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
+.card h4 svg, .subhead svg { width: 17px; height: 17px; color: var(--gold); }
+.card .dim { margin: 0; }
+.subhead { margin-top: 20px; }
+.subhead b { padding: 1px 9px; border-radius: 99px; background: var(--gold); color: #241708; font-size: 12px; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; }
+.row input { flex: 1 1 160px; }
+.linkBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); background: #0f0c0a; }
+.linkBox bdi { flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--ink); overflow-wrap: anywhere; text-align: left; }
+.members { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; }
+.members li { display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 14px; border-radius: 99px; border: 1px solid var(--line); font-size: 13px; }
+.members li.dim { padding: 3px 12px; border-style: dashed; }
+.members button { min-height: 44px; width: 44px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); }
+.members button:hover { color: var(--alert); }
+
+@media (max-width: 760px) {
+  .block { padding: 18px 16px; border-radius: 20px; }
+  .figure strong { font-size: 23px; }
+}

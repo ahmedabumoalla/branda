@@ -68,3 +68,8 @@ Written by Claude for Codex. The user asked for it, tested it from their own pho
 - `whatsapp_agent_outreach.follow` (migration 20261129210000): NULL follows the switch for all, true is on for this brand alone, false keeps it out while the switch for all is on. `setBrandOutreachAction` writes it and never repeats on the brand what the switch for all already gives
 - `runOutreach` works when the switch for all is on or at least one brand is switched on. Who is messaged did not change: a brand idle for more than 72 hours, owner login delivered, Riyadh daytime, spaced and capped, two attempts at most, never after an opt-out or before `hold_until`. Switching a brand on that is not idle sends nothing until it goes idle
 - Both switches are the user’s. Nobody else turns them on
+
+## Sixth step, same day: exact requests, stamp shape, report, team follow-up
+- User’s word after an owner asked for a paper cup stamp and kept the ceramic one: «علمه انه ينفذ طلبات العميل بالظبط». The agent had no way to set the stamp shape. `stamp_shape` in its setup now saves `card_design.stampStyle` through `agent_owner_set_loyalty` with the same choices per category as the rewards page; a shape that is not available is refused with the list of what is, never replaced. `knowledge.ts` says: carry out exactly what was asked, say plainly when something is not available, and say «تم» only for what the result shows
+- Report tab, usage recording, the team’s follow-up page by secret link and appointment reminders: see the entry AGENT REPORT AND TEAM FOLLOW-UP in `docs/task-state.md`
+- Follow-up hours stay 10:00 to 21:00 Riyadh time by the user’s decision; a brand switched on at night is messaged the next morning
