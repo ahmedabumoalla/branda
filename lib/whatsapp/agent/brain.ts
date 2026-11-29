@@ -7,9 +7,30 @@ import { AVAILABLE_BUSINESS_CATEGORY_IDS } from "@/lib/platform/business-categor
 
 export const AGENT_MODEL = "claude-opus-5-5";
 
+/**
+ * What an owner asked the agent to set up in their own account. Every field has a value:
+ * 0, an empty text, an empty list or "unchanged"/"none" all mean "leave this as it is".
+ */
+const Setup = z.object({
+  brand: z.string(),
+  stamps_required: z.number(),
+  reward_name: z.string(),
+  reward_validity_days: z.number(),
+  enable_loyalty: z.boolean(),
+  branches: z.array(z.object({ name: z.string(), location: z.string(), address: z.string(), nearby_message: z.string() })),
+  nearby_periods_mode: z.enum(["unchanged", "set", "off"]),
+  nearby_periods: z.array(z.object({ start: z.string(), end: z.string(), message: z.string() })),
+  front_offer_mode: z.enum(["unchanged", "set", "remove"]),
+  front_offer: z.string(),
+  menu_mode: z.enum(["none", "draft", "commit"]),
+  menu_items: z.array(z.object({ category: z.string(), name: z.string(), price: z.number(), description: z.string() })),
+});
+export type AgentSetup = z.infer<typeof Setup>;
+
 const Decision = z.object({
   reply: z.string(),
-  action: z.enum(["none", "escalate", "lead"]),
+  action: z.enum(["none", "escalate", "lead", "setup"]),
+  setup: Setup,
   team_note: z.string(),
   brand_name: z.string(),
   location: z.string(),
@@ -72,10 +93,10 @@ export async function decideReply(history: HistoryItem[], chatContext: string): 
   if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("ANTHROPIC_API_KEY_MISSING");
   const messages = conversation(history);
   if (!messages.length || messages[messages.length - 1].role !== "user") return null;
-  const client = new Anthropic({ timeout: 50_000, maxRetries: 1 });
+  const client = new Anthropic({ timeout: 100_000, maxRetries: 1 });
   const response = await client.beta.messages.parse({
     model: AGENT_MODEL,
-    max_tokens: 4000,
+    max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     system: [
