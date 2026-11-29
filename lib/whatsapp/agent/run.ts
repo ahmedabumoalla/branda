@@ -70,8 +70,9 @@ function quotedId(data: MessageData | undefined) {
 
 async function ensureChat(chatId: string, name?: string) {
   const origin = customerOrigin(chatId);
+  const customerName = clip(name, 120);
   const { error } = await createAdminClient().from("whatsapp_agent_chats").upsert(
-    { chat_id: chatId, country: origin.country, customer_name: clip(name, 120) || null, updated_at: new Date().toISOString() },
+    { chat_id: chatId, country: origin.country, ...(customerName ? { customer_name: customerName } : {}), updated_at: new Date().toISOString() },
     { onConflict: "chat_id" },
   );
   if (error) throw new Error("AGENT_CHAT_SAVE_FAILED");
