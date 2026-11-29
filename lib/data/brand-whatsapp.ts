@@ -92,7 +92,7 @@ export async function runBrandWhatsAppAction(raw: unknown): Promise<BrandWhatsAp
 }
 
 /** Internal routing only: the caller supplies a cafe ID derived from a persisted customer operation. */
-export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null | undefined): Promise<(GreenApiMarketingCredentials & { expectedPhone: string; generation: string }) | null> {
+export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null | undefined, refreshLocoPairing = false): Promise<(GreenApiMarketingCredentials & { expectedPhone: string; generation: string }) | null> {
   if (!cafeId || !supportsBrandWhatsAppConnection(cafeId)) return null;
   try {
     const db = createAdminClient();
@@ -100,7 +100,7 @@ export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null 
     if (error || !cafe || !["active", "published"].includes(cafe.status)) return null;
     let row = await readMarketingConnection({ db, cafeId });
     // Pairing can finish on the phone after the owner closes the QR screen.
-    if (cafeId === MERAM_CAFE_ID && row?.status === "pairing" && row.transactional_requested_at && row.encrypted_credentials) {
+    if ((cafeId === MERAM_CAFE_ID || (cafeId === LOCO_CAFE_ID && refreshLocoPairing)) && row?.status === "pairing" && row.transactional_requested_at && row.encrypted_credentials) {
       if (await refreshMarketingConnection({ db, cafeId }, row) !== "authorized") return null;
       row = await readMarketingConnection({ db, cafeId });
     }
@@ -110,6 +110,6 @@ export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null 
   } catch { return null; }
 }
 
-export async function getLocoCustomerWhatsAppCredentials(cafeId: string | null | undefined) {
-  return cafeId === LOCO_CAFE_ID ? getBrandCustomerWhatsAppCredentials(cafeId) : null;
+export async function getLocoCustomerWhatsAppCredentials(cafeId: string | null | undefined, refreshPairing = false) {
+  return cafeId === LOCO_CAFE_ID ? getBrandCustomerWhatsAppCredentials(cafeId, refreshPairing) : null;
 }

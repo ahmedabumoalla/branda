@@ -1,6 +1,7 @@
 import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import "server-only";
 import { brandAllowsNewWork } from '@/lib/data/account-cancellation';
+import { LOCO_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -80,8 +81,8 @@ export async function dispatchFinancePosCustomerMessages(cafeId?: string) {
           if(parsed.data.cardCode)walletCodes.delete(parsed.data.cardCode);
         } else try {
           const result = parsed.data.invoiceEnabled === false
-            ? await dispatchScheduledCardLink(client, "pos", parsed.data.id, parsed.data.leaseToken, { phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data) })
-            : await sendGreenApiFinanceReceipt({ phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data), pdf: pdf!, invoiceNumber: parsed.data.receipt.number }, jobCafeId);
+            ? await dispatchScheduledCardLink(client, "pos", parsed.data.id, parsed.data.leaseToken, { phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data) }, jobCafeId)
+            : await sendGreenApiFinanceReceipt({ phone: parsed.data.phone, message: financePosCustomerMessage(jobCafeId === LOCO_CAFE_ID ? { ...parsed.data, includeCardLink: false } : parsed.data), pdf: pdf!, invoiceNumber: parsed.data.receipt.number }, jobCafeId);
           if (result.status === "deferred" || result.status === "skipped") {
             const { data: settled, error } = await client.rpc("settle_unsent_pos_card_link", {
               p_id: parsed.data.id, p_token: parsed.data.leaseToken, p_retry: result.status === "deferred",

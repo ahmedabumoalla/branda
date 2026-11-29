@@ -15,18 +15,24 @@ function load(file, mocks, clock) {
 
 async function verify() {
   let instant, ready = true, reservation = "ready", crossBoundary, wallet, cancelled = false, job, failPost = false;
-  const sent = [], finished = [];
+  const sent = [], finished = [], lanes = [];
+  let linked = null, refused = false, platformSelections = 0;
   class Clock extends Date { constructor() { super(instant); } }
   const routing = load("lib/whatsapp/scheduled-card-link.ts", {
-    "@/lib/whatsapp/notification-sender": { selectNotificationSender: async () => ready ? "notifications" : null },
-    "@/lib/whatsapp/green-api": { isGreenApiBackupOnly: () => false, getGreenApiCustomerPlatformSenders: () => ({ primary: "primary", backup: "invalid" }),
+    "@/lib/whatsapp/brand-connection-types": { LOCO_CAFE_ID: "loco" },
+    "@/lib/whatsapp/customer-routing": { selectLocoLoyaltySender: async (id, refresh) => {
+      assert.equal(id, "loco"); assert.equal(refresh, true); return linked;
+    } },
+    "@/lib/whatsapp/notification-sender": { NOTIFICATION_SENDER_PHONE: "notifications-phone", selectNotificationSender: async () => { platformSelections++; return ready ? "notifications" : null; } },
+    "@/lib/whatsapp/green-api": { isGreenApiBackupOnly: () => false, isGreenApiPlatformSender: sender => ["primary", "standby"].includes(sender.idInstance), getGreenApiCustomerPlatformSenders: () => { platformSelections++; return { primary: "primary", backup: "invalid" }; },
       isGreenApiCustomerSenderReady: async () => ready,
-      postScheduledCardLink: async (sender, input) => { sent.push({sender, input}); if (failPost) throw Error("timeout"); return {status: "queued", providerMessageId: "fixture"}; } },
+      postScheduledCardLink: async (sender, input) => { sent.push({sender, input}); if (failPost) throw Error("timeout"); if (refused) return {status:"rejected"}; return {status: "queued", providerMessageId: "fixture"}; } },
   }, Clock);
   const admin = { rpc: async (name, args) => {
     if (name === "claim_stamp_card_link_v4") { const data = job; job = null; return { data }; }
     if (name === "finish_stamp_card_link_v2") { finished.push(args); return { data: true }; }
     assert.equal(name, "reserve_scheduled_card_link");
+    lanes.push(args.p_lane);
     assert.equal(args.p_token, "lease");
     if (crossBoundary) instant = crossBoundary;
     return { data: reservation };
@@ -68,6 +74,29 @@ async function verify() {
   assert.equal(sent.length, 6);
   failPost = true; cancelled = false; job = base;
   await worker.dispatchStampCardLinks(); assert.equal(finished.at(-1).p_status, "unknown"); assert.equal(sent.length, 7);
+  const initialPlatformSelections = platformSelections;
+  const locoJob = { ...base, cafeId: "loco" };
+  failPost = false;
+  const own = { idInstance: "private", expectedPhone: "test-phone", generation: "v2" };
+  for (const invalid of [null, {...own,idInstance:"primary"}, {...own,idInstance:"standby"}, {...own,expectedPhone:"notifications-phone"}]) {
+    linked=invalid; job=locoJob; await worker.dispatchStampCardLinks();
+    assert.equal(finished.at(-1).p_status,"deferred");
+  }
+  assert.equal(sent.length,7);
+  linked=own;
+  for (const hour of ["05","18"]) {
+    instant="2026-11-29T"+hour+":00:00Z"; job={...locoJob,rewardEarned:hour==="18"};
+    await worker.dispatchStampCardLinks();
+    assert.equal(sent.at(-1).sender,own); assert.equal(lanes.at(-1),"loco:v2");
+  }
+  reservation="wait"; job=locoJob; await worker.dispatchStampCardLinks();
+  assert.equal(sent.length,9); assert.equal(finished.at(-1).p_status,"deferred");
+  reservation="ready"; refused=true; job=locoJob; await worker.dispatchStampCardLinks();
+  assert.equal(finished.at(-1).p_status,"rejected"); assert.equal(sent.length,10);
+  refused=false; failPost=true; job=locoJob; await worker.dispatchStampCardLinks();
+  assert.equal(finished.at(-1).p_status,"unknown"); assert.equal(sent.length,11);
+  assert.equal(platformSelections,initialPlatformSelections);
+
 }
 module.exports = verify;
 if (require.main === module) verify().then(() => console.log("PASS card-link schedule, sender boundaries, wallet eligibility, feedback and ambiguous dispatch (mock provider)")).catch(e => { console.error(e); process.exitCode = 1; });

@@ -50,7 +50,7 @@ export async function dispatchStampCardLinks(limit = 2) {
     }
     const message = job.rewardEarned && process.env.BRANDA_REWARD_NOTICES === "on"
       ? rewardNoticeMessage(job) : stampCardLinkMessage(job, { rating: true, cardId: job.cardId });
-    const outcome = await dispatchScheduledCardLink(admin, "stamp", job.id, job.claimToken, { phone: job.phone, message });
+    const outcome = await dispatchScheduledCardLink(admin, "stamp", job.id, job.claimToken, { phone: job.phone, message }, job.cafeId);
     await finish(outcome.status, outcome.providerMessageId);
     if (outcome.status !== "skipped") break;
   }

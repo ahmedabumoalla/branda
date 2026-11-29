@@ -7,7 +7,7 @@ function load(file, mocks = {}) {
   const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   new Function('require', 'exports', code)(name => {
     if (name in mocks) return mocks[name];
-    if (['@/lib/auth/input-digits', '@/lib/auth/owner-phone', '@/lib/auth/brand-phone', '@/lib/auth/arab-phone-rules', '@/lib/auth/world-phone-plans', '@/lib/loyalty/world-mobile-rules', '@/lib/commerce/meram-profile'].includes(name)) return load(name.slice(2) + '.ts');
+    if (['@/lib/auth/input-digits', '@/lib/auth/owner-phone', '@/lib/auth/brand-phone', '@/lib/auth/arab-phone-rules', '@/lib/auth/world-phone-plans', '@/lib/loyalty/world-mobile-rules', '@/lib/commerce/meram-profile', '@/lib/whatsapp/brand-connection-types'].includes(name)) return load(name.slice(2) + '.ts');
     if (name === '@/lib/data/account-cancellation') return { brandAllowsNewWork: async () => true, brandSlugAllowsNewWork: async () => true };
     if (name === 'zod' || name === 'node:crypto') return require(name);
     if (name === 'server-only') return {};
@@ -91,7 +91,7 @@ const lease = '33333333-3333-4333-8333-333333333333';
   let pdfFailure=false,pdfFailuresRemaining=0,pdfCalls=0; const pdf=new TextEncoder().encode('%PDF-test');
   const job = { receipt, id, leaseToken: lease, phone, brandName: 'Brand', slug: 'brand', invoiceNumber: 19, loyaltyStatus: 'stamped', cardCode: 'PRIVATE_CARD_CODE' };
   let jobs = [job];
-  const worker = load('lib/data/finance-pos-customer-messages.ts', { '@/lib/finance/customer-receipt':load('lib/finance/customer-receipt.ts'), './finance-customer-receipt':{createFinanceCustomerReceiptPdf:async input=>{assert.deepEqual(input,receipt);pdfCalls++;if(pdfFailure||pdfFailuresRemaining-->0)throw Error('PDF unavailable');return pdf;}}, '@/lib/wallet': { syncWalletCardByCode: async code => { deliveryOrder.push('wallet'); walletCalls.push(code); if (walletFailure) throw Error('wallet unavailable'); } }, '@/lib/supabase/admin': { createAdminClient: () => ({ rpc: async (name, args) => { workerCalls.push({ name, args }); if (name.includes('_claim_')) return { data: jobs, error: null }; deliveryOrder.push('finish'); if (finishThrows) throw Error('persist failed'); return { data: true, error: null }; } }) }, '@/lib/whatsapp/green-api': { isGreenApiFinanceReceiptConfigured: () => configured, sendGreenApiFinanceReceipt: async input => { deliveryOrder.push('send'); sent.push(input); if (providerStatus === 'throw') throw Error('timeout'); return { status: providerStatus, ...(providerStatus === 'queued' ? { providerMessageId: 'provider-id' } : {}) }; } } });
+  const worker = load('lib/data/finance-pos-customer-messages.ts', { '@/lib/whatsapp/scheduled-card-link': {}, '@/lib/finance/customer-receipt':load('lib/finance/customer-receipt.ts'), './finance-customer-receipt':{createFinanceCustomerReceiptPdf:async input=>{assert.deepEqual(input,receipt);pdfCalls++;if(pdfFailure||pdfFailuresRemaining-->0)throw Error('PDF unavailable');return pdf;}}, '@/lib/wallet': { syncWalletCardByCode: async code => { deliveryOrder.push('wallet'); walletCalls.push(code); if (walletFailure) throw Error('wallet unavailable'); } }, '@/lib/supabase/admin': { createAdminClient: () => ({ rpc: async (name, args) => { workerCalls.push({ name, args }); if (name.includes('_claim_')) return { data: jobs, error: null }; deliveryOrder.push('finish'); if (finishThrows) throw Error('persist failed'); return { data: true, error: null }; } }) }, '@/lib/whatsapp/green-api': { isGreenApiFinanceReceiptConfigured: () => configured, sendGreenApiFinanceReceipt: async input => { deliveryOrder.push('send'); sent.push(input); if (providerStatus === 'throw') throw Error('timeout'); return { status: providerStatus, ...(providerStatus === 'queued' ? { providerMessageId: 'provider-id' } : {}) }; } } });
   configured = false; assert.equal((await worker.dispatchFinancePosCustomerMessages(id)).claimed, 0); assert.equal(workerCalls.length, 0); configured = true;
   const result = await worker.dispatchFinancePosCustomerMessages(id); assert.equal(result.queued, 1); assert.equal(sent.length, 1);
   assert.equal(sent[0].pdf,pdf); assert.equal(sent[0].invoiceNumber,19); assert(sent[0].message.includes('نسخة فاتورتك مرفقة'));
@@ -115,6 +115,11 @@ const lease = '33333333-3333-4333-8333-333333333333';
   assert.equal(workerCalls.at(-1).args.p_status,'rejected');assert.equal(workerCalls.at(-1).args.p_error_code,'customer_receipt_render_failed');
   providerStatus='queued';pdfFailuresRemaining=1;const beforeRetry=sent.length, priorPdfCalls=pdfCalls;assert.equal((await worker.dispatchFinancePosCustomerMessages()).queued,1);assert.equal(pdfCalls,priorPdfCalls+2);assert.equal(sent.length,beforeRetry+1,'Pre-send render retry cannot duplicate provider send');
   assert(worker.financePosCustomerMessage({...job,brandName:'B'.repeat(300),receipt:{...receipt,brandName:'B'.repeat(300)},slug:'s'.repeat(120)}).length<=1024,'Provider caption limit even for maximum brand/slug');
+
+  const locoId=load('lib/whatsapp/brand-connection-types.ts').LOCO_CAFE_ID;
+  await worker.dispatchFinancePosCustomerMessages(locoId);
+  assert.equal(sent.at(-1).pdf,pdf);
+  assert(!sent.at(-1).message.includes('/loyalty/'), 'LOCO platform receipts carry no card link');
 
   let saleError = null, customerDispatches = 0, financeRpcCalls = [], deferred = [], businessCategory = 'cafes';
   const finance = load('lib/data/brand-finance.ts', {

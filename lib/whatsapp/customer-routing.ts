@@ -61,10 +61,10 @@ export async function selectBrandOtpSender(cafeId: string): Promise<GreenApiCust
 }
 
 /** Loyalty welcomes and card links must retain the brand's identity, even offline. */
-export async function selectLocoLoyaltySender(cafeId: string): Promise<GreenApiCustomerSender | null> {
+export async function selectLocoLoyaltySender(cafeId: string, refreshPairing = false) {
   if (cafeId !== LOCO_CAFE_ID) return null;
   try {
-    const linked = await getLocoCustomerWhatsAppCredentials(cafeId);
+    const linked = await getLocoCustomerWhatsAppCredentials(cafeId, refreshPairing);
     if (linked && (await getGreenApiMarketingAccount(linked)).phone === linked.expectedPhone) return linked;
   } catch { /* Leave loyalty jobs pending when the verified brand link is unavailable. */ }
   return null;
