@@ -10,7 +10,7 @@ import type { WalletMember } from "./types";
 import { createWalletArtifactCache, walletArtifactKey } from "./artifact-cache";
 import { isMqas77Wallet, MQAS77_WALLET_VERSION, mqas77StampSvg } from "./mqas77-design";
 import { mqas77Emblem } from "./mqas77-assets";
-import { walletPointsSvg } from "./points-art";
+import { walletArtworkLabel, walletPointsSvg } from "./points-art";
 import { POINTS_MAP_VERSION } from "@/lib/loyalty/reward-path";
 
 const cachedArtwork = createWalletArtifactCache(12 * 1024 * 1024, 256, 300_000);
@@ -31,7 +31,7 @@ export function verifyWalletArtToken(cardId: string, token: string) {
 }
 
 export function walletArtUrl(member: WalletMember) {
-  const appearance = walletArtifactKey(JSON.stringify([walletColors(member), member.program.purchasesRequired, member.logoUrl, member.cafeName, member.bannerUrl, ...((isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo) ? [MQAS77_WALLET_VERSION] : [])]));
+  const appearance = walletArtifactKey(JSON.stringify([walletColors(member), member.program.purchasesRequired, member.logoUrl, member.cafeName, member.bannerUrl, ...(member.experience?.frontOffer ? [member.experience.frontOffer] : []), ...((isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo) ? [MQAS77_WALLET_VERSION] : [])]));
   const points = member.program.pointsProgram;
   const pointsVersion = points?.mode === "points" ? ":" + walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.card.availableLoyaltyPoints, points.credit ?? points.milestones])) : "";
   const selected = brandStampStyle(member.cafeSlug, member.program.stampStyle);
@@ -86,7 +86,7 @@ export function walletStampSvg(member: WalletMember, scale: 1 | 2 | 3 = 2, dark 
   return `<svg width="${375 * scale}" height="${144 * scale}" viewBox="0 0 375 144" xmlns="http://www.w3.org/2000/svg"><rect width="375" height="144" fill="${paper}"/>${stamps}</svg>`;
 }
 
-export async function walletStampArtwork(member: WalletMember, scale: 1 | 2 | 3 = 2, dark = false) {
+async function baseStampArtwork(member: WalletMember, scale: 1 | 2 | 3 = 2, dark = false) {
   const points = member.program.pointsProgram;
   if (points?.mode === "points") {
     const { background, foreground, accent } = walletColors(member);
@@ -112,4 +112,22 @@ export async function walletStampArtwork(member: WalletMember, scale: 1 | 2 | 3 
     [color, `data:image/png;base64,${(await walletStampLogoTint(member, color)).toString("base64")}`] as const))) : undefined;
   const svg = walletStampSvg(member, scale, dark, logo);
   return cachedArtwork(walletArtifactKey(svg), () => sharp(Buffer.from(svg)).png().toBuffer());
+}
+
+export async function walletStampArtwork(member: WalletMember, scale: 1 | 2 | 3 = 2, dark = false) {
+  const base = await baseStampArtwork(member, scale, dark);
+  const offer = member.experience?.frontOffer;
+  if (!offer || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(offer)) return base;
+
+  const colors = walletColors(member);
+  const paper = dark || member.program.pointsProgram?.mode === "points" ? colors.background : colors.foreground;
+  const key = walletArtifactKey(JSON.stringify(["front-offer-v1", walletArtifactKey(base), offer, paper, scale]));
+  return cachedArtwork(key, async () => {
+    const caption = await walletArtworkLabel(offer, 18, "#ffffff", 345, 187.5, 118);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${375 * scale}" height="${144 * scale}" viewBox="0 0 375 144">
+      <rect width="375" height="144" fill="${paper}"/>
+      <image width="375" height="110" preserveAspectRatio="xMidYMid meet" xlink:href="data:image/png;base64,${base.toString("base64")}"/>
+      <rect y="110" width="375" height="34" fill="#231f20"/>${caption}</svg>`;
+    return sharp(Buffer.from(svg)).png().toBuffer();
+  });
 }

@@ -21,6 +21,7 @@ export type WalletMember = {
     nearbyMessage: string;
     latitude: number | null;
     longitude: number | null;
+    frontOffer?: string;
     offerTitle?: string;
     offerBody?: string;
   };

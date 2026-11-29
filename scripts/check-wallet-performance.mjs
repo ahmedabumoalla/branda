@@ -52,6 +52,42 @@ const member = {
   program: { enabled: true, googleWalletEnabled: true, appleWalletEnabled: true, stampStyle: "cup", purchasesRequired: 6, cardTitle: "Fixture card", stampLabel: "Stamps", rewardName: "Reward", terms: "Terms", cardBackground: "#123456", cardForeground: "#ffffff", cardAccent: "#abcdef" },
   experience: { nearbyMessage: "Welcome", rewardValidityDays: 30, latitude: null, longitude: null },
 };
+// Exercise the same front artwork used for Apple strips and Google hero images.
+{
+  const art = load("lib/wallet/art.ts", { "./config": { walletBaseUrl: () => "https://wallet.example.test" } });
+  const payload = load("lib/wallet/payload.ts");
+  const sharp = dependency("sharp");
+  const previousSecret = process.env.WALLET_AUTH_SECRET;
+  process.env.WALLET_AUTH_SECRET = "fixture-wallet-offer-key-used-only-in-this-test";
+  try {
+    const banner = "data:image/webp;base64," + (await sharp({ create: { width: 375, height: 144, channels: 3, background: "#5a1743" } }).webp().toBuffer()).toString("base64");
+    for (const card of [member, { ...member, bannerUrl: banner }, { ...member, program: { ...member.program, pointsProgram: { mode: "points", milestones: [{ points: 10, reward: "هدية" }] } } }]) {
+      const offered = { ...card, experience: { ...card.experience, frontOffer: "خصم ٢٠٪" } };
+      const edited = { ...card, experience: { ...card.experience, frontOffer: "عرض اليوم <&>" } };
+      const cleared = { ...card, experience: { ...card.experience, frontOffer: "" } };
+      const initialUrl = art.walletArtUrl(card);
+      assert.notEqual(art.walletArtUrl(offered), initialUrl);
+      assert.notEqual(art.walletArtUrl(edited), art.walletArtUrl(offered));
+      assert.equal(art.walletArtUrl(cleared), initialUrl);
+      for (const dark of [false, true]) {
+        const render = m => art.walletStampArtwork(m, 1, dark);
+        const [original, first, second, removed] = await Promise.all([card, offered, edited, cleared].map(render));
+        assert.deepEqual(original, removed);
+        const band = png => sharp(png).extract({ left: 0, top: 110, width: 375, height: 34 }).raw().toBuffer();
+        assert.notDeepEqual(await band(first), await band(second));
+        assert.notDeepEqual(await band(first), await band(original));
+        const google = m => payload.buildGoogleObject(m, "12345", art.walletArtUrl(m));
+        assert.match(google(offered).heroImage.contentDescription.defaultValue.value, /خصم ٢٠٪/);
+        assert.deepEqual(google(offered).barcode, google(card).barcode);
+        assert.deepEqual(google(offered).loyaltyPoints, google(card).loyaltyPoints);
+        checks++;
+      }
+    }
+  } finally {
+    if (previousSecret === undefined) delete process.env.WALLET_AUTH_SECRET;
+    else process.env.WALLET_AUTH_SECRET = previousSecret;
+  }
+}
 const savedFetch = globalThis.fetch;
 const priorApproval = process.env.GOOGLE_WALLET_PUBLISHING_APPROVED;
 process.env.GOOGLE_WALLET_PUBLISHING_APPROVED = "true";

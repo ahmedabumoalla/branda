@@ -1,4 +1,5 @@
 export type LoyaltyExperienceSettings = {
+  frontOffer?: string;
   rewardKind?: "product" | "discount" | "custom";
   rewardDiscountPercent?: number | null;
   rewardValidityDays: number;

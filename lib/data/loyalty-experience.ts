@@ -29,14 +29,17 @@ import { branchIdentity, branchProgram } from "@/lib/loyalty/branch-appearance";
 import { canChooseCutleryStamp, stampStyles } from "@/lib/loyalty/stamp-style";
 
 export async function getLoyaltyExperience(cafeId: string) {
-  const [{ data, error }, { data: category }] = await Promise.all([
+  const [{ data, error }, { data: category }, frontOffer] = await Promise.all([
     createAdminClient().from("cafe_loyalty_experience")
       .select("reward_validity_days,reward_kind,reward_discount_percent,nearby_message,branch_latitude,branch_longitude,offer_title,offer_body,offer_updated_at,updated_at").eq("cafe_id", cafeId).maybeSingle(),
     createAdminClient().from("cafes").select("business_category").eq("id", cafeId).maybeSingle(),
+    createAdminClient().from("cafe_wallet_front_offers").select("offer").eq("cafe_id", cafeId).maybeSingle(),
   ]);
-  if (error) throw new Error("إعدادات تجربة الولاء تحتاج إكمال تهيئة قاعدة البيانات");
+  if (error || frontOffer.error) throw new Error("إعدادات تجربة الولاء تحتاج إكمال تهيئة قاعدة البيانات");
   const nearbyDefault = category?.business_category === "hair_salons" ? "قريب منّا؟ حان وقت العناية بإطلالتك يسعدنا نشوفك" : defaultLoyaltyExperience.nearbyMessage;
+  const offer = String(frontOffer.data?.offer ?? "");
   return data ? {
+    frontOffer: offer,
     rewardValidityDays: Number(data.reward_validity_days), nearbyMessage: String(data.nearby_message === defaultLoyaltyExperience.nearbyMessage ? nearbyDefault : data.nearby_message),
     rewardKind: data.reward_kind as "product" | "discount" | "custom",
     rewardDiscountPercent: data.reward_discount_percent == null ? null : Number(data.reward_discount_percent),
@@ -45,7 +48,7 @@ export async function getLoyaltyExperience(cafeId: string) {
     offerTitle: String(data.offer_title ?? ""), offerBody: String(data.offer_body ?? ""),
     offerUpdatedAt: data.offer_updated_at ? String(data.offer_updated_at) : null,
     updatedAt: String(data.updated_at),
-  } : { ...defaultLoyaltyExperience, nearbyMessage: nearbyDefault };
+  } : { ...defaultLoyaltyExperience, frontOffer: offer, nearbyMessage: nearbyDefault };
 }
 
 // Share public identity reads only within this render request, never across sessions.

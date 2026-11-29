@@ -105,6 +105,7 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     style.auxiliaryFields.push(mqas77 ? remaining : rewards);
     style.backFields.push({ key: "reward", label: en ? "Your reward" : "مكافأتك", value: member.program.rewardName });
   }
+  if (member.experience.frontOffer) style.backFields.push({ key: "frontOffer", label: en ? "Current offer" : "العرض الحالي", value: member.experience.frontOffer });
   style.backFields.push({ key: "terms", label: en ? "Terms" : "الشروط", value: member.program.terms });
   if (points?.mode !== "points") style.backFields.push({ key: "validity", label: en ? "Reward validity" : "صلاحية المكافأة", value: en ? `${member.experience.rewardValidityDays} days from issue` : `${member.experience.rewardValidityDays} يوماً من إصدار المكافأة` });
   style.backFields.push({ key: "offer", label: member.cafeName, value: [member.experience.offerTitle, member.experience.offerBody, member.privateNotice].filter(Boolean).join("\n"), changeMessage: "%@" });

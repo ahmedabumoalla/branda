@@ -94,6 +94,6 @@ export function buildGoogleObject(member: WalletMember, issuerId: string, artwor
       : [] } : {}),
     merchantLocations: walletLocations(member),
     hexBackgroundColor: walletColors(member).background,
-    ...(artworkUrl ? { heroImage: { sourceUri: { uri: artworkUrl }, contentDescription: { defaultValue: { language: member.language ?? "ar", value: points?.credit ? (en ? "Balance value" : "قيمة الرصيد") : points ? (en ? "Points reward milestones" : "مسار مكافآت النقاط") : member.program.stampLabel } } } } : {}),
+    ...(artworkUrl ? { heroImage: { sourceUri: { uri: artworkUrl }, contentDescription: { defaultValue: { language: member.language ?? "ar", value: [points?.credit ? (en ? "Balance value" : "قيمة الرصيد") : points ? (en ? "Points reward milestones" : "مسار مكافآت النقاط") : member.program.stampLabel, member.experience?.frontOffer].filter(Boolean).join(" — ") } } } } : {}),
   };
 }

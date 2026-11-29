@@ -14,7 +14,7 @@ function luminance(hex: string) {
 }
 
 // Keep Arabic shaping and the brand font independent of the server's installed fonts.
-async function label(value: string, size: number, color: string, maxWidth: number, x: number, top: number) {
+export async function walletArtworkLabel(value: string, size: number, color: string, maxWidth: number, x: number, top: number) {
   const printable = value.replace(/\p{Cc}/gu, " ").trim() || "مكافأة";
   const escaped = printable.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
   const result = await sharp({ text: { text: `<span foreground="${color}">${escaped}</span>`, rgba: true,
@@ -72,8 +72,8 @@ export async function walletPointsSvg(milestones: PointsMilestone[], balance: nu
   const highlight = contrast(accent) >= 3 ? accent : ink;
   if (credit) {
     const [title, value] = await Promise.all([
-      label(en ? "Balance value" : "قيمة رصيد النقاط", 18, ink, 325, 187.5, 30),
-      label(pointsCreditValue(credit, balance, language), 36, ink, 325, 187.5, 66),
+      walletArtworkLabel(en ? "Balance value" : "قيمة رصيد النقاط", 18, ink, 325, 187.5, 30),
+      walletArtworkLabel(pointsCreditValue(credit, balance, language), 36, ink, 325, 187.5, 66),
     ]);
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${375 * scale}" height="${144 * scale}" viewBox="0 0 375 144">${title}${value}</svg>`;
   }
@@ -98,9 +98,9 @@ export async function walletPointsSvg(milestones: PointsMilestone[], balance: nu
       : upcoming ? (en ? `${tier.points - balance} points to go` : `باقي ${arabicDigits.format(tier.points - balance)} نقطة`) : "";
     stops.push(async () => {
       const [reward, price, status] = await Promise.all([
-        label(name, 18, ink, cellWidth - 14, x, y + 24),
-        label(en ? `${tier.points} points` : `${arabicDigits.format(tier.points)} نقطة`, 14, ink, cellWidth - 14, x, y + 47),
-        state ? label(state, 12, reached && contrast(highlight) >= 4.5 ? highlight : ink, cellWidth - 14, x, y + 66) : "",
+        walletArtworkLabel(name, 18, ink, cellWidth - 14, x, y + 24),
+        walletArtworkLabel(en ? `${tier.points} points` : `${arabicDigits.format(tier.points)} نقطة`, 14, ink, cellWidth - 14, x, y + 47),
+        state ? walletArtworkLabel(state, 12, reached && contrast(highlight) >= 4.5 ? highlight : ink, cellWidth - 14, x, y + 66) : "",
       ]);
       return `<polygon points="${star(x, y, 17)}" fill="${reached ? highlight : "none"}" stroke="${reached ? highlight : ink}" stroke-width="${reached ? 1.3 : 1.9}" stroke-linejoin="round"/>
         ${reached ? `<path d="m${x - 5} ${y} 3.2 3 6.5-6.5" fill="none" stroke="${surface}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` : ""}
