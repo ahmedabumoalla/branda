@@ -28,7 +28,8 @@ export async function prepareLoyaltyLogo(input: Uint8Array) {
   }
 }
 
-const MAX_LOGO_PIXELS = 64_000_000;
+// Design exports of 8192 px a side are common, so the ceiling sits above them.
+const MAX_LOGO_PIXELS = 120_000_000;
 /** A failure whose text is written for the owner and may be shown as is. */
 class LogoMessage extends Error {}
 

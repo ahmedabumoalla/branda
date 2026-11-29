@@ -64,15 +64,30 @@ export type CustomerOrigin = {
 const BY_CALLING_CODE: [string, BrandPhoneCountry][] = ARAB_CALLING_CODES.map((code, index) => [code, ARAB_COUNTRY_CODES[index]]);
 const MAIN_REGION: Record<string, BrandPhoneCountry> = { "44": "GB", "7": "RU", "61": "AU" };
 
+/** Palestinian mobiles (Jawwal 59, Ooredoo 56) are often written with +972: they are Palestine's, not Israel's. */
+const PALESTINIAN_UNDER_972 = /^972(5[69]\d{7})$/;
+
+/**
+ * The number an account is opened on, from what a person typed: digits only, a Saudi local
+ * number in its international form, and a Palestinian mobile in its +970 form.
+ */
+export function accountPhone(raw: string): string | null {
+  let digits = String(raw ?? "").replace(/\D/g, "").replace(/^00/, "");
+  if (/^05\d{8}$/.test(digits)) digits = "966" + digits.slice(1);
+  const palestinian = digits.match(PALESTINIAN_UNDER_972);
+  if (palestinian) digits = "970" + palestinian[1];
+  return /^[1-9]\d{8,14}$/.test(digits) ? digits : null;
+}
+
 export function customerOrigin(chatId: string): CustomerOrigin {
   const phone = chatId.replace(/@c\.us$/, "");
-  const arab = BY_CALLING_CODE.find(([code]) => phone.startsWith(code))?.[1];
+  const arab = PALESTINIAN_UNDER_972.test(phone) ? "PS" as BrandPhoneCountry : BY_CALLING_CODE.find(([code]) => phone.startsWith(code))?.[1];
   const main = Object.entries(MAIN_REGION).find(([code]) => phone.startsWith(code))?.[1];
   const country = arab ?? main ?? inferPhoneCountry("+" + phone);
   const countryName = country && isBrandPhoneCountry(country) ? getBrandCountry(country).name : "غير معروفة";
   const speech = country && DIALECTS[country]
     ? DIALECTS[country]!
     : "رد بنفس لغة العميل، ولو كتب بالعربي استخدم عربية بيضاء سهلة";
-  const servable = !(country && NOT_SERVED.has(country)) && !NOT_SERVED_CODES.some(code => phone.startsWith(code));
+  const servable = !(country && NOT_SERVED.has(country)) && (country === "PS" || !NOT_SERVED_CODES.some(code => phone.startsWith(code)));
   return { servable, phone, country, countryName, inSaudi: country === "SA", speech };
 }

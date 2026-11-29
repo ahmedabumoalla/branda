@@ -7,7 +7,7 @@ import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/plat
 import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { countriesDiffer, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
+import { accountPhone, countriesDiffer, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
 import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
@@ -27,6 +27,26 @@ const categoryLabel = (id: string | null) => BUSINESS_CATEGORIES.find(category =
 const isCategory = (value: unknown): value is typeof AVAILABLE_BUSINESS_CATEGORY_IDS[number] =>
   typeof value === "string" && (AVAILABLE_BUSINESS_CATEGORY_IDS as readonly string[]).includes(value);
 
+let teamCache: { chats: Set<string>; at: number } | null = null;
+
+/**
+ * Chats of Branda's own people: active platform administrators, by the phone on their profile.
+ * They prepare accounts for brands, so their own number is never a brand's number.
+ */
+export async function isTeamMemberChat(chatId: string) {
+  if (chatId === BRANDA_TEAM_CHAT_ID) return false;
+  if (!teamCache || Date.now() - teamCache.at > 60_000) {
+    const { data } = await createAdminClient().from("profiles").select("phone").eq("role", "platform_admin").eq("status", "active");
+    const chats = new Set<string>();
+    for (const row of data ?? []) {
+      const phone = accountPhone(String(row.phone ?? ""));
+      if (phone) chats.add(`${phone}@c.us`);
+    }
+    teamCache = { chats, at: Date.now() };
+  }
+  return teamCache.chats.has(chatId);
+}
+
 /** The platform administrator who answers from the team phone; drafts approved on WhatsApp are recorded under them. */
 export async function teamAdminId() {
   const team = BRANDA_TEAM_CHAT_ID.replace(/@c\.us$/, "");
@@ -36,7 +56,8 @@ export async function teamAdminId() {
 }
 
 function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من الوكيل 🎉") {
-  const origin = customerOrigin(draft.chat_id);
+  // The account's number is the draft's own: a team member's chat carries a brand's number.
+  const origin = customerOrigin(`${draft.phone}@c.us`);
   const label = categoryLabel(draft.category);
   return [
     intro,
@@ -73,9 +94,10 @@ async function announceDraft(draft: DraftRow, intro?: string) {
 }
 
 /** Turns a customer's free month request into a draft. Nothing is created until an administrator approves. */
-export async function createDraftFromLead(chatId: string, decision: AgentDecision, customerName: string | null) {
+export async function createDraftFromLead(chatId: string, decision: AgentDecision, customerName: string | null, brandPhone: string | null = null) {
   const db = createAdminClient();
-  const origin = customerOrigin(chatId);
+  // A team member prepares accounts for brands: the account goes on the brand's number, never on theirs.
+  const origin = customerOrigin(brandPhone ? `${brandPhone}@c.us` : chatId);
   const stated = decision.location_country.trim().toUpperCase();
   const locationCountry = /^[A-Z]{2}$/.test(stated) ? stated : null;
   // The number and the shop's location must both be in served countries.
@@ -107,7 +129,8 @@ export async function createDraftFromLead(chatId: string, decision: AgentDecisio
     id, chat_id: chatId, brand_name: brandName, brand_name_en: decision.brand_name_en.trim().slice(0, 120) || null,
     category: isCategory(decision.category) ? decision.category : null, category_hint: decision.category_hint.trim().slice(0, 200) || null,
     phone: origin.phone, phone_country: origin.country && isBrandPhoneCountry(origin.country) ? origin.country : null,
-    owner_name: (decision.owner_name.trim() || customerName || "").slice(0, 120) || null,
+    // A team member's WhatsApp name is not the owner's.
+    owner_name: (decision.owner_name.trim() || (brandPhone ? "" : customerName) || "").slice(0, 120) || null,
     location: decision.location.trim().slice(0, 1000) || null, logo_source_url: source, logo_path: logoPath, palette,
   };
   let inserted = await db.from("whatsapp_agent_drafts").insert({ ...row, location_country: locationCountry }).select("*").single();

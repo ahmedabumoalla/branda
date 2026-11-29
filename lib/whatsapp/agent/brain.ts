@@ -40,6 +40,7 @@ const Decision = z.object({
   category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "none"]),
   category_hint: z.string(),
   owner_name: z.string(),
+  brand_phone: z.string(),
   opt_out: z.boolean(),
 });
 export type AgentDecision = z.infer<typeof Decision>;

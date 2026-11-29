@@ -2,13 +2,13 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { customerOrigin, isServedCountry } from "@/lib/whatsapp/agent/dialect";
+import { accountPhone, customerOrigin, isServedCountry } from "@/lib/whatsapp/agent/dialect";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
 import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
-import { createDraftFromLead, handleTeamDraftMessage } from "@/lib/whatsapp/agent/drafts";
+import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
@@ -270,6 +270,20 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/**
+ * The last phone number a team member typed in the chat, in the form an account is opened on.
+ * Links are ignored, so the coordinates inside a map link never read as a number.
+ */
+function lastPhoneIn(history: HistoryItem[], ownPhone: string): string | null {
+  for (const item of [...history].reverse()) {
+    if (item.role !== "customer" || !item.body) continue;
+    const text = item.body.replace(/https?:\/\/\S+/g, " ").replace(/\[تفاصيل اللوكيشن:[^\]]*\]/g, " ");
+    const found = [...text.matchAll(/(?<![\d.])(?:\+|00)?\d(?:[\s-]?\d){8,14}(?![\d.])/g)].map(match => accountPhone(match[0])).filter((phone): phone is string => Boolean(phone) && phone !== ownPhone);
+    if (found.length) return found[found.length - 1];
+  }
+  return null;
+}
+
 /** A long answer (a menu to review) goes out as a few messages cut at line ends, never cut mid-line. */
 function messageParts(text: string, limit = 3000): string[] {
   const parts: string[] = [];
@@ -349,23 +363,35 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       item.mediaData = Buffer.from(bytes).toString("base64");
     }
 
-    const origin = customerOrigin(chatId);
-    const brands = await ownedBrands(origin.phone).catch((): OwnedBrand[] => []);
+    const sender = customerOrigin(chatId);
+    // One of Branda's own people prepares accounts for brands: the brand's number is the last one
+    // they sent in the chat, never their own.
+    const teamMember = await isTeamMemberChat(chatId).catch(() => false);
+    const statedPhone = teamMember ? lastPhoneIn(history, sender.phone) : null;
+    const origin = teamMember && statedPhone ? customerOrigin(`${statedPhone}@c.us`) : sender;
+    const brands = teamMember && !statedPhone ? [] : await ownedBrands(origin.phone).catch((): OwnedBrand[] => []);
     const lastAgent = recent.filter(row => row.role !== "customer").at(-1);
     // A chat is new only before Branda ever answered in it.
     const isNew = !lastAgent;
     const context = [
       "# بيانات المحادثة",
-      `دولة العميل من رقمه: ${origin.countryName}`,
-      origin.servable
+      ...(teamMember ? [
+        "اللي يراسلك عضو في فريق برندة يجهز حسابات لعملاء. رقمه مو رقم أي براند، فلا تعتبره صاحب حساب ولا تفتح حساب على رقمه",
+        statedPhone
+          ? `رقم البراند اللي أرسله: +${statedPhone}، واكتبه في brand_phone. كل شي يخص الحساب يكون على هذا الرقم`
+          : "ما أرسل رقم جوال البراند للحين: اطلبه منه في سؤال قصير، ولا تختر lead ولا setup قبل ما يرسله",
+        "تكلم معه كزميل باختصار، وما يحتاج تقنعه ولا تعرض عليه أسعار إلا إذا سأل",
+      ] : []),
+      teamMember && !statedPhone ? "" : `دولة ${teamMember ? "البراند" : "العميل"} من رقمه: ${origin.countryName}`,
+      teamMember && !statedPhone ? "" : origin.servable
         ? (origin.inSaudi
           ? "رقم العميل سعودي: استخدم أسعار السعودية بالريال، إلا إذا أرسل لوكيشن المحل وطلع في دولة ثانية فدولة اللوكيشن هي اللي تحدد"
           : "رقم العميل من خارج السعودية: استخدم الأسعار بالدولار، إلا إذا أرسل لوكيشن المحل وطلع داخل السعودية فدولة اللوكيشن هي اللي تحدد")
         : "دولة رقم العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر بلطف وقل قريب إن شاء الله، بدون أسعار ولا بيانات ولا lead",
-      `طريقة الكلام: ${origin.speech}`,
-      chat.customer_name ? `اسم العميل في واتساب: ${chat.customer_name}` : "",
+      `طريقة الكلام: ${sender.speech}`,
+      chat.customer_name ? `اسم ${teamMember ? "عضو الفريق" : "العميل"} في واتساب: ${chat.customer_name}` : "",
       isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
-      await accountLines(origin.phone),
+      teamMember && !statedPhone ? "" : await accountLines(origin.phone),
       brands.length ? await ownerSetupContext(brands, chatId).catch(() => "") : "",
       `الوقت الآن في الرياض: ${new Date().toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", weekday: "long", hour: "numeric", minute: "2-digit" })}`,
     ].filter(Boolean).join("\n");
@@ -390,13 +416,21 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     let reply = decision.reply.trim();
     let files: SetupOutcome["files"] = [];
     let executed = "";
-    if (decision.action === "setup") {
-      if (!brands.length) {
+    // The brand's number a team member works on: what the agent read in this answer, else the last one sent.
+    const brandPhone = teamMember ? (accountPhone(decision.brand_phone) ?? statedPhone) : null;
+    const actingPhone = teamMember ? brandPhone : sender.phone;
+    const actingBrands = !actingPhone ? [] : actingPhone === origin.phone ? brands : await ownedBrands(actingPhone).catch((): OwnedBrand[] => []);
+    if (teamMember && !brandPhone && (decision.action === "setup" || decision.action === "lead")) {
+      reply = "أرسل لنا رقم جوال البراند عشان يكون الحساب عليه";
+    } else if (decision.action === "setup") {
+      if (!actingBrands.length || !actingPhone) {
         // Only the owner's sign-in number may change an account: anything else goes to the team.
-        await notifyTeam(chatId, "escalate", `طلب ضبط حساب من رقم ليس رقم دخول صاحب حساب. ${decision.team_note.trim()}`, lastCustomer);
-        reply = "وصل طلبك للفريق وبيتواصلون معك قريب";
+        await notifyTeam(chatId, "escalate", teamMember
+          ? `عضو الفريق طلب ضبط حساب على رقم ما له حساب فعّال برقم دخول. ${decision.team_note.trim()}`
+          : `طلب ضبط حساب من رقم ليس رقم دخول صاحب حساب. ${decision.team_note.trim()}`, lastCustomer);
+        reply = teamMember ? "ما لقينا حساب فعّال على رقم البراند هذا، إذا الحساب لسا ما تفعّل ننتظر تفعيله أول" : "وصل طلبك للفريق وبيتواصلون معك قريب";
       } else {
-        const outcome = await applyOwnerSetup(chatId, origin.phone, brands, decision.setup)
+        const outcome = await applyOwnerSetup(chatId, actingPhone, actingBrands, decision.setup)
           .catch((): SetupOutcome => ({ results: [{ ok: false, line: "تعذر تنفيذ الطلب الحين" }], files: [] }));
         const done = outcome.results.filter(result => result.ok);
         const failed = outcome.results.filter(result => !result.ok);
@@ -419,15 +453,18 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     // Kept in the conversation for the agent only, so its next answer starts from what was really saved.
     if (executed) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, role: "agent", kind: "setup_result", body: `[تم حفظه في حساب العميل: ${executed}]`.slice(0, 8000) });
     for (const file of files) await sendUploadFromPrimary(chatId, file.bytes, file.name, file.mime, file.caption).catch(() => null);
-    if (decision.action === "lead") {
+    if (decision.action === "lead" && teamMember && !brandPhone) {
+      // Asked for the brand's number above: no request without it.
+    } else if (decision.action === "lead") {
       // No accounts for the unserved countries, whatever the model chose: by the number or by the shop's location.
-      if (origin.servable && isServedCountry(decision.location_country)) {
-        const drafted = await createDraftFromLead(chatId, decision, chat.customer_name ?? null).catch(() => "save_failed");
+      const account = brandPhone ? customerOrigin(`${brandPhone}@c.us`) : origin;
+      if (account.servable && isServedCountry(decision.location_country)) {
+        const drafted = await createDraftFromLead(chatId, decision, chat.customer_name ?? null, brandPhone).catch(() => "save_failed");
         if (drafted === "existing_account") await notifyTeam(chatId, "escalate", `العميل طلب الشهر المجاني لكن رقمه مرتبط بحساب موجود في برندة. ${decision.team_note.trim()}`, lastCustomer);
         else if (!["draft", "already_open", "not_served"].includes(drafted)) await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
       }
     } else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
-    if (decision.opt_out) await stopOutreachFor(origin.phone);
+    if (decision.opt_out && !teamMember) await stopOutreachFor(sender.phone);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
     return decision.action === "none" ? "replied" : decision.action;
