@@ -7,7 +7,7 @@ import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/plat
 import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
+import { countriesDiffer, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
 import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
@@ -17,6 +17,8 @@ type Palette = { primary: string; secondary: string; text: string };
 export type DraftRow = {
   id: string; chat_id: string; status: string; brand_name: string; brand_name_en: string | null; category: string | null;
   category_hint: string | null; phone: string; phone_country: string | null; owner_name: string | null; location: string | null;
+  /** ISO alpha-2 country of the shop's location as the agent judged it; null when no location or not sure. */
+  location_country?: string | null;
   logo_source_url: string | null; logo_path: string | null; palette: Palette | null; notice_provider_id: string | null;
   cafe_id: string | null; error: string | null; created_at: string; expires_at: string;
 };
@@ -42,7 +44,9 @@ function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من ا
     draft.brand_name_en ? `بالإنجليزي: ${draft.brand_name_en}` : "",
     label ? `التصنيف: ${label}` : `التصنيف: ما له تصنيف مناسب${draft.category_hint ? `، النشاط: ${draft.category_hint}` : ""}. تبي نضيف تصنيف جديد؟ أو اكتب التصنيف المناسب`,
     `الرقم: +${draft.phone}`,
-    `الدولة: ${origin.countryName}`,
+    `دولة الرقم: ${origin.countryName}`,
+    `دولة اللوكيشن: ${regionName(draft.location_country) ?? "ما تحددت"}`,
+    countriesDiffer(origin.country, draft.location_country) ? "⚠️ الرقم من دولة واللوكيشن من دولة ثانية، راجع قبل الموافقة" : "",
     draft.owner_name ? `صاحب الحساب: ${draft.owner_name}` : "",
     `اللوكيشن: ${draft.location || "ما أرسله"}`,
     draft.logo_path ? "اللوقو: نظفته وجهزته وهو بالصورة" : draft.logo_source_url ? "اللوقو: ما قدرت أنظفه آلياً، يحتاج تجهيز يدوي" : "اللوقو: ما أرسله",
@@ -72,7 +76,10 @@ async function announceDraft(draft: DraftRow, intro?: string) {
 export async function createDraftFromLead(chatId: string, decision: AgentDecision, customerName: string | null) {
   const db = createAdminClient();
   const origin = customerOrigin(chatId);
-  if (!origin.servable) return "not_served";
+  const stated = decision.location_country.trim().toUpperCase();
+  const locationCountry = /^[A-Z]{2}$/.test(stated) ? stated : null;
+  // The number and the shop's location must both be in served countries.
+  if (!origin.servable || !isServedCountry(locationCountry)) return "not_served";
   const { data: open } = await db.from("whatsapp_agent_drafts").select("id").eq("chat_id", chatId).in("status", ["pending", "approved", "creating"]).maybeSingle();
   if (open) return "already_open";
   const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", origin.phone).limit(1);
@@ -103,7 +110,9 @@ export async function createDraftFromLead(chatId: string, decision: AgentDecisio
     owner_name: (decision.owner_name.trim() || customerName || "").slice(0, 120) || null,
     location: decision.location.trim().slice(0, 1000) || null, logo_source_url: source, logo_path: logoPath, palette,
   };
-  const inserted = await db.from("whatsapp_agent_drafts").insert(row).select("*").single();
+  let inserted = await db.from("whatsapp_agent_drafts").insert({ ...row, location_country: locationCountry }).select("*").single();
+  // The request is never lost to release order: before migration 20261129170000 the draft is saved without the column.
+  if (inserted.error && /location_country/.test(inserted.error.message ?? "")) inserted = await db.from("whatsapp_agent_drafts").insert(row).select("*").single();
   if (inserted.error || !inserted.data) return "save_failed";
   await announceDraft(inserted.data as DraftRow);
   return "draft";

@@ -77,6 +77,10 @@ function DraftCard({ draft }: { draft: AgentDraftView }) {
           {draft.location ? <>اللوكيشن: <bdi>{draft.location.slice(0, 80)}</bdi></> : "بدون لوكيشن"}
           {draft.logoNeedsWork ? " · اللوقو يحتاج تجهيز يدوي" : ""}
         </p>
+        <p className={draft.countryMismatch ? s.errorText : s.dim}>
+          دولة الرقم {draft.phoneCountry} · دولة اللوكيشن {draft.locationCountry || "ما تحددت"}
+          {draft.countryMismatch ? " · الرقم من دولة واللوكيشن من دولة ثانية، راجع قبل الموافقة" : ""}
+        </p>
         {draft.error ? <p className={s.errorText}>{draft.error}</p> : null}
         {open ? (
           <div className={s.draftActions}>

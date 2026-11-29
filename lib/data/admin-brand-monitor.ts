@@ -3,12 +3,15 @@ import { requirePlatformAdmin } from "@/lib/data/cafes";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { assessBrand, isTestBrand, type BrandAssessment, type BrandMonitorRow } from "@/lib/admin/brand-health";
+import { countriesDiffer, customerOrigin, regionName } from "@/lib/whatsapp/agent/dialect";
 
 export type MonitoredBrand = BrandMonitorRow & BrandAssessment & { test: boolean };
 export type AgentDraftView = {
   id: string; status: string; brandName: string; brandNameEn: string; category: string; categoryHint: string;
   phone: string; location: string; ownerName: string; logoUrl: string | null; logoNeedsWork: boolean; error: string;
   createdAt: string; cafeId: string | null;
+  /** Arabic names: the brand's country is confirmed from the number and the location together. */
+  phoneCountry: string; locationCountry: string; countryMismatch: boolean;
 };
 export type AgentSummary = { outreachEnabled: boolean; chatsToday: number; repliesToday: number; escalationsToday: number; outreachWeek: number; agentEnabled: boolean };
 
@@ -35,7 +38,10 @@ export async function getBrandMonitor() {
   const draftViews: AgentDraftView[] = await Promise.all(draftRows.map(async row => {
     const path = typeof row.logo_path === "string" ? row.logo_path : null;
     const signed = path ? (await admin.storage.from("cafe-logos").createSignedUrl(path, 3600)).data?.signedUrl ?? null : null;
+    const origin = customerOrigin(`${String(row.phone ?? "")}@c.us`);
+    const locationCountry = typeof row.location_country === "string" ? row.location_country : null;
     return {
+      phoneCountry: origin.countryName, locationCountry: regionName(locationCountry) ?? "", countryMismatch: countriesDiffer(origin.country, locationCountry),
       id: String(row.id), status: String(row.status), brandName: String(row.brand_name ?? ""), brandNameEn: String(row.brand_name_en ?? ""),
       category: String(row.category ?? ""), categoryHint: String(row.category_hint ?? ""), phone: String(row.phone ?? ""),
       location: String(row.location ?? ""), ownerName: String(row.owner_name ?? ""), logoUrl: signed,

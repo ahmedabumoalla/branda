@@ -2,7 +2,8 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
+import { customerOrigin, isServedCountry } from "@/lib/whatsapp/agent/dialect";
+import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
 import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
@@ -184,6 +185,25 @@ async function transcribeWaiting(rows: { id: number; kind: string; body: string 
   }));
 }
 
+const MAP_DETAILS = "\n[تفاصيل اللوكيشن: ";
+
+/**
+ * A Google Maps share link says nothing by itself. Its resolved address carries the place name and
+ * coordinates, so the agent can tell which country the shop is in, not only where the number is from.
+ */
+async function resolveWaitingMapLinks(rows: { id: number; kind: string; body: string | null }[]) {
+  const db = createAdminClient();
+  await Promise.all(rows.filter(row => row.kind === "text" && row.body && !row.body.includes(MAP_DETAILS)).map(async row => {
+    const link = findMapLink(row.body);
+    if (!link) return;
+    const resolved = await resolveMapLink(link).catch(() => null);
+    if (!resolved || (resolved.lat === null && resolved.finalUrl === link)) return;
+    const coordinates = resolved.lat !== null && resolved.lng !== null ? ` · الإحداثيات: ${resolved.lat},${resolved.lng}` : "";
+    row.body = `${row.body}${MAP_DETAILS}${resolved.finalUrl}${coordinates}]`.slice(0, 8000);
+    await db.from("whatsapp_agent_messages").update({ body: row.body }).eq("id", row.id);
+  })).catch(() => undefined);
+}
+
 async function accountLines(phone: string) {
   const db = createAdminClient();
   const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", phone).limit(5);
@@ -301,6 +321,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       return "answered";
     }
     await transcribeWaiting(recent.slice(lastAnswer + 1));
+    await resolveWaitingMapLinks(recent.slice(lastAnswer + 1).filter(row => row.role === "customer"));
     const history: HistoryItem[] = recent.map((row, index) => ({
       role: row.role as HistoryItem["role"], kind: row.kind, body: row.body, mediaUrl: row.media_url, mediaMime: row.media_mime, fresh: index > lastAnswer,
     }));
@@ -318,8 +339,10 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       "# بيانات المحادثة",
       `دولة العميل من رقمه: ${origin.countryName}`,
       origin.servable
-        ? (origin.inSaudi ? "العميل داخل السعودية: استخدم أسعار السعودية بالريال" : "العميل خارج السعودية: استخدم الأسعار بالدولار")
-        : "دولة العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر بلطف وقل قريب إن شاء الله، بدون أسعار ولا بيانات ولا lead",
+        ? (origin.inSaudi
+          ? "رقم العميل سعودي: استخدم أسعار السعودية بالريال، إلا إذا أرسل لوكيشن المحل وطلع في دولة ثانية فدولة اللوكيشن هي اللي تحدد"
+          : "رقم العميل من خارج السعودية: استخدم الأسعار بالدولار، إلا إذا أرسل لوكيشن المحل وطلع داخل السعودية فدولة اللوكيشن هي اللي تحدد")
+        : "دولة رقم العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر بلطف وقل قريب إن شاء الله، بدون أسعار ولا بيانات ولا lead",
       `طريقة الكلام: ${origin.speech}`,
       chat.customer_name ? `اسم العميل في واتساب: ${chat.customer_name}` : "",
       isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
@@ -349,14 +372,15 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       const sent = await sendFromPrimary(chatId, reply);
       if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: reply.slice(0, 8000) });
     }
-    if (decision.action === "lead" && !origin.servable) { /* No accounts for these countries, whatever the model chose */ }
-    else if (decision.action === "lead") {
-      const drafted = await createDraftFromLead(chatId, decision, chat.customer_name ?? null).catch(() => "save_failed");
-      if (drafted === "existing_account") await notifyTeam(chatId, "escalate", `العميل طلب الشهر المجاني لكن رقمه مرتبط بحساب موجود في برندة. ${decision.team_note.trim()}`, lastCustomer);
-      else if (drafted !== "draft" && drafted !== "already_open") await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
-    }
+    if (decision.action === "lead") {
+      // No accounts for the unserved countries, whatever the model chose: by the number or by the shop's location.
+      if (origin.servable && isServedCountry(decision.location_country)) {
+        const drafted = await createDraftFromLead(chatId, decision, chat.customer_name ?? null).catch(() => "save_failed");
+        if (drafted === "existing_account") await notifyTeam(chatId, "escalate", `العميل طلب الشهر المجاني لكن رقمه مرتبط بحساب موجود في برندة. ${decision.team_note.trim()}`, lastCustomer);
+        else if (!["draft", "already_open", "not_served"].includes(drafted)) await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
+      }
+    } else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     if (decision.opt_out) await stopOutreachFor(origin.phone);
-    else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
     return decision.action === "none" ? "replied" : decision.action;

@@ -13,6 +13,7 @@ const Decision = z.object({
   team_note: z.string(),
   brand_name: z.string(),
   location: z.string(),
+  location_country: z.string(),
   brand_name_en: z.string(),
   category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "none"]),
   category_hint: z.string(),

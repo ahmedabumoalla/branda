@@ -31,6 +31,26 @@ const DIALECTS: Partial<Record<BrandPhoneCountry, string>> = {
 const NOT_SERVED = new Set<string>(["YE", "IL", "IR"]);
 const NOT_SERVED_CODES = ["967", "972", "98"];
 
+/** A country code (ISO alpha-2) where accounts can be opened. Unknown or empty counts as served. */
+export function isServedCountry(code: string | null | undefined): boolean {
+  return !NOT_SERVED.has(String(code ?? "").trim().toUpperCase());
+}
+
+const arabicRegions = new Intl.DisplayNames(["ar"], { type: "region" });
+
+/** Arabic name of a country code, in the platform's own wording where it has one. */
+export function regionName(code: string | null | undefined): string | null {
+  const value = String(code ?? "").trim().toUpperCase();
+  if (!/^[A-Z]{2}$/.test(value)) return null;
+  if (isBrandPhoneCountry(value)) return getBrandCountry(value).name;
+  try { return arabicRegions.of(value) ?? null; } catch { return null; }
+}
+
+/** The brand's country is confirmed from the number and the location together: true when both are known and differ. */
+export function countriesDiffer(phoneCountry: string | null | undefined, locationCountry: string | null | undefined) {
+  return Boolean(phoneCountry && locationCountry && phoneCountry.toUpperCase() !== locationCountry.toUpperCase());
+}
+
 export type CustomerOrigin = {
   servable: boolean;
   phone: string;
