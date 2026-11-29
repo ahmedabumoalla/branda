@@ -485,8 +485,26 @@ async function applyMenu(db: Db, chatId: string, brand: OwnedBrand, phone: strin
 
 const LOGO_FAILED = "ما قدرنا نحفظ اللوقو، بنراجعه مع الفريق";
 
-/** Saves the logo the owner sent in the chat, prepared the same way as an upload in the brand's settings. */
-async function applyLogo(db: Db, chatId: string, brand: OwnedBrand, position: number): Promise<Result[]> {
+/** The printable loyalty sheet in the brand's look, as two files for the chat. A sheet that fails is simply not sent. */
+async function pushLoyaltySheet(db: Db, brand: OwnedBrand, phone: string, files: SetupOutcome["files"]) {
+  if (!brand.slug || files.some(file => file.name === "branda-loyalty-qr.png")) return;
+  try {
+    const identity = await brandIdentity(db, brand);
+    const sheet = await renderLoyaltyPrintSheet({ brandName: brand.name, logo: identity.logo, palette: identity.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(brand.slug)}?source=qr` });
+    const caption = hasArabicDialect(customerOrigin(`${phone}@c.us`).country)
+      ? "تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم"
+      : "Your loyalty QR design in your brand's look, ready to print. Place it at the cashier so your customers scan it and add their card to their phone wallet";
+    files.push({ bytes: new Uint8Array(sheet.png), name: "branda-loyalty-qr.png", mime: "image/png", caption });
+    files.push({ bytes: new Uint8Array(sheet.pdf), name: "branda-loyalty-qr-print.pdf", mime: "application/pdf", caption: "" });
+  } catch { /* The owner still has the sheet in «دليل نظام الولاء» */ }
+}
+
+/**
+ * Saves the logo the owner sent in the chat, prepared the same way as an upload in the brand's settings.
+ * An account that is already active gets its printable loyalty sheet again, now with the logo; an account
+ * that still waits gets it when it is activated.
+ */
+async function applyLogo(db: Db, chatId: string, brand: OwnedBrand, position: number, phone: string, sheetFiles: SetupOutcome["files"] | null): Promise<Result[]> {
   const { data: sent } = await db.from("whatsapp_agent_messages").select("media_url,media_mime")
     .eq("chat_id", chatId).eq("role", "customer").in("kind", ["image", "document"]).not("media_url", "is", null)
     .order("created_at", { ascending: false }).limit(20);
@@ -504,6 +522,10 @@ async function applyLogo(db: Db, chatId: string, brand: OwnedBrand, position: nu
   const saved = await db.rpc("agent_apply_brand_logo", { p_cafe: brand.id, p_path: path, p_palette: prepared.palette });
   if (saved.error) return [fail(LOGO_FAILED)];
   try { revalidatePath(`/menu/${brand.slug}`); } catch { /* The pages read the identity live; the cache is only a shortcut */ }
+  if (sheetFiles) {
+    const waiting = await pendingSignups(phone);
+    if (waiting && !waiting.some(row => row.cafeId === brand.id)) await pushLoyaltySheet(db, brand, phone, sheetFiles);
+  }
   return [ok("حفظنا لوقو العلامة في الحساب")];
 }
 
@@ -543,17 +565,7 @@ async function applyActivation(db: Db, brand: OwnedBrand, phone: string, loyalty
   ].join("\n")).catch(() => null);
 
   // A sheet that fails never undoes an activation.
-  if (loyalty && brand.slug) {
-    try {
-      const identity = await brandIdentity(db, brand);
-      const sheet = await renderLoyaltyPrintSheet({ brandName: brand.name, logo: identity.logo, palette: identity.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(brand.slug)}?source=qr` });
-      const caption = hasArabicDialect(origin.country)
-        ? "تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم"
-        : "Your loyalty QR design in your brand's look, ready to print. Place it at the cashier so your customers scan it and add their card to their phone wallet";
-      files.push({ bytes: new Uint8Array(sheet.png), name: "branda-loyalty-qr.png", mime: "image/png", caption });
-      files.push({ bytes: new Uint8Array(sheet.pdf), name: "branda-loyalty-qr-print.pdf", mime: "application/pdf", caption: "" });
-    } catch { /* The owner still has the sheet in «دليل نظام الولاء» */ }
-  }
+  if (loyalty) await pushLoyaltySheet(db, brand, phone, files);
   return [ok("فعّلنا الحساب وصار صاحبه يقدر يدخله")];
 }
 
@@ -581,7 +593,7 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   const wantsOffer = setup.front_offer_mode !== "unchanged";
   const wantsInterval = setup.stamp_interval_minutes !== 0;
   // First, so the card, the stamp shape and the printable sheet all carry the logo.
-  if (setup.logo_image > 0) await part(() => applyLogo(db, chatId, brand, setup.logo_image), LOGO_FAILED);
+  if (setup.logo_image > 0) await part(() => applyLogo(db, chatId, brand, setup.logo_image, phone, features.loyalty && !setup.activate_account ? outcome.files : null), LOGO_FAILED);
   if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval) && !features.loyalty) {
     outcome.results.push(loyaltyOff);
   } else {
