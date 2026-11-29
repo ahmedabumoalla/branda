@@ -5,7 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { assessBrand, isTestBrand, type BrandAssessment, type BrandMonitorRow } from "@/lib/admin/brand-health";
 import { countriesDiffer, customerOrigin, regionName } from "@/lib/whatsapp/agent/dialect";
 
-export type MonitoredBrand = BrandMonitorRow & BrandAssessment & { test: boolean };
+/** outreachFollow: null follows the switch for all brands, true is on for this brand alone, false keeps it out. */
+export type MonitoredBrand = BrandMonitorRow & BrandAssessment & { test: boolean; outreachFollow: boolean | null };
 export type AgentDraftView = {
   id: string; status: string; brandName: string; brandNameEn: string; category: string; categoryHint: string;
   phone: string; location: string; ownerName: string; logoUrl: string | null; logoNeedsWork: boolean; error: string;
@@ -21,7 +22,7 @@ export async function getBrandMonitor() {
   const admin = createAdminClient();
   const dayAgo = new Date(Date.now() - 24 * 3_600_000).toISOString();
   const weekAgo = new Date(Date.now() - 7 * 24 * 3_600_000).toISOString();
-  const [monitor, drafts, settings, chats, replies, escalations, outreach] = await Promise.all([
+  const [monitor, drafts, settings, chats, replies, escalations, outreach, choices] = await Promise.all([
     supabase.rpc("admin_brand_monitor"),
     admin.from("whatsapp_agent_drafts").select("*").or(`status.in.(pending,approved,creating),updated_at.gte.${weekAgo}`).order("created_at", { ascending: false }).limit(40),
     admin.from("whatsapp_agent_settings").select("enabled,outreach_enabled").eq("id", true).maybeSingle(),
@@ -29,10 +30,12 @@ export async function getBrandMonitor() {
     admin.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("role", "agent").gte("created_at", dayAgo),
     admin.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("role", "notice").gte("created_at", dayAgo),
     admin.from("whatsapp_agent_outreach").select("cafe_id", { count: "exact", head: true }).gte("last_sent_at", weekAgo),
+    admin.from("whatsapp_agent_outreach").select("cafe_id,follow").not("follow", "is", null),
   ]);
   if (monitor.error || !Array.isArray(monitor.data)) throw new Error("BRAND_MONITOR_UNAVAILABLE");
   const now = Date.now();
-  const brands: MonitoredBrand[] = (monitor.data as BrandMonitorRow[]).map(row => ({ ...row, ...assessBrand(row, now), test: isTestBrand(row) }));
+  const follow = new Map(((choices.data ?? []) as { cafe_id: string; follow: boolean | null }[]).map(row => [String(row.cafe_id), row.follow === true]));
+  const brands: MonitoredBrand[] = (monitor.data as BrandMonitorRow[]).map(row => ({ ...row, ...assessBrand(row, now), test: isTestBrand(row), outreachFollow: follow.get(row.id) ?? null }));
 
   const draftRows = (drafts.data ?? []) as Record<string, unknown>[];
   const draftViews: AgentDraftView[] = await Promise.all(draftRows.map(async row => {

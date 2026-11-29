@@ -5,7 +5,7 @@ import { Activity, AlarmClock, BadgeCheck, Bot, CircleSlash, Clock3, Flame, Hour
 import type { AgentDraftView, AgentSummary, MonitoredBrand } from "@/lib/data/admin-brand-monitor";
 import type { BrandHealth } from "@/lib/admin/brand-health";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
-import { approveAgentDraftAction, rejectAgentDraftAction, setAgentOutreachAction } from "@/app/actions/admin-agent-drafts";
+import { approveAgentDraftAction, rejectAgentDraftAction, setAgentOutreachAction, setBrandOutreachAction } from "@/app/actions/admin-agent-drafts";
 import s from "./admin-brand-monitoring-page.module.css";
 
 type Filter = "all" | BrandHealth | "expiring";
@@ -106,6 +106,22 @@ export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt 
   const [outreach, setOutreach] = useState(summary.outreachEnabled);
   const [outreachNote, setOutreachNote] = useState("");
   const [pending, start] = useTransition();
+  // The team’s choice per brand: null follows the switch for all, true is on for it alone, false keeps it out.
+  const [follows, setFollows] = useState<Record<string, boolean | null>>(() => Object.fromEntries(brands.map(brand => [brand.id, brand.outreachFollow])));
+  const [followNote, setFollowNote] = useState<{ id: string; message: string } | null>(null);
+  const [savingFollow, setSavingFollow] = useState<string | null>(null);
+  const followed = (id: string) => follows[id] === true || (outreach && follows[id] !== false);
+  const toggleFollow = (id: string, next: boolean) => {
+    const before = follows[id] ?? null;
+    setFollows(current => ({ ...current, [id]: next ? (outreach ? null : true) : (outreach ? false : null) }));
+    setSavingFollow(id);
+    start(async () => {
+      const result = await setBrandOutreachAction(id, next);
+      setFollows(current => ({ ...current, [id]: result.ok ? result.follow : before }));
+      setFollowNote({ id, message: result.message });
+      setSavingFollow(null);
+    });
+  };
 
   const visible = useMemo(() => brands.filter(brand => showTests || !brand.test), [brands, showTests]);
   const counts = useMemo(() => {
@@ -123,6 +139,8 @@ export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt 
   const openDrafts = drafts.filter(draft => ["pending", "approved", "creating"].includes(draft.status));
   const recentDrafts = drafts.filter(draft => !["pending", "approved", "creating"].includes(draft.status)).slice(0, 6);
   const total = visible.length || 1;
+  const canFollow = (brand: MonitoredBrand) => Boolean(brand.ownerPhone) && !brand.test && !brand.outreachOptedOut;
+  const followedCount = visible.filter(brand => canFollow(brand) && followed(brand.id)).length;
 
   return (
     <div className={s.page} dir="rtl">
@@ -172,11 +190,12 @@ export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt 
               start(async () => { const result = await setAgentOutreachAction(next); setOutreachNote(result.message); if (!result.ok) setOutreach(!next); });
             }} />
             <span className={s.switchTrack}><span /></span>
-            متابعة العلامات الخاملة تلقائياً
+            متابعة تلقائية لكل العلامات
           </label>
         </div>
         {outreachNote ? <p className={s.note} role="status">{outreachNote}</p> : null}
-        <p className={s.dim}>المتابعة لطيفة وعلى دفعات: رسالة وحدة في النهار بتوقيت الرياض، وتذكير واحد بعد أسبوع إذا ما رد، ولا ترجع لمن قال لا</p>
+        <p className={s.dim}>شغلها للكل من هنا، أو لعلامة بعينها من زر «متابعة تلقائية» في صفها · مفعّلة الآن على <b>{followedCount}</b> علامة</p>
+        <p className={s.dim}>الوكيل يراسل العلامة فقط إذا خملت أكثر من ٧٢ ساعة: رسالة وحدة في النهار بتوقيت الرياض، وتذكير واحد بعد أسبوع إذا ما رد، ولا يرجع لمن قال لا</p>
 
         <h3 className={s.subhead}>طلبات الحسابات الجديدة {openDrafts.length ? <b>{openDrafts.length}</b> : null}</h3>
         {openDrafts.length ? <div className={s.drafts}>{openDrafts.map(draft => <DraftCard key={draft.id} draft={draft} />)}</div>
@@ -211,6 +230,14 @@ export function AdminBrandMonitoringPage({ brands, drafts, summary, generatedAt 
               <div><dt>دخول المالك</dt><dd>{relative(brand.ownerLastLogin)}</dd></div>
             </dl>
             <div className={s.actions}>
+              {canFollow(brand) ? (
+                <label className={s.followSwitch} title="الوكيل يراسلها إذا خملت أكثر من ٧٢ ساعة">
+                  <input type="checkbox" checked={followed(brand.id)} disabled={savingFollow === brand.id} onChange={event => toggleFollow(brand.id, event.target.checked)} />
+                  <span className={s.switchTrack}><span /></span>
+                  متابعة تلقائية
+                </label>
+              ) : null}
+              {followNote?.id === brand.id ? <span className={s.note} role="status">{followNote.message}</span> : null}
               {brand.outreachOptedOut ? <span className={s.dim}>طلب ما نراسله</span>
                 : brand.outreachHold && Date.parse(brand.outreachHold) > Date.now() ? <span className={s.dim}>المتابعة مؤجلة لين {new Date(brand.outreachHold).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "long" })}</span>
                 : brand.outreachAttempts ? <span className={s.dim}>تابعه الوكيل {relative(brand.outreachLast)}</span> : null}

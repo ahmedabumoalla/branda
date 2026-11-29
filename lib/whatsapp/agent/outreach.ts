@@ -45,12 +45,18 @@ export async function composeOutreachMessage(input: { brandName: string; ownerNa
 
 /**
  * One follow-up per run at most, only in Riyadh daytime, spaced out and capped per hour, only to
- * owners who already received their login from the primary number. Off until outreach_enabled.
+ * owners who already received their login from the primary number. Off until the team switches it on:
+ * for all brands (outreach_enabled) or for one brand (whatsapp_agent_outreach.follow). A brand the team
+ * switched off stays out even while the switch for all is on.
  */
 export async function runOutreach() {
   const db = createAdminClient();
   const { data: settings } = await db.from("whatsapp_agent_settings").select("enabled,outreach_enabled,outreach_hourly").eq("id", true).maybeSingle();
-  if (!settings?.enabled || !settings.outreach_enabled) return "off";
+  if (!settings?.enabled) return "off";
+  // Before the column exists this read fails and only the switch for all counts, as before.
+  const { data: choices } = await db.from("whatsapp_agent_outreach").select("cafe_id,follow").not("follow", "is", null);
+  const chosen = new Map((choices ?? []).map(row => [String(row.cafe_id), row.follow === true]));
+  if (!settings.outreach_enabled && ![...chosen.values()].some(Boolean)) return "off";
   const hour = riyadhHour();
   if (hour < 10 || hour >= 21) return "night";
   if (!process.env.ANTHROPIC_API_KEY?.trim()) return "no_key";
@@ -65,6 +71,8 @@ export async function runOutreach() {
   const rows = monitor.data as BrandMonitorRow[];
   const now = Date.now();
   const candidates = rows.filter(row => {
+    const choice = chosen.get(row.id);
+    if (!(choice === true || (settings.outreach_enabled && choice !== false))) return false;
     if (!row.ownerPhone || isTestBrand(row) || row.outreachOptedOut || row.outreachAttempts >= MAX_ATTEMPTS) return false;
     if (row.outreachAttempts > 0 && row.outreachLast && now - Date.parse(row.outreachLast) < REMINDER_AFTER) return false;
     if (row.outreachHold && Date.parse(row.outreachHold) > now) return false;
