@@ -7,8 +7,13 @@ import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { defaultLoyaltyExperience } from "@/lib/loyalty/experience-types";
 import { canChooseCutleryStamp } from "@/lib/loyalty/stamp-style";
 import { MAX_NEARBY_PERIODS, nearbyScheduleSchema, type NearbyPeriod } from "@/lib/loyalty/nearby-schedule";
+import { prepareLoyaltyLogo } from "@/lib/cafe/prepare-loyalty-logo";
+import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { customerOrigin, hasArabicDialect, isServedCountry } from "@/lib/whatsapp/agent/dialect";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
+import { downloadPrimaryMedia, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
+import { activateSignup, pendingSignups } from "@/lib/whatsapp/agent/signups";
 import type { AgentSetup } from "@/lib/whatsapp/agent/brain";
 
 /**
@@ -478,11 +483,86 @@ async function applyMenu(db: Db, chatId: string, brand: OwnedBrand, phone: strin
   return [ok(line)];
 }
 
+const LOGO_FAILED = "ما قدرنا نحفظ اللوقو، بنراجعه مع الفريق";
+
+/** Saves the logo the owner sent in the chat, prepared the same way as an upload in the brand's settings. */
+async function applyLogo(db: Db, chatId: string, brand: OwnedBrand, position: number): Promise<Result[]> {
+  const { data: sent } = await db.from("whatsapp_agent_messages").select("media_url,media_mime")
+    .eq("chat_id", chatId).eq("role", "customer").in("kind", ["image", "document"]).not("media_url", "is", null)
+    .order("created_at", { ascending: false }).limit(20);
+  const images = ((sent ?? []) as Row[]).filter(row => text(row.media_mime).startsWith("image/"));
+  const source = text(images[Math.max(1, Math.trunc(position)) - 1]?.media_url);
+  if (!source) return [fail("ما وصلتنا صورة اللوقو، أرسلها كصورة")];
+  let prepared: Awaited<ReturnType<typeof prepareLoyaltyLogo>>;
+  try { prepared = await prepareLoyaltyLogo(await downloadPrimaryMedia(source, 10 * 1024 * 1024)); }
+  catch { return [fail("ما قدرنا نجهز اللوقو من الصورة آلياً، الفريق بيجهزه لك")]; }
+  const marker = "base64,";
+  const bytes = Buffer.from(prepared.dataUrl.slice(prepared.dataUrl.indexOf(marker) + marker.length), "base64");
+  const path = `${brand.id}/logo/${randomUUID()}.webp`;
+  const upload = await db.storage.from("cafe-logos").upload(path, bytes, { contentType: "image/webp", upsert: false });
+  if (upload.error) return [fail(LOGO_FAILED)];
+  const saved = await db.rpc("agent_apply_brand_logo", { p_cafe: brand.id, p_path: path, p_palette: prepared.palette });
+  if (saved.error) return [fail(LOGO_FAILED)];
+  try { revalidatePath(`/menu/${brand.slug}`); } catch { /* The pages read the identity live; the cache is only a shortcut */ }
+  return [ok("حفظنا لوقو العلامة في الحساب")];
+}
+
+const ACTIVATION_FAILED = "ما قدرنا نفعّل الحساب الحين، فريق برندة بيفعّله لك";
+
+/**
+ * Activates the owner's self-registered account. The account must still be waiting, the team must not
+ * have held it, and the number and the shop's location must both be in served countries. Then the team
+ * is told and the owner gets the printable loyalty sheet.
+ */
+async function applyActivation(db: Db, brand: OwnedBrand, phone: string, loyalty: boolean, locationCountry: string, files: SetupOutcome["files"]): Promise<Result[]> {
+  const pending = await pendingSignups(phone);
+  if (!pending) return [fail(ACTIVATION_FAILED)];
+  const signup = pending.find(row => row.cafeId === brand.id);
+  if (!signup) return [ok("الحساب مفعّل وصاحبه يقدر يدخله")];
+  if (signup.hold) return [fail("تفعيل هذا الحساب عند فريق برندة وبيتواصلون معك")];
+  const origin = customerOrigin(`${phone}@c.us`);
+  if (!origin.servable || !isServedCountry(locationCountry)) return [fail("تفعيل الحساب يحتاج مراجعة فريق برندة وبيتواصلون معك")];
+  const result = await activateSignup(brand.id, phone);
+  if (result === "not_owner") return [fail(NOT_OWNER)];
+  if (result === "active" || result === "existing") return [ok("الحساب مفعّل وصاحبه يقدر يدخله")];
+  if (result !== "activated") return [fail(ACTIVATION_FAILED)];
+
+  const [settings, experience, branches] = await Promise.all([
+    db.from("cafe_settings").select("logo_storage_path,logo_url").eq("cafe_id", brand.id).maybeSingle(),
+    db.from("cafe_loyalty_experience").select("branch_latitude,branch_longitude").eq("cafe_id", brand.id).maybeSingle(),
+    db.from("branches").select("lat,lng").eq("cafe_id", brand.id).is("deleted_at", null).limit(20),
+  ]);
+  const logo = settings.data as Row | null;
+  const place = experience.data as Row | null;
+  const placed = (place?.branch_latitude != null && place?.branch_longitude != null) || ((branches.data ?? []) as Row[]).some(hasCoordinates);
+  await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [
+    `✅ الوكيل فعّل حساب «${brand.name}» بعد التواصل مع صاحبه`,
+    `الجوال: +${phone}`,
+    `اللوقو: ${logo?.logo_storage_path || logo?.logo_url ? "محفوظ في الحساب" : "ما أرسله"}`,
+    `لوكيشن المحل: ${placed ? "مضبوط في الحساب" : "ما أرسله"}`,
+  ].join("\n")).catch(() => null);
+
+  // A sheet that fails never undoes an activation.
+  if (loyalty && brand.slug) {
+    try {
+      const identity = await brandIdentity(db, brand);
+      const sheet = await renderLoyaltyPrintSheet({ brandName: brand.name, logo: identity.logo, palette: identity.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(brand.slug)}?source=qr` });
+      const caption = hasArabicDialect(origin.country)
+        ? "تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم"
+        : "Your loyalty QR design in your brand's look, ready to print. Place it at the cashier so your customers scan it and add their card to their phone wallet";
+      files.push({ bytes: new Uint8Array(sheet.png), name: "branda-loyalty-qr.png", mime: "image/png", caption });
+      files.push({ bytes: new Uint8Array(sheet.pdf), name: "branda-loyalty-qr-print.pdf", mime: "application/pdf", caption: "" });
+    } catch { /* The owner still has the sheet in «دليل نظام الولاء» */ }
+  }
+  return [ok("فعّلنا الحساب وصار صاحبه يقدر يدخله")];
+}
+
 /**
  * Applies what the owner asked for. Each part stands alone: one failing never stops the others,
- * and every line is written for the owner to read.
+ * and every line is written for the owner to read. `locationCountry` is the country the agent read
+ * from the shop's location, checked before an account is activated.
  */
-export async function applyOwnerSetup(chatId: string, phone: string, brands: OwnedBrand[], setup: AgentSetup): Promise<SetupOutcome> {
+export async function applyOwnerSetup(chatId: string, phone: string, brands: OwnedBrand[], setup: AgentSetup, locationCountry = ""): Promise<SetupOutcome> {
   const outcome: SetupOutcome = { results: [], files: [] };
   if (!brands.length) { outcome.results.push(fail(NOT_OWNER)); return outcome; }
   const brand = pickBrand(brands, setup.brand);
@@ -500,6 +580,8 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
   const wantsOffer = setup.front_offer_mode !== "unchanged";
   const wantsInterval = setup.stamp_interval_minutes !== 0;
+  // First, so the card, the stamp shape and the printable sheet all carry the logo.
+  if (setup.logo_image > 0) await part(() => applyLogo(db, chatId, brand, setup.logo_image), LOGO_FAILED);
   if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval) && !features.loyalty) {
     outcome.results.push(loyaltyOff);
   } else {
@@ -518,6 +600,9 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
     else if (features.finance || brand.slug === "khayal-aldeem" || brand.category === "butcher_shops") outcome.results.push(fail("منيو هذا الحساب يحتاج تجهيز خاص، الفريق بيساعدك فيه"));
     else await part(() => applyMenu(db, chatId, brand, phone, setup, outcome.files), "ما قدرنا نحفظ المنيو، بنراجعه مع الفريق");
   }
+
+  // Last, so the owner signs in to an account that is already set up.
+  if (setup.activate_account) await part(() => applyActivation(db, brand, phone, features.loyalty, locationCountry, outcome.files), ACTIVATION_FAILED);
 
   if (!outcome.results.length) outcome.results.push(fail("ما وصلنا شي واضح نضبطه، وضح لنا المطلوب"));
   return outcome;

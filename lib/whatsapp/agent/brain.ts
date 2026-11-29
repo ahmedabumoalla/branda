@@ -27,6 +27,10 @@ const Setup = z.object({
   front_offer: z.string(),
   menu_mode: z.enum(["none", "draft", "commit"]),
   menu_items: z.array(z.object({ category: z.string(), name: z.string(), price: z.number(), description: z.string() })),
+  /** 0 leaves the logo as it is. 1 saves the last image the customer sent as the brand's logo, 2 the one before it. */
+  logo_image: z.number(),
+  /** Activates a self-registered account that waits for activation. */
+  activate_account: z.boolean(),
 });
 export type AgentSetup = z.infer<typeof Setup>;
 

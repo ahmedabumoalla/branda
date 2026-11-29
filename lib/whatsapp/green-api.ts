@@ -498,7 +498,7 @@ async function probeSenderReady(sender: OtpSender) {
 /** A Palestinian mobile holds its WhatsApp account under +970 or under +972. The provider accepts a message to the
  * form that has no account and it never arrives, so the stored +970 form is checked first and the +972 form is used
  * only when WhatsApp itself says the account is there. Any doubt keeps the number exactly as stored. */
-const PALESTINIAN_MOBILE = /^970(5[69]d{7})$/;
+const PALESTINIAN_MOBILE = /^970(5[69]\d{7})$/;
 async function whatsappChatPhone(sender: OtpSender, phone: string) {
   const local = phone.match(PALESTINIAN_MOBILE)?.[1];
   if (!local) return phone;

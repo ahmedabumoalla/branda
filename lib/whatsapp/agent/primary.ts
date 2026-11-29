@@ -112,3 +112,39 @@ export async function downloadPrimaryMedia(url: string, maxBytes: number) {
   if (bytes.byteLength > maxBytes) throw new Error("MEDIA_TOO_LARGE");
   return bytes;
 }
+
+/** The text of a message the primary number sent or received, by its id. Null when it cannot be read. */
+export async function primaryMessageText(chatId: string, idMessage: string): Promise<string | null> {
+  if (idMessage.length < 16 || idMessage.length > 200) return null;
+  const response = await fetch(endpoint("getMessage"), {
+    method: "POST", headers: { "content-type": "application/json" }, redirect: "error", cache: "no-store",
+    signal: AbortSignal.timeout(8_000), body: JSON.stringify({ chatId, idMessage }),
+  });
+  if (!response.ok) return null;
+  const data = await response.json().catch(() => null) as { textMessage?: unknown; caption?: unknown; extendedTextMessage?: { text?: unknown } } | null;
+  const text = [data?.textMessage, data?.extendedTextMessage?.text, data?.caption].find(value => typeof value === "string" && value.trim());
+  return typeof text === "string" ? text.slice(0, 8000) : null;
+}
+
+/**
+ * The chat a first message goes to. A Palestinian mobile may be registered on WhatsApp under +970 or
+ * +972: the account's own +970 form is kept unless WhatsApp says it has no account there and has one
+ * under +972. Every other number, and any doubt, uses the number as it is.
+ */
+export async function primaryChatFor(phone: string): Promise<string> {
+  const palestinian = phone.match(/^970(5[69]\d{7})$/);
+  if (!palestinian) return `${phone}@c.us`;
+  const hasAccount = async (digits: string): Promise<boolean | null> => {
+    try {
+      const response = await fetch(endpoint("checkWhatsapp"), {
+        method: "POST", headers: { "content-type": "application/json" }, redirect: "error", cache: "no-store",
+        signal: AbortSignal.timeout(6_000), body: JSON.stringify({ phoneNumber: Number(digits) }),
+      });
+      if (!response.ok) return null;
+      const exists = (await response.json().catch(() => null) as { existsWhatsapp?: unknown } | null)?.existsWhatsapp;
+      return typeof exists === "boolean" ? exists : null;
+    } catch { return null; }
+  };
+  if (await hasAccount(phone) !== false) return `${phone}@c.us`;
+  return await hasAccount(`972${palestinian[1]}`) === true ? `972${palestinian[1]}@c.us` : `${phone}@c.us`;
+}

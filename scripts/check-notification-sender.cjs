@@ -116,7 +116,8 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
   const code = { phoneNormalized: '966500000001', code: '123456', brandName: 'Example' };
   const palestinian = green({ settings: env });
   assert.deepEqual(await palestinian.module.sendGreenApiOtp({ ...code, phoneNormalized: '970591234567' }), { providerMessageId: 'ack-333' });
-  assert.deepEqual(palestinian.calls, ['GET 333', 'POST 333']); checks++;
+  // The state read, the question which WhatsApp form holds a Palestinian mobile's account, then one send
+  assert.deepEqual(palestinian.calls, ['GET 333', 'POST 333', 'POST 333']); checks++;
   for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp']) {
     for (const settings of [env, { ...env, BRANDA_ACCESS_MESSAGES_ONLY: 'true' }]) {
       const x = green({ settings });

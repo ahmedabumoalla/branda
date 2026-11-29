@@ -25,11 +25,13 @@ function load(file, env, fetcher, stubs = {}) {
   return exports;
 }
 
-function api(env, { primary = 'authorized', backup = 'authorized' } = {}) {
+function api(env, { primary = 'authorized', backup = 'authorized', whatsapp } = {}) {
   const calls = [];
   const module = load('lib/whatsapp/green-api.ts', env, async (url, init = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body) : null });
     if (url.includes('getStateInstance')) return Response.json({ stateInstance: url.includes('waInstance222') ? backup : url.includes('waInstance111') ? primary : 'authorized' });
+    // Which WhatsApp form holds a Palestinian mobile's account: answered only where a case sets it
+    if (whatsapp && url.includes('/checkWhatsapp/')) return Response.json({ existsWhatsapp: whatsapp(String(JSON.parse(init.body).phoneNumber)) });
     return Response.json({ idMessage: 'ack' });
   });
   return { module, calls, posts: () => calls.filter(call => call.method === 'POST') };
@@ -86,12 +88,32 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   for (const country of countries) {
     const recipient = country.callingCode + country.example;
     const x = api(paused);
+    // A Palestinian mobile is first asked which WhatsApp form holds its account. That question is not a message
+    const sends = () => x.posts().filter(post => !post.url.includes('/checkWhatsapp/'));
     await x.module.sendGreenApiOtp({ phoneNormalized: recipient, code: '123456', brandName: 'Example' });
-    assert.equal(x.posts().length, 1);
-    assert.equal(x.posts()[0].body.chatId, recipient+'@c.us'); checks++;
+    assert.equal(sends().length, 1);
+    assert.equal(x.posts().length, /^970/.test(recipient) ? 2 : 1, 'only a Palestinian mobile is asked for its WhatsApp form');
+    assert.equal(sends()[0].body.chatId, recipient+'@c.us'); checks++;
     await x.module.sendGreenApiOwnerCompanionGuide(recipient, 'setup');
-    assert.equal(x.posts()[1].body.chatId, recipient+'@c.us');
-    assert.ok(x.posts()[1].url.includes('waInstance111/sendFileByUrl')); checks++;
+    assert.equal(sends()[1].body.chatId, recipient+'@c.us');
+    assert.ok(sends()[1].url.includes('waInstance111/sendFileByUrl')); checks++;
+  }
+
+  // A Palestinian mobile holds its WhatsApp account under +970 or +972: the code goes to the form that has it,
+  // and stays on the stored +970 form on any doubt. This case failed silently while the pattern had lost a backslash
+  {
+    const palestinian = '970591234567';
+    const sentTo = async whatsapp => {
+      const x = api(paused, { whatsapp });
+      await x.module.sendGreenApiOtp({ phoneNormalized: palestinian, code: '123456', brandName: 'Example' });
+      return x.posts().at(-1).body.chatId;
+    };
+    assert.equal(await sentTo(digits => digits.startsWith('972')), '972591234567@c.us'); checks++;
+    assert.equal(await sentTo(() => true), palestinian+'@c.us'); checks++;
+    assert.equal(await sentTo(() => false), palestinian+'@c.us'); checks++;
+    const saudi = api(paused, { whatsapp: () => { throw new Error('only a Palestinian mobile is asked'); } });
+    await saudi.module.sendGreenApiOtp({ phoneNormalized: phone, code: '123456', brandName: 'Example' });
+    assert.equal(saudi.posts().length, 1); checks++;
   }
 
   // Verification codes still go out, from the primary and from the standby when the primary is restricted

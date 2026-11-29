@@ -91,3 +91,8 @@ export function customerOrigin(chatId: string): CustomerOrigin {
   const servable = !(country && NOT_SERVED.has(country)) && (country === "PS" || !NOT_SERVED_CODES.some(code => phone.startsWith(code)));
   return { servable, phone, country, countryName, inSaudi: country === "SA", speech };
 }
+
+/** True when the country of a number has an Arabic way of speaking above: a first message to it is written in Arabic. */
+export function hasArabicDialect(country: BrandPhoneCountry | null): boolean {
+  return Boolean(country && DIALECTS[country]);
+}
