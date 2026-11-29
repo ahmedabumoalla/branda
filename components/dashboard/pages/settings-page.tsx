@@ -183,6 +183,7 @@ export function SettingsPageClient({ initialSettings, configError }: Props) {
     try {
       const form = new FormData(); form.set("file", file);
       const prepared = await prepareLoyaltyLogoAction(form);
+      if (!prepared.ok) throw new Error(prepared.message);
       const blob = await (await fetch(prepared.dataUrl)).blob();
       const optimized: OptimizedImageResult = { blob, mimeType: "image/webp", width: prepared.width, height: prepared.height, sizeBytes: blob.size, originalSizeBytes: file.size, wasOptimized: true, fileName: "logo.webp" };
       setLogoPalette(prepared.palette);

@@ -13,8 +13,29 @@ export async function prepareLoyaltyLogo(input: Uint8Array) {
     throw new Error("احفظ الشعار كصورة SVG مستقلة دون روابط خارجية أو ارفعه بصيغة PNG");
   }
   try {
-    const { data, info } = await sharp(input, { limitInputPixels: 25_000_000, pages: 1 }).rotate()
-      .resize(640, 640, { fit: "inside", withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    // Print-size artwork (6000 px and more) is common: read its size first so the owner gets a clear answer.
+    const dimensions = await sharp(input, { limitInputPixels: false, pages: 1 }).metadata();
+    if ((dimensions.width ?? 0) * (dimensions.height ?? 0) > MAX_LOGO_PIXELS) throw new LogoMessage("أبعاد الصورة كبيرة جدًا صغّر أطول ضلع إلى 4000 بكسل أو أقل ثم ارفعها");
+    // A very detailed logo is tried at smaller sizes before it is refused.
+    for (const size of [640, 512, 400]) {
+      const prepared = await renderLogo(input, size);
+      if (prepared) return prepared;
+    }
+    throw new LogoMessage("تفاصيل الشعار كثيرة جدًا ارفع نسخة أبسط أو بألوان أقل");
+  } catch (error) {
+    if (error instanceof LogoMessage) throw error;
+    throw new Error("تعذر تجهيز الشعار استخدم صورة PNG أو JPG أو WebP أو SVG أو GIF أو TIFF أو AVIF واضحة");
+  }
+}
+
+const MAX_LOGO_PIXELS = 64_000_000;
+/** A failure whose text is written for the owner and may be shown as is. */
+class LogoMessage extends Error {}
+
+async function renderLogo(input: Uint8Array, size: number) {
+  {
+    const { data, info } = await sharp(input, { limitInputPixels: MAX_LOGO_PIXELS, pages: 1 }).rotate()
+      .resize(size, size, { fit: "inside", withoutEnlargement: true }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const pixels = new Uint8ClampedArray(data);
     const backdrop = [pixels[0], pixels[1], pixels[2]];
     const backgroundRemoved = clearUniformLogoBackground(pixels, info.width, info.height);
@@ -38,9 +59,7 @@ export async function prepareLoyaltyLogo(input: Uint8Array) {
     const secondary = hex(main.rgb);
     const palette: LogoPalette = { primary, secondary, text: readableBrandForeground(primary) };
     const bytes = await sharp(Buffer.from(pixels), { raw: { width: info.width, height: info.height, channels: 4 } }).webp({ lossless: true }).toBuffer();
-    if (bytes.length > 350_000) throw new Error("logo_too_complex");
+    if (bytes.length > 350_000) return null;
     return { dataUrl: `data:image/webp;base64,${bytes.toString("base64")}`, palette, backgroundRemoved, width: info.width, height: info.height };
-  } catch {
-    throw new Error("تعذر تجهيز الشعار استخدم صورة PNG أو JPG أو WebP أو SVG أو GIF أو TIFF أو AVIF واضحة");
   }
 }

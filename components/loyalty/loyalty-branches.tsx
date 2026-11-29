@@ -39,6 +39,7 @@ export function LoyaltyBranches({ initial, error }: { initial: LoyaltyBranchesDa
       if (key === "logo") {
         const form = new FormData(); form.set("file", file);
         const result = await prepareLoyaltyLogoAction(form, "loyalty");
+        if (!result.ok) throw new Error(result.message);
         patch({ logo: result.dataUrl, background: result.palette.primary, foreground: result.palette.text, accent: result.palette.secondary });
         setNotice({ text: "تم تجهيز الشعار وألوان البطاقة راجع المعاينة ثم احفظ" });
       } else patch({ banner: await imageData(file) });
