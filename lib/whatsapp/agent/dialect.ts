@@ -3,7 +3,7 @@ import { ARAB_CALLING_CODES, ARAB_COUNTRY_CODES, getBrandCountry, inferPhoneCoun
 
 /** How the agent should speak, chosen from the customer's WhatsApp number. */
 const DIALECTS: Partial<Record<BrandPhoneCountry, string>> = {
-  SA: "اللهجة السعودية البيضاء القريبة من أهل نجد والحجاز، مثل: هلا والله، أبشر، وش تحتاج، تمام، يعطيك العافية",
+  SA: "اللهجة السعودية البيضاء، مثل: هلا والله، أبشر، كيف نقدر نساعدك، تمام، يعطيك العافية. لا تستخدم كلمة «وش»، وقل «كيف» أو «ايش» بدالها",
   AE: "اللهجة الإماراتية، مثل: هلا وغلا، شو تبا، ان شاء الله، مشكور",
   KW: "اللهجة الكويتية، مثل: هلا والله، شلونك، شنو تبي، تامر أمر",
   QA: "اللهجة القطرية، مثل: هلا والله، شو تبي، أبشر، مشكور",

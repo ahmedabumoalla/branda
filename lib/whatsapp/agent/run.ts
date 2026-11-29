@@ -5,7 +5,7 @@ import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
-import { sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 const DEBOUNCE_MS = 12_000;
@@ -30,7 +30,7 @@ type MessageData = {
   extendedTextMessageData?: { text?: string; stanzaId?: string };
   quotedMessage?: { stanzaId?: string };
   fileMessageData?: FileData;
-  locationMessageData?: { nameLocation?: string; address?: string };
+  locationMessageData?: { nameLocation?: string; address?: string; latitude?: number; longitude?: number };
   contactMessageData?: { displayName?: string };
 };
 export type GreenWebhook = {
@@ -58,7 +58,12 @@ function readMessage(data: MessageData | undefined) {
     case "audioMessage": return { kind: "audio", body: "[رسالة صوتية]", file };
     case "documentMessage": return { kind: "document", body: `[ملف ${clip(file?.fileName, 120)}] ${caption}`.trim(), file };
     case "stickerMessage": return { kind: "sticker", body: "[ملصق]" };
-    case "locationMessage": return { kind: "location", body: `[موقع] ${clip(data?.locationMessageData?.nameLocation, 200)} ${clip(data?.locationMessageData?.address, 300)}`.trim() };
+    case "locationMessage": {
+      const place = data?.locationMessageData;
+      const lat = Number(place?.latitude), lng = Number(place?.longitude);
+      const map = Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 ? `https://maps.google.com/?q=${lat},${lng}` : "";
+      return { kind: "location", body: `[موقع] ${clip(place?.nameLocation, 200)} ${clip(place?.address, 300)} ${map}`.replace(/\s+/g, " ").trim() };
+    }
     case "contactMessage": return { kind: "contact", body: `[جهة اتصال] ${clip(data?.contactMessageData?.displayName, 120)}`.trim() };
     default: return null;
   }
@@ -192,6 +197,33 @@ async function accountLines(phone: string) {
   }).join("\n");
 }
 
+/** A customer asking for the free month: brand name, number, location and the logo itself go to the team. */
+async function notifyTrialRequest(chatId: string, brandName: string, location: string, note: string) {
+  const origin = customerOrigin(chatId);
+  const { data: images } = await createAdminClient().from("whatsapp_agent_messages").select("media_url,media_mime")
+    .eq("chat_id", chatId).eq("role", "customer").in("kind", ["image", "document"]).not("media_url", "is", null)
+    .order("created_at", { ascending: false }).limit(5);
+  const logo = (images ?? []).find(row => /^image\//.test(row.media_mime ?? "") || /pdf/.test(row.media_mime ?? ""));
+  const message = [
+    "طلب شهر مجاني جديد 🎉",
+    `اسم البراند: ${brandName || "ما ذكره"}`,
+    `الرقم: +${origin.phone}`,
+    `الدولة: ${origin.countryName}`,
+    `اللوكيشن: ${location || "ما أرسله"}`,
+    logo ? "" : "اللوقو: ما أرسله",
+    note ? `ملاحظة: ${note.slice(0, 600)}` : "",
+  ].filter(Boolean).join("\n");
+  let sent: string | null = null;
+  if (logo?.media_url) {
+    const extension = /png/.test(logo.media_mime ?? "") ? "png" : /pdf/.test(logo.media_mime ?? "") ? "pdf" : /webp/.test(logo.media_mime ?? "") ? "webp" : "jpg";
+    sent = await sendFileFromPrimary(BRANDA_TEAM_CHAT_ID, logo.media_url, `logo.${extension}`, message).catch(() => null);
+  }
+  if (!sent) sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, logo ? `${message}\nاللوقو: تعذر إرفاقه، تلقاه في محادثة العميل` : message);
+  if (sent && sent !== "unknown") {
+    await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent, role: "notice", kind: "lead", body: message.slice(0, 8000) });
+  }
+}
+
 async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure", note: string, lastMessage: string) {
   const origin = customerOrigin(chatId);
   const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : "استفسار يحتاج ردك";
@@ -246,6 +278,11 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     const history: HistoryItem[] = recent.map((row, index) => ({
       role: row.role as HistoryItem["role"], kind: row.kind, body: row.body, mediaUrl: row.media_url, mediaMime: row.media_mime, fresh: index > lastAnswer,
     }));
+    // The model sees fresh images and PDFs as data, so it never depends on reaching Green API itself.
+    await Promise.all(history.filter(item => item.fresh && item.role === "customer" && item.mediaUrl && (item.kind === "image" || item.kind === "document")).slice(-3).map(async item => {
+      const bytes = await downloadPrimaryMedia(item.mediaUrl!, item.kind === "image" ? 4_500_000 : 9_000_000).catch(() => null);
+      if (bytes) item.mediaData = Buffer.from(bytes).toString("base64");
+    }));
 
     const origin = customerOrigin(chatId);
     const lastAgent = recent.filter(row => row.role !== "customer").at(-1);
@@ -275,7 +312,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       const sent = await sendFromPrimary(chatId, reply);
       if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: reply.slice(0, 8000) });
     }
-    if (decision.action !== "none") await notifyTeam(chatId, decision.action, decision.team_note.trim(), lastCustomer);
+    if (decision.action === "lead") await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
+    else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
     return decision.action === "none" ? "replied" : decision.action;

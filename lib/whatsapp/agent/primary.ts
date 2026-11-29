@@ -57,6 +57,18 @@ export async function sendFromPrimary(chatId: string, message: string): Promise<
   return typeof data?.idMessage === "string" ? data.idMessage : "unknown";
 }
 
+/** Sends a file that Green API already hosts (such as a customer's logo) with a caption. */
+export async function sendFileFromPrimary(chatId: string, urlFile: string, fileName: string, caption: string): Promise<string | null> {
+  if (isGreenApiBackupOnly() || !/^https:\/\//.test(urlFile)) return null;
+  const response = await fetch(endpoint("sendFileByUrl"), {
+    method: "POST", headers: { "content-type": "application/json" }, redirect: "error", cache: "no-store",
+    signal: AbortSignal.timeout(20_000), body: JSON.stringify({ chatId, urlFile, fileName, caption: caption.slice(0, 3500) }),
+  });
+  if (!response.ok) throw new Error(`PRIMARY_FILE_${response.status}`);
+  const data = await response.json().catch(() => null) as { idMessage?: unknown } | null;
+  return typeof data?.idMessage === "string" ? data.idMessage : "unknown";
+}
+
 /** Downloads a media file Green API stored for an incoming message. */
 export async function downloadPrimaryMedia(url: string, maxBytes: number) {
   if (!/^https:\/\//.test(url)) throw new Error("MEDIA_URL_INVALID");

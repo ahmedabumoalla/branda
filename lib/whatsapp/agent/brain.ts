@@ -10,6 +10,8 @@ const Decision = z.object({
   reply: z.string(),
   action: z.enum(["none", "escalate", "lead"]),
   team_note: z.string(),
+  brand_name: z.string(),
+  location: z.string(),
 });
 export type AgentDecision = z.infer<typeof Decision>;
 
@@ -21,18 +23,22 @@ export type HistoryItem = {
   mediaMime: string | null;
   /** Images and PDFs are shown to the model only for the messages it is answering now. */
   fresh: boolean;
+  /** Base64 of a fresh image or PDF, downloaded from Green API before the call. */
+  mediaData?: string;
 };
 
 type Block = Anthropic.Beta.BetaContentBlockParam;
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"] as const;
 
 function blocksFor(item: HistoryItem): Block[] {
   const blocks: Block[] = [];
-  const url = item.mediaUrl;
-  if (item.fresh && url && item.role === "customer") {
-    if (item.kind === "image" && /^image\/(jpeg|png|gif|webp)/.test(item.mediaMime ?? "")) {
-      blocks.push({ type: "image", source: { type: "url", url } });
-    } else if (item.kind === "document" && /pdf/.test(item.mediaMime ?? "")) {
-      blocks.push({ type: "document", source: { type: "url", url } });
+  const data = item.mediaData;
+  const mime = (item.mediaMime ?? "").split(";")[0].trim() as typeof IMAGE_TYPES[number];
+  if (item.fresh && data && item.role === "customer") {
+    if (item.kind === "image" && IMAGE_TYPES.includes(mime)) {
+      blocks.push({ type: "image", source: { type: "base64", media_type: mime, data } });
+    } else if (item.kind === "document" && mime === ("application/pdf" as string)) {
+      blocks.push({ type: "document", source: { type: "base64", media_type: "application/pdf", data } });
     }
   }
   const text = (item.body ?? "").trim();
