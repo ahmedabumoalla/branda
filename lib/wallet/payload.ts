@@ -6,6 +6,7 @@ import { walletArtifactKey } from "./artifact-cache";
 import { isMqas77Wallet, MQAS77_WALLET_COLORS, MQAS77_WALLET_VERSION, MQAS77_WALLET_NAME } from "./mqas77-design";
 import { normalizeWalletLocations, walletLocationText } from "./branch-locations";
 import { describePointsRewards, nextPointsReward } from "@/lib/loyalty/reward-path";
+import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 
 export function googleClassId(issuerId: string, cafeId: string, branchId?: string, english = false): string {
   if (english) return `${googleClassId(issuerId, cafeId, branchId)}_en`;
@@ -60,6 +61,9 @@ export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl
     multipleDevicesAndHoldersAllowedStatus: "ONE_USER_ALL_DEVICES",
     hexBackgroundColor: walletColors(member).background,
     merchantLocations: walletLocations(member),
+    ...(member.program.stampMilestone && points?.mode !== "points" ? { classTemplateInfo: { cardBarcodeSectionDetails: {
+      firstTopDetail: { fieldSelector: { fields: [{ fieldPath: "object.textModulesData['stampMilestone']" }] } },
+    } } } : {}),
     textModulesData: [points?.mode === "points"
       ? { id: "reward", header: en ? "Earning points" : "احتساب النقاط", body: currencyText(en ? `Earn ${points.rateQuantity} points for every SAR ${points.rateSar}` : `كل ${points.rateSar} ر.س تمنحك ${points.rateQuantity} نقطة`, member.currency ?? ARAB_ACCOUNT_CURRENCIES.SA) }
       : { id: "reward", header: member.program.rewardName, body: member.program.terms }, { id: "nearby", header: member.cafeName, body: member.experience.nearbyMessage }],
@@ -74,6 +78,7 @@ export function buildGoogleObject(member: WalletMember, issuerId: string, artwor
   const balance = member.card.availableLoyaltyPoints ?? 0;
   const next = points && nextPointsReward(points.milestones, balance);
   const affordable = points?.milestones.findLast(tier => tier.points <= balance);
+  const milestone = !points && stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, member.language);
   return {
     id: googleObjectId(issuerId, member), classId: googleClassId(issuerId, member.card.cafeId, member.branchId, member.language === "en"),
     state: member.program.enabled ? "ACTIVE" : "INACTIVE",
@@ -87,12 +92,12 @@ export function buildGoogleObject(member: WalletMember, issuerId: string, artwor
       : next ? { label: next.reward, balance: { string: en ? `${next.points - balance} points to go` : `باقي ${next.points - balance} نقطة` } } : (isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo)
       ? { label: en ? "Stamps to reward" : "أختام للمكافأة", balance: { int: Math.max(0, member.program.purchasesRequired - member.card.stampsInCycle) } }
       : { label: member.language === "en" ? "Rewards" : "المكافآت المتاحة", balance: { int: member.card.availableRewards } },
-    // PATCH must clear this card's points-only module when the program returns to stamps.
-    ...(member.program.pointsProgram ? { textModulesData: points?.credit
+    // Google merges PATCH updates. Always clear modules that no longer apply.
+    textModulesData: points?.credit
       ? [{ id: "creditTerms", header: en ? "Invoice discount" : "خصم من الفاتورة", body: pointsCreditTerms(points.credit, member.language, member.currency) }]
       : points
       ? [{ id: "pointsPath", header: en ? "Reward milestones" : "مسار المكافآت", body: describePointsRewards(points.milestones, balance, member.language) }]
-      : [] } : {}),
+      : milestone ? [{ id: "stampMilestone", header: en ? "Cycle discount" : "خصم الدورة", body: milestone.summary }] : [],
     merchantLocations: walletLocations(member),
     hexBackgroundColor: walletColors(member).background,
     ...(artworkUrl ? { heroImage: { sourceUri: { uri: artworkUrl }, contentDescription: { defaultValue: { language: member.language ?? "ar", value: [points?.credit ? (en ? "Balance value" : "قيمة الرصيد") : points ? (en ? "Points reward milestones" : "مسار مكافآت النقاط") : member.program.stampLabel, member.experience?.frontOffer].filter(Boolean).join(" — ") } } } } : {}),

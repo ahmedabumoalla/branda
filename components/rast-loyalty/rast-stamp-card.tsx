@@ -13,6 +13,7 @@ import { isFawaselStore } from "@/lib/commerce/fawasel-profile";
 import { FawaselLoyaltyCard } from "@/components/store/fawasel-loyalty-card";
 
 type Props = {
+  milestone?: { label: string; status: string } | null;
   language?: LoyaltyLanguage;
   identity: LoyaltyIdentity;
   customerName?: string;
@@ -26,11 +27,14 @@ type Props = {
   details?: ReactNode;
 };
 
-export function RastStampCard({ language = "ar", identity, customerName, stamps, required, rewardName, cardCode, displayNumber, stampStyle, preview = false, details }: Props) {
+export function RastStampCard({ language = "ar", identity, customerName, stamps, required, rewardName, cardCode, displayNumber, stampStyle, preview = false, details, milestone }: Props) {
   const en = language === "en";
   const logoUrl = identity.logoDisplayUrl || identity.logoUrl;
   const stampLogo = logoUrl ? stampLogoUrl(identity.slug, identity.branchId) : null;
-  if (isFawaselStore(identity.slug)) return <FawaselLoyaltyCard language={language} background={identity.cardBackground} foreground={identity.cardForeground} accent={identity.cardAccent} stampStyle={brandStampStyle(identity.slug, stampStyle)} stampLogo={stampLogo} logoUrl={logoUrl} customerName={customerName} stamps={stamps} required={required} rewardName={rewardName} cardCode={cardCode} displayNumber={displayNumber} preview={preview} details={details} />;
+  const cardDetails = milestone
+    ? <><div className={s.cardReward}><Gift aria-hidden="true" /><div><span>{milestone.status}</span><strong>{milestone.label}</strong></div></div>{details}</>
+    : details;
+  if (isFawaselStore(identity.slug)) return <FawaselLoyaltyCard language={language} background={identity.cardBackground} foreground={identity.cardForeground} accent={identity.cardAccent} stampStyle={brandStampStyle(identity.slug, stampStyle)} stampLogo={stampLogo} logoUrl={logoUrl} customerName={customerName} stamps={stamps} required={required} rewardName={rewardName} cardCode={cardCode} displayNumber={displayNumber} preview={preview} details={cardDetails} />;
   const goal = Math.max(1, Math.min(100, Math.trunc(required)));
   const collected = Math.max(0, Math.min(goal, Math.trunc(stamps)));
   const selectedStyle = brandStampStyle(identity.slug, stampStyle);
@@ -47,7 +51,7 @@ export function RastStampCard({ language = "ar", identity, customerName, stamps,
       </li>)}
     </ol>
     <div className={s.cardReward}><Gift aria-hidden="true" /><div><span>{en ? "Reward for a full card" : "عند اكتمال الأختام"}</span><strong>{loyaltyText(rewardName, language)}</strong></div></div>
-    {details}
+    {cardDetails}
     {cardCode ? <div className={s.memberQr}><RastQrCode value={cardCode} label={en ? "Show this code to collect stamps" : "رمز بطاقتك لجمع الأختام عند الكاشير"} /><div><strong>{en ? "Collect your stamp" : "ختمك يبدأ من هنا"}</strong><p>{en ? "Show this code to the cashier" : "اعرض الرمز للكاشير عند زيارتك"}</p><span dir="ltr">{displayNumber || cardCode}</span></div></div> : null}
     <div className={s.cardFoot}><span>{identity.slug === "rast" ? "KAWAKIB COFFEE" : loyaltyText(identity.name, language)}</span><span>{en ? "Every visit counts" : "لحظاتك لها مكافأة"}</span></div>
   </section>;

@@ -15,6 +15,7 @@ import s from "./rast-loyalty.module.css";
 import { loyaltyCommunityName, loyaltyTheme } from "./loyalty-theme";
 import { PointsRewardPath } from "@/components/loyalty/points-reward-path";
 import { pointsProgressText } from "@/lib/loyalty/reward-path";
+import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 
 export type RastWalletAvailability = { apple: boolean; google: boolean };
 export type RastMembership = CustomerLoyaltyCardView & { rewards: CustomerRewardInstance[] };
@@ -90,7 +91,8 @@ export function RastMemberCard({ language = "ar", identity, member, walletAvaila
         {points ? <>
           <PointsRewardPath language={language} balance={balance} credit={points.credit} milestones={points.milestones} />
           <div className={`${s.memberQr} ${s.pointsQr}`}><RastQrCode value={member.card.cardCode} label={en ? "Your code to earn and redeem points at the checkout" : "رمز بطاقتك لجمع النقاط واستبدالها عند الكاشير"} /><div><strong>{en ? "Show your card at the checkout" : "اعرض بطاقتك للكاشير"}</strong><p>{en ? "Earn points on your purchase or spend them on a reward" : "اجمع نقاط الفاتورة أو اختر مكافأة لخصم تكلفتها من رصيدك"}</p><span dir="ltr">{member.card.displayNumber || member.card.cardCode}</span></div></div>
-        </> : <RastStampCard language={language} identity={identity} customerName={member.card.customerName} stamps={member.card.stampsInCycle} required={member.program.purchasesRequired} rewardName={member.program.rewardName} cardCode={member.card.cardCode} displayNumber={member.card.displayNumber} stampStyle={member.program.stampStyle} />}
+        </> : <RastStampCard language={language} identity={identity} customerName={member.card.customerName} stamps={member.card.stampsInCycle} required={member.program.purchasesRequired} rewardName={member.program.rewardName} cardCode={member.card.cardCode} displayNumber={member.card.displayNumber} stampStyle={member.program.stampStyle}
+          milestone={stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, language)} />}
         {(!points || member.rewards.length > 0) && <section className={s.rewards} aria-labelledby="rast-rewards-title">
           <div className={s.rewardHeading}><h2 id="rast-rewards-title">{en ? "Your rewards" : points ? "مكافآت الأختام السابقة" : "مكافآتك"}</h2><span>{member.rewards.length} {en ? "available" : "متاحة"}</span></div>
           {member.rewards.length === 0 ? <div className={s.emptyRewards}><Gift aria-hidden="true" /><p>{en ? "Your first reward starts with your first visit" : "أول مكافأة تبدأ بأول زيارة"}<br /><span>{en ? "Collect stamps each time you visit" : "اجمع أختامك وخلّ الباقي علينا"}</span></p></div> : member.rewards.map((reward) => <article key={reward.id} className={s.reward}>

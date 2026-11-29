@@ -76,9 +76,11 @@ export function RastCashierRewardDetails({ reward }: { reward: CashierRewardPrev
   const raw = reward.metadata?.termsSnapshot;
   const terms = raw && typeof raw === "object" && !Array.isArray(raw) ? raw as Record<string, unknown> : {};
   const discount = terms.rewardKind === "discount" && typeof terms.discountPercent === "number" ? terms.discountPercent : null;
+  const milestoneStamp = reward.metadata?.stampMilestone === true && typeof reward.metadata.stampNumber === "number" ? reward.metadata.stampNumber : null;
   const product = terms.rewardKind === "product" && typeof terms.rewardProductName === "string" ? terms.rewardProductName : null;
   return <div className="mt-3 space-y-2 text-sm leading-7">
     {discount ? <p className="text-lg font-bold">{t({ text: "خصم {percent}% وفق شروط المكافأة", values: { percent: discount } })}</p> : null}
+    {discount && milestoneStamp ? <p>{t({ text: "خصم الختم {stamp} يُصرف مرة واحدة في الدورة ويحتفظ العميل بأختامه", values: { stamp: milestoneStamp } })}</p> : null}
     {product ? <p className="font-bold">{t("المنتج المستحق:")} {content("product", product)}</p> : null}
     {(reward.rewardDescription || (typeof terms.terms === "string" && terms.terms)) && <details className={layout.rewardTerms}><summary>{t("تفاصيل وشروط المكافأة")}</summary>
       {reward.rewardDescription ? <p className="whitespace-pre-line">{content("description", reward.rewardDescription)}</p> : null}

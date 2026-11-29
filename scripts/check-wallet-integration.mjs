@@ -106,6 +106,24 @@ try {
   assert(!art.verifyWalletArtToken(member.card.id, apple.appleAuthToken(member.card.cardCode)));
   const entries = unpackStoredZip(await apple.issueApplePass(member));
   const pass = JSON.parse(entries["pass.json"]);
+  const milestoneProgram = { ...member.program, stampMilestone: { stamp: 5, percent: 20 }, purchasesRequired: 8 };
+  assert(!pass.storeCard.auxiliaryFields.some(f => f.key === "stampMilestone"));
+  assert(!cls.classTemplateInfo);
+  for (const [issuedStatus, stamps, expectedStatus] of [[null, 4, "At stamp 5 each cycle"], ["available", 5, "Ready to use"], ["redeemed", 5, "Used this cycle"], ["expired", 6, "Expired"], [null, 0, "At stamp 5 each cycle"]]) {
+    const card = { ...member.card, stampsInCycle: stamps,
+      issuedStampMilestone: issuedStatus ? { percent: 20, status: issuedStatus } : undefined };
+    const current = { ...member, language: "en", program: milestoneProgram, card };
+    const signed = JSON.parse(unpackStoredZip(await apple.issueApplePass(current))["pass.json"]).storeCard;
+    assert.equal(signed.headerFields.find(f => f.key === "stamps").value, `${stamps} / 8`);
+    assert.equal(signed.backFields.find(f => f.key === "reward").value, member.program.rewardName);
+    assert.equal(signed.auxiliaryFields.find(f => f.key === "stampMilestone").value, expectedStatus);
+    const googleObject = payload.buildGoogleObject(current, "123456789");
+    assert.equal(googleObject.loyaltyPoints.balance.string, `${stamps} / 8`);
+    assert.equal(googleObject.textModulesData[0].body, `20% off · ${expectedStatus}`);
+    const googleClass = payload.buildGoogleClass(current, "123456789", "https://example.test");
+    assert.equal(googleClass.classTemplateInfo.cardBarcodeSectionDetails.firstTopDetail.fieldSelector.fields[0].fieldPath, "object.textModulesData['stampMilestone']");
+    assert(!JSON.stringify(googleClass).includes(expectedStatus), "Customer status must stay off the shared class");
+  }
   const walletLinks = [
     { id: "instagram", label: "إنستغرام", url: "https://instagram.com/example" },
     { id: "menu", label: '<Menu & "offers">', url: "https://example.com/menu?a=1&b=2" },

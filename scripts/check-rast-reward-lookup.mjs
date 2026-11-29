@@ -74,6 +74,7 @@ function fixture() {
     },
   };
   const stubs = {
+    "@/lib/loyalty/loco-redemption-alert": { notifyLocoRewardRedeemed: () => assert.fail("Reward lookup must not send a notification") },
     "@/lib/supabase/admin": { createAdminClient: () => admin },
     "@/lib/data/cashier": { requireCashierPermission: async permission => { assert.equal(permission, "loyalty"); if (!state.authorized) throw new Error("No session"); return { cafeId, cafeSlug: state.slug, token: "valid-session" }; } },
     "@/lib/data/rast-loyalty-access": { assertRastLoyaltyEntitlement: async (id) => { assert.equal(id, cafeId); if (!state.entitled) throw new Error("Denied"); } },

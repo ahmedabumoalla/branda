@@ -202,6 +202,7 @@ export const cashierEnglish: Record<string, string> = {
   "قراءة الرمز لا تسجّل ختمًا راجع بيانات العميل ثم أكّد الشراء من زر التأكيد": "Scanning only previews the card Review the customer, then confirm the purchase to add a stamp",
   "المكافأة تُصرف مرة واحدة وتظهر شروطها وصلاحيتها قبل التأكيد": "Each reward can be redeemed once Its terms and expiry are shown before confirmation",
   "صفحة عضوية": "Membership page", "خصم {percent}% وفق شروط المكافأة": "{percent}% discount under the reward terms",
+  "خصم الختم {stamp} يُصرف مرة واحدة في الدورة ويحتفظ العميل بأختامه": "The discount earned at stamp {stamp} can be redeemed once per cycle. The customer keeps their stamps",
   "المنتج المستحق:": "Reward product:", "طبّق النسبة على الفاتورة وفق الشروط ثم أكّد صرف المكافأة": "Apply the discount to the bill according to the terms, then confirm redemption",
   "قراءة بالكاميرا": "Scan with camera", "إغلاق الكاميرا": "Close camera", "معاينة كاميرا قارئ البطاقة": "Card scanner camera preview",
   "الكاميرا متوقفة مؤقتًا حتى تنتهي العملية": "Camera paused until the current action finishes",

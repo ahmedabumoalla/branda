@@ -5,6 +5,7 @@ import sharp from "sharp";
 import { PKPass, PassType } from "passkit-generator";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import { describePointsRewards, nextPointsReward, POINTS_MAP_VERSION } from "@/lib/loyalty/reward-path";
+import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 import { appleConfig } from "./config";
 import { WALLET_ART_VERSION, walletStampArtwork } from "./art";
 import { walletColors, walletAppleLocations } from "./payload";
@@ -103,6 +104,8 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     const rewards = { key: "rewards", label: en ? "Available rewards" : "مكافآت جاهزة", value: member.card.availableRewards, changeMessage: en ? "Available rewards: %@" : "مكافآتك المتاحة %@" };
     style.secondaryFields.push(mqas77 ? rewards : remaining);
     style.auxiliaryFields.push(mqas77 ? remaining : rewards);
+    const milestone = stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, member.language);
+    if (milestone) style.auxiliaryFields.push({ key: "stampMilestone", label: milestone.label, value: milestone.status });
     style.backFields.push({ key: "reward", label: en ? "Your reward" : "مكافأتك", value: member.program.rewardName });
   }
   if (member.experience.frontOffer) style.backFields.push({ key: "frontOffer", label: en ? "Current offer" : "العرض الحالي", value: member.experience.frontOffer });

@@ -18,6 +18,7 @@ import { canChooseCutleryStamp, loyaltyStampStyle } from "@/lib/loyalty/stamp-st
 import { brandStampArtwork, brandStampStyle, isMobileRetailLoyalty } from "@/lib/loyalty/brand-stamp-artwork";
 import { loyaltyTheme } from "./loyalty-theme";
 import { PointsProgramEditor } from "@/components/loyalty/points-program-editor";
+import { StampMilestoneEditor } from "@/components/loyalty/stamp-milestone-editor";
 import { PointsRewardPath } from "@/components/loyalty/points-reward-path";
 import { defaultPointsProgram } from "@/lib/loyalty/points-program";
 import { NearbyScheduleEditor, type NearbyScheduleEditorState } from "@/components/loyalty/nearby-schedule-editor";
@@ -38,14 +39,16 @@ type Props = {
   /** Loco employee: stamps, reward and location only (user request 2026-11-17) */
   staffMode?: boolean;
   pointsAvailable?: boolean;
+  canEditStampMilestone?: boolean;
 };
 
-export function RastLoyaltyDashboard({ initialDashboard, initialExperience, nearbySchedule, stampInactivity, frontOfferEditor, identity, signupUrl, walletAvailability, products = [], activityLog, view = "all", staffMode = false, pointsAvailable = false }: Props) {
+export function RastLoyaltyDashboard({ initialDashboard, initialExperience, nearbySchedule, stampInactivity, frontOfferEditor, identity, signupUrl, walletAvailability, products = [], activityLog, view = "all", staffMode = false, pointsAvailable = false, canEditStampMilestone = false }: Props) {
   const router = useRouter();
   const [section, setSection] = useState<"settings" | "activity" | "customers">("settings");
   const showProgram = view === "rewards" || (view === "all" && section === "settings");
   const showMessages = view === "messages" || (view === "all" && section === "settings");
   const [program, setProgram] = useState(initialDashboard.program);
+  const [savedCycleLength, setSavedCycleLength] = useState(initialDashboard.program.purchasesRequired);
   const [savedPoints, setSavedPoints] = useState(initialDashboard.program.pointsProgram ?? defaultPointsProgram);
   const [pointsDraft, setPointsDraft] = useState(savedPoints);
   const showPoints = pointsAvailable && pointsDraft.mode === "points";
@@ -75,11 +78,17 @@ export function RastLoyaltyDashboard({ initialDashboard, initialExperience, near
     event.preventDefault();
     if (saveLock.current) return;
     setError(""); setMessage("");
+    if (program.stampMilestone && program.purchasesRequired <= program.stampMilestone.stamp) {
+      setError("ختم المكافأة النهائية يجب أن يأتي بعد ختم الخصم عدّل خصم الدورة أو أوقفه أولًا");
+      requestAnimationFrame(() => errorRef.current?.focus());
+      return;
+    }
     saveLock.current = true; setSaving(true);
     try {
       const result = await saveRastLoyaltySettingsAction({ program: identity.slug === "rast" ? { ...program, cardBackground: "#3b1420", cardForeground: "#f8f2e8", cardAccent: "#970e29" } : program, experience: { ...experience, mapsUrl: mapsUrl.trim() } });
       if (!result.ok) { setError(result.message); requestAnimationFrame(() => errorRef.current?.focus()); return; }
       setSavedActivation({ enabled: program.enabled, apple: program.appleWalletEnabled, google: program.googleWalletEnabled });
+      setSavedCycleLength(program.purchasesRequired);
       setMessage(!program.enabled
         ? "تم حفظ الإعدادات التسجيل ما زال متوقفًا؛ فعّل برنامج الولاء ثم احفظ لفتح التسجيل للعملاء"
         : walletAvailability.apple && program.appleWalletEnabled
@@ -136,6 +145,9 @@ export function RastLoyaltyDashboard({ initialDashboard, initialExperience, near
         <p data-testid="rast-saved-activation" role="status" className={s.deliveryResult}>{savedActivation.enabled ? "التسجيل مفتوح للعملاء من الرابط أعلاه" : "التسجيل متوقف حاليًا حدّد المكافأة ثم فعّل برنامج الولاء واحفظ لفتح التسجيل من الرابط أعلاه"}</p>
         {pointsAvailable && !staffMode && <PointsProgramEditor saved={savedPoints} draft={pointsDraft}
           onChange={setPointsDraft} onSaved={value => { setSavedPoints(value); setPointsDraft(value); }} />}
+        {canEditStampMilestone && !showPoints && savedPoints.mode === "stamps" && <StampMilestoneEditor
+          saved={program.stampMilestone} cycleLength={savedCycleLength}
+          onSaved={stampMilestone => setProgram(value => ({ ...value, stampMilestone }))} />}
         {frontOfferEditor}
         {!showPoints && stampInactivity}
         <form onSubmit={saveSettings} aria-busy={saving} className={s.settingsForm}>

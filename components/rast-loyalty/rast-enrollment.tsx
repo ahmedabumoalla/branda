@@ -16,6 +16,7 @@ import { PointsRewardPath } from "@/components/loyalty/points-reward-path";
 import s from "./rast-loyalty.module.css";
 import { loyaltyCommunityName, loyaltyTheme } from "./loyalty-theme";
 import { MAQAS77_SLUG } from "@/lib/platform/maqas77";
+import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 
 export function RastEnrollment({ language = "ar", identity, program, authenticated = false, phoneCountry = "SA" }: { language?: LoyaltyLanguage; phoneCountry?: BrandPhoneCountry; identity: LoyaltyIdentity; program: LoyaltyCardProgram; authenticated?: boolean }) {
   const en = language === "en";
@@ -94,7 +95,7 @@ export function RastEnrollment({ language = "ar", identity, program, authenticat
           <button type="submit" className={s.primary} disabled={pending}><span role="status">{en ? (pending ? "Opening your card" : "Open my card") : pending ? "جار فتح بطاقتك" : "افتح بطاقتي"}</span>{pending ? <LoaderCircle className={s.spinner} aria-hidden="true" /> : <ArrowLeft aria-hidden="true" />}</button>
         </form>}
       </div>
-      <details ref={previewRef} className={s.previewDisclosure}><summary>{en ? "Preview your card and reward" : "شاهد بطاقة الولاء ومكافأتك"}</summary><aside className={s.enrollmentPreview}>{program.pointsProgram?.mode === "points" ? <PointsRewardPath language={language} balance={0} credit={program.pointsProgram.credit} milestones={program.pointsProgram.milestones} /> : <><RastStampCard language={language} identity={identity} stamps={0} required={program.purchasesRequired} rewardName={program.rewardName} stampStyle={program.stampStyle} preview /><p>{en ? "Use the same card on every visit" : "بطاقة واحدة زيارات أكثر لحظات أحلى"}</p></>}</aside></details>
+      <details ref={previewRef} className={s.previewDisclosure}><summary>{en ? "Preview your card and reward" : "شاهد بطاقة الولاء ومكافأتك"}</summary><aside className={s.enrollmentPreview}>{program.pointsProgram?.mode === "points" ? <PointsRewardPath language={language} balance={0} credit={program.pointsProgram.credit} milestones={program.pointsProgram.milestones} /> : <><RastStampCard language={language} identity={identity} stamps={0} required={program.purchasesRequired} rewardName={program.rewardName} stampStyle={program.stampStyle} preview milestone={stampMilestoneCopy(program.stampMilestone, undefined, language)} /><p>{en ? "Use the same card on every visit" : "بطاقة واحدة زيارات أكثر لحظات أحلى"}</p></>}</aside></details>
     </div>
     <footer className={s.publicFooter}><span>{community}</span><span>{en ? "Every visit counts" : identity.slug === "rast" ? "القهوة تجمعنا والولاء يقرّبنا" : "زيارتك تسعدنا والولاء يقرّبنا"}</span></footer>
   </main>;

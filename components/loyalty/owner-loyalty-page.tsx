@@ -37,6 +37,7 @@ export async function OwnerLoyaltyPage({ requestedView }: { requestedView?: "cus
       frontOfferEditor={needsProgram && !staffMode && !experience.error ? <WalletFrontOfferEditor initial={experience.settings.frontOffer ?? ""} /> : undefined}
       stampInactivity={needsProgram && !staffMode && dashboard.cafeId === "ec9b4415-b68e-4554-acbd-c918bd5cc2f2" ?
         <StampInactivityEditor initial={await getStampInactivitySettings()} /> : undefined}
+      canEditStampMilestone={cafe?.role === "owner" || cafe?.role === "platform_admin"}
       pointsAvailable view={view} initialExperience={experience.settings} nearbySchedule={nearbySchedule} walletAvailability={getWalletReadiness()} products={products} staffMode={staffMode}
       signupUrl={`${(process.env.NEXT_PUBLIC_APP_URL || "https://barndaksa.com").replace(/\/$/, "")}/loyalty/${encodeURIComponent(dashboard.cafeSlug)}?source=qr`} /></>;
     return <p role="alert" className="mx-6 mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-950">تعذر تحميل هوية برنامج الولاء حاول تحديث الصفحة</p>;

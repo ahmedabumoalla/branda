@@ -14,6 +14,7 @@ type Props = {
   cardTitle: string;
   cardSubtitle: string;
   rewardName: string;
+  stampMilestone?: string;
   terms?: string | null;
   required: number;
   lit: number;
@@ -123,6 +124,7 @@ export function PublicLoyaltyCardView({
   cardTitle,
   cardSubtitle,
   rewardName,
+  stampMilestone,
   terms,
   required,
   lit,
@@ -216,7 +218,8 @@ export function PublicLoyaltyCardView({
               </div>
             </div>
 
-            {availableRewards > 0 ? (
+            {stampMilestone && <p className="mt-5 font-bold">{stampMilestone}</p>}
+            {availableRewards > 0 && !stampMilestone ? (
               <div className="mt-5 flex items-center gap-3 rounded-2xl bg-[#4a281d] p-5 font-black text-[#fcf8f3]">
                 <Gift className="h-6 w-6" />
                 {"اكتملت البطاقة لديك"} {rewardName}

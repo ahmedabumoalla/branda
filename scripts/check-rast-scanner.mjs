@@ -343,6 +343,10 @@ assert.equal(cashierText("en", "لم تُسجل"), "Not recorded");
 assert.equal(cashierText("en", "تحتاج مزامنة"), "Needs sync");
 const earnedDetails = renderToStaticMarkup(React.createElement(RastCashierRewardDetails, { reward }));
 assert(earnedDetails.includes("25%") && earnedDetails.includes("Original terms"), "Cashier sees the original earned discount and terms");
+const milestoneDetails = renderToStaticMarkup(React.createElement(RastCashierRewardDetails, { reward: {
+  ...reward, metadata: { stampMilestone: true, stampNumber: 5, termsSnapshot: { rewardKind: "discount", discountPercent: 20 } },
+} }));
+assert(milestoneDetails.includes("20%") && milestoneDetails.includes("خصم الختم 5") && milestoneDetails.includes("يحتفظ العميل بأختامه"));
 const productDetails = renderToStaticMarkup(React.createElement(RastCashierRewardDetails, { reward: { ...reward, metadata: { termsSnapshot: { rewardKind: "product", rewardProductName: "Original product", terms: "Original terms" } } } }));
 assert(productDetails.includes("Original product") && !productDetails.includes("25%"));
 console.log("PASS: read-only scan previews, duplicate confirmation lock, uncertain-request id reuse, redemption guards, camera late cleanup and one detection, cashier SSR accessibility, compact private counters across all operation states.");

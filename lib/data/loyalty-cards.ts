@@ -1,4 +1,5 @@
 import type { LoyaltyStampStyle } from "@/lib/loyalty/stamp-style";
+import type { IssuedStampMilestone } from "@/lib/loyalty/stamp-milestone-display";
 import { brandStampStyle } from "@/lib/loyalty/brand-stamp-artwork";
 import { z } from "zod";
 import { cache } from "react";
@@ -19,6 +20,7 @@ import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
 
 export type LoyaltyCardProgram = {
   pointsProgram?: PointsProgram;
+  stampMilestone?: { stamp: number; percent: number } | null;
   autoLogo?: boolean;
   stampStyle?: LoyaltyStampStyle;
   brandSlug?: string;
@@ -41,6 +43,7 @@ export type LoyaltyCardProgram = {
 };
 
 export type LoyaltyBrandCard = {
+  issuedStampMilestone?: IssuedStampMilestone;
   availableLoyaltyPoints?: number;
   branchId?: string | null;
   id: string;
@@ -182,6 +185,8 @@ export function mapLoyaltyProgramSnapshot(row: Record<string, unknown> | null | 
     cardTitle: String(row.card_title ?? defaultProgram.cardTitle),
     cardSubtitle: safeCardSubtitle(row.card_subtitle ?? defaultProgram.cardSubtitle),
     purchasesRequired: Number(row.purchases_required ?? 7),
+    stampMilestone: typeof row.stamp_milestone_at === "number" && typeof row.stamp_milestone_percent === "number"
+      ? { stamp: row.stamp_milestone_at, percent: row.stamp_milestone_percent } : null,
     rewardProductId: row.reward_product_id ? String(row.reward_product_id) : null,
     rewardProductName:
       product && typeof product === "object" && "name" in product
@@ -620,8 +625,23 @@ export async function getLoyaltyCardViewByCode(cardCode: string): Promise<Custom
   const program = await getLoyaltyProgramForCafe(String(cardRow.cafe_id), cafeSlug);
   if (!program.enabled) return null;
 
+  const card = mapCard(cardRow);
+  if (program.stampMilestone && program.pointsProgram?.mode !== "points") {
+    const cycleNumber = card.completedCycles + Number(cardRow.stamp_milestone_resets ?? 0) + 1;
+    const { data: reward, error: rewardError } = await admin.from("customer_reward_instances")
+      .select("status,expires_at,metadata").eq("cafe_id", card.cafeId).eq("loyalty_card_id", card.id)
+      .eq("source_type", "loyalty").contains("metadata", { stampMilestone: true, cycleNumber })
+      .order("issued_at", { ascending: false }).limit(1).maybeSingle();
+    if (rewardError) throw rewardError;
+    if (reward) {
+      card.issuedStampMilestone = {
+        percent: Number(reward.metadata.discountPercent),
+        status: reward.status === "available" && reward.expires_at && Date.parse(reward.expires_at) <= Date.now() ? "expired" : reward.status,
+      };
+    }
+  }
   return {
-    card: mapCard(cardRow),
+    card,
     program,
     cafeSlug,
     cafeName,

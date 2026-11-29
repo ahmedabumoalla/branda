@@ -1,4 +1,5 @@
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
+import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 import { notFound, redirect } from "next/navigation";
 import { PublicLoyaltyCardView } from "@/components/loyalty/public-loyalty-card-view";
 import { getLoyaltyCardViewByCode } from "@/lib/data/loyalty-cards";
@@ -56,6 +57,7 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
       cardTitle={program.cardTitle}
       cardSubtitle={program.cardSubtitle}
       rewardName={program.rewardName}
+      stampMilestone={stampMilestoneCopy(program.stampMilestone, card.issuedStampMilestone)?.summary}
       terms={program.terms}
       required={required}
       lit={lit}
