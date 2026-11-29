@@ -1,0 +1,275 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
+import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
+import { transcribeMedia } from "@/lib/whatsapp/agent/media";
+import { sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+
+const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
+const DEBOUNCE_MS = 12_000;
+
+type Settings = { enabled: boolean; forward_url: string | null; forward_types: string[]; pause_hours: number; only_chats: string[] };
+
+export async function agentSettings(): Promise<Settings | null> {
+  const { data, error } = await createAdminClient().from("whatsapp_agent_settings").select("enabled,forward_url,forward_types,pause_hours,only_chats").eq("id", true).maybeSingle();
+  if (error) throw new Error("AGENT_SETTINGS_UNAVAILABLE");
+  return data as Settings | null;
+}
+
+/** Numbers that belong to Branda itself never get an automatic reply. */
+function isOwnNumber(chatId: string) {
+  return chatId === BRANDA_TEAM_CHAT_ID || ["966558891694@c.us"].includes(chatId);
+}
+
+type FileData = { downloadUrl?: string; caption?: string; mimeType?: string; fileName?: string };
+type MessageData = {
+  typeMessage?: string;
+  textMessageData?: { textMessage?: string };
+  extendedTextMessageData?: { text?: string; stanzaId?: string };
+  quotedMessage?: { stanzaId?: string };
+  fileMessageData?: FileData;
+  locationMessageData?: { nameLocation?: string; address?: string };
+  contactMessageData?: { displayName?: string };
+};
+export type GreenWebhook = {
+  typeWebhook?: string;
+  idMessage?: string;
+  timestamp?: number;
+  senderData?: { chatId?: string; senderName?: string; chatName?: string };
+  messageData?: MessageData;
+};
+
+function clip(value: unknown, max: number) {
+  return typeof value === "string" ? value.replace(/\u0000/g, "").trim().slice(0, max) : "";
+}
+
+function readMessage(data: MessageData | undefined) {
+  const type = data?.typeMessage ?? "";
+  const file = data?.fileMessageData;
+  const caption = clip(file?.caption, 2000);
+  switch (type) {
+    case "textMessage": return { kind: "text", body: clip(data?.textMessageData?.textMessage, 4000) };
+    case "extendedTextMessage":
+    case "quotedMessage": return { kind: "text", body: clip(data?.extendedTextMessageData?.text, 4000) };
+    case "imageMessage": return { kind: "image", body: caption ? `[صورة] ${caption}` : "[صورة]", file };
+    case "videoMessage": return { kind: "video", body: caption ? `[فيديو] ${caption}` : "[فيديو]", file };
+    case "audioMessage": return { kind: "audio", body: "[رسالة صوتية]", file };
+    case "documentMessage": return { kind: "document", body: `[ملف ${clip(file?.fileName, 120)}] ${caption}`.trim(), file };
+    case "stickerMessage": return { kind: "sticker", body: "[ملصق]" };
+    case "locationMessage": return { kind: "location", body: `[موقع] ${clip(data?.locationMessageData?.nameLocation, 200)} ${clip(data?.locationMessageData?.address, 300)}`.trim() };
+    case "contactMessage": return { kind: "contact", body: `[جهة اتصال] ${clip(data?.contactMessageData?.displayName, 120)}`.trim() };
+    default: return null;
+  }
+}
+
+function quotedId(data: MessageData | undefined) {
+  return clip(data?.quotedMessage?.stanzaId || data?.extendedTextMessageData?.stanzaId, 200) || null;
+}
+
+async function ensureChat(chatId: string, name?: string) {
+  const origin = customerOrigin(chatId);
+  const { error } = await createAdminClient().from("whatsapp_agent_chats").upsert(
+    { chat_id: chatId, country: origin.country, customer_name: clip(name, 120) || null, updated_at: new Date().toISOString() },
+    { onConflict: "chat_id" },
+  );
+  if (error) throw new Error("AGENT_CHAT_SAVE_FAILED");
+}
+
+async function pauseChat(chatId: string, hours: number, escalated = false) {
+  const until = new Date(Date.now() + hours * 3_600_000).toISOString();
+  const patch: Record<string, string> = { paused_until: until, updated_at: new Date().toISOString() };
+  if (escalated) patch.escalated_at = new Date().toISOString();
+  await createAdminClient().from("whatsapp_agent_chats").update(patch).eq("chat_id", chatId);
+}
+
+/**
+ * Records one webhook event. Returns the customer chat that may need an answer,
+ * or null. Never sends anything while the agent switch is off.
+ */
+export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings): Promise<string | null> {
+  const db = createAdminClient();
+  const chatId = clip(event.senderData?.chatId, 40);
+  const providerId = clip(event.idMessage, 200);
+  if (!PERSONAL_CHAT.test(chatId) || !providerId) return null;
+
+  // Someone answered from the primary phone: the agent steps back in that chat.
+  if (event.typeWebhook === "outgoingMessageReceived") {
+    if (isOwnNumber(chatId)) return null;
+    const message = readMessage(event.messageData);
+    await ensureChat(chatId);
+    await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body: message?.body || null }, { onConflict: "provider_id", ignoreDuplicates: true });
+    await pauseChat(chatId, settings.pause_hours);
+    return null;
+  }
+  if (event.typeWebhook !== "incomingMessageReceived") return null;
+
+  const message = readMessage(event.messageData);
+  if (!message) return null;
+
+  // The team answers a notice by quoting it: the answer goes to that customer from the primary number.
+  if (chatId === BRANDA_TEAM_CHAT_ID) {
+    const quoted = quotedId(event.messageData);
+    if (!settings.enabled || !quoted || message.kind !== "text" || !message.body) return null;
+    const { data: notice } = await db.from("whatsapp_agent_messages").select("chat_id").eq("provider_id", quoted).eq("role", "notice").maybeSingle();
+    if (!notice?.chat_id) return null;
+    const sent = await sendFromPrimary(notice.chat_id, message.body);
+    if (sent) {
+      await db.from("whatsapp_agent_messages").insert({ chat_id: notice.chat_id, provider_id: sent === "unknown" ? null : sent, role: "team", kind: "text", body: message.body });
+      await pauseChat(notice.chat_id, settings.pause_hours);
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "✅ وصل ردك للعميل من الرقم الأساسي");
+    }
+    return null;
+  }
+  if (isOwnNumber(chatId)) return null;
+
+  await ensureChat(chatId, event.senderData?.senderName || event.senderData?.chatName);
+  const at = new Date((Number(event.timestamp) || Date.now() / 1000) * 1000).toISOString();
+  const insert = await db.from("whatsapp_agent_messages").upsert({
+    chat_id: chatId, provider_id: providerId, role: "customer", kind: message.kind, body: message.body || null,
+    media_url: clip(message.file?.downloadUrl, 2000) || null, media_mime: clip(message.file?.mimeType, 120) || null, created_at: at,
+  }, { onConflict: "provider_id", ignoreDuplicates: true }).select("id");
+  if (insert.error) throw new Error("AGENT_MESSAGE_SAVE_FAILED");
+  if (!insert.data?.length) return null;
+  await db.from("whatsapp_agent_chats").update({ last_in_at: new Date().toISOString() }).eq("chat_id", chatId);
+  return settings.enabled ? chatId : null;
+}
+
+const TRANSCRIBED = /\n(كلام العميل: |\(تعذر تحويل الصوت لنص\))/;
+
+/** Speech in voice notes and videos becomes text before the agent reads the conversation. */
+async function transcribeWaiting(rows: { id: number; kind: string; body: string | null; media_url: string | null; media_mime: string | null }[]) {
+  const db = createAdminClient();
+  await Promise.all(rows.filter(row => (row.kind === "audio" || row.kind === "video") && row.media_url && !TRANSCRIBED.test(row.body ?? "")).map(async row => {
+    const transcript = await transcribeMedia(row.media_url!, row.media_mime ?? "", row.kind as "audio" | "video").catch(() => null);
+    row.body = `${row.body ?? ""}\n${transcript ? `كلام العميل: ${transcript}` : "(تعذر تحويل الصوت لنص)"}`.slice(0, 8000);
+    await db.from("whatsapp_agent_messages").update({ body: row.body }).eq("id", row.id);
+  }));
+}
+
+async function accountLines(phone: string) {
+  const db = createAdminClient();
+  const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", phone).limit(5);
+  const ids = (owned ?? []).map(row => String(row.cafe_id));
+  if (!ids.length) return "العميل ما عنده حساب مسجل برقمه في برندة";
+  const [{ data: cafes }, { data: subs }] = await Promise.all([
+    db.from("cafes").select("id,name,business_category,status").in("id", ids).is("deleted_at", null),
+    db.from("subscriptions").select("cafe_id,status,expires_at,created_at").in("cafe_id", ids).order("created_at", { ascending: false }),
+  ]);
+  if (!cafes?.length) return "العميل ما عنده حساب مسجل برقمه في برندة";
+  const statusName: Record<string, string> = { trialing: "في الشهر المجاني", active: "مشترك", cancelled: "منتهي أو ملغي" };
+  return "العميل صاحب حساب في برندة:\n" + cafes.map(cafe => {
+    const sub = subs?.find(row => row.cafe_id === cafe.id);
+    const ends = sub?.expires_at ? new Date(sub.expires_at).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric" }) : "";
+    return `- ${cafe.name}${cafe.status === "suspended" ? " (الحساب موقوف)" : ""}: ${sub ? statusName[sub.status] ?? sub.status : "بدون اشتراك"}${ends ? `، ينتهي ${ends}` : ""}`;
+  }).join("\n");
+}
+
+async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure", note: string, lastMessage: string) {
+  const origin = customerOrigin(chatId);
+  const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : "استفسار يحتاج ردك";
+  const message = [
+    title,
+    `العميل: +${origin.phone}`,
+    `الدولة: ${origin.countryName}`,
+    note ? `الملخص: ${note.slice(0, 1200)}` : "",
+    lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
+    "",
+    "رد على هذي الرسالة باقتباسها ويوصل ردك للعميل من الرقم الأساسي، أو رد عليه من جوال الرقم الأساسي مباشرة",
+  ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
+  const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
+  if (sent && sent !== "unknown") {
+    await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent, role: "notice", kind, body: message.slice(0, 8000) });
+  }
+}
+
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/** Answers a chat once its customer stopped typing. Safe to call more than once for the same chat. */
+export async function answerChat(chatId: string, waitForQuiet = true) {
+  const db = createAdminClient();
+  if (waitForQuiet) await sleep(DEBOUNCE_MS);
+  const settings = await agentSettings();
+  if (!settings?.enabled) return "off";
+  if (settings.only_chats.length && !settings.only_chats.includes(chatId)) return "not_in_trial";
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return "no_key";
+
+  const { data: chat } = await db.from("whatsapp_agent_chats").select("*").eq("chat_id", chatId).maybeSingle();
+  if (!chat) return "missing";
+  if (chat.paused_until && new Date(chat.paused_until) > new Date()) return "paused";
+  if (chat.last_in_at && Date.now() - new Date(chat.last_in_at).getTime() < DEBOUNCE_MS - 1_000) return "typing";
+
+  const token = randomUUID();
+  const nowIso = new Date().toISOString();
+  const claim = await db.from("whatsapp_agent_chats")
+    .update({ lock_until: new Date(Date.now() + 120_000).toISOString(), lock_token: token })
+    .eq("chat_id", chatId).or(`lock_until.is.null,lock_until.lt.${nowIso}`).select("chat_id");
+  if (!claim.data?.length) return "busy";
+
+  try {
+    const { data: rows } = await db.from("whatsapp_agent_messages").select("id,role,kind,body,media_url,media_mime,created_at")
+      .eq("chat_id", chatId).neq("role", "notice").order("created_at", { ascending: false }).limit(30);
+    const recent = (rows ?? []).reverse();
+    const lastAnswer = recent.findLastIndex(row => row.role !== "customer");
+    if (!recent.length || recent[recent.length - 1].role !== "customer") {
+      await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
+      return "answered";
+    }
+    await transcribeWaiting(recent.slice(lastAnswer + 1));
+    const history: HistoryItem[] = recent.map((row, index) => ({
+      role: row.role as HistoryItem["role"], kind: row.kind, body: row.body, mediaUrl: row.media_url, mediaMime: row.media_mime, fresh: index > lastAnswer,
+    }));
+
+    const origin = customerOrigin(chatId);
+    const lastAgent = recent.filter(row => row.role !== "customer").at(-1);
+    const isNew = !lastAgent || Date.now() - new Date(lastAgent.created_at).getTime() > 24 * 3_600_000;
+    const context = [
+      "# بيانات المحادثة",
+      `دولة العميل من رقمه: ${origin.countryName}`,
+      origin.inSaudi ? "العميل داخل السعودية: استخدم أسعار السعودية بالريال" : "العميل خارج السعودية: استخدم الأسعار بالدولار",
+      `طريقة الكلام: ${origin.speech}`,
+      chat.customer_name ? `اسم العميل في واتساب: ${chat.customer_name}` : "",
+      isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة: لا تكرر الترحيب",
+      await accountLines(origin.phone),
+      `الوقت الآن في الرياض: ${new Date().toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", weekday: "long", hour: "numeric", minute: "2-digit" })}`,
+    ].filter(Boolean).join("\n");
+
+    const lastCustomer = history.filter(item => item.fresh).map(item => item.body ?? "").join("\n").trim();
+    let decision = null;
+    try { decision = await decideReply(history, context); } catch { decision = null; }
+    if (!decision) {
+      await notifyTeam(chatId, "failure", "", lastCustomer);
+      await pauseChat(chatId, settings.pause_hours, true);
+      return "failed";
+    }
+
+    const reply = decision.reply.trim();
+    if (reply) {
+      const sent = await sendFromPrimary(chatId, reply);
+      if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: reply.slice(0, 8000) });
+    }
+    if (decision.action !== "none") await notifyTeam(chatId, decision.action, decision.team_note.trim(), lastCustomer);
+    if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
+    await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
+    return decision.action === "none" ? "replied" : decision.action;
+  } finally {
+    await db.from("whatsapp_agent_chats").update({ lock_until: null, lock_token: null }).eq("chat_id", chatId).eq("lock_token", token);
+  }
+}
+
+/** Backstop for answers an interrupted webhook did not finish. */
+export async function answerWaitingChats(limit = 6) {
+  const settings = await agentSettings();
+  if (!settings?.enabled) return { checked: 0 };
+  const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+  const quiet = new Date(Date.now() - 45_000).toISOString();
+  const { data } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at,last_reply_at,paused_until")
+    .gte("last_in_at", since).lte("last_in_at", quiet).order("last_in_at", { ascending: true }).limit(50);
+  const waiting = (data ?? []).filter(chat =>
+    (!settings.only_chats.length || settings.only_chats.includes(chat.chat_id)) &&
+    (!chat.last_reply_at || chat.last_reply_at < chat.last_in_at) && (!chat.paused_until || new Date(chat.paused_until) < new Date()),
+  ).slice(0, limit);
+  const results = await Promise.allSettled(waiting.map(chat => answerChat(chat.chat_id, false)));
+  return { checked: waiting.length, results: results.map(result => result.status === "fulfilled" ? result.value : "error") };
+}

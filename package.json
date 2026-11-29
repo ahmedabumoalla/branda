@@ -15,6 +15,7 @@
     "verify:source": "node scripts/barndaksa-source-verify.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.8.0",
     "@sparticuz/chromium": "153.0.0",
     "@supabase/ssr": "^0.10.3",
     "@supabase/supabase-js": "^2.105.4",

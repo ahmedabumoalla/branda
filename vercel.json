@@ -40,6 +40,10 @@
       "schedule": "* * * * *"
     },
     {
+      "path": "/api/whatsapp/agent/jobs",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/finance/jobs",
       "schedule": "* * * * *"
     },

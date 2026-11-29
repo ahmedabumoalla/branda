@@ -1,0 +1,52 @@
+import "server-only";
+import { ARAB_CALLING_CODES, ARAB_COUNTRY_CODES, getBrandCountry, inferPhoneCountry, isBrandPhoneCountry, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+
+/** How the agent should speak, chosen from the customer's WhatsApp number. */
+const DIALECTS: Partial<Record<BrandPhoneCountry, string>> = {
+  SA: "اللهجة السعودية البيضاء القريبة من أهل نجد والحجاز، مثل: هلا والله، أبشر، وش تحتاج، تمام، يعطيك العافية",
+  AE: "اللهجة الإماراتية، مثل: هلا وغلا، شو تبا، ان شاء الله، مشكور",
+  KW: "اللهجة الكويتية، مثل: هلا والله، شلونك، شنو تبي، تامر أمر",
+  QA: "اللهجة القطرية، مثل: هلا والله، شو تبي، أبشر، مشكور",
+  BH: "اللهجة البحرينية، مثل: هلا والله، شنو تبي، ان شاء الله، مشكور",
+  OM: "اللهجة العمانية، مثل: هلا والله، ايش تبا، ان شاء الله، مشكور",
+  YE: "اللهجة اليمنية الخفيفة، مثل: أهلين، ايش تشتي، ابشر، الله يحفظك",
+  IQ: "اللهجة العراقية، مثل: هلا بيك، شتحتاج، تدلل، عاشت ايدك",
+  JO: "اللهجة الأردنية، مثل: أهلين، شو بتحتاج، تكرم، يعطيك العافية",
+  PS: "اللهجة الفلسطينية، مثل: أهلين، شو بتحتاج، تكرم، يعطيك العافية",
+  SY: "اللهجة الشامية السورية، مثل: أهلين، شو بتحتاج، تكرم عينك، يسلمو",
+  LB: "اللهجة اللبنانية، مثل: أهلين، شو بتحتاج، تكرم، يسلمو",
+  EG: "اللهجة المصرية، مثل: أهلاً بحضرتك، تحت أمرك، إزاي نقدر نساعدك، تمام",
+  SD: "اللهجة السودانية الخفيفة، مثل: مرحب بيك، دايرين شنو، تمام، تسلم",
+  LY: "اللهجة الليبية الخفيفة، مثل: مرحبتين، شن تبي، تمام، يعطيك الصحة",
+  TN: "عربية سهلة قريبة من التونسية، ولو كتب العميل بالفرنسية رد بالفرنسية",
+  DZ: "عربية سهلة قريبة من الجزائرية، ولو كتب العميل بالفرنسية رد بالفرنسية",
+  MA: "عربية سهلة قريبة من المغربية، ولو كتب العميل بالفرنسية رد بالفرنسية",
+  MR: "عربية فصحى بسيطة وودودة",
+  SO: "عربية فصحى بسيطة وودودة، ولو كتب العميل بلغة ثانية رد بلغته",
+  DJ: "عربية فصحى بسيطة وودودة، ولو كتب العميل بلغة ثانية رد بلغته",
+  KM: "عربية فصحى بسيطة وودودة، ولو كتب العميل بلغة ثانية رد بلغته",
+};
+
+export type CustomerOrigin = {
+  phone: string;
+  country: BrandPhoneCountry | null;
+  countryName: string;
+  inSaudi: boolean;
+  speech: string;
+};
+
+/** Arab calling codes decide the dialect even when a number's local format is unusual. */
+const BY_CALLING_CODE: [string, BrandPhoneCountry][] = ARAB_CALLING_CODES.map((code, index) => [code, ARAB_COUNTRY_CODES[index]]);
+const MAIN_REGION: Record<string, BrandPhoneCountry> = { "44": "GB", "7": "RU", "61": "AU" };
+
+export function customerOrigin(chatId: string): CustomerOrigin {
+  const phone = chatId.replace(/@c\.us$/, "");
+  const arab = BY_CALLING_CODE.find(([code]) => phone.startsWith(code))?.[1];
+  const main = Object.entries(MAIN_REGION).find(([code]) => phone.startsWith(code))?.[1];
+  const country = arab ?? main ?? inferPhoneCountry("+" + phone);
+  const countryName = country && isBrandPhoneCountry(country) ? getBrandCountry(country).name : "غير معروفة";
+  const speech = country && DIALECTS[country]
+    ? DIALECTS[country]!
+    : "رد بنفس لغة العميل، ولو كتب بالعربي استخدم عربية بيضاء سهلة";
+  return { phone, country, countryName, inSaudi: country === "SA", speech };
+}

@@ -1,0 +1,70 @@
+import "server-only";
+import { timingSafeEqual } from "node:crypto";
+import { isGreenApiBackupOnly } from "@/lib/whatsapp/green-api";
+
+/** The agent talks only through Branda's primary number, never the standby or notifications numbers. */
+function primaryConfig() {
+  const apiUrl = process.env.GREEN_API_API_URL?.trim().replace(/\/+$/, "");
+  const idInstance = process.env.GREEN_API_ID_INSTANCE?.trim();
+  const token = process.env.GREEN_API_API_TOKEN_INSTANCE?.trim();
+  if (!apiUrl || !/^https:\/\//.test(apiUrl) || !idInstance || !/^\d+$/.test(idInstance) || !token) throw new Error("PRIMARY_NOT_CONFIGURED");
+  return { apiUrl, idInstance, token };
+}
+
+function endpoint(method: string) {
+  const { apiUrl, idInstance, token } = primaryConfig();
+  return `${apiUrl}/waInstance${idInstance}/${method}/${token}`;
+}
+
+export function primaryInstanceId() {
+  return primaryConfig().idInstance;
+}
+
+let tokenCache: { value: string; at: number } | null = null;
+
+/** Green API signs webhooks with the instance's own webhook token. Read it from the instance, cached briefly. */
+async function primaryWebhookToken(force = false) {
+  if (!force && tokenCache && Date.now() - tokenCache.at < 5 * 60_000) return tokenCache.value;
+  const response = await fetch(endpoint("getSettings"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(8_000) });
+  if (!response.ok) throw new Error("PRIMARY_SETTINGS_UNAVAILABLE");
+  const settings = await response.json() as { webhookUrlToken?: unknown };
+  const value = typeof settings.webhookUrlToken === "string" ? settings.webhookUrlToken : "";
+  tokenCache = { value, at: Date.now() };
+  return value;
+}
+
+export async function isPrimaryWebhookAuthorized(header: string | null) {
+  const supplied = header?.match(/^Bearer (.{16,512})$/)?.[1];
+  if (!supplied) return false;
+  for (const force of [false, true]) {
+    const expected = await primaryWebhookToken(force);
+    if (expected.length >= 16 && expected.length === supplied.length && timingSafeEqual(Buffer.from(expected), Buffer.from(supplied))) return true;
+  }
+  return false;
+}
+
+/** Sends one text from the primary number and returns the provider id, or null when nothing left. */
+export async function sendFromPrimary(chatId: string, message: string): Promise<string | null> {
+  if (isGreenApiBackupOnly()) return null;
+  const text = message.trim().slice(0, 3500);
+  if (!text) return null;
+  const response = await fetch(endpoint("sendMessage"), {
+    method: "POST", headers: { "content-type": "application/json" }, redirect: "error", cache: "no-store",
+    signal: AbortSignal.timeout(15_000), body: JSON.stringify({ chatId, message: text, linkPreview: false }),
+  });
+  if (!response.ok) throw new Error(`PRIMARY_SEND_${response.status}`);
+  const data = await response.json().catch(() => null) as { idMessage?: unknown } | null;
+  return typeof data?.idMessage === "string" ? data.idMessage : "unknown";
+}
+
+/** Downloads a media file Green API stored for an incoming message. */
+export async function downloadPrimaryMedia(url: string, maxBytes: number) {
+  if (!/^https:\/\//.test(url)) throw new Error("MEDIA_URL_INVALID");
+  const response = await fetch(url, { cache: "no-store", redirect: "follow", signal: AbortSignal.timeout(20_000) });
+  if (!response.ok) throw new Error("MEDIA_DOWNLOAD_FAILED");
+  const length = Number(response.headers.get("content-length") ?? 0);
+  if (length > maxBytes) throw new Error("MEDIA_TOO_LARGE");
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  if (bytes.byteLength > maxBytes) throw new Error("MEDIA_TOO_LARGE");
+  return bytes;
+}

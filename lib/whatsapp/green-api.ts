@@ -76,6 +76,9 @@ export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: Owne
   return ownerMessageAcknowledgement(response);
 }
 
+/** Branda team phone that receives internal notices from the primary number. */
+export const BRANDA_TEAM_CHAT_ID = "966508424401@c.us";
+
 // Verified signup and WhatsApp link events share the same fixed internal recipient.
 export async function sendTeamNoticeFromPrimary(message: string): Promise<"sent" | "pending" | "uncertain"> {
   if (isGreenApiBackupOnly()) return "pending";
@@ -86,7 +89,7 @@ export async function sendTeamNoticeFromPrimary(message: string): Promise<"sent"
     const response = await fetch(otpEndpoint(primary, "sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" }, redirect: "error",
       cache: "no-store", signal: AbortSignal.timeout(15_000),
-      body: JSON.stringify({ chatId: "966508424401@c.us", message, linkPreview: false }),
+      body: JSON.stringify({ chatId: BRANDA_TEAM_CHAT_ID, message, linkPreview: false }),
     });
     if ([400, 401, 403, 429, 466].includes(response.status)) return "pending";
     await ownerMessageAcknowledgement(response);
