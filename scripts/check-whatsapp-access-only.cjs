@@ -41,6 +41,27 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
 
 (async () => {
   let checks = 0;
+  {
+    const service = api(paused);
+    const finishes = [];
+    const admin = { rpc: async (name, args) => {
+      if (name === 'claim_brand_whatsapp_link_notice') return { data: { id: 'job', attempt: 'attempt', brandName: 'Fixture Brand', phone } };
+      assert.equal(name,'finish_brand_whatsapp_link_notice');
+      finishes.push(args);
+      return { data: finishes.length > 1 };
+    }};
+    const worker = load('lib/whatsapp/brand-link-team-notice.ts', paused, undefined, {
+      '@/lib/supabase/admin': { createAdminClient: () => admin }, '@/lib/whatsapp/green-api': service.module,
+    });
+    assert.equal(await worker.deliverBrandLinkTeamNotice(),true);
+    assert.equal(service.posts().length,1);
+    const {url,body} = service.posts()[0];
+    assert(url.includes('waInstance111'));
+    assert.equal(body.chatId,'966508424401@c.us');
+    assert(body.message.includes('Fixture Brand') && body.message.includes('+'+phone));
+    assert.deepEqual(finishes,[{ p_id:'job', p_attempt:'attempt', p_result:'sent' },finishes[0]]);
+    checks++;
+  }
   for (const state of ['authorized','notAuthorized']) {
     const service = api(paused, { primary: state });
     const result = await service.module.sendSignupNoticeFromPrimary('Internal signup fixture');

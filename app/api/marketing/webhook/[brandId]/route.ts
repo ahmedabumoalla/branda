@@ -33,6 +33,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ bra
         const result = await db.rpc("marketing_record_receipt", { p_instance: connection.instance_id, p_message: event.idMessage, p_status: status });
         if (result.error) throw new Error("RECEIPT_FAILED");
       }
+    } else if (event.typeWebhook === "stateInstanceChanged" && event.stateInstance === "authorized" && connection.status !== "connected") {
+      const { readMarketingConnection, refreshMarketingConnection } = await import("@/lib/data/marketing");
+      const context = { db, cafeId: brandId };
+      const row = await readMarketingConnection(context);
+      if (row && row.generation === connection.generation && row.instance_id === connection.instance_id) {
+        await refreshMarketingConnection(context, row);
+      }
     } else if (event.typeWebhook === "stateInstanceChanged" && event.stateInstance && event.stateInstance !== "authorized") {
       const result = await db.from("brand_marketing_connections").update({ status: "pairing", verified_phone: null, updated_at: new Date().toISOString() }).eq("cafe_id", brandId).eq("generation", connection.generation).eq("status", "connected");
       if (result.error) throw new Error("STATE_FAILED");

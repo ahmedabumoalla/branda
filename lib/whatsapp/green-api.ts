@@ -76,8 +76,8 @@ export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: Owne
   return ownerMessageAcknowledgement(response);
 }
 
-// Only the primary instance may send a verified signup to this internal recipient.
-export async function sendSignupNoticeFromPrimary(message: string): Promise<"sent" | "pending" | "uncertain"> {
+// Verified signup and WhatsApp link events share the same fixed internal recipient.
+export async function sendTeamNoticeFromPrimary(message: string): Promise<"sent" | "pending" | "uncertain"> {
   if (isGreenApiBackupOnly()) return "pending";
   let primary: OtpSender;
   try { primary = validateOtpSender(requireGreenApiConfig()); } catch { return "pending"; }
@@ -93,6 +93,8 @@ export async function sendSignupNoticeFromPrimary(message: string): Promise<"sen
     return "sent";
   } catch { return "uncertain"; }
 }
+
+export const sendSignupNoticeFromPrimary = sendTeamNoticeFromPrimary;
 
 async function ownerMessageAcknowledgement(response: Response) {
   if (!response.ok) throw new Error(response.status >= 400 && response.status < 500 && response.status !== 408 ? "OWNER_WELCOME_REJECTED" : "OWNER_WELCOME_UNCERTAIN");
