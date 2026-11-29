@@ -61,11 +61,23 @@ function qrSvg(url: string, size: number, dark: string) {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}"><g fill="${dark}">${rects}</g></svg>`);
 }
 
+export type PrintSheetTexts = { headline: string; scan: string; promise: string; footer: string };
+
+/** The loyalty sheet's own wording. Other sheets (the menu link) pass theirs. */
+const LOYALTY_TEXTS: PrintSheetTexts = {
+  headline: "بطاقة ولائك صارت في جوالك",
+  scan: "امسح الباركود وأضف بطاقتك لمحفظة أبل أو قوقل",
+  promise: "كل زيارة تقرّبك من مكافأتك",
+  footer: "بطاقة الولاء من برندة",
+};
+
 /**
  * The printable loyalty barcode sheet a new brand receives: its logo, name and colours,
  * a QR code to the enrollment page, and no mention of the reward (the owner can change it).
+ * With `texts` the same sheet carries another link, such as the brand's menu.
  */
-export async function renderLoyaltyPrintSheet(input: { brandName: string; logo: Uint8Array | null; palette: Palette | null; enrollUrl: string }) {
+export async function renderLoyaltyPrintSheet(input: { brandName: string; logo: Uint8Array | null; palette: Palette | null; enrollUrl: string; texts?: PrintSheetTexts }) {
+  const texts = input.texts ?? LOYALTY_TEXTS;
   const base = hex(input.palette?.primary ?? "", "#2a1712");
   const dark = luminance(base) < 0.35;
   const second = hex(input.palette?.secondary ?? "", "#2a1712");
@@ -101,14 +113,14 @@ export async function renderLoyaltyPrintSheet(input: { brandName: string; logo: 
   }
   const name = await text(input.brandName, 64, ink, 1040);
   layers.push({ input: name.input, left: Math.round((W - name.width) / 2), top: 600 });
-  const headline = await text("بطاقة ولائك صارت في جوالك", 50, gold, 1040);
+  const headline = await text(texts.headline, 50, gold, 1040);
   layers.push({ input: headline.input, left: Math.round((W - headline.width) / 2), top: Math.min(600 + name.height + 22, 820 - headline.height) });
   layers.push({ input: qrSvg(input.enrollUrl, 520, "#1d120d"), left: 360, top: 880 });
-  const scan = await text("امسح الباركود وأضف بطاقتك لمحفظة أبل أو قوقل", 38, ink, 1100, false);
+  const scan = await text(texts.scan, 38, ink, 1100, false);
   layers.push({ input: scan.input, left: Math.round((W - scan.width) / 2), top: 1490 });
-  const promise = await text("كل زيارة تقرّبك من مكافأتك", 44, gold, 980);
+  const promise = await text(texts.promise, 44, gold, 980);
   layers.push({ input: promise.input, left: Math.round((W - promise.width) / 2), top: 1490 + scan.height + 16 });
-  const footer = await text("بطاقة الولاء من برندة", 26, shade(ink, -0.35), 900, false);
+  const footer = await text(texts.footer, 26, shade(ink, -0.35), 900, false);
   layers.push({ input: footer.input, left: Math.round((W - footer.width) / 2), top: H - 128 });
 
   const png = await sharp(background).composite(layers).png({ compressionLevel: 9 }).toBuffer();

@@ -1,0 +1,425 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
+import { featureCodesAllow } from "@/lib/platform/feature-gates";
+import { defaultLoyaltyExperience } from "@/lib/loyalty/experience-types";
+import { MAX_NEARBY_PERIODS, nearbyScheduleSchema, type NearbyPeriod } from "@/lib/loyalty/nearby-schedule";
+import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
+import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
+import type { AgentSetup } from "@/lib/whatsapp/agent/brain";
+
+/**
+ * What the WhatsApp agent sets up for an owner in their own account. Every write goes through the
+ * service-role wrappers of migration 20261129180000, which run the owner's own save functions only
+ * when the phone is that owner's sign-in phone. Nothing here trusts the model for who owns what.
+ */
+
+export type OwnedBrand = { id: string; name: string; slug: string; category: string };
+export type SetupOutcome = { results: { ok: boolean; line: string }[]; files: { bytes: Uint8Array; name: string; mime: string; caption: string }[] };
+
+type Result = SetupOutcome["results"][number];
+type MenuItem = { category: string; name: string; price: number; description: string };
+type Row = Record<string, unknown>;
+type Db = ReturnType<typeof createAdminClient>;
+
+const ok = (line: string): Result => ({ ok: true, line });
+const fail = (line: string): Result => ({ ok: false, line });
+const text = (value: unknown) => (typeof value === "string" ? value : value == null ? "" : String(value));
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const NOT_OWNER = "ما قدرنا نتحقق إن هذا الرقم هو رقم دخول صاحب الحساب";
+
+/** Brands whose owner signs in with this phone. An empty list on any doubt. */
+export async function ownedBrands(phone: string): Promise<OwnedBrand[]> {
+  try {
+    const { data, error } = await createAdminClient().rpc("agent_owned_brands", { p_phone: phone });
+    if (error || !Array.isArray(data)) return [];
+    return (data as Row[]).filter(row => row && typeof row.id === "string").map(row => ({
+      id: text(row.id), name: text(row.name), slug: text(row.slug), category: text(row.category),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function brandFeatures(cafeId: string) {
+  const features = await getCafeFeatureCodes(cafeId).catch(() => [] as string[]);
+  return {
+    loyalty: featureCodesAllow(features, "loyalty"),
+    menu: featureCodesAllow(features, "menu"),
+    finance: features.map(String).includes("finance"),
+  };
+}
+
+function nearbyDefault(category: string) {
+  return category === "hair_salons" ? "قريب منّا؟ حان وقت العناية بإطلالتك يسعدنا نشوفك" : defaultLoyaltyExperience.nearbyMessage;
+}
+
+function hasCoordinates(row: Row) {
+  return row.lat != null && row.lng != null && Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lng));
+}
+
+/** The owner's current settings, so the agent answers from facts and never asks again for what is set. */
+export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): Promise<string> {
+  if (!brands.length) return "";
+  const db = createAdminClient();
+  const { data: draft } = await db.from("whatsapp_agent_menu_drafts").select("cafe_id,items").eq("chat_id", chatId).maybeSingle();
+  const sections = await Promise.all(brands.slice(0, 3).map(async brand => {
+    const [features, program, experience, branches, schedule, offer, products] = await Promise.all([
+      brandFeatures(brand.id),
+      db.from("cafe_loyalty_programs").select("enabled,purchases_required,reward_name").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("cafe_loyalty_experience").select("reward_validity_days").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("branches").select("name,lat,lng,welcome_message,active").eq("cafe_id", brand.id).is("deleted_at", null).order("sort_order", { ascending: true }).limit(12),
+      db.from("loyalty_nearby_schedules").select("enabled,periods").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("cafe_wallet_front_offers").select("offer").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("menu_products").select("id", { count: "exact", head: true }).eq("cafe_id", brand.id).is("deleted_at", null),
+    ]);
+    const lines = [
+      `العلامة: ${brand.name}`,
+      `الخدمات في حسابه: ${[features.loyalty ? "الولاء" : "", features.menu ? "المنيو" : ""].filter(Boolean).join(" و") || "لا الولاء ولا المنيو"}`,
+    ];
+    if (features.loyalty) {
+      const p = program.data as Row | null;
+      lines.push(p
+        ? `برنامج الولاء: ${p.enabled ? "مفعّل والتسجيل مفتوح" : "غير مفعّل"} · عدد الأختام للمكافأة: ${Number(p.purchases_required)} · اسم المكافأة: ${text(p.reward_name)} · صلاحية المكافأة بالأيام: ${Number((experience.data as Row | null)?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays)}`
+        : "برنامج الولاء: غير مهيأ في الحساب");
+      const list = (branches.data ?? []) as Row[];
+      lines.push(list.length
+        ? "الفروع: " + list.map(row => `${text(row.name)} (${hasCoordinates(row) ? "له لوكيشن" : "بدون لوكيشن"}، ${text(row.welcome_message).trim() ? "له رسالة قرب" : "بدون رسالة قرب"}${row.active === false ? "، غير نشط" : ""})`).join("، ")
+        : "الفروع: ما أضاف فروع");
+      const s = schedule.data as Row | null;
+      const periods = Array.isArray(s?.periods) ? (s!.periods as Row[]) : [];
+      lines.push(periods.length
+        ? `تحديد فترات رسالة القرب: ${s?.enabled ? "مفعّل" : "موقف"} · ` + periods.map(period => `${text(period.start)}–${text(period.end)}: ${text(period.message)}`).join(" | ")
+        : "تحديد فترات رسالة القرب: ما ضبط فترات");
+      const front = text((offer.data as Row | null)?.offer).trim();
+      lines.push(`العرض على وجه البطاقة: ${front || "ما فيه عرض"}`);
+    }
+    if (features.menu) lines.push(`أصناف المنيو الحالية: ${products.count ?? 0}`);
+    if (draft && text((draft as Row).cafe_id) === brand.id && Array.isArray((draft as Row).items)) {
+      const items = (draft as Row).items as Row[];
+      const listing = items.map(item => `${text(item.category) || "المنيو"} | ${text(item.name)} | ${Number(item.price)}`).join("\n").slice(0, 6000);
+      lines.push(`مسودة منيو بانتظار تأكيده فيها ${items.length} صنف (القسم | الاسم | السعر):\n${listing}`);
+    }
+    return lines.join("\n");
+  }));
+  return ["إعدادات حساب العميل الحالية (هو صاحب الحساب وتقدر تضبطها له مباشرة)", ...sections].join("\n\n");
+}
+
+/** A calm line for the owner. Nothing technical ever reaches the chat. */
+function rpcFailure(error: { message?: string; code?: string } | null, fallback: string): Result {
+  const message = text(error?.message);
+  if (message.includes("AGENT_NOT_OWNER")) return fail(NOT_OWNER);
+  if (message.includes("AGENT_MENU_MANAGED_ELSEWHERE")) return fail("منيو هذا الحساب يُدار من نظام ثاني، الفريق بيساعدك فيه");
+  if (message.includes("AGENT_MENU_UNAVAILABLE")) return fail("المنيو غير مفعّل في باقة حسابك حالياً، الفريق بيساعدك فيه");
+  if (error?.code === "40001" || /changed/i.test(message)) return fail("تغيّرت البيانات أثناء الحفظ، أرسل طلبك مرة ثانية");
+  return fail(fallback);
+}
+
+function pickBrand(brands: OwnedBrand[], wanted: string): OwnedBrand | null {
+  if (brands.length === 1) return brands[0];
+  const needle = wanted.trim().toLowerCase();
+  if (!needle) return null;
+  const matches = brands.filter(brand => {
+    const name = brand.name.trim().toLowerCase();
+    return Boolean(name) && (name.includes(needle) || needle.includes(name));
+  });
+  return matches.length === 1 ? matches[0] : null;
+}
+
+async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  const stamps = setup.stamps_required;
+  const reward = setup.reward_name.trim();
+  const validity = setup.reward_validity_days;
+  if (stamps > 0 && (!Number.isInteger(stamps) || stamps > 100)) return [fail("عدد الأختام لازم يكون رقم من 1 إلى 100")];
+  if (reward && (reward.length < 2 || reward.length > 80)) return [fail("اسم المكافأة لازم يكون من حرفين إلى 80 حرف")];
+  if (validity > 0 && (!Number.isInteger(validity) || validity > 365)) return [fail("صلاحية المكافأة لازم تكون من يوم إلى 365 يوم")];
+
+  const [program, experience] = await Promise.all([
+    db.from("cafe_loyalty_programs").select("*").eq("cafe_id", brand.id).maybeSingle(),
+    db.from("cafe_loyalty_experience").select("reward_validity_days,reward_kind,reward_discount_percent,nearby_message,branch_latitude,branch_longitude").eq("cafe_id", brand.id).maybeSingle(),
+  ]);
+  if (program.error || experience.error) return [fail("ما قدرنا نقرأ إعدادات الولاء الحالية، بنراجعها مع الفريق")];
+  const p = program.data as Row | null;
+  if (!p) return [fail("برنامج الولاء غير مهيأ في الحساب، بنراجعه مع الفريق")];
+  const x = experience.data as Row | null;
+
+  const wasEnabled = p.enabled === true;
+  const p_program = {
+    enabled: wasEnabled || setup.enable_loyalty,
+    cardTitle: text(p.card_title),
+    cardSubtitle: text(p.card_subtitle),
+    purchasesRequired: stamps > 0 ? stamps : Number(p.purchases_required),
+    rewardProductId: reward ? null : (p.reward_product_id == null ? null : text(p.reward_product_id)),
+    rewardName: reward || text(p.reward_name),
+    stampLabel: text(p.stamp_label),
+    terms: text(p.terms),
+    cardBackground: text(p.card_background),
+    cardForeground: text(p.card_foreground),
+    cardAccent: text(p.card_accent),
+    appleWalletEnabled: p.apple_wallet_enabled === true,
+    googleWalletEnabled: p.google_wallet_enabled === true,
+  };
+  const currentKind = text(x?.reward_kind) || "custom";
+  const p_experience = {
+    rewardValidityDays: validity > 0 ? validity : Number(x?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays),
+    rewardKind: reward ? "custom" : currentKind,
+    rewardDiscountPercent: reward || x?.reward_discount_percent == null ? null : Number(x.reward_discount_percent),
+    nearbyMessage: text(x?.nearby_message).trim() || nearbyDefault(brand.category),
+    latitude: x?.branch_latitude == null ? null : Number(x.branch_latitude),
+    longitude: x?.branch_longitude == null ? null : Number(x.branch_longitude),
+  };
+
+  const saved = await db.rpc("agent_owner_set_loyalty", { p_cafe: brand.id, p_phone: phone, p_program, p_experience });
+  if (saved.error) return [rpcFailure(saved.error, "ما قدرنا نحفظ إعدادات الولاء، بنراجعها مع الفريق")];
+  const done: Result[] = [];
+  if (stamps > 0) done.push(ok(`ضبطنا عدد الأختام للمكافأة على ${stamps}`));
+  if (reward) done.push(ok(`ضبطنا المكافأة: ${reward}`));
+  if (validity > 0) done.push(ok(`ضبطنا صلاحية المكافأة على ${validity} يوم`));
+  if (setup.enable_loyalty) done.push(ok(wasEnabled ? "برنامج الولاء مفعّل والتسجيل مفتوح" : "فعّلنا برنامج الولاء وفتحنا التسجيل"));
+  return done;
+}
+
+function plainCoordinates(value: string): { lat: number; lng: number } | null {
+  const match = value.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,،]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
+  if (!match) return null;
+  const lat = Number(match[1]), lng = Number(match[2]);
+  return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0) ? { lat, lng } : null;
+}
+
+async function coordinatesOf(location: string): Promise<{ lat: number; lng: number } | null> {
+  const plain = plainCoordinates(location);
+  if (plain) return plain;
+  const link = findMapLink(location);
+  if (!link) return null;
+  const resolved = await resolveMapLink(link).catch(() => null);
+  return resolved && resolved.lat !== null && resolved.lng !== null ? { lat: resolved.lat, lng: resolved.lng } : null;
+}
+
+async function applyBranches(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  const [existing, program] = await Promise.all([
+    db.from("branches").select("id,name,address,lat,lng,welcome_message,active,loyalty_enabled,loyalty_logo,loyalty_banner,loyalty_background,loyalty_foreground,loyalty_accent,updated_at")
+      .eq("cafe_id", brand.id).is("deleted_at", null),
+    db.from("cafe_loyalty_programs").select("card_background,card_foreground,card_accent").eq("cafe_id", brand.id).maybeSingle(),
+  ]);
+  if (existing.error) return [fail("ما قدرنا نقرأ فروع الحساب، بنراجعها مع الفريق")];
+  const rows = (existing.data ?? []) as Row[];
+  const colours = program.data as Row | null;
+  const colour = (value: unknown, fallback: string) => (HEX.test(text(value)) ? text(value) : fallback);
+  const brandBackground = colour(colours?.card_background, "#171717");
+  const brandForeground = colour(colours?.card_foreground, "#ffffff");
+  const brandAccent = colour(colours?.card_accent, "#ff7900");
+
+  const results: Result[] = [];
+  const handled = new Set<string>();
+  for (const item of setup.branches.slice(0, 20)) {
+    const name = item.name.trim() || (setup.branches.length === 1 ? "الفرع الرئيسي" : "");
+    if (!name || name.length > 120) { results.push(fail("فيه فرع ما عرفنا اسمه، أرسل اسم كل فرع مع موقعه")); continue; }
+    // The same branch named twice in one request is saved once.
+    if (handled.has(name.toLowerCase())) continue;
+    handled.add(name.toLowerCase());
+    const address = item.address.trim();
+    const nearby = item.nearby_message.trim();
+    if (address.length > 300) { results.push(fail(`عنوان فرع ${name} طويل، اختصره`)); continue; }
+    if (nearby.length > 240) { results.push(fail(`رسالة القرب لفرع ${name} طويلة، الحد 240 حرف`)); continue; }
+    const current = rows.find(row => text(row.name).trim().toLowerCase() === name.toLowerCase()) ?? null;
+    const location = item.location.trim();
+    let coordinates = location ? await coordinatesOf(location) : null;
+    // A branch that already has its place keeps it when the owner only changes its message.
+    if (!coordinates && !location && current && hasCoordinates(current)) coordinates = { lat: Number(current.lat), lng: Number(current.lng) };
+    if (!coordinates) { results.push(fail(`ما قدرنا نقرأ موقع فرع ${name} من الرابط، أرسله كمشاركة موقع من الواتساب`)); continue; }
+
+    const p_input = current ? {
+      id: text(current.id), expectedUpdatedAt: current.updated_at ?? null, name,
+      address: address || text(current.address), latitude: coordinates.lat, longitude: coordinates.lng,
+      nearbyMessage: nearby || text(current.welcome_message), active: current.active !== false, enabled: current.loyalty_enabled === true,
+      logo: current.loyalty_logo ?? null, banner: current.loyalty_banner ?? null,
+      background: colour(current.loyalty_background, brandBackground), foreground: colour(current.loyalty_foreground, brandForeground), accent: colour(current.loyalty_accent, brandAccent),
+    } : {
+      id: randomUUID(), expectedUpdatedAt: null, name, address, latitude: coordinates.lat, longitude: coordinates.lng,
+      nearbyMessage: nearby, active: true, enabled: false, logo: null, banner: null,
+      background: brandBackground, foreground: brandForeground, accent: brandAccent,
+    };
+    const saved = await db.rpc("agent_owner_save_branch", { p_cafe: brand.id, p_phone: phone, p_input });
+    if (saved.error) { results.push(rpcFailure(saved.error, `ما قدرنا نحفظ فرع ${name}، بنراجعه مع الفريق`)); continue; }
+    results.push(ok(`${current ? "حدّثنا" : "أضفنا"} فرع ${name} بموقعه${p_input.nearbyMessage ? " ورسالة القرب" : ""}`));
+  }
+  return results;
+}
+
+function clock(value: string): string | null {
+  const match = value.trim().match(/^(\d{1,2})(?::(\d{1,2}))?$/);
+  if (!match) return null;
+  let hours = Number(match[1]);
+  const minutes = Number(match[2] ?? 0);
+  if (hours === 24 && minutes === 0) hours = 0;
+  if (hours > 23 || minutes > 59) return null;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+async function applyPeriods(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  const current = await db.from("loyalty_nearby_schedules").select("enabled,periods,revision").eq("cafe_id", brand.id).maybeSingle();
+  if (current.error) return [fail("ما قدرنا نقرأ فترات رسالة القرب، بنراجعها مع الفريق")];
+  const row = current.data as Row | null;
+  const revision = Number(row?.revision ?? 0) || 0;
+
+  if (setup.nearby_periods_mode === "off") {
+    if (!row || row.enabled !== true) return [ok("تحديد فترات رسالة القرب موقف من الأساس")];
+    const saved = await db.rpc("agent_owner_save_nearby_schedule", { p_cafe: brand.id, p_phone: phone, p_enabled: false, p_periods: Array.isArray(row.periods) ? row.periods : [], p_revision: revision });
+    return [saved.error ? rpcFailure(saved.error, "ما قدرنا نوقف فترات رسالة القرب، بنراجعها مع الفريق") : ok("وقفنا تحديد فترات رسالة القرب")];
+  }
+
+  if (!setup.nearby_periods.length) return [fail("أرسل لنا الفترات: من الساعة كم إلى كم ورسالة كل فترة")];
+  if (setup.nearby_periods.length > MAX_NEARBY_PERIODS) return [fail(`الحد ${MAX_NEARBY_PERIODS} فترة في اليوم`)];
+  const periods: NearbyPeriod[] = [];
+  for (const period of setup.nearby_periods) {
+    const start = clock(period.start), end = clock(period.end);
+    if (!start || !end) return [fail("وقت الفترة غير واضح، اكتبه بالساعة مثل 06:00 إلى 12:00")];
+    periods.push({ id: randomUUID(), start, end, message: period.message.trim() });
+  }
+  const checked = nearbyScheduleSchema.safeParse({ enabled: true, revision, periods });
+  if (!checked.success) return [fail(checked.error.issues[0]?.message || "الفترات غير صحيحة، راجع الأوقات والرسائل")];
+  const saved = await db.rpc("agent_owner_save_nearby_schedule", { p_cafe: brand.id, p_phone: phone, p_enabled: true, p_periods: checked.data.periods, p_revision: revision });
+  if (saved.error) return [rpcFailure(saved.error, "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق")];
+  return [ok(`ضبطنا ${periods.length} ${periods.length === 1 ? "فترة" : "فترات"} لرسالة القرب بتوقيت السعودية`)];
+}
+
+async function applyFrontOffer(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  if (setup.front_offer_mode === "remove") {
+    const removed = await db.rpc("agent_owner_save_front_offer", { p_cafe: brand.id, p_phone: phone, p_offer: "" });
+    return [removed.error ? rpcFailure(removed.error, "ما قدرنا نشيل العرض من وجه البطاقة، بنراجعه مع الفريق") : ok("شلنا العرض من وجه البطاقة")];
+  }
+  const offer = setup.front_offer.replace(/\s+/gu, " ").trim();
+  const length = [...offer].length;
+  if (!length) return [fail("اكتب نص العرض اللي يطلع على وجه البطاقة")];
+  if (length > 48) return [fail(`نص العرض على وجه البطاقة حده 48 حرف، والنص اللي وصلنا ${length} حرف`)];
+  const saved = await db.rpc("agent_owner_save_front_offer", { p_cafe: brand.id, p_phone: phone, p_offer: offer });
+  return [saved.error ? rpcFailure(saved.error, "ما قدرنا نحفظ العرض على وجه البطاقة، بنراجعه مع الفريق") : ok(`حطينا العرض على وجه البطاقة: ${offer}`)];
+}
+
+/** Clean items, or the reason the whole list is refused: a misread price is never dropped quietly. */
+function cleanMenu(items: unknown): { items: MenuItem[] } | { error: string } {
+  if (!Array.isArray(items) || !items.length) return { error: "ما وصلنا أصناف في المنيو، أرسله من جديد" };
+  const seen = new Set<string>();
+  const cleaned: MenuItem[] = [];
+  for (const raw of items as Row[]) {
+    const name = text(raw?.name).trim();
+    const category = text(raw?.category).trim();
+    const description = text(raw?.description).trim();
+    const price = Number(raw?.price);
+    if (!name || name.length > 160 || category.length > 80 || description.length > 600 || typeof raw?.price !== "number" || !Number.isFinite(price) || price < 0 || price > 1_000_000) {
+      return { error: `في المنيو صنف ناقص الاسم أو السعر${name ? ` (${name.slice(0, 40)})` : ""}، راجعه وأرسله من جديد` };
+    }
+    const key = `${category.toLowerCase()}|${name.toLowerCase()}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cleaned.push({ category, name, price: Math.round(price * 100) / 100, description });
+  }
+  if (cleaned.length > 200) return { error: "المنيو أكثر من 200 صنف، أرسله على دفعات" };
+  return { items: cleaned };
+}
+
+async function brandIdentity(db: Db, brand: OwnedBrand) {
+  const [settings, identity] = await Promise.all([
+    db.from("cafe_settings").select("logo_storage_path").eq("cafe_id", brand.id).maybeSingle(),
+    db.from("cafe_custom_identity").select("palette").eq("cafe_id", brand.id).maybeSingle(),
+  ]);
+  let logo: Uint8Array | null = null;
+  const path = text((settings.data as Row | null)?.logo_storage_path);
+  if (path) {
+    const file = await db.storage.from("cafe-logos").download(path);
+    if (file.data) logo = new Uint8Array(await file.data.arrayBuffer());
+  }
+  const raw = (identity.data as Row | null)?.palette as Row | null | undefined;
+  const palette = raw && HEX.test(text(raw.primary)) && HEX.test(text(raw.secondary)) && HEX.test(text(raw.text))
+    ? { primary: text(raw.primary), secondary: text(raw.secondary), text: text(raw.text) } : null;
+  return { logo, palette };
+}
+
+async function applyMenu(db: Db, chatId: string, brand: OwnedBrand, phone: string, setup: AgentSetup, files: SetupOutcome["files"]): Promise<Result[]> {
+  if (setup.menu_mode === "draft") {
+    const cleaned = cleanMenu(setup.menu_items);
+    if ("error" in cleaned) return [fail(cleaned.error)];
+    const stored = await db.from("whatsapp_agent_menu_drafts").upsert({ chat_id: chatId, cafe_id: brand.id, items: cleaned.items, updated_at: new Date().toISOString() }, { onConflict: "chat_id" });
+    if (stored.error) return [fail("ما قدرنا نحفظ مسودة المنيو، أرسله مرة ثانية")];
+    return [ok(`جهزنا مسودة المنيو فيها ${cleaned.items.length} صنف بانتظار تأكيدك`)];
+  }
+
+  let items: MenuItem[];
+  if (setup.menu_items.length) {
+    const cleaned = cleanMenu(setup.menu_items);
+    if ("error" in cleaned) return [fail(cleaned.error)];
+    items = cleaned.items;
+  } else {
+    const draft = await db.from("whatsapp_agent_menu_drafts").select("cafe_id,items").eq("chat_id", chatId).maybeSingle();
+    const row = draft.data as Row | null;
+    if (draft.error || !row || text(row.cafe_id) !== brand.id) return [fail("ما عندنا مسودة منيو محفوظة لحسابك، أرسل المنيو من جديد")];
+    const cleaned = cleanMenu(row.items);
+    if ("error" in cleaned) return [fail(cleaned.error)];
+    items = cleaned.items;
+  }
+
+  const saved = await db.rpc("agent_owner_add_menu_items", { p_cafe: brand.id, p_phone: phone, p_items: items });
+  if (saved.error) return [rpcFailure(saved.error, "ما قدرنا نضيف أصناف المنيو، بنراجعها مع الفريق")];
+  await db.from("whatsapp_agent_menu_drafts").delete().eq("chat_id", chatId);
+  const counts = (saved.data ?? {}) as Row;
+  const added = Number(counts.added ?? 0), skipped = Number(counts.skipped ?? 0), categories = Number(counts.categories ?? 0);
+  const line = added
+    ? `أضفنا ${added} صنف ${categories ? `في ${categories} قسم جديد ` : ""}للمنيو${skipped ? ` وتركنا ${skipped} صنف موجود من قبل` : ""}`
+    : "كل الأصناف موجودة من قبل في المنيو";
+
+  try { revalidatePath(`/menu/${brand.slug}`); } catch { /* The page reads the menu live; the cache is only a shortcut */ }
+  // A sheet that fails never undoes a menu that was saved.
+  try {
+    const identity = await brandIdentity(db, brand);
+    const sheet = await renderLoyaltyPrintSheet({
+      brandName: brand.name, logo: identity.logo, palette: identity.palette,
+      enrollUrl: `https://barndaksa.com/menu/${encodeURIComponent(brand.slug)}`,
+      texts: { headline: "المنيو صار في جوالك", scan: "امسح الباركود وتصفح المنيو", promise: "كل جديدنا يوصلك أول بأول", footer: "المنيو الإلكتروني من برندة" },
+    });
+    files.push({ bytes: new Uint8Array(sheet.png), name: "branda-menu-qr.png", mime: "image/png", caption: "" });
+    files.push({ bytes: new Uint8Array(sheet.pdf), name: "branda-menu-qr-print.pdf", mime: "application/pdf", caption: "" });
+  } catch { /* The owner still has the menu link */ }
+  return [ok(line)];
+}
+
+/**
+ * Applies what the owner asked for. Each part stands alone: one failing never stops the others,
+ * and every line is written for the owner to read.
+ */
+export async function applyOwnerSetup(chatId: string, phone: string, brands: OwnedBrand[], setup: AgentSetup): Promise<SetupOutcome> {
+  const outcome: SetupOutcome = { results: [], files: [] };
+  if (!brands.length) { outcome.results.push(fail(NOT_OWNER)); return outcome; }
+  const brand = pickBrand(brands, setup.brand);
+  if (!brand) { outcome.results.push(fail("حدد لنا أي علامة تقصد")); return outcome; }
+
+  const db = createAdminClient();
+  const features = await brandFeatures(brand.id);
+  const part = async (work: () => Promise<Result[]>, fallback: string) => {
+    try { outcome.results.push(...await work()); } catch { outcome.results.push(fail(fallback)); }
+  };
+  const loyaltyOff = fail("خدمة الولاء غير مفعّلة في باقة حسابك حالياً، الفريق بيساعدك فيها");
+
+  const wantsLoyalty = setup.stamps_required > 0 || Boolean(setup.reward_name.trim()) || setup.reward_validity_days > 0 || setup.enable_loyalty;
+  const wantsBranches = setup.branches.length > 0;
+  const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
+  const wantsOffer = setup.front_offer_mode !== "unchanged";
+  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer) && !features.loyalty) {
+    outcome.results.push(loyaltyOff);
+  } else {
+    if (wantsLoyalty) await part(() => applyLoyalty(db, brand, phone, setup), "ما قدرنا نحفظ إعدادات الولاء، بنراجعها مع الفريق");
+    if (wantsBranches) await part(() => applyBranches(db, brand, phone, setup), "ما قدرنا نحفظ الفروع، بنراجعها مع الفريق");
+    if (wantsPeriods) await part(() => applyPeriods(db, brand, phone, setup), "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق");
+    if (wantsOffer) await part(() => applyFrontOffer(db, brand, phone, setup), "ما قدرنا نحفظ العرض على وجه البطاقة، بنراجعه مع الفريق");
+  }
+
+  if (setup.menu_mode !== "none") {
+    if (!features.menu) outcome.results.push(fail("المنيو غير مفعّل في باقة حسابك حالياً، الفريق بيساعدك فيه"));
+    else if (features.finance || brand.slug === "khayal-aldeem" || brand.category === "butcher_shops") outcome.results.push(fail("منيو هذا الحساب يحتاج تجهيز خاص، الفريق بيساعدك فيه"));
+    else await part(() => applyMenu(db, chatId, brand, phone, setup, outcome.files), "ما قدرنا نحفظ المنيو، بنراجعه مع الفريق");
+  }
+
+  if (!outcome.results.length) outcome.results.push(fail("ما وصلنا شي واضح نضبطه، وضح لنا المطلوب"));
+  return outcome;
+}
