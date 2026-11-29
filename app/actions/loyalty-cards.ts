@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import {
   createOwnerCashier,
   updateOwnerCashierPermissions,
+  updateOwnerCashierDetails,
   getOwnerLoyaltyCardsDashboard,
   issueCurrentCustomerLoyaltyCard,
   getCurrentCustomerLoyaltyCardView,
@@ -92,6 +93,14 @@ export async function updateCashierPermissionsAction(input: {
   const cashier = await updateOwnerCashierPermissions(input);
   revalidatePath("/dashboard/cashier");
   return cashier;
+}
+
+/** Returns a refusal as a value so the owner reads the Arabic reason, not a masked server error. */
+export async function updateCashierDetailsAction(input: { cashierId: string; fullName: string; phone: string; employeeNumber?: string }) {
+  await assertOwnerCashierEnabled();
+  const result = await updateOwnerCashierDetails(input);
+  if (result.ok) revalidatePath("/dashboard/cashier");
+  return result;
 }
 
 export async function setLoyaltyCashierStatusAction(cashierId: string, active: boolean) {

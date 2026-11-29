@@ -523,6 +523,45 @@ export async function updateOwnerCashierPermissions(input: {
   return parsed;
 }
 
+/**
+ * The owner edits an employee's name, mobile and employee number. The mobile is the employee's
+ * sign-in identity, so the database ends that employee's sessions when it changes.
+ */
+export async function updateOwnerCashierDetails(input: { cashierId: string; fullName: string; phone: string; employeeNumber?: string }) {
+  const parsed = z.object({
+    cashierId: z.string().uuid(),
+    fullName: z.string().trim().min(2).max(80).regex(/^[^\r\n\x00-\x1f]+$/),
+    phone: z.string().trim().max(30),
+    employeeNumber: z.string().trim().max(40).regex(/^[^\x00-\x1f]*$/).default(""),
+  }).safeParse(input);
+  if (!parsed.success) return { ok: false as const, message: "أدخل اسمًا واضحًا للموظف من حرفين إلى 80 حرفًا" };
+  const cafe = await requireOwnerCafeContext();
+  let phone: string | null = null;
+  if (parsed.data.phone) {
+    const normalized = normalizeInternationalPhone(parsed.data.phone, await getBrandPhoneCountry(cafe.id));
+    if (!normalized) return { ok: false as const, message: "أدخل رقمًا محليًا لدولة الحساب أو رقمًا دوليًا مع مفتاح الدولة" };
+    phone = `+${normalized}`;
+  }
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("update_cafe_staff_details", {
+    p_cafe_id: cafe.id, p_cashier_id: parsed.data.cashierId, p_full_name: parsed.data.fullName,
+    p_phone: phone, p_employee_number: parsed.data.employeeNumber || null,
+  });
+  if (error || !data) {
+    const reason = error?.message ?? "";
+    if (error?.code === "23505" || reason.includes("STAFF_PHONE_TAKEN")) return { ok: false as const, message: "رقم الجوال مستخدم لحساب موظف آخر استخدم رقمًا مختلفًا" };
+    if (error?.code === "22023") return { ok: false as const, message: phone ? "تحقق من الاسم ورقم الجوال والرقم الوظيفي" : "رقم الجوال مطلوب لأن الموظف يدخل برمز واتساب" };
+    if (error?.code === "42501") return { ok: false as const, message: "لا تملك صلاحية تعديل بيانات هذا الموظف" };
+    return { ok: false as const, message: "تعذر حفظ بيانات الموظف حاول مجددًا" };
+  }
+  const saved = data as { fullName?: unknown; phone?: unknown; employeeNumber?: unknown; phoneChanged?: unknown };
+  return {
+    ok: true as const,
+    cashier: { fullName: String(saved.fullName ?? parsed.data.fullName), phone: typeof saved.phone === "string" ? saved.phone : "", employeeNumber: String(saved.employeeNumber ?? "") },
+    phoneChanged: saved.phoneChanged === true,
+  };
+}
+
 export async function setOwnerCashierStatus(cashierId: string, active: boolean) {
   const supabase = await createClient();
   const { error } = await supabase.rpc("set_cashier_status", {

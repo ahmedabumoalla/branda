@@ -11,6 +11,7 @@ import {
   DoorOpen,
   HelpCircle,
   MessageCircle,
+  Pencil,
   Plus,
   ShieldCheck,
   UserRoundPlus,
@@ -21,6 +22,7 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { startOwnerCashierAction } from "@/app/actions/cashier";
 import {
   createLoyaltyCashierAction,
+  updateCashierDetailsAction,
   updateCashierPermissionsAction,
   setLoyaltyCashierStatusAction,
 } from "@/app/actions/loyalty-cards";
@@ -66,6 +68,10 @@ export function OperationalCashierPageClient({
   const [dashboard, setDashboard] = useState(initialDashboard);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  // An existing employee's dialog edits either their tasks or their own details.
+  const [editMode, setEditMode] = useState<"permissions" | "details">("permissions");
+  const [editingName, setEditingName] = useState("");
+  const [phoneRequired, setPhoneRequired] = useState(true);
   const [permission, setPermission] = useState("loyalty");
   const [station, setStation] = useState("");
   const [fullName, setFullName] = useState("");
@@ -112,11 +118,51 @@ export function OperationalCashierPageClient({
   function openPermissions(cashier: CashierOperationsDashboard["cashiers"][number]) {
     returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     setEditingId(cashier.id);
+    setEditMode("permissions");
+    setEditingName(cashier.fullName);
     setFullName(cashier.fullName);
     setPermission(cashier.canUsePager ? cashier.canUseLoyalty ? "both" : "pager" : "loyalty");
     setStation(cashier.pagerStation ?? "");
     setFormError("");
     setIsAdding(true);
+  }
+
+  function openDetails(cashier: CashierOperationsDashboard["cashiers"][number]) {
+    returnFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setEditingId(cashier.id);
+    setEditMode("details");
+    setEditingName(cashier.fullName);
+    setFullName(cashier.fullName);
+    setPhone(cashier.phone ?? "");
+    setEmployeeNumber(cashier.employeeNumber ?? "");
+    setPhoneRequired(cashier.authMethod === "whatsapp_otp");
+    setFormError("");
+    setIsAdding(true);
+  }
+
+  async function saveDetails() {
+    if (!editingId || mutationPendingRef.current) return;
+    if (fullName.trim().length < 2) { setFormError("أدخل اسمًا واضحًا للموظف"); return; }
+    if ((phoneRequired || phone.trim()) && !normalizeInternationalPhone(phone, dashboard.phoneCountry ?? "SA")) {
+      setFormError("أدخل رقم جوال محليًا لدولة الحساب أو مع مفتاح الدولة مرتبطًا بواتساب");
+      return;
+    }
+    mutationPendingRef.current = true;
+    setPendingId("create");
+    setMessage("");
+    setFormError("");
+    try {
+      const result = await updateCashierDetailsAction({ cashierId: editingId, fullName: fullName.trim(), phone: phone.trim(), employeeNumber: employeeNumber.trim() });
+      if (!result.ok) { setFormError(result.message); return; }
+      setDashboard((current) => ({ ...current, cashiers: current.cashiers.map((cashier) =>
+        cashier.id === editingId ? { ...cashier, ...result.cashier } : cashier) }));
+      setIsAdding(false);
+      setMessage(result.phoneChanged
+        ? "تم حفظ بيانات الموظف يدخل الآن برقمه الجديد ورمز التحقق الذي يصله على واتساب"
+        : "تم حفظ بيانات الموظف");
+    } catch {
+      setFormError("تعذر حفظ بيانات الموظف حاول مجددًا");
+    } finally { mutationPendingRef.current = false; setPendingId(null); }
   }
 
   async function savePermissions() {
@@ -148,6 +194,7 @@ export function OperationalCashierPageClient({
     [dashboard.cashiers],
   );
   const ready = activeCount > 0 || dashboard.canOpenAsOwner;
+  const detailsMode = Boolean(editingId) && editMode === "details";
 
   async function copyLoginLink() {
     try {
@@ -277,7 +324,7 @@ export function OperationalCashierPageClient({
             </button>
           </div>
         </div>
-        <div className={styles.teamGuide}><p><strong>تعديل الصلاحيات</strong> يحدد مهام الموظف ومحطته ويحتاج بعدها لتسجيل الدخول مجددًا</p><p><strong>التعطيل والتفعيل</strong> يوقف استخدام حساب الموظف أو يعيده مع الاحتفاظ ببياناته</p></div>
+        <div className={styles.teamGuide}><p><strong>تعديل البيانات</strong> يغيّر اسم الموظف وجواله ورقمه الوظيفي وعند تغيير الجوال يدخل برقمه الجديد</p><p><strong>تعديل الصلاحيات</strong> يحدد مهام الموظف ومحطته ويحتاج بعدها لتسجيل الدخول مجددًا</p><p><strong>التعطيل والتفعيل</strong> يوقف استخدام حساب الموظف أو يعيده مع الاحتفاظ ببياناته</p></div>
 
         <div className="hidden overflow-x-auto md:block">
           <table className="w-full min-w-[760px] text-right text-sm">
@@ -297,9 +344,9 @@ export function OperationalCashierPageClient({
                   <td className="p-3"><span className={`rounded-full px-3 py-1 text-xs ${cashier.active ? "bg-emerald-50 text-emerald-700" : "bg-stone-100 text-stone-600"}`}>{cashier.active ? "نشط" : "معطل"}</span></td>
                   <td className="p-3 text-xs text-[#806A5E]">{formatDate(cashier.lastLoginAt)}</td>
                   <td className="p-3">
-                    {cashier.ownerUserId ? <span className="text-xs text-[#806A5E]">مرتبط بحساب المالك</span> : <button type="button" disabled={pendingId !== null} onClick={() => void toggleCashier(cashier.id, !cashier.active)} className="min-h-11 rounded-xl bg-[#F8F4EF] px-3 py-2 text-xs font-black text-[#6B3A25] disabled:opacity-50">
+                    {cashier.ownerUserId ? <span className="text-xs text-[#806A5E]">مرتبط بحساب المالك</span> : <div className="flex flex-col gap-2"><button type="button" disabled={pendingId !== null} onClick={() => openDetails(cashier)} className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E8DED5] px-3 py-2 text-xs font-black text-[#311912] disabled:opacity-50"><Pencil aria-hidden="true" className="h-4 w-4" />تعديل البيانات</button><button type="button" disabled={pendingId !== null} onClick={() => void toggleCashier(cashier.id, !cashier.active)} className="min-h-11 rounded-xl bg-[#F8F4EF] px-3 py-2 text-xs font-black text-[#6B3A25] disabled:opacity-50">
                       {pendingId === cashier.id ? "جارٍ الحفظ" : cashier.active ? "تعطيل" : "تفعيل"}
-                    </button>}
+                    </button></div>}
                   </td>
                 </tr>
               ))}
@@ -314,7 +361,7 @@ export function OperationalCashierPageClient({
                 <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-black ${cashier.active ? "bg-emerald-50 text-emerald-700" : "bg-stone-200 text-stone-600"}`}>{cashier.active ? "نشط" : "معطل"}</span>
               </div>
               <p className="mt-3 text-sm font-bold">{cashier.canUsePager ? cashier.canUseLoyalty ? "ولاء وبيجر" : "بيجر فقط" : "ولاء فقط"} {cashier.pagerStation ? `— ${cashier.pagerStation}` : ""}</p>
-              {!cashier.ownerUserId ? <button type="button" disabled={pendingId !== null} onClick={() => openPermissions(cashier)} className="mt-2 min-h-11 rounded-xl bg-white px-4 text-sm font-bold disabled:opacity-50">تعديل الصلاحيات والمحطة</button> : null}
+              {!cashier.ownerUserId ? <div className="mt-2 flex flex-wrap gap-2"><button type="button" disabled={pendingId !== null} onClick={() => openDetails(cashier)} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-white px-4 text-sm font-bold disabled:opacity-50"><Pencil aria-hidden="true" className="h-4 w-4" />تعديل البيانات</button><button type="button" disabled={pendingId !== null} onClick={() => openPermissions(cashier)} className="min-h-11 rounded-xl bg-white px-4 text-sm font-bold disabled:opacity-50">تعديل الصلاحيات والمحطة</button></div> : null}
               <p className="mt-3 text-xs font-bold text-[#806A5E]">الرقم الوظيفي: {cashier.employeeNumber || "—"}</p>
               <p className="mt-1 text-xs font-bold text-[#806A5E]">الجوال: <bdi dir="ltr">{cashier.phone || "—"}</bdi></p>
               <p className="mt-1 text-xs font-bold text-[#806A5E]">آخر دخول: {formatDate(cashier.lastLoginAt)}</p>
@@ -355,22 +402,24 @@ export function OperationalCashierPageClient({
           onCancel={(event) => { event.preventDefault(); closeAddDialog(); }}
           className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%_-_2rem)] max-w-lg overflow-y-auto overscroll-contain rounded-[2rem] border-0 bg-white p-5 text-[#311912] shadow-2xl backdrop:bg-black/40 sm:p-7"
         >
-          <div className="flex items-center justify-between gap-3"><h2 id="cashier-dialog-title" className="text-xl font-black">{editingId ? `صلاحيات ${fullName}` : "إضافة موظف تشغيل"}</h2><button type="button" onClick={closeAddDialog} disabled={pendingId === "create"} className="grid min-h-11 min-w-11 place-items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3A25] disabled:opacity-50" aria-label="إغلاق"><X aria-hidden="true" className="h-5 w-5" /></button></div>
-          <p id="cashier-dialog-description" className="mt-2 text-sm font-bold leading-6 text-[#806A5E]">{editingId ? "اختر مهام الموظف ومحطة الاستدعاء ستنتهي جلساته الحالية عند حفظ التغييرات" : "أضف اسم الموظف ورقم واتساب وصلاحياته يدخل برمز تحقق يصله على جواله"}</p>
-          <form onSubmit={(event) => { event.preventDefault(); void (editingId ? savePermissions() : createCashier()); }}>
+          <div className="flex items-center justify-between gap-3"><h2 id="cashier-dialog-title" className="text-xl font-black">{detailsMode ? `تعديل بيانات ${editingName}` : editingId ? `صلاحيات ${editingName}` : "إضافة موظف تشغيل"}</h2><button type="button" onClick={closeAddDialog} disabled={pendingId === "create"} className="grid min-h-11 min-w-11 place-items-center rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3A25] disabled:opacity-50" aria-label="إغلاق"><X aria-hidden="true" className="h-5 w-5" /></button></div>
+          <p id="cashier-dialog-description" className="mt-2 text-sm font-bold leading-6 text-[#806A5E]">{detailsMode ? "عدّل اسم الموظف وجواله ورقمه الوظيفي وعند تغيير الجوال تنتهي جلساته الحالية ويدخل برقمه الجديد" : editingId ? "اختر مهام الموظف ومحطة الاستدعاء ستنتهي جلساته الحالية عند حفظ التغييرات" : "أضف اسم الموظف ورقم واتساب وصلاحياته يدخل برمز تحقق يصله على جواله"}</p>
+          <form onSubmit={(event) => { event.preventDefault(); void (detailsMode ? saveDetails() : editingId ? savePermissions() : createCashier()); }}>
             {formError ? <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm font-bold text-red-800">{formError}</p> : null}
             <fieldset disabled={pendingId === "create"} className="mt-5 space-y-4 disabled:opacity-60">
-              {!editingId ? <>
+              {!editingId || detailsMode ? <>
               <label className="block text-sm font-black">الاسم<input required minLength={2} maxLength={80} value={fullName} onChange={(event) => setFullName(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 outline-none focus:border-[#6B3A25] focus:ring-2 focus:ring-[#6B3A25]/25" autoComplete="name" /></label>
-              <label className="block text-sm font-black">جوال الموظف المرتبط بواتساب<input required type="tel" inputMode="tel" dir="ltr" maxLength={30} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder={getBrandCountry(dashboard.phoneCountry ?? "SA").placeholder} aria-describedby="cashier-phone-help" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 outline-none focus:border-[#6B3A25] focus:ring-2 focus:ring-[#6B3A25]/25" autoComplete="tel" /><span id="cashier-phone-help" className="mt-1 block text-xs font-bold text-[#806A5E]" role="status">{inferEnteredPhoneCountry(phone, dashboard.phoneCountry ?? "SA") ? `دولة الرقم ${getBrandCountry(inferEnteredPhoneCountry(phone, dashboard.phoneCountry ?? "SA")!).name}` : `الرقم المحلي يتبع ${getBrandCountry(dashboard.phoneCountry ?? "SA").name} ويمكنك إدخال رقم دولي مع مفتاحه`}</span></label>
+              <label className="block text-sm font-black">جوال الموظف المرتبط بواتساب<input required={!detailsMode || phoneRequired} type="tel" inputMode="tel" dir="ltr" maxLength={30} value={phone} onChange={(event) => setPhone(event.target.value)} placeholder={getBrandCountry(dashboard.phoneCountry ?? "SA").placeholder} aria-describedby="cashier-phone-help" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 outline-none focus:border-[#6B3A25] focus:ring-2 focus:ring-[#6B3A25]/25" autoComplete="tel" /><span id="cashier-phone-help" className="mt-1 block text-xs font-bold text-[#806A5E]" role="status">{inferEnteredPhoneCountry(phone, dashboard.phoneCountry ?? "SA") ? `دولة الرقم ${getBrandCountry(inferEnteredPhoneCountry(phone, dashboard.phoneCountry ?? "SA")!).name}` : `الرقم المحلي يتبع ${getBrandCountry(dashboard.phoneCountry ?? "SA").name} ويمكنك إدخال رقم دولي مع مفتاحه`}</span></label>
               <label className="block text-sm font-black">الرقم الوظيفي <span className="text-[#806A5E]">(اختياري)</span><input maxLength={40} value={employeeNumber} onChange={(event) => setEmployeeNumber(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 outline-none focus:border-[#6B3A25] focus:ring-2 focus:ring-[#6B3A25]/25" /></label>
               </> : null}
+              {!detailsMode ? <>
               <label className="block text-sm font-black">صلاحيات الموظف<select value={permission} onChange={(event) => setPermission(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] bg-white px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]">
                 <option value="loyalty">الولاء والمكافآت فقط</option><option value="pager">استدعاء الطلبات فقط</option><option value="both">الولاء والمكافآت واستدعاء الطلبات</option>
               </select><span className={styles.fieldHint}>{permission === "loyalty" ? "يقرأ بطاقات العملاء ويسجل الأختام ويصرف المكافآت" : permission === "pager" ? "يشغّل استدعاء الطلبات من دون صلاحية الولاء" : "يجمع بين تشغيل الولاء والمكافآت واستدعاء الطلبات"}</span></label>
               <label className="block text-sm font-black">محطة الاستدعاء <span className="text-[#806A5E]">اختياري</span><input value={station} maxLength={80} onChange={(event) => setStation(event.target.value)} placeholder="الكاشير أو البار أو المطعم الداخلي" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]" /></label>
+              </> : null}
             </fieldset>
-            <button type="submit" disabled={pendingId === "create"} className="mt-6 min-h-12 w-full rounded-2xl bg-[#6B3A25] px-4 font-black text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3A25] disabled:opacity-60">{pendingId === "create" ? "جارٍ الحفظ" : editingId ? "حفظ الصلاحيات" : "إنشاء الحساب وإرسال رابط الدخول"}</button>
+            <button type="submit" disabled={pendingId === "create"} className="mt-6 min-h-12 w-full rounded-2xl bg-[#6B3A25] px-4 font-black text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3A25] disabled:opacity-60">{pendingId === "create" ? "جارٍ الحفظ" : detailsMode ? "حفظ البيانات" : editingId ? "حفظ الصلاحيات" : "إنشاء الحساب وإرسال رابط الدخول"}</button>
           </form>
         </dialog>
       ) : null}
