@@ -92,7 +92,7 @@ export async function runBrandWhatsAppAction(raw: unknown): Promise<BrandWhatsAp
 }
 
 /** Internal routing only: the caller supplies a cafe ID derived from a persisted customer operation. */
-export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null | undefined, refreshLocoPairing = false): Promise<(GreenApiMarketingCredentials & { expectedPhone: string; generation: string }) | null> {
+export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null | undefined, refreshLocoPairing = false, purpose?: "card_link"): Promise<(GreenApiMarketingCredentials & { expectedPhone: string; generation: string }) | null> {
   if (!cafeId || !supportsBrandWhatsAppConnection(cafeId)) return null;
   try {
     const db = createAdminClient();
@@ -100,11 +100,12 @@ export async function getBrandCustomerWhatsAppCredentials(cafeId: string | null 
     if (error || !cafe || !["active", "published"].includes(cafe.status)) return null;
     let row = await readMarketingConnection({ db, cafeId });
     // Pairing can finish on the phone after the owner closes the QR screen.
-    if ((cafeId === MERAM_CAFE_ID || (cafeId === LOCO_CAFE_ID && refreshLocoPairing)) && row?.status === "pairing" && row.transactional_requested_at && row.encrypted_credentials) {
+    const refresh = purpose === "card_link" || cafeId === MERAM_CAFE_ID || (cafeId === LOCO_CAFE_ID && refreshLocoPairing);
+    if (refresh && row?.status === "pairing" && (purpose === "card_link" || row.transactional_requested_at) && row.encrypted_credentials) {
       if (await refreshMarketingConnection({ db, cafeId }, row) !== "authorized") return null;
       row = await readMarketingConnection({ db, cafeId });
     }
-    if (!row?.transactional_requested_at || row.status !== "connected" || !canonicalBrandMobile.test(row.requested_phone)
+    if (!row || (purpose !== "card_link" && !row.transactional_requested_at) || row.status !== "connected" || !canonicalBrandMobile.test(row.requested_phone)
       || row.requested_phone !== row.verified_phone || !row.instance_id || !row.encrypted_credentials) return null;
     return { ...marketingConnectionCredentials(row), expectedPhone: row.requested_phone, generation: row.generation };
   } catch { return null; }

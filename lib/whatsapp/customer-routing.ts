@@ -21,9 +21,9 @@ export async function selectBrandLoyaltySender(cafeId: string): Promise<GreenApi
   return selectVerifiedBrandWhatsAppSender(cafeId);
 }
 
-export async function selectVerifiedBrandWhatsAppSender(cafeId: string): Promise<GreenApiCustomerSender | null> {
+export async function selectVerifiedBrandWhatsAppSender(cafeId: string, purpose?: "card_link") {
   try {
-    const linked = await getBrandCustomerWhatsAppCredentials(cafeId);
+    const linked = await getBrandCustomerWhatsAppCredentials(cafeId, false, purpose);
     if (linked && (await getGreenApiMarketingAccount(linked)).phone === linked.expectedPhone) return linked;
   } catch { /* The optional connection can fall back before any submission. */ }
   return null;

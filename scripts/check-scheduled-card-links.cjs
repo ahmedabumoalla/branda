@@ -16,13 +16,14 @@ function load(file, mocks, clock) {
 async function verify() {
   let instant, ready = true, reservation = "ready", crossBoundary, wallet, cancelled = false, job, failPost = false;
   const sent = [], finished = [], lanes = [];
-  let lastRewardSource;
+  let lastRewardSource, policyError = false;
+  const linkedBrands = new Set(["linked"]);
   let linked = null, refused = false, platformSelections = 0;
   class Clock extends Date { constructor() { super(instant); } }
   const routing = load("lib/whatsapp/scheduled-card-link.ts", {
     "@/lib/whatsapp/brand-connection-types": { FAWASEL_CAFE_ID: "fawasel", LOCO_CAFE_ID: "loco" },
-    "@/lib/whatsapp/customer-routing": { selectLocoLoyaltySender: async (id, refresh) => {
-      assert.equal(id, "loco"); assert.equal(refresh, true); return linked;
+    "@/lib/whatsapp/customer-routing": { selectVerifiedBrandWhatsAppSender: async (id, purpose) => {
+      assert.ok(id === "loco" || linkedBrands.has(id)); assert.equal(purpose, "card_link"); return linked;
     } },
     "@/lib/whatsapp/notification-sender": { NOTIFICATION_SENDER_PHONE: "notifications-phone", selectNotificationSender: async () => { platformSelections++; return ready ? "notifications" : null; } },
     "@/lib/whatsapp/green-api": { fawaselRewardNotice: "مبروك، جمعت مكافأة ولاء من فواصل", isGreenApiBackupOnly: () => false, isGreenApiPlatformSender: sender => ["primary", "standby"].includes(sender.idInstance), getGreenApiCustomerPlatformSenders: () => { platformSelections++; return { primary: "primary", backup: "invalid" }; },
@@ -32,6 +33,7 @@ async function verify() {
   const admin = { rpc: async (name, args) => {
     if (name === "claim_stamp_card_link_v5") { const data = job; job = null; return { data }; }
     if (name === "finish_stamp_card_link_v2") { finished.push(args); return { data: true }; }
+    if (name === "card_links_require_private_sender") return policyError ? {error: true} : {data: linkedBrands.has(args.p_cafe)};
     assert.equal(name, "reserve_scheduled_card_link");
     if (args.p_source.startsWith("fawasel_reward")) assert.equal(args.p_source, lastRewardSource);
     lanes.push(args.p_lane);
@@ -39,7 +41,7 @@ async function verify() {
     if (crossBoundary) instant = crossBoundary;
     return { data: reservation };
   }};
-  const dispatch = () => routing.dispatchScheduledCardLink(admin, "hospital", "job", "lease", { phone: "fixture", message: "fixture" });
+  const dispatch = () => routing.dispatchScheduledCardLink(admin, "hospital", "job", "lease", { phone: "fixture", message: "fixture" }, "brand");
   for (const [utc, lane] of [["20:59:59", "notifications"], ["21:00:00", "primary"], ["08:59:59", "primary"], ["09:00:00", "notifications"]]) {
     instant = "2026-11-29T" + utc + "Z";
     assert.equal(routing.cardLinkSenderAt(new Date(instant)), lane);
@@ -90,7 +92,7 @@ async function verify() {
   for (const hour of ["05","18"]) {
     instant="2026-11-29T"+hour+":00:00Z"; job={...locoJob,rewardEarned:hour==="18"};
     await worker.dispatchStampCardLinks();
-    assert.equal(sent.at(-1).sender,own); assert.equal(lanes.at(-1),"loco:v2");
+    assert.equal(sent.at(-1).sender,own); assert.equal(lanes.at(-1),"brand:v2:test-phone");
   }
   reservation="wait"; job=locoJob; await worker.dispatchStampCardLinks();
   assert.equal(sent.length,9); assert.equal(finished.at(-1).p_status,"deferred");
@@ -101,6 +103,22 @@ async function verify() {
   assert.equal(platformSelections,initialPlatformSelections);
 
   failPost = false;
+  const beforeLinked = sent.length;
+  for (const source of ["stamp","pos","hospital"]) {
+    linked = null;
+    const deliver = () => routing.dispatchScheduledCardLink(admin, source, "job", "lease", {phone:"fixture",message:"fixture"}, "linked");
+    assert.equal((await deliver()).status,"deferred");
+    linked = {...own,expectedPhone:"966508333556"};
+    assert.equal((await deliver()).status,"deferred");
+    linked = own;
+    assert.equal((await deliver()).status,"queued");
+    assert.equal(sent.at(-1).sender,own);
+  }
+  assert.equal(platformSelections,initialPlatformSelections);
+  policyError = true;
+  assert.equal((await dispatch()).status,"deferred");
+  assert.equal(sent.length,beforeLinked+3);
+  policyError = false;
   const fawasel = { ...base, cafeId: "fawasel", rewardEarned: true };
   const before = sent.length;
   for (const [flag, saved, status] of [[false, false, "skipped"], [true,true,"skipped"], [true,"error","deferred"]]) {

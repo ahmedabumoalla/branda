@@ -55,6 +55,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 ## WhatsApp numbers
 
 - Fawasel WhatsApp 2026-11-29: automatic loyalty messages are reward-only, for a newly earned available reward on a card the customer has not downloaded or saved. No automatic card links, including receipt links. No historical reward backfill.
+- Verified brand WhatsApp senders 2026-11-29: all brands with a linked number use their own verified connection for automatic loyalty cards, including after temporary outages. No Branda sender fallback. Unlinked brands retain the existing sender schedule.
 - LOCO exception 2026-11-29: send customer loyalty card links exclusively from LOCO’s verified linked sender at all hours. If unavailable, defer within the existing job lifetime. The global interval still applies.
 - 2026-11-29: Automated customer loyalty card links for every brand use one database-backed five-minute minimum interval. Use Branda primary from midnight to noon in Asia/Riyadh and Branda notifications from noon to midnight. Ask for a 1–5 service rating by WhatsApp reply. This supersedes the older card-link restrictions below. Keep unrelated WhatsApp flows independent.
 

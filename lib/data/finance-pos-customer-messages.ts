@@ -1,12 +1,12 @@
 import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import "server-only";
 import { brandAllowsNewWork } from '@/lib/data/account-cancellation';
-import { FAWASEL_CAFE_ID, LOCO_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
+import { FAWASEL_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { isGreenApiFinanceReceiptConfigured, sendGreenApiFinanceReceipt } from "@/lib/whatsapp/green-api";
-import { dispatchScheduledCardLink, serviceRatingQuestion } from "@/lib/whatsapp/scheduled-card-link";
+import { cardLinksRequirePrivateSender, dispatchScheduledCardLink, serviceRatingQuestion } from "@/lib/whatsapp/scheduled-card-link";
 import { syncWalletCardByCode } from "@/lib/wallet";
 import { financeCustomerReceiptSchema } from "@/lib/finance/customer-receipt";
 import { createFinanceCustomerReceiptPdf } from "./finance-customer-receipt";
@@ -80,9 +80,11 @@ export async function dispatchFinancePosCustomerMessages(cafeId?: string) {
           errorCode = 'brand_archived_before_dispatch';
           if(parsed.data.cardCode)walletCodes.delete(parsed.data.cardCode);
         } else try {
+          const omitReceiptLink = pdf && parsed.data.includeCardLink !== false && parsed.data.loyaltyStatus !== "unavailable" &&
+            (jobCafeId === FAWASEL_CAFE_ID || await cardLinksRequirePrivateSender(client, jobCafeId) !== false);
           const result = parsed.data.invoiceEnabled === false
             ? await dispatchScheduledCardLink(client, "pos", parsed.data.id, parsed.data.leaseToken, { phone: parsed.data.phone, message: financePosCustomerMessage(parsed.data) }, jobCafeId)
-            : await sendGreenApiFinanceReceipt({ phone: parsed.data.phone, message: financePosCustomerMessage(jobCafeId === LOCO_CAFE_ID || jobCafeId === FAWASEL_CAFE_ID ? { ...parsed.data, includeCardLink: false } : parsed.data), pdf: pdf!, invoiceNumber: parsed.data.receipt.number }, jobCafeId);
+            : await sendGreenApiFinanceReceipt({ phone: parsed.data.phone, message: financePosCustomerMessage(omitReceiptLink ? { ...parsed.data, includeCardLink: false } : parsed.data), pdf: pdf!, invoiceNumber: parsed.data.receipt.number }, jobCafeId);
           if (result.status === "deferred" || result.status === "skipped") {
             const { data: settled, error } = await client.rpc("settle_unsent_pos_card_link", {
               p_id: parsed.data.id, p_token: parsed.data.leaseToken, p_retry: result.status === "deferred",

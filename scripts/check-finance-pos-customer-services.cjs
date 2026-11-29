@@ -91,7 +91,7 @@ const lease = '33333333-3333-4333-8333-333333333333';
   let pdfFailure=false,pdfFailuresRemaining=0,pdfCalls=0; const pdf=new TextEncoder().encode('%PDF-test');
   const job = { receipt, id, leaseToken: lease, phone, brandName: 'Brand', slug: 'brand', invoiceNumber: 19, loyaltyStatus: 'stamped', cardCode: 'PRIVATE_CARD_CODE' };
   let jobs = [job];
-  const worker = load('lib/data/finance-pos-customer-messages.ts', { '@/lib/whatsapp/scheduled-card-link': {}, '@/lib/finance/customer-receipt':load('lib/finance/customer-receipt.ts'), './finance-customer-receipt':{createFinanceCustomerReceiptPdf:async input=>{assert.deepEqual(input,receipt);pdfCalls++;if(pdfFailure||pdfFailuresRemaining-->0)throw Error('PDF unavailable');return pdf;}}, '@/lib/wallet': { syncWalletCardByCode: async code => { deliveryOrder.push('wallet'); walletCalls.push(code); if (walletFailure) throw Error('wallet unavailable'); } }, '@/lib/supabase/admin': { createAdminClient: () => ({ rpc: async (name, args) => { workerCalls.push({ name, args }); if (name.includes('_claim_')) return { data: jobs, error: null }; deliveryOrder.push('finish'); if (finishThrows) throw Error('persist failed'); return { data: true, error: null }; } }) }, '@/lib/whatsapp/green-api': { isGreenApiFinanceReceiptConfigured: () => configured, sendGreenApiFinanceReceipt: async input => { deliveryOrder.push('send'); sent.push(input); if (providerStatus === 'throw') throw Error('timeout'); return { status: providerStatus, ...(providerStatus === 'queued' ? { providerMessageId: 'provider-id' } : {}) }; } } });
+  const worker = load('lib/data/finance-pos-customer-messages.ts', { '@/lib/whatsapp/scheduled-card-link': {cardLinksRequirePrivateSender: async (_client,cafeId)=>cafeId!==id}, '@/lib/finance/customer-receipt':load('lib/finance/customer-receipt.ts'), './finance-customer-receipt':{createFinanceCustomerReceiptPdf:async input=>{assert.deepEqual(input,receipt);pdfCalls++;if(pdfFailure||pdfFailuresRemaining-->0)throw Error('PDF unavailable');return pdf;}}, '@/lib/wallet': { syncWalletCardByCode: async code => { deliveryOrder.push('wallet'); walletCalls.push(code); if (walletFailure) throw Error('wallet unavailable'); } }, '@/lib/supabase/admin': { createAdminClient: () => ({ rpc: async (name, args) => { workerCalls.push({ name, args }); if (name.includes('_claim_')) return { data: jobs, error: null }; deliveryOrder.push('finish'); if (finishThrows) throw Error('persist failed'); return { data: true, error: null }; } }) }, '@/lib/whatsapp/green-api': { isGreenApiFinanceReceiptConfigured: () => configured, sendGreenApiFinanceReceipt: async input => { deliveryOrder.push('send'); sent.push(input); if (providerStatus === 'throw') throw Error('timeout'); return { status: providerStatus, ...(providerStatus === 'queued' ? { providerMessageId: 'provider-id' } : {}) }; } } });
   configured = false; assert.equal((await worker.dispatchFinancePosCustomerMessages(id)).claimed, 0); assert.equal(workerCalls.length, 0); configured = true;
   const result = await worker.dispatchFinancePosCustomerMessages(id); assert.equal(result.queued, 1); assert.equal(sent.length, 1);
   assert.equal(sent[0].pdf,pdf); assert.equal(sent[0].invoiceNumber,19); assert(sent[0].message.includes('نسخة فاتورتك مرفقة'));
@@ -127,6 +127,10 @@ const lease = '33333333-3333-4333-8333-333333333333';
   assert.equal(sent.length,beforeFawaselReceipt+1);
   assert.equal(sent.at(-1).pdf,pdf);
   assert(!sent.at(-1).message.includes('/loyalty/'), 'Fawasel invoice has no card link');
+
+  await worker.dispatchFinancePosCustomerMessages(orderId);
+  assert.equal(sent.at(-1).pdf,pdf);
+  assert(!sent.at(-1).message.includes('/loyalty/'), 'Linked brand receipt cannot carry a card on a shared sender');
 
   let saleError = null, customerDispatches = 0, financeRpcCalls = [], deferred = [], businessCategory = 'cafes';
   const finance = load('lib/data/brand-finance.ts', {

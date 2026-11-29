@@ -12,21 +12,30 @@ export function cardLinkSenderAt(time: Date) {
 }
 
 type Outcome = { status: "queued" | "unknown" | "rejected" | "deferred" | "skipped"; providerMessageId?: string };
+export async function cardLinksRequirePrivateSender(admin: ReturnType<typeof createAdminClient>, cafeId: string) {
+  if (cafeId === LOCO_CAFE_ID) return true;
+  try {
+    const { data, error } = await admin.rpc("card_links_require_private_sender", { p_cafe: cafeId });
+    return !error && typeof data === "boolean" ? data : null;
+  } catch { return null; }
+}
+
 export async function dispatchScheduledCardLink(admin: ReturnType<typeof createAdminClient>, source: "stamp" | "hospital" | "pos" | "fawasel_reward" | "fawasel_reward_google_checked",
-  id: string, token: string, input: { phone: string; message: string }, cafeId?: string): Promise<Outcome> {
+  id: string, token: string, input: { phone: string; message: string }, cafeId: string): Promise<Outcome> {
   if (process.env.BRANDA_PLATFORM_CARD_LINKS !== "on" || isGreenApiBackupOnly()) return { status: "deferred" };
   const rewardOnly = source === "fawasel_reward" || source === "fawasel_reward_google_checked";
   if ((cafeId === FAWASEL_CAFE_ID) !== rewardOnly) return { status: "skipped" };
-  const privateOnly = cafeId === LOCO_CAFE_ID;
+  const privateOnly = await cardLinksRequirePrivateSender(admin, cafeId);
+  if (privateOnly === null) return { status: "deferred" };
   let lane: string;
   let sender;
   if (privateOnly) {
-    const { selectLocoLoyaltySender } = await import("@/lib/whatsapp/customer-routing");
-    const linked = await selectLocoLoyaltySender(cafeId, true);
+    const { selectVerifiedBrandWhatsAppSender } = await import("@/lib/whatsapp/customer-routing");
+    const linked = await selectVerifiedBrandWhatsAppSender(cafeId, "card_link");
     if (!linked || isGreenApiPlatformSender(linked) || linked.expectedPhone === NOTIFICATION_SENDER_PHONE ||
-        linked.expectedPhone === "966508424401") return { status: "deferred" };
+        linked.expectedPhone === "966508424401" || linked.expectedPhone === "966508333556") return { status: "deferred" };
     sender = linked;
-    lane = `loco:${linked.generation}`;
+    lane = `brand:${linked.generation}:${linked.expectedPhone}`;
   } else {
     lane = cardLinkSenderAt(new Date());
     sender = lane === "primary" ? getGreenApiCustomerPlatformSenders().primary : await selectNotificationSender();

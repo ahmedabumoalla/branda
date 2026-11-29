@@ -73,7 +73,8 @@ export async function runHospitalCustomerMessages(cafeId?: string) {
       message = hospitalCustomerMessage(row);
     } catch { await finish("not_sent"); continue; }
     if (row.kind === "loyalty_card") {
-      const result = await dispatchScheduledCardLink(client, "hospital", identity.id, identity.lease_token, { phone: row.phone, message });
+      if (!row.cafeId) { await finish("skipped"); continue; }
+      const result = await dispatchScheduledCardLink(client, "hospital", identity.id, identity.lease_token, { phone: row.phone, message }, row.cafeId);
       await finish(result.status === "deferred" ? "not_sent" : result.status, result.providerMessageId);
       continue;
     }
