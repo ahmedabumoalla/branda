@@ -19,6 +19,7 @@ import { DashboardPageShell } from "@/components/ui/design-system";
 import { OfferCard } from "@/components/offers/offer-card";
 import { ProductImage } from "@/components/cafe/product-image";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type {
   CafeOffer,
   OfferPlacement,
@@ -82,6 +83,7 @@ export function OffersPageClient({
   configError,
   rastSpotlight = false,
 }: Props) {
+  const formatSar = useBrandMoney();
   const [offers, setOffers] = useState(initialOffers);
   const [draft, setDraft] = useState<CafeOffer>(() => initialOffers[0] ?? emptyOffer());
   const [query, setQuery] = useState("");

@@ -26,6 +26,7 @@ import {
   StatPill,
 } from "@/components/ui/design-system";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import {
   exportRowsToExcel,
   exportRowsToPdf,
@@ -66,6 +67,7 @@ type Props = {
 };
 
 export function OrdersPageClient({ initialOrders, businessCategory, configError }: Props) {
+  const formatSar = useBrandMoney();
   const copy = getBusinessCopy(businessCategory);
   const isEvents = copy.kind === "events";
   const ordersTitle = isEvents ? "طلبات شراء التذاكر" : "طلبات الاستلام";

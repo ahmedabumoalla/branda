@@ -15,6 +15,7 @@ import { publicFeatureAllows } from "@/lib/platform/public-feature-access";
 import { resolveProductCategoryLabel } from "@/lib/cafe/menu-category-utils";
 import { getCustomerSession, type BarndaksaCustomerSession } from "@/lib/customer/session";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import { isPromoActive, productFinalPrice, promoBadgeText, type MenuProduct } from "@/lib/mock/menu";
 import { trackCafeVisitAction } from "@/app/actions/platform-upgrade";
 
@@ -31,6 +32,7 @@ function CafeHomeProductCard({
   product: MenuProduct;
   previewThemeId?: string | null;
 }) {
+  const formatSar = useBrandMoney();
   const promoOn = product.promo ? isPromoActive(product.promo) : false;
   const finalPrice = productFinalPrice(product.price, product.promo);
   const hasDiscount = promoOn && finalPrice < product.price;

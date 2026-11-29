@@ -3,6 +3,7 @@
 import { ShoppingBag, Users } from "lucide-react";
 import { BentoCard, BentoGrid, DashboardPageShell, StatPill } from "@/components/ui/design-system";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type { CustomerProfile } from "@/lib/mock/customer-activity";
 import type { CustomerOrder } from "@/lib/mock/customer-activity";
 
@@ -13,6 +14,7 @@ type Props = {
 };
 
 export function CustomersPageClient({ initialCustomers, initialOrders, configError }: Props) {
+  const formatSar = useBrandMoney();
   return (
     <DashboardPageShell title="العملاء" subtitle="سجل العملاء وملخص طلباتهم">
       {configError ? <BentoCard variant="white" className="mb-6">{configError}</BentoCard> : null}

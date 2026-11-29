@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowLeft, CalendarDays } from "lucide-react";
 import { useLocalAssetUrl } from "@/lib/cafe/use-local-asset-url";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type { CafeOffer } from "@/lib/mock/offers";
 
 type Props = {
@@ -21,6 +22,7 @@ function formatDate(value?: string) {
 }
 
 export function OfferCard({ offer, href, featured = false, className = "" }: Props) {
+  const formatSar = useBrandMoney();
   const assetPath = offer.cardStoragePath || offer.bannerAssetId;
   const imageUrl = useLocalAssetUrl(
     assetPath,

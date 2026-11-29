@@ -12,6 +12,7 @@ import {
   Utensils,
 } from "lucide-react";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import {
   promoBadgeText,
   productFinalPrice,
@@ -83,6 +84,7 @@ function EventDetails({
 }
 
 export function ProductDetailClient({ slug, id, initialProduct }: Props) {
+  const formatSar = useBrandMoney();
   const {
     theme,
     settings,

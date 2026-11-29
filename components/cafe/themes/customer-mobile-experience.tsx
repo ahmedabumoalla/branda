@@ -28,6 +28,7 @@ import { LocalAssetImage } from "@/components/ui/local-asset-image";
 import { SharedLoyaltyCard } from "@/components/loyalty/shared-loyalty-card";
 import { BrandaLogo } from "@/components/ui/branda-logo";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type { LoyaltyCardDesign, LoyaltyTextElementId } from "@/lib/loyalty/types";
 import {
   isPromoActive,
@@ -343,6 +344,7 @@ export function ProductPosterCard({
   href: string;
   compact?: boolean;
 }) {
+  const formatSar = useBrandMoney();
   const promoOn = product.promo ? isPromoActive(product.promo) : false;
   const finalPrice = productFinalPrice(product.price, product.promo);
   const hasDiscount = promoOn && finalPrice < product.price;

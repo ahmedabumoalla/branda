@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, type ReactNode } from "react";
 import { ARAB_ACCOUNT_CURRENCIES, currencyText, type AccountCurrency } from "@/lib/currency/account-currency";
+import { formatSar } from "@/lib/format";
 
 const BrandCurrencyContext = createContext<AccountCurrency>(ARAB_ACCOUNT_CURRENCIES.SA);
 
@@ -24,4 +25,10 @@ export function CurrencyText({ children }: { children: string }) {
 export function useCurrencyText() {
   const currency = useContext(BrandCurrencyContext);
   return useCallback((text: string) => currencyText(text, currency), [currency]);
+}
+
+/** formatSar for the brand on screen: the same number, followed by the brand's own currency. */
+export function useBrandMoney() {
+  const currency = useContext(BrandCurrencyContext);
+  return useCallback((value: number) => currencyText(formatSar(value), currency), [currency]);
 }

@@ -8,6 +8,7 @@ import {
   rejectExperienceRewardSubmissionAction,
 } from "@/app/actions/experience-rewards";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import { BarcodeCameraScanner } from "@/components/loyalty/barcode-camera-scanner";
 import { SecureQrCode } from "@/components/loyalty/secure-qr-code";
 import { parseBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
@@ -34,6 +35,7 @@ export function ExperienceRewardReviewsPageClient({
   products,
   configError,
 }: Props) {
+  const formatSar = useBrandMoney();
   const [submissions, setSubmissions] = useState(initialSubmissions);
   const [selected, setSelected] = useState<OwnerExperienceRewardSubmission | null>(
     initialSubmissions[0] ?? null

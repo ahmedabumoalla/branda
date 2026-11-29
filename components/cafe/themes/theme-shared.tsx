@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import { CafeFooter } from "@/components/cafe/cafe-footer";
 import { OfferBannerImage } from "@/components/cafe/offer-banner-image";
 import { ProductMediaDisplay } from "@/components/cafe/product-image";
@@ -154,6 +155,7 @@ export function ThemeProductCard({
   className = "",
   size = "compact",
 }: ProductCardProps) {
+  const formatSar = useBrandMoney();
   const productHref = getCafePath(slug, `product/${product.id}`, previewThemeId);
   const categoryLabel = resolveProductCategoryLabel(product);
   const promoOn = product.promo ? isPromoActive(product.promo) : false;

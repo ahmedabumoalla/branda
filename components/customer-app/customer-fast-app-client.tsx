@@ -25,6 +25,7 @@ import { SecureQrCode } from "@/components/loyalty/secure-qr-code";
 import { CafeLogo } from "@/components/cafe/cafe-logo";
 import { AppLoyaltyCard, BrandaMadeByMark } from "@/components/cafe/themes/customer-mobile-experience";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import { getCustomerLoginHref } from "@/lib/cafe/theme-links";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { isPromoActive, productFinalPrice, promoBadgeText, type MenuProduct } from "@/lib/mock/menu";
@@ -217,6 +218,7 @@ function InstallMiniButton({ slug }: { slug: string }) {
 }
 
 function ProductCard({ slug, product }: { slug: string; product: MenuProduct }) {
+  const formatSar = useBrandMoney();
   const image = firstImage(product);
   const promoOn = product.promo ? isPromoActive(product.promo) : false;
   const finalPrice = productFinalPrice(product.price, product.promo);

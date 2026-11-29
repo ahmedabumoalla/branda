@@ -43,6 +43,7 @@ import { getBusinessCopy } from "@/lib/platform/business-copy";
 import { resolveProductCategoryLabel } from "@/lib/cafe/menu-category-utils";
 import { getCustomerSession, type BarndaksaCustomerSession } from "@/lib/customer/session";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type { CafeOffer } from "@/lib/mock/offers";
 import type { ExperienceCampaign } from "@/lib/mock/experience-campaigns";
 import {
@@ -73,6 +74,7 @@ function ProductShowcaseCard({
   previewThemeId?: string | null;
   businessCategory?: string | null;
 }) {
+  const formatSar = useBrandMoney();
   const copy = getBusinessCopy(businessCategory);
   const isEvents = copy.kind === "events";
   const promoOn = product.promo ? isPromoActive(product.promo) : false;

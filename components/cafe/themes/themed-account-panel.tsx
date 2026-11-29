@@ -6,6 +6,7 @@ import { Bell, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Gift, Ima
 import { LocalAssetImage } from "@/components/ui/local-asset-image";
 import { BrandaLogo } from "@/components/ui/branda-logo";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type { BarndaksaCustomerSession } from "@/lib/customer/session";
 import type { CustomerInvoice, CustomerOrder, CustomerTransaction } from "@/lib/mock/customer-activity";
 import type { ThemeExperience } from "@/lib/cafe/theme-experience";
@@ -283,6 +284,7 @@ function makeNotifications({
 }
 
 function OrdersView({ orders, isEvents = false }: { orders: CustomerOrder[]; isEvents?: boolean }) {
+  const formatSar = useBrandMoney();
   if (!orders.length) {
     return (
       <Card className="mt-5 text-center">

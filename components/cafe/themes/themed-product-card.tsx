@@ -5,6 +5,7 @@ import { BadgeCheck, Clock, Coffee, Gift, ShoppingBag, Sparkles } from "lucide-r
 import { ProductMediaDisplay } from "@/components/cafe/product-image";
 import { resolveProductCategoryLabel } from "@/lib/cafe/menu-category-utils";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import { butcherPriceAtSale } from "@/lib/menu/butcher-products";
 import {
   isPromoActive,
@@ -27,6 +28,7 @@ export function getCollectionGridClass(_collection?: unknown) {
 }
 
 export function ThemedProductCard({ product, experience, href, showPoints = true }: Props) {
+  const formatSar = useBrandMoney();
   const { theme } = experience;
   const priceAtSale = butcherPriceAtSale(product);
   const promoOn = product.promo ? isPromoActive(product.promo) : false;

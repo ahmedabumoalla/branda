@@ -36,6 +36,7 @@ import {
   type CustomerTransaction,
 } from "@/lib/mock/customer-activity";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import {
   fetchCustomerExperienceRewardsAction,
   submitCustomerExperienceRewardProofAction,
@@ -939,6 +940,7 @@ function AccountAccessState({
 }
 
 function AccountPageInner() {
+  const formatSar = useBrandMoney();
   const router = useRouter();
   const params = useParams<{ slug: string }>();
   const slug = params.slug;

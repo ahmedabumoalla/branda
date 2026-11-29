@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Activity, ShoppingBag, TrendingUp, Users } from "lucide-react";
 import { BentoCard, BentoGrid, DashboardPageShell, StatPill } from "@/components/ui/design-system";
 import { formatSar } from "@/lib/format";
+import { useBrandMoney } from "@/components/currency/brand-currency";
 import type { CafeOrder } from "@/lib/mock/orders";
 import type { CustomerProfile } from "@/lib/mock/customer-activity";
 import type { VisitAnalytics } from "@/lib/data/platform-upgrade";
@@ -16,6 +17,7 @@ type Props = {
 };
 
 export function ReportsPageClient({ initialOrders, initialCustomers, visitAnalytics, configError }: Props) {
+  const formatSar = useBrandMoney();
   const completedOrders = useMemo(
     () => initialOrders.filter((order) => order.status === "مقبول"),
     [initialOrders],
