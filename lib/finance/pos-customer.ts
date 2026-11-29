@@ -1,4 +1,4 @@
-import { normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { normalizeCustomerPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 export type FinancePosCustomer = {
   phone: string;
   pagerEnabled: boolean;
@@ -18,5 +18,5 @@ export type FinancePosCustomerResult = {
 
 /** Formatting only; tenant access and membership are verified on the server */
 export function normalizePosCustomerPhone(input: string, country: BrandPhoneCountry = "SA"): string | null {
-  return typeof input === "string" && input.length <= 30 ? normalizeBrandPhone(input, country) : null;
+  return typeof input === "string" && input.length <= 30 ? normalizeCustomerPhone(input, country) : null;
 }

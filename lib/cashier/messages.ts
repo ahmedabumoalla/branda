@@ -170,7 +170,7 @@ export const cashierEnglish: Record<string, string> = {
   "تعذر فتح النافذة الخارجية تحقق من صلاحيات المتصفح أو استخدم تطبيق نداء برندة": "Unable to open the floating window Check browser permissions or use the Branda Pager app",
   "نظام البيجر غير متاح في الاشتراك الحالي": "The pager is unavailable on the current subscription", "استخدم حساب الموظف المخول بالاستدعاء": "Use a staff account with pager permission",
   "سجل الدخول مجددًا": "Sign in again", "طريقة دخول غير صحيحة": "Invalid sign-in method", "تعذر تحميل سجل البيجر حاول مجددًا": "Unable to load pager history Try again",
-  "أدخل رقم جوال سعودي صحيح": "Enter a valid Saudi mobile number", "رقم الفاتورة موجود في الطلبات الحالية": "This invoice is already in the active queue",
+  "أدخل رقم جوال سعودي صحيح": "Enter a valid Saudi mobile number", "أدخل رقم جوال صحيح لدولة العلامة": "Enter a valid mobile number for this brand’s country", "رقم الفاتورة موجود في الطلبات الحالية": "This invoice is already in the active queue",
   "تعذر حفظ الطلب أعد المحاولة بنفس البيانات": "Unable to save the order Retry with the same details", "تعذر تغيير الحالة حدّث الطلبات ثم حاول مجددًا": "Unable to change the status Refresh orders and try again",
   "تعذر تنفيذ العملية تحقق من صلاحية الدخول ثم حاول مجددًا": "Unable to complete this action Check your sign-in permissions and try again",
   "تعذر تحميل نظام النداء": "Unable to load the pager", "تحقق من الاتصال وصلاحية دخولك ثم حاول مجددًا": "Check your connection and sign-in permissions then try again",

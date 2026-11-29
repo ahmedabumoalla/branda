@@ -1,4 +1,4 @@
-import { normalizeBrandPhone, type BrandPhoneCountry } from "../auth/brand-phone";
+import { normalizeBrandPhone, normalizeCustomerPhone, type BrandPhoneCountry } from "../auth/brand-phone";
 import { normalizeInputDigits } from "../auth/input-digits";
 import { worldMobileRules } from "./world-mobile-rules";
 
@@ -38,7 +38,7 @@ export function faroujCustomerPhone(input: string): PhoneRegion | null {
 }
 
 export function loyaltyCustomerPhone(raw: string, country: BrandPhoneCountry, cafeId?: string) {
-  return cafeId === FAROUJ_CAFE_ID ? faroujCustomerPhone(raw)?.phone ?? null : normalizeBrandPhone(raw, country);
+  return cafeId === FAROUJ_CAFE_ID ? faroujCustomerPhone(raw)?.phone ?? null : normalizeCustomerPhone(raw, country);
 }
 
 export function phoneRegionName(region: string, language: string) {

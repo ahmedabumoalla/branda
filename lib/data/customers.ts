@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { normalizeBrandPhone } from "@/lib/auth/brand-phone";
+import { normalizeCustomerPhone } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
@@ -82,7 +82,7 @@ export async function upsertCustomerProfileForUser(
 
   const supabase = await createClient();
 
-  const phone = normalizeBrandPhone(profile.phone, await getBrandPhoneCountry(cafe.id));
+  const phone = normalizeCustomerPhone(profile.phone, await getBrandPhoneCountry(cafe.id));
   if (!phone) throw new Error("تحقق من رقم الجوال");
 
   const { data: existingByUser } = await supabase
@@ -493,7 +493,7 @@ export async function registerCustomer(
     throw new Error("يوجد حساب بهذا البريد لدى هذه العلامة");
   }
 
-  const phone = normalizeBrandPhone(parsed.phone, await getBrandPhoneCountry(cafe.id));
+  const phone = normalizeCustomerPhone(parsed.phone, await getBrandPhoneCountry(cafe.id));
   if (!phone) throw new Error("تحقق من رقم الجوال");
   const { data: profile, error } = await admin
     .from("customer_profiles")
@@ -552,7 +552,7 @@ export async function registerVerifiedCustomer(input: {
   }
 
   const admin = createAdminClient();
-  const phone = normalizeBrandPhone(parsed.phone, await getBrandPhoneCountry(cafe.id));
+  const phone = normalizeCustomerPhone(parsed.phone, await getBrandPhoneCountry(cafe.id));
   if (!phone) throw new Error("تحقق من رقم الجوال");
   const { data, error } = await admin.rpc("register_verified_customer", {
     p_challenge_id: parsed.challengeId,

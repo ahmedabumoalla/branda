@@ -1,7 +1,7 @@
 import "server-only";
 
 import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
-import { normalizeBrandPhone } from "@/lib/auth/brand-phone";
+import { normalizeCustomerPhone } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -112,7 +112,7 @@ export async function requestCustomerPhoneOtp(
 
   const cafe = await getPublicCafeBySlugAdmin(slug);
   if (!cafe) return { required: true, ok: false, message: "تعذر إرسال رمز التحقق حاول مرة أخرى" };
-  const phoneNormalized = normalizeBrandPhone(phone, await getBrandPhoneCountry(cafe.id));
+  const phoneNormalized = normalizeCustomerPhone(phone, await getBrandPhoneCountry(cafe.id));
   if (!phoneNormalized) {
     return {
       required: true,

@@ -128,6 +128,30 @@ export function normalizeBrandPhone(input: string, country: BrandPhoneCountry): 
   return value === digits ? nationalPhone(digits, rule) : null;
 }
 
+/** A Palestinian brand’s customers also carry +972 numbers. The two Palestinian operators (59 and 56) answer under
+ * both codes and stay one identity in the +970 form; Israeli-operator lines, common in the West Bank, keep +972.
+ * Mirrors brand_phone_private.normalize_country for PS when other countries are not allowed. */
+function palestinianCustomerPhone(value: string): string | null {
+  const palestine = byCountry.get("PS" as BrandPhoneCountry), israel = byCountry.get("IL" as BrandPhoneCountry);
+  if (!palestine || !israel) return null;
+  const digits = value.replace(/^(?:\+|00)/, "");
+  const code = israel.country.callingCode;
+  let phone = digits.startsWith(code) ? internationalNational(digits.slice(code.length), israel) : null;
+  if (!phone && value === digits) phone = nationalPhone(digits, israel);
+  if (!phone) return null;
+  const national = phone.slice(code.length);
+  return palestine.mobile.test(national) ? palestine.country.callingCode + national : phone;
+}
+
+/** A customer’s mobile at a brand: the brand’s own country, and for a Palestinian brand the +972 forms too.
+ * Staff and owner numbers keep normalizeBrandPhone and normalizeInternationalPhone. */
+export function normalizeCustomerPhone(input: string, country: BrandPhoneCountry): string | null {
+  const own = normalizeBrandPhone(input, country);
+  if (own || country !== "PS") return own;
+  const value = cleanPhone(input);
+  return value ? palestinianCustomerPhone(value) : null;
+}
+
 /** Local staff/owner logins use the account region. An international number keeps its own calling code. */
 export function normalizeInternationalPhone(input: string, fallbackCountry: BrandPhoneCountry = "SA"): string | null {
   if (!isBrandPhoneCountry(fallbackCountry)) return null;

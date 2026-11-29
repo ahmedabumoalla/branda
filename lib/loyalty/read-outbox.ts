@@ -1,5 +1,5 @@
 import { FAROUJ_CAFE_ID, faroujCustomerPhone } from "./customer-phone";
-import { getBrandCountry, normalizeBrandPhone, type BrandPhoneCountry } from "../auth/brand-phone";
+import { getBrandCountry, normalizeCustomerPhone, type BrandPhoneCountry } from "../auth/brand-phone";
 import type { LoyaltyReadOperation } from "./read-operation-types";
 import { parseBarndaksaQrPayload } from "./secure-qr-payload";
 import { normalizeLoyaltyDigits, resolveReadMethod } from "./read-identifier";
@@ -102,7 +102,7 @@ export function createReadOutbox(options: {
     if (method === "phone") {
       const country = options.phoneCountry ?? "SA";
       const rule = getBrandCountry(country);
-      const phone = normalizeBrandPhone(clean, country);
+      const phone = normalizeCustomerPhone(clean, country);
       // Retain the national-number fingerprint used by existing Saudi/Palestinian queues
       canonical = phone ? phone.slice(rule.callingCode.length) : canonical.replace(new RegExp(`^(?:00${rule.callingCode}|${rule.callingCode}${rule.prefix ? "|" + rule.prefix : ""})`), "");
       if (scope.cafeId === FAROUJ_CAFE_ID) {

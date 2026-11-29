@@ -1,7 +1,7 @@
 import "server-only";
 import type { RegistrationSource } from "@/lib/analytics/registration-attribution";
 
-import { normalizeBrandPhone } from "@/lib/auth/brand-phone";
+import { normalizeCustomerPhone } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getPublicCafeBySlugAdmin } from "@/lib/data/cafes";
@@ -120,7 +120,7 @@ export async function linkCustomerAfterSupabasePhoneOtp(input: {
   registrationSource?: RegistrationSource;
 }) {
   const cafe = await getPublicCafeBySlugAdmin(input.slug);
-  const phoneNormalized = cafe ? normalizeBrandPhone(input.phone, await getBrandPhoneCountry(cafe.id)) : null;
+  const phoneNormalized = cafe ? normalizeCustomerPhone(input.phone, await getBrandPhoneCountry(cafe.id)) : null;
   if (!cafe || !phoneNormalized) {
     return {
       ok: false as const,

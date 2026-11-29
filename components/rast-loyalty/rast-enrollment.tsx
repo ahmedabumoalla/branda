@@ -10,7 +10,7 @@ import type { LoyaltyIdentity } from "@/lib/loyalty/experience-types";
 import type { LoyaltyCardProgram } from "@/lib/data/loyalty-cards";
 import { RastHeader } from "./rast-brand";
 import { FAROUJ_SLUG, faroujCustomerPhone, phoneRegionName } from "@/lib/loyalty/customer-phone";
-import { getBrandCountry, normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { getBrandCountry, normalizeCustomerPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { RastStampCard } from "./rast-stamp-card";
 import { PointsRewardPath } from "@/components/loyalty/points-reward-path";
 import s from "./rast-loyalty.module.css";
@@ -51,7 +51,7 @@ export function RastEnrollment({ language = "ar", identity, program, authenticat
   async function enroll(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pendingRef.current) return;
-    const digits = international ? detected?.phone : normalizeBrandPhone(phone, phoneCountry);
+    const digits = international ? detected?.phone : normalizeCustomerPhone(phone, phoneCountry);
     if (name.trim().length < 2 || name.trim().length > 120) { setError(en ? "Enter a name between 2 and 120 characters" : "اكتب اسمك من حرفين إلى 120 حرفًا"); return; }
     if (!digits) { setError(international ? (en ? "Enter a valid mobile number with its country code" : "أدخل رقم جوال صحيحًا مع مفتاح الدولة") : en ? `Enter a valid mobile number for ${countryName} (+${country.callingCode})` : `أدخل رقم جوال صحيح لدولة الحساب ${getBrandCountry(phoneCountry).name} (+${getBrandCountry(phoneCountry).callingCode})`); return; }
     if (asksBirthDate) {

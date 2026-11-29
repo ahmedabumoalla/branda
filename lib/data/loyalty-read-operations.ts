@@ -35,7 +35,7 @@ export function loyaltyReadErrorMessage(code: string): string {
     finance_confirmation_required: "استخدم قارئ الولاء المؤكد من نقطة البيع لتنفيذ الختم وفق صلاحيات الموظف والموافقة المطلوبة",
     invalid_identifier: "تحقق من رقم البطاقة أو الجوال", queue_capacity: "طابور المزامنة ممتلئ مؤقتًا ستبقى القراءة محفوظة حتى تتاح المزامنة",
     cashier_disabled: "حساب الكاشير غير مفعّل", brand_disabled: "العلامة التجارية غير مفعّلة", operation_expired: "انتهت مهلة مزامنة القراءة وتحتاج مراجعة الإدارة",
-    invalid_input: "تحقق من رقم البطاقة أو الجوال", invalid_phone: "أدخل رقم جوال سعودي صحيح", invalid_code: "رمز البطاقة غير صالح",
+    invalid_input: "تحقق من رقم البطاقة أو الجوال", invalid_phone: "أدخل رقم جوال صحيح لدولة العلامة", invalid_code: "رمز البطاقة غير صالح",
     session_invalid: "انتهت جلسة الكاشير سجّل الدخول لإكمال المزامنة", session_scope_changed: "تغيّر حساب الكاشير افتح الحساب الأصلي لمزامنة عملياته",
     request_conflict: "رقم العملية مرتبط بطلب مختلف وتحتاج العملية إلى مراجعة", card_unavailable: "البطاقة غير متاحة لدى العلامة", customer_unavailable: "حساب العميل غير متاح",
     program_disabled: "برنامج الولاء غير متاح حاليًا", permission_denied: "لا تملك صلاحية تنفيذ العملية", cashier_unavailable: "حساب الكاشير غير متاح",
