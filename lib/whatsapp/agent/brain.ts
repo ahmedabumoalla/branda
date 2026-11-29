@@ -16,6 +16,7 @@ const Setup = z.object({
   stamps_required: z.number(),
   reward_name: z.string(),
   reward_validity_days: z.number(),
+  stamp_interval_minutes: z.number(),
   enable_loyalty: z.boolean(),
   branches: z.array(z.object({ name: z.string(), location: z.string(), address: z.string(), nearby_message: z.string() })),
   nearby_periods_mode: z.enum(["unchanged", "set", "off"]),

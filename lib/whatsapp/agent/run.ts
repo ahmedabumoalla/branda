@@ -6,7 +6,8 @@ import { customerOrigin, isServedCountry } from "@/lib/whatsapp/agent/dialect";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
-import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 
@@ -269,8 +270,21 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** A long answer (a menu to review) goes out as a few messages cut at line ends, never cut mid-line. */
+function messageParts(text: string, limit = 3000): string[] {
+  const parts: string[] = [];
+  let current = "";
+  for (const line of text.trim().split("\n")) {
+    const piece = line.length > limit ? line.slice(0, limit) : line;
+    if (current && current.length + piece.length + 1 > limit) { parts.push(current); current = piece; }
+    else current = current ? `${current}\n${piece}` : piece;
+  }
+  if (current.trim()) parts.push(current);
+  return parts.slice(0, 5);
+}
+
 /** Limits that keep the primary number looking like a person, not a bulk sender. */
-const PER_CHAT_HOURLY = 15;
+const PER_CHAT_HOURLY = 30;
 const NUMBER_HOURLY = 200;
 
 /**
@@ -282,7 +296,7 @@ async function sendingPace(chatId: string): Promise<"ok" | "loop" | "busy_number
   const db = createAdminClient();
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
   const [chatCount, numberCount] = await Promise.all([
-    db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("chat_id", chatId).eq("role", "agent").gte("created_at", hourAgo),
+    db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("chat_id", chatId).eq("role", "agent").eq("kind", "text").gte("created_at", hourAgo),
     db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).in("role", ["agent", "notice"]).gte("created_at", hourAgo),
   ]);
   if ((numberCount.count ?? 0) >= NUMBER_HOURLY) return "busy_number";
@@ -307,7 +321,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
   const token = randomUUID();
   const nowIso = new Date().toISOString();
   const claim = await db.from("whatsapp_agent_chats")
-    .update({ lock_until: new Date(Date.now() + 120_000).toISOString(), lock_token: token })
+    .update({ lock_until: new Date(Date.now() + 280_000).toISOString(), lock_token: token })
     .eq("chat_id", chatId).or(`lock_until.is.null,lock_until.lt.${nowIso}`).select("chat_id");
   if (!claim.data?.length) return "busy";
 
@@ -326,12 +340,17 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       role: row.role as HistoryItem["role"], kind: row.kind, body: row.body, mediaUrl: row.media_url, mediaMime: row.media_mime, fresh: index > lastAnswer,
     }));
     // The model sees fresh images and PDFs as data, so it never depends on reaching Green API itself.
-    await Promise.all(history.filter(item => item.fresh && item.role === "customer" && item.mediaUrl && (item.kind === "image" || item.kind === "document")).slice(-3).map(async item => {
+    // A menu often arrives as several photos: up to eight files, within one request's size.
+    let mediaBudget = 18_000_000;
+    for (const item of history.filter(item => item.fresh && item.role === "customer" && item.mediaUrl && (item.kind === "image" || item.kind === "document")).slice(-8)) {
       const bytes = await downloadPrimaryMedia(item.mediaUrl!, item.kind === "image" ? 4_500_000 : 9_000_000).catch(() => null);
-      if (bytes) item.mediaData = Buffer.from(bytes).toString("base64");
-    }));
+      if (!bytes || bytes.byteLength > mediaBudget) continue;
+      mediaBudget -= bytes.byteLength;
+      item.mediaData = Buffer.from(bytes).toString("base64");
+    }
 
     const origin = customerOrigin(chatId);
+    const brands = await ownedBrands(origin.phone).catch((): OwnedBrand[] => []);
     const lastAgent = recent.filter(row => row.role !== "customer").at(-1);
     // A chat is new only before Branda ever answered in it.
     const isNew = !lastAgent;
@@ -347,6 +366,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       chat.customer_name ? `اسم العميل في واتساب: ${chat.customer_name}` : "",
       isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
       await accountLines(origin.phone),
+      brands.length ? await ownerSetupContext(brands, chatId).catch(() => "") : "",
       `الوقت الآن في الرياض: ${new Date().toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", weekday: "long", hour: "numeric", minute: "2-digit" })}`,
     ].filter(Boolean).join("\n");
 
@@ -367,11 +387,38 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       return "failed";
     }
 
-    const reply = decision.reply.trim();
-    if (reply) {
-      const sent = await sendFromPrimary(chatId, reply);
-      if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: reply.slice(0, 8000) });
+    let reply = decision.reply.trim();
+    let files: SetupOutcome["files"] = [];
+    let executed = "";
+    if (decision.action === "setup") {
+      if (!brands.length) {
+        // Only the owner's sign-in number may change an account: anything else goes to the team.
+        await notifyTeam(chatId, "escalate", `طلب ضبط حساب من رقم ليس رقم دخول صاحب حساب. ${decision.team_note.trim()}`, lastCustomer);
+        reply = "وصل طلبك للفريق وبيتواصلون معك قريب";
+      } else {
+        const outcome = await applyOwnerSetup(chatId, origin.phone, brands, decision.setup)
+          .catch((): SetupOutcome => ({ results: [{ ok: false, line: "تعذر تنفيذ الطلب الحين" }], files: [] }));
+        const done = outcome.results.filter(result => result.ok);
+        const failed = outcome.results.filter(result => !result.ok);
+        files = outcome.files;
+        executed = done.map(result => result.line).join("، ");
+        if (failed.length) {
+          // The model wrote its reply before the result was known: say what really happened instead.
+          reply = [
+            ...(done.length ? ["اللي انضبط:", ...done.map(result => `✅ ${result.line}`), ""] : []),
+            "واللي ما اكتمل:", ...failed.map(result => `▫️ ${result.line}`),
+          ].join("\n");
+          await notifyTeam(chatId, "escalate", `الوكيل ما قدر يكمل ضبط الحساب لصاحبه: ${failed.map(result => result.line).join("، ")}`, lastCustomer);
+        }
+      }
     }
+    for (const part of messageParts(reply)) {
+      const sent = await sendFromPrimary(chatId, part);
+      if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: part.slice(0, 8000) });
+    }
+    // Kept in the conversation for the agent only, so its next answer starts from what was really saved.
+    if (executed) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, role: "agent", kind: "setup_result", body: `[تم حفظه في حساب العميل: ${executed}]`.slice(0, 8000) });
+    for (const file of files) await sendUploadFromPrimary(chatId, file.bytes, file.name, file.mime, file.caption).catch(() => null);
     if (decision.action === "lead") {
       // No accounts for the unserved countries, whatever the model chose: by the number or by the shop's location.
       if (origin.servable && isServedCountry(decision.location_country)) {

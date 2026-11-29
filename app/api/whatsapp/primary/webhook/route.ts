@@ -4,7 +4,7 @@ import { agentSettings, answerChat, ingestPrimaryEvent, type GreenWebhook } from
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 300;
 
 const headers = { "cache-control": "no-store" };
 

@@ -69,7 +69,7 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
     const [features, program, experience, branches, schedule, offer, products] = await Promise.all([
       brandFeatures(brand.id),
       db.from("cafe_loyalty_programs").select("enabled,purchases_required,reward_name").eq("cafe_id", brand.id).maybeSingle(),
-      db.from("cafe_loyalty_experience").select("reward_validity_days").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("cafe_loyalty_experience").select("reward_validity_days,stamp_interval_minutes").eq("cafe_id", brand.id).maybeSingle(),
       db.from("branches").select("name,lat,lng,welcome_message,active").eq("cafe_id", brand.id).is("deleted_at", null).order("sort_order", { ascending: true }).limit(12),
       db.from("loyalty_nearby_schedules").select("enabled,periods").eq("cafe_id", brand.id).maybeSingle(),
       db.from("cafe_wallet_front_offers").select("offer").eq("cafe_id", brand.id).maybeSingle(),
@@ -84,6 +84,8 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
       lines.push(p
         ? `برنامج الولاء: ${p.enabled ? "مفعّل والتسجيل مفتوح" : "غير مفعّل"} · عدد الأختام للمكافأة: ${Number(p.purchases_required)} · اسم المكافأة: ${text(p.reward_name)} · صلاحية المكافأة بالأيام: ${Number((experience.data as Row | null)?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays)}`
         : "برنامج الولاء: غير مهيأ في الحساب");
+      const interval = Number((experience.data as Row | null)?.stamp_interval_minutes ?? 0);
+      lines.push(`المدة بين الختم والختم لنفس البطاقة: ${interval > 0 ? `${interval} دقيقة` : "المعتاد في المنصة (30 ثانية)"}`);
       const list = (branches.data ?? []) as Row[];
       lines.push(list.length
         ? "الفروع: " + list.map(row => `${text(row.name)} (${hasCoordinates(row) ? "له لوكيشن" : "بدون لوكيشن"}، ${text(row.welcome_message).trim() ? "له رسالة قرب" : "بدون رسالة قرب"}${row.active === false ? "، غير نشط" : ""})`).join("، ")
@@ -285,6 +287,21 @@ async function applyPeriods(db: Db, brand: OwnedBrand, phone: string, setup: Age
   return [ok(`ضبطنا ${periods.length} ${periods.length === 1 ? "فترة" : "فترات"} لرسالة القرب بتوقيت السعودية`)];
 }
 
+const INTERVAL_FAILED = "ما قدرنا نحفظ المدة بين الأختام، بنراجعها مع الفريق";
+
+/** Minutes a card waits between two stamps. -1 returns to the platform's default. */
+async function applyStampInterval(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  const minutes = setup.stamp_interval_minutes;
+  const reset = minutes < 0;
+  if (!reset && (!Number.isInteger(minutes) || minutes > 1440)) return [fail("المدة بين الأختام لازم تكون بالدقائق من 1 إلى 1440 يعني يوم كامل")];
+  const saved = await db.rpc("agent_owner_set_stamp_interval", { p_cafe: brand.id, p_phone: phone, p_minutes: reset ? null : minutes });
+  if (saved.error) {
+    if (text(saved.error.message).includes("AGENT_INTERVAL_FIXED")) return [fail("المدة بين الأختام في حسابك مضبوطة من الفريق، بنراجعها معك")];
+    return [rpcFailure(saved.error, INTERVAL_FAILED)];
+  }
+  return [ok(reset ? "رجعنا المدة بين الأختام للمعتاد" : `ضبطنا المدة بين الختم والختم لنفس البطاقة على ${minutes} دقيقة`)];
+}
+
 async function applyFrontOffer(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
   if (setup.front_offer_mode === "remove") {
     const removed = await db.rpc("agent_owner_save_front_offer", { p_cafe: brand.id, p_phone: phone, p_offer: "" });
@@ -405,12 +422,14 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   const wantsBranches = setup.branches.length > 0;
   const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
   const wantsOffer = setup.front_offer_mode !== "unchanged";
-  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer) && !features.loyalty) {
+  const wantsInterval = setup.stamp_interval_minutes !== 0;
+  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval) && !features.loyalty) {
     outcome.results.push(loyaltyOff);
   } else {
     if (wantsLoyalty) await part(() => applyLoyalty(db, brand, phone, setup), "ما قدرنا نحفظ إعدادات الولاء، بنراجعها مع الفريق");
     if (wantsBranches) await part(() => applyBranches(db, brand, phone, setup), "ما قدرنا نحفظ الفروع، بنراجعها مع الفريق");
     if (wantsPeriods) await part(() => applyPeriods(db, brand, phone, setup), "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق");
+    if (wantsInterval) await part(() => applyStampInterval(db, brand, phone, setup), INTERVAL_FAILED);
     if (wantsOffer) await part(() => applyFrontOffer(db, brand, phone, setup), "ما قدرنا نحفظ العرض على وجه البطاقة، بنراجعه مع الفريق");
   }
 

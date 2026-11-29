@@ -314,6 +314,10 @@ export async function processApprovedDrafts(limit = 1) {
         await sendUploadFromPrimary(row.chat_id, design.pdf, "branda-loyalty-qr-print.pdf", "application/pdf");
       } catch { sheet = "failed"; }
     }
+    // The agent finishes the card with the owner: three short questions, answered in one message.
+    const setupAsk = "باقي نجهز بطاقة الولاء معك، جاوبنا باختصار:\n1) كم ختم يجمع العميل عشان ياخذ المكافأة؟ المعتاد 7\n2) إيش المكافأة؟\n3) عندك أكثر من فرع؟ أرسل لوكيشن كل فرع";
+    const askSent = await sendFromPrimary(row.chat_id, setupAsk).catch(() => null);
+    if (askSent) await db.from("whatsapp_agent_messages").insert({ chat_id: row.chat_id, provider_id: askSent === "unknown" ? null : askSent, role: "agent", kind: "text", body: setupAsk });
     await db.from("whatsapp_agent_drafts").update({ status: "created", error: welcome === "sent" ? null : welcome.slice(0, 500), updated_at: new Date().toISOString() }).eq("id", row.id);
     await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [
       `انشأ حساب ${row.brand_name} ✅`,
