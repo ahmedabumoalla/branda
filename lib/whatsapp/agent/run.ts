@@ -86,6 +86,28 @@ async function pauseChat(chatId: string, hours: number, escalated = false) {
 }
 
 /**
+ * Which customer a team message answers: the notice it quotes, or else the only notice
+ * of the last six hours that nobody from the team answered yet.
+ */
+async function teamReplyTarget(quoted: string | null): Promise<string | "ambiguous" | null> {
+  const db = createAdminClient();
+  if (quoted) {
+    const { data } = await db.from("whatsapp_agent_messages").select("chat_id").eq("provider_id", quoted).eq("role", "notice").maybeSingle();
+    return data?.chat_id ?? null;
+  }
+  const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+  const { data: notices } = await db.from("whatsapp_agent_messages").select("chat_id,created_at").eq("role", "notice").gte("created_at", since).order("created_at", { ascending: false }).limit(20);
+  const open: string[] = [];
+  for (const notice of notices ?? []) {
+    if (open.includes(notice.chat_id)) continue;
+    const { count } = await db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true })
+      .eq("chat_id", notice.chat_id).eq("role", "team").gt("created_at", notice.created_at);
+    if (!count) open.push(notice.chat_id);
+  }
+  return open.length === 1 ? open[0] : open.length > 1 ? "ambiguous" : null;
+}
+
+/**
  * Records one webhook event. Returns the customer chat that may need an answer,
  * or null. Never sends anything while the agent switch is off.
  */
@@ -111,15 +133,18 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
 
   // The team answers a notice by quoting it: the answer goes to that customer from the primary number.
   if (chatId === BRANDA_TEAM_CHAT_ID) {
-    const quoted = quotedId(event.messageData);
-    if (!settings.enabled || !quoted || message.kind !== "text" || !message.body) return null;
-    const { data: notice } = await db.from("whatsapp_agent_messages").select("chat_id").eq("provider_id", quoted).eq("role", "notice").maybeSingle();
-    if (!notice?.chat_id) return null;
-    const sent = await sendFromPrimary(notice.chat_id, message.body);
+    if (!settings.enabled || message.kind !== "text" || !message.body) return null;
+    const target = await teamReplyTarget(quotedId(event.messageData));
+    if (target === "ambiguous") {
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك أكثر من استفسار مفتوح، رد باقتباس تنبيه العميل عشان يوصل ردك له");
+      return null;
+    }
+    if (!target) return null;
+    const sent = await sendFromPrimary(target, message.body);
     if (sent) {
-      await db.from("whatsapp_agent_messages").insert({ chat_id: notice.chat_id, provider_id: sent === "unknown" ? null : sent, role: "team", kind: "text", body: message.body });
-      await pauseChat(notice.chat_id, settings.pause_hours);
-      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "✅ وصل ردك للعميل من الرقم الأساسي");
+      await db.from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: sent === "unknown" ? null : sent, role: "team", kind: "text", body: message.body });
+      await pauseChat(target, settings.pause_hours);
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `✅ وصل ردك للعميل +${target.replace(/@c\.us$/, "")}`);
     }
     return null;
   }
@@ -177,7 +202,7 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     note ? `الملخص: ${note.slice(0, 1200)}` : "",
     lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
     "",
-    "رد على هذي الرسالة باقتباسها ويوصل ردك للعميل من الرقم الأساسي، أو رد عليه من جوال الرقم الأساسي مباشرة",
+    "اكتب ردك هنا ويوصل للعميل من الرقم الأساسي. لو عندك أكثر من استفسار مفتوح رد باقتباس التنبيه",
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
   const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
   if (sent && sent !== "unknown") {
