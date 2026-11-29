@@ -3,7 +3,8 @@ export const maintenanceParam = "maintenance";
 export const maintenanceHeader = "x-branda-maintenance-workspace";
 export const brandPicker = "/admin/cafes";
 export const workspaceStorageKey = "branda-maintenance-workspace";
-export const isMaintenancePath = (path: string) => /^\/(dashboard|finance)(\/|$)/.test(path);
+// The cashier and the pager belong here too: «الدخول باسمي» leaves the dashboard for them inside the same workspace.
+export const isMaintenancePath = (path: string) => /^\/(dashboard|finance|cashier|pager)(\/|$)/.test(path);
 
 export function maintenanceRequestScope(url: URL, referer: string | null, workspace: string | undefined) {
   const isPage = isMaintenancePath(url.pathname);
