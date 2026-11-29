@@ -33,6 +33,15 @@ function accountError(code: string): never {
 
 export async function createAdminBrandAccount(input: AdminBrandAccountInput) {
   const actor = await requirePlatformAdmin();
+  return createBrandAccountAs(actor.id, input);
+}
+
+/**
+ * The same creation for an action an administrator approved outside the browser (the
+ * WhatsApp agent's drafts). The database rechecks that actorId is an active platform admin.
+ */
+export async function createBrandAccountAs(actorId: string, input: AdminBrandAccountInput) {
+  const actor = { id: actorId };
   const parsed = adminBrandAccountSchema.safeParse(input);
   if (!parsed.success) {
     if (parsed.error.issues.some(issue => issue.path[0] === "phone")) throw new Error("أدخل جوالًا صحيحًا لدولة الحساب المختارة أو اترك الحقل فارغًا");
@@ -104,6 +113,12 @@ export async function updateAdminBrandOwner(input: AdminBrandOwnerInput) {
 
 export async function sendBrandOwnerWelcome(cafeId: string, retryUncertain = false) {
   const actor = await requirePlatformAdmin();
+  return sendBrandOwnerWelcomeAs(actor.id, cafeId, retryUncertain);
+}
+
+/** The same owner login delivery for an administrator-approved agent draft. */
+export async function sendBrandOwnerWelcomeAs(actorId: string, cafeId: string, retryUncertain = false) {
+  const actor = { id: actorId };
   if (!z.string().uuid().safeParse(cafeId).success) throw new Error("العلامة غير صالحة");
   if (!isGreenApiConfigured()) throw new Error("خدمة الواتساب غير مهيأة لم تُرسل بيانات الدخول");
   const admin = createAdminClient();

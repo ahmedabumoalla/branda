@@ -6,6 +6,8 @@ import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
 import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { createDraftFromLead, handleTeamDraftMessage } from "@/lib/whatsapp/agent/drafts";
+import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
@@ -140,6 +142,8 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
   // The team answers a notice by quoting it: the answer goes to that customer from the primary number.
   if (chatId === BRANDA_TEAM_CHAT_ID) {
     if (!settings.enabled || message.kind !== "text" || !message.body) return null;
+    // Approvals, rejections and edits of account drafts never reach a customer.
+    if (await handleTeamDraftMessage(message.body, quotedId(event.messageData))) return null;
     const target = await teamReplyTarget(quotedId(event.messageData));
     if (target === "ambiguous") {
       await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك أكثر من استفسار مفتوح، رد باقتباس تنبيه العميل عشان يوصل ردك له");
@@ -346,7 +350,12 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: reply.slice(0, 8000) });
     }
     if (decision.action === "lead" && !origin.servable) { /* No accounts for these countries, whatever the model chose */ }
-    else if (decision.action === "lead") await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
+    else if (decision.action === "lead") {
+      const drafted = await createDraftFromLead(chatId, decision, chat.customer_name ?? null).catch(() => "save_failed");
+      if (drafted === "existing_account") await notifyTeam(chatId, "escalate", `العميل طلب الشهر المجاني لكن رقمه مرتبط بحساب موجود في برندة. ${decision.team_note.trim()}`, lastCustomer);
+      else if (drafted !== "draft" && drafted !== "already_open") await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
+    }
+    if (decision.opt_out) await stopOutreachFor(origin.phone);
     else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);

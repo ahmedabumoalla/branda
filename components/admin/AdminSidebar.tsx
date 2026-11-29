@@ -7,6 +7,7 @@ import {
   BriefcaseBusiness,
   BadgePercent,
   Building2,
+  Radar,
   ChartNoAxesCombined,
   ChevronsLeft,
   ChevronsRight,
@@ -27,6 +28,7 @@ import { logoutBarndaksaAuth } from "@/lib/platform/auth";
 const links = [
   ["الرئيسية", "/admin", Home],
   ["العلامات التجارية", "/admin/cafes", Building2],
+  ["مراقبة العلامات", "/admin/brand-monitoring", Radar],
   ["العملاء", "/admin/customers", Users],
   ["عملاء العلامات التجارية", "/admin/brand-customers", Users],
   ["تحليلات العلامات التجارية", "/admin/brand-analytics", ChartNoAxesCombined],

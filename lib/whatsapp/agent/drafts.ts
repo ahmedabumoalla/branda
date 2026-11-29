@@ -1,0 +1,317 @@
+import "server-only";
+import { randomInt, randomUUID } from "node:crypto";
+import { z } from "zod/v4";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { prepareLoyaltyLogo } from "@/lib/cafe/prepare-loyalty-logo";
+import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
+import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
+import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
+import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
+import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
+
+const BUCKET = "cafe-logos";
+type Palette = { primary: string; secondary: string; text: string };
+export type DraftRow = {
+  id: string; chat_id: string; status: string; brand_name: string; brand_name_en: string | null; category: string | null;
+  category_hint: string | null; phone: string; phone_country: string | null; owner_name: string | null; location: string | null;
+  logo_source_url: string | null; logo_path: string | null; palette: Palette | null; notice_provider_id: string | null;
+  cafe_id: string | null; error: string | null; created_at: string; expires_at: string;
+};
+
+const categoryLabel = (id: string | null) => BUSINESS_CATEGORIES.find(category => category.id === id)?.label ?? null;
+const isCategory = (value: unknown): value is typeof AVAILABLE_BUSINESS_CATEGORY_IDS[number] =>
+  typeof value === "string" && (AVAILABLE_BUSINESS_CATEGORY_IDS as readonly string[]).includes(value);
+
+/** The platform administrator who answers from the team phone; drafts approved on WhatsApp are recorded under them. */
+export async function teamAdminId() {
+  const team = BRANDA_TEAM_CHAT_ID.replace(/@c\.us$/, "");
+  const { data } = await createAdminClient().from("profiles").select("id,phone").eq("role", "platform_admin").eq("status", "active");
+  const match = (data ?? []).find(row => String(row.phone ?? "").replace(/\D/g, "").endsWith(team.slice(-9)));
+  return match ? String(match.id) : null;
+}
+
+function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من الوكيل 🎉") {
+  const origin = customerOrigin(draft.chat_id);
+  const label = categoryLabel(draft.category);
+  return [
+    intro,
+    `اسم البراند: ${draft.brand_name}`,
+    draft.brand_name_en ? `بالإنجليزي: ${draft.brand_name_en}` : "",
+    label ? `التصنيف: ${label}` : `التصنيف: ما له تصنيف مناسب${draft.category_hint ? `، النشاط: ${draft.category_hint}` : ""}. تبي نضيف تصنيف جديد؟ أو اكتب التصنيف المناسب`,
+    `الرقم: +${draft.phone}`,
+    `الدولة: ${origin.countryName}`,
+    draft.owner_name ? `صاحب الحساب: ${draft.owner_name}` : "",
+    `اللوكيشن: ${draft.location || "ما أرسله"}`,
+    draft.logo_path ? "اللوقو: نظفته وجهزته وهو بالصورة" : draft.logo_source_url ? "اللوقو: ما قدرت أنظفه آلياً، يحتاج تجهيز يدوي" : "اللوقو: ما أرسله",
+    "",
+    label ? "رد «موافق» وأنشئ الحساب وأرسل له بيانات الدخول وتصميم الباركود، أو «رفض»، أو اكتب التعديل مثل: غيّر التصنيف لمطاعم" : "اكتب التصنيف المناسب أول، وبعدها رد «موافق»",
+    "وتقدر توافق من لوحة الإدارة في «مراقبة العلامات»",
+  ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
+}
+
+async function signedLogoUrl(path: string) {
+  const { data } = await createAdminClient().storage.from(BUCKET).createSignedUrl(path, 3600);
+  return data?.signedUrl ?? null;
+}
+
+/** Sends (or re-sends after an edit) the draft to the team phone and remembers which message it was. */
+async function announceDraft(draft: DraftRow, intro?: string) {
+  const caption = draftCaption(draft, intro);
+  const logoUrl = draft.logo_path ? await signedLogoUrl(draft.logo_path) : draft.logo_source_url;
+  let sent = logoUrl ? await sendFileFromPrimary(BRANDA_TEAM_CHAT_ID, logoUrl, "logo.png", caption).catch(() => null) : null;
+  if (!sent) sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, caption);
+  if (sent && sent !== "unknown") {
+    await createAdminClient().from("whatsapp_agent_drafts").update({ notice_provider_id: sent, updated_at: new Date().toISOString() }).eq("id", draft.id);
+  }
+}
+
+/** Turns a customer's free month request into a draft. Nothing is created until an administrator approves. */
+export async function createDraftFromLead(chatId: string, decision: AgentDecision, customerName: string | null) {
+  const db = createAdminClient();
+  const origin = customerOrigin(chatId);
+  if (!origin.servable) return "not_served";
+  const { data: open } = await db.from("whatsapp_agent_drafts").select("id").eq("chat_id", chatId).in("status", ["pending", "approved", "creating"]).maybeSingle();
+  if (open) return "already_open";
+  const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", origin.phone).limit(1);
+  if (owned?.length) return "existing_account";
+
+  const id = randomUUID();
+  const { data: images } = await db.from("whatsapp_agent_messages").select("media_url,media_mime")
+    .eq("chat_id", chatId).eq("role", "customer").in("kind", ["image", "document"]).not("media_url", "is", null)
+    .order("created_at", { ascending: false }).limit(5);
+  const source = (images ?? []).find(row => /^image\//.test(row.media_mime ?? ""))?.media_url ?? null;
+  let logoPath: string | null = null;
+  let palette: Palette | null = null;
+  if (source) {
+    try {
+      const prepared = await prepareLoyaltyLogo(await downloadPrimaryMedia(source, 10 * 1024 * 1024));
+      const bytes = Buffer.from(prepared.dataUrl.replace(/^data:image\/webp;base64,/, ""), "base64");
+      const path = `agent-drafts/${id}.webp`;
+      const upload = await db.storage.from(BUCKET).upload(path, bytes, { contentType: "image/webp", upsert: false });
+      if (!upload.error) { logoPath = path; palette = prepared.palette; }
+    } catch { /* A complex logo stays with its original photo for manual preparation */ }
+  }
+  const brandName = decision.brand_name.trim().slice(0, 120);
+  if (brandName.length < 2) return "no_name";
+  const row = {
+    id, chat_id: chatId, brand_name: brandName, brand_name_en: decision.brand_name_en.trim().slice(0, 120) || null,
+    category: isCategory(decision.category) ? decision.category : null, category_hint: decision.category_hint.trim().slice(0, 200) || null,
+    phone: origin.phone, phone_country: origin.country && isBrandPhoneCountry(origin.country) ? origin.country : null,
+    owner_name: (decision.owner_name.trim() || customerName || "").slice(0, 120) || null,
+    location: decision.location.trim().slice(0, 1000) || null, logo_source_url: source, logo_path: logoPath, palette,
+  };
+  const inserted = await db.from("whatsapp_agent_drafts").insert(row).select("*").single();
+  if (inserted.error || !inserted.data) return "save_failed";
+  await announceDraft(inserted.data as DraftRow);
+  return "draft";
+}
+
+const Edit = z.object({
+  action: z.enum(["approve", "reject", "edit", "unclear"]),
+  brand_name: z.string(),
+  brand_name_en: z.string(),
+  category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "none"]),
+  customer_message: z.string(),
+});
+
+/** True while a customer's escalation of the last six hours has no team answer yet. */
+async function hasOpenCustomerNotice() {
+  const db = createAdminClient();
+  const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+  const { data: notices } = await db.from("whatsapp_agent_messages").select("chat_id,created_at").eq("role", "notice").in("kind", ["escalate", "failure"]).gte("created_at", since).order("created_at", { ascending: false }).limit(20);
+  for (const notice of notices ?? []) {
+    const { count } = await db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("chat_id", notice.chat_id).eq("role", "team").gt("created_at", notice.created_at);
+    if (!count) return true;
+  }
+  return false;
+}
+
+/**
+ * A team message about a draft: approve, reject or edit. Returns true when the message was about
+ * a draft, so the caller does not relay it to a customer.
+ */
+export async function handleTeamDraftMessage(text: string, quoted: string | null): Promise<boolean> {
+  const db = createAdminClient();
+  await expireDrafts();
+  let draft: DraftRow | null = null;
+  if (quoted) {
+    const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("notice_provider_id", quoted).maybeSingle();
+    draft = data as DraftRow | null;
+    if (!draft) {
+      // A quoted customer notice is an answer for that customer, whatever its first word is.
+      const notice = await db.from("whatsapp_agent_messages").select("id").eq("provider_id", quoted).eq("role", "notice").maybeSingle();
+      if (notice.data) return false;
+    }
+  }
+  if (!draft) {
+    const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("status", "pending").order("created_at", { ascending: false }).limit(3);
+    const pending = (data ?? []) as DraftRow[];
+    // Without a quote only an unmistakable command counts, so an answer meant for a customer is never swallowed.
+    const command = text.trim();
+    const looksLikeDraftCommand = /^(موافق|اوافق|أوافق|اعتمد|اعتماد|رفض|ارفض)(\s|$)/.test(command)
+      || (/^(غير|غيّر|عدل|عدّل|خل|خلي|التصنيف|الاسم|سمه|سمّه)(\s|$)/.test(command) && /(التصنيف|الاسم|سمه|سمّه|بالانجليزي|بالإنجليزي)/.test(command));
+    if (!looksLikeDraftCommand || !pending.length) return false;
+    if (pending.length > 1) {
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك أكثر من طلب حساب مفتوح، رد باقتباس الطلب اللي تقصده");
+      return true;
+    }
+    // The same words could be an answer to a waiting customer: an account is never created on a guess.
+    if (await hasOpenCustomerNotice()) {
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك طلب حساب واستفسار عميل مفتوحين بنفس الوقت، رد باقتباس الرسالة اللي تقصدها");
+      return true;
+    }
+    draft = pending[0];
+  }
+  if (draft.status !== "pending") {
+    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, draft.status === "created" ? "هذا الحساب انشأ من قبل ✅" : "هذا الطلب ما عاد مفتوح");
+    return true;
+  }
+
+  const quick = text.trim();
+  let decision: z.infer<typeof Edit> | null = null;
+  if (/^(موافق|اوافق|أوافق|اعتمد|اعتماد|تمام موافق)\s*$/.test(quick)) decision = { action: "approve", brand_name: "", brand_name_en: "", category: "none", customer_message: "" };
+  else if (/^(رفض|ارفض)\s*$/.test(quick)) decision = { action: "reject", brand_name: "", brand_name_en: "", category: "none", customer_message: "" };
+  else {
+    decision = await structuredCall(Edit,
+      `أنت تفسر رد مدير منصة برندة على طلب إنشاء حساب. التصنيفات المتاحة: ${BUSINESS_CATEGORIES.filter(category => isCategory(category.id)).map(category => `${category.id} = ${category.label}`).join("، ")}.
+approve إذا وافق، reject إذا رفض، edit إذا طلب تعديل الاسم أو الاسم الإنجليزي أو التصنيف، unclear إذا ما فهمت.
+املأ brand_name وbrand_name_en بالقيم الجديدة فقط عند تعديلها وإلا اتركها فاضية، وcategory بالتصنيف الجديد أو none.
+عند الرفض مع سبب، اكتب في customer_message رسالة واتساب قصيرة ولطيفة للعميل باللهجة السعودية بصيغة فريق برندة توضح المطلوب منه أو تعتذر، بدون نقطة في آخرها. وإلا اتركها فاضية`,
+      `الطلب: ${draftCaption(draft)}\n\nرد المدير: ${quick}`).catch(() => null);
+  }
+  if (!decision || decision.action === "unclear") {
+    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "ما فهمت الرد على الطلب، اكتب «موافق» أو «رفض» أو التعديل مثل: غيّر التصنيف لمطاعم");
+    return true;
+  }
+  if (decision.action === "edit" || (decision.action === "approve" && (decision.brand_name || decision.category !== "none"))) {
+    const patch: Record<string, string> = { updated_at: new Date().toISOString() };
+    if (decision.brand_name.trim().length >= 2) patch.brand_name = decision.brand_name.trim().slice(0, 120);
+    if (decision.brand_name_en.trim()) patch.brand_name_en = decision.brand_name_en.trim().slice(0, 120);
+    if (isCategory(decision.category)) patch.category = decision.category;
+    const updated = await db.from("whatsapp_agent_drafts").update(patch).eq("id", draft.id).eq("status", "pending").select("*").single();
+    if (updated.data) draft = updated.data as DraftRow;
+    if (decision.action === "edit") {
+      await announceDraft(draft, "عدلت الطلب ✏️");
+      return true;
+    }
+  }
+  if (decision.action === "reject") {
+    await db.from("whatsapp_agent_drafts").update({ status: "rejected", decided_by: await teamAdminId(), decided_via: "whatsapp", decided_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", draft.id).eq("status", "pending");
+    const note = decision.customer_message.trim();
+    if (note) {
+      const sent = await sendFromPrimary(draft.chat_id, note);
+      if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: draft.chat_id, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: note });
+    }
+    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, note ? "رفضت الطلب وأرسلت للعميل رسالة بالسبب" : "رفضت الطلب");
+    return true;
+  }
+  const result = await approveDraft(draft.id, await teamAdminId(), "whatsapp");
+  if (result !== "approved") await sendFromPrimary(BRANDA_TEAM_CHAT_ID, result === "no_category" ? "حدد التصنيف أول، مثل: التصنيف مطاعم" : result === "no_admin" ? "ما لقيت حساب مدير مرتبط برقمك، وافق من لوحة الإدارة" : "تعذر اعتماد الطلب");
+  else await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "تم ✅ جاري إنشاء الحساب وإرسال بيانات الدخول، وبيوصلك تأكيد");
+  return true;
+}
+
+export async function approveDraft(id: string, adminId: string | null, via: "whatsapp" | "admin", edits?: { brandName?: string; brandNameEn?: string; category?: string }) {
+  if (!adminId) return "no_admin";
+  const db = createAdminClient();
+  const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("id", id).maybeSingle();
+  const draft = data as DraftRow | null;
+  if (!draft || draft.status !== "pending") return "not_pending";
+  const category = edits?.category && isCategory(edits.category) ? edits.category : draft.category;
+  if (!isCategory(category)) return "no_category";
+  const patch = {
+    status: "approved", category, decided_by: adminId, decided_via: via, decided_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    ...(edits?.brandName && edits.brandName.trim().length >= 2 ? { brand_name: edits.brandName.trim().slice(0, 120) } : {}),
+    ...(edits?.brandNameEn !== undefined ? { brand_name_en: edits.brandNameEn.trim().slice(0, 120) || null } : {}),
+  };
+  const updated = await db.from("whatsapp_agent_drafts").update(patch).eq("id", id).eq("status", "pending").select("id");
+  return updated.data?.length ? "approved" : "not_pending";
+}
+
+export async function rejectDraft(id: string, adminId: string) {
+  const updated = await createAdminClient().from("whatsapp_agent_drafts")
+    .update({ status: "rejected", decided_by: adminId, decided_via: "admin", decided_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq("id", id).eq("status", "pending").select("id");
+  return Boolean(updated.data?.length);
+}
+
+export async function expireDrafts() {
+  await createAdminClient().from("whatsapp_agent_drafts").update({ status: "expired", updated_at: new Date().toISOString() })
+    .eq("status", "pending").lt("expires_at", new Date().toISOString());
+}
+
+async function failDraft(draft: DraftRow, message: string) {
+  await createAdminClient().from("whatsapp_agent_drafts").update({ status: "failed", error: message.slice(0, 500), updated_at: new Date().toISOString() }).eq("id", draft.id);
+  await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `تعذر إنشاء حساب ${draft.brand_name}\nالسبب: ${message}`).catch(() => null);
+}
+
+/**
+ * Creates the accounts administrators approved: the same creation and owner login as the admin
+ * panel, then the logo, the printable loyalty sheet to the customer and a confirmation to the team.
+ */
+export async function processApprovedDrafts(limit = 1) {
+  const db = createAdminClient();
+  // A run that was cut off mid-creation is never repeated on its own: the team decides after a look.
+  const { data: stuck } = await db.from("whatsapp_agent_drafts").select("*").eq("status", "creating").lt("updated_at", new Date(Date.now() - 12 * 60_000).toISOString()).limit(5);
+  for (const row of (stuck ?? []) as DraftRow[]) await failDraft(row, "انقطع إنشاء الحساب قبل ما يكتمل، راجع العلامة في لوحة الإدارة قبل أي محاولة ثانية");
+  const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("status", "approved").order("decided_at", { ascending: true }).limit(limit);
+  const results: string[] = [];
+  for (const row of (data ?? []) as (DraftRow & { decided_by: string | null })[]) {
+    const claimed = await db.from("whatsapp_agent_drafts").update({ status: "creating", updated_at: new Date().toISOString() }).eq("id", row.id).eq("status", "approved").select("id");
+    if (!claimed.data?.length || !row.decided_by || !isCategory(row.category)) continue;
+    let cafeId: string;
+    try {
+      cafeId = await createBrandAccountAs(row.decided_by, {
+        requestId: row.id, brandName: row.brand_name, brandNameEn: row.brand_name_en ?? "", slug: "",
+        category: row.category, ownerName: row.owner_name && row.owner_name.length >= 2 ? row.owner_name : row.brand_name,
+        phone: `+${row.phone}`, email: "", password: String(randomInt(10_000_000, 100_000_000)),
+        ...(row.phone_country && isBrandPhoneCountry(row.phone_country) ? { phoneCountry: row.phone_country } : {}),
+      });
+    } catch (error) {
+      await failDraft(row, error instanceof Error ? error.message : "خطأ غير معروف");
+      results.push("failed");
+      continue;
+    }
+    await db.from("whatsapp_agent_drafts").update({ cafe_id: cafeId, updated_at: new Date().toISOString() }).eq("id", row.id);
+
+    let logoBytes: Uint8Array | null = null;
+    if (row.logo_path && row.palette) {
+      const target = `${cafeId}/logo/${randomUUID()}.webp`;
+      const copied = await db.storage.from(BUCKET).copy(row.logo_path, target);
+      if (!copied.error) {
+        await db.rpc("agent_apply_brand_logo", { p_cafe: cafeId, p_path: target, p_palette: row.palette });
+        const file = await db.storage.from(BUCKET).download(target);
+        if (file.data) logoBytes = new Uint8Array(await file.data.arrayBuffer());
+      }
+    }
+
+    let welcome = "sent";
+    try { await sendBrandOwnerWelcomeAs(row.decided_by, cafeId); }
+    catch (error) { welcome = error instanceof Error ? error.message : "تعذر إرسال بيانات الدخول"; }
+
+    const { data: cafe } = await db.from("cafes").select("slug,name").eq("id", cafeId).maybeSingle();
+    let sheet = "sent";
+    if (cafe?.slug) {
+      try {
+        const design = await renderLoyaltyPrintSheet({ brandName: String(cafe.name ?? row.brand_name), logo: logoBytes, palette: row.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(String(cafe.slug))}?source=qr` });
+        const intro = (welcome === "sent" ? "تم تفعيل حسابك في برندة 🎉 وصلتك بيانات الدخول في رسالة مستقلة\n" : "تم تجهيز حسابك في برندة 🎉 بيانات الدخول بتوصلك من الفريق قريب\n")
+          + "وهذا تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم";
+        const sentText = await sendFromPrimary(row.chat_id, intro);
+        if (sentText) await db.from("whatsapp_agent_messages").insert({ chat_id: row.chat_id, provider_id: sentText === "unknown" ? null : sentText, role: "agent", kind: "text", body: intro });
+        await sendUploadFromPrimary(row.chat_id, design.png, "branda-loyalty-qr.png", "image/png");
+        await sendUploadFromPrimary(row.chat_id, design.pdf, "branda-loyalty-qr-print.pdf", "application/pdf");
+      } catch { sheet = "failed"; }
+    }
+    await db.from("whatsapp_agent_drafts").update({ status: "created", error: welcome === "sent" ? null : welcome.slice(0, 500), updated_at: new Date().toISOString() }).eq("id", row.id);
+    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [
+      `انشأ حساب ${row.brand_name} ✅`,
+      welcome === "sent" ? "بيانات الدخول وصلت له" : `بيانات الدخول ما انرسلت: ${welcome}`,
+      sheet === "sent" ? "وأرسلت له تصميم باركود الولاء جاهز للطباعة" : "تصميم الباركود ما انرسل، تابعه من لوحة الإدارة",
+    ].join("\n")).catch(() => null);
+    results.push("created");
+  }
+  return results;
+}

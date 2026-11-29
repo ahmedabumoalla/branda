@@ -3,6 +3,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod/v4";
 import { AGENT_INSTRUCTIONS } from "@/lib/whatsapp/agent/knowledge";
+import { AVAILABLE_BUSINESS_CATEGORY_IDS } from "@/lib/platform/business-categories";
 
 export const AGENT_MODEL = "claude-opus-5-5";
 
@@ -12,6 +13,11 @@ const Decision = z.object({
   team_note: z.string(),
   brand_name: z.string(),
   location: z.string(),
+  brand_name_en: z.string(),
+  category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "none"]),
+  category_hint: z.string(),
+  owner_name: z.string(),
+  opt_out: z.boolean(),
 });
 export type AgentDecision = z.infer<typeof Decision>;
 
@@ -80,4 +86,21 @@ export async function decideReply(history: HistoryItem[], chatContext: string): 
   });
   if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
   return response.parsed_output ?? null;
+}
+
+/** A short structured request outside a customer conversation (follow-ups, team commands). */
+export async function structuredCall<S extends z.ZodType>(schema: S, system: string, prompt: string): Promise<z.infer<S> | null> {
+  if (!process.env.ANTHROPIC_API_KEY?.trim()) return null;
+  const client = new Anthropic({ timeout: 40_000, maxRetries: 1 });
+  const response = await client.beta.messages.parse({
+    model: AGENT_MODEL,
+    max_tokens: 2000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    system,
+    output_config: { effort: "low", format: betaZodOutputFormat(schema) },
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (response.stop_reason === "refusal" || response.stop_reason === "max_tokens") return null;
+  return (response.parsed_output as z.infer<S> | null) ?? null;
 }

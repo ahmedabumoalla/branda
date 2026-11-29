@@ -57,6 +57,30 @@ export async function sendFromPrimary(chatId: string, message: string): Promise<
   return typeof data?.idMessage === "string" ? data.idMessage : "unknown";
 }
 
+/** Uploads a file we generated (the printable loyalty sheet) and sends it from the primary number. */
+export async function sendUploadFromPrimary(chatId: string, bytes: Uint8Array, fileName: string, mime: string, caption = ""): Promise<string | null> {
+  if (isGreenApiBackupOnly()) return null;
+  const { idInstance, token } = primaryConfig();
+  // The instance's own media host, as the finance receipts use: a generic host can time out for dedicated instances.
+  let media: string;
+  try {
+    const url = new URL(process.env.GREEN_API_MEDIA_URL?.trim() ?? "");
+    if (url.protocol !== "https:" || url.username || url.password || url.pathname !== "/" || !/(^|\.)(green-api\.com|greenapi\.com)$/.test(url.hostname)) throw new Error("host");
+    media = url.origin;
+  } catch { throw new Error("PRIMARY_MEDIA_NOT_CONFIGURED"); }
+  const form = new FormData();
+  form.append("chatId", chatId);
+  form.append("file", new Blob([new Uint8Array(bytes)], { type: mime }), fileName);
+  form.append("fileName", fileName);
+  if (caption) form.append("caption", caption.slice(0, 3500));
+  const response = await fetch(`${media}/waInstance${idInstance}/sendFileByUpload/${token}`, {
+    method: "POST", body: form, redirect: "error", cache: "no-store", signal: AbortSignal.timeout(45_000),
+  });
+  if (!response.ok) throw new Error(`PRIMARY_UPLOAD_${response.status}`);
+  const data = await response.json().catch(() => null) as { idMessage?: unknown } | null;
+  return typeof data?.idMessage === "string" ? data.idMessage : "unknown";
+}
+
 /** Marks the customer's messages as read before answering, as a person would. */
 export async function markPrimaryChatRead(chatId: string) {
   await fetch(endpoint("readChat"), {
