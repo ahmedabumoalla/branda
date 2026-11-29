@@ -142,8 +142,6 @@ function englishProgramPhrase(source: string) {
     if (Object.hasOwn(programPhrases, name)) return `${programPhrases[name]} loyalty card`;
     if (!/\p{Script=Arabic}/u.test(name)) return `${name} loyalty card`;
   }
-  const discount = /^خصم (\d+)[٪%]$/.exec(value);
-  if (discount) return `${discount[1]}% off`;
   const stampOffer = /^(?:اجمع|أكمل) (\d+) أختام (?:واحصل على|للحصول على) خصم (\d+)[٪%]$/.exec(value);
   if (stampOffer) return `Collect ${stampOffer[1]} stamps for ${stampOffer[2]}% off`;
   const voucher = /^خصم بقيمة (\d+) ريال$/.exec(value);

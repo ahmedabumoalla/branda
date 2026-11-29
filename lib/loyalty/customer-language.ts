@@ -39,6 +39,8 @@ const englishCopy: Record<string, string> = {
 
 export function loyaltyText(value: string, language: LoyaltyLanguage): string {
   if (language !== "en") return value;
+  const discount = /^خصم (\d+)[٪%]$/.exec(value.trim());
+  if (discount) return `${discount[1]}% off`;
   const lookup = (text: string) => Object.hasOwn(englishCopy, text.trim()) ? englishCopy[text.trim()] : text;
   return Object.hasOwn(englishCopy, value.trim()) ? lookup(value) : value.split("\n").map(lookup).join("\n");
 }

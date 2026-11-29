@@ -1,6 +1,7 @@
 import { normalizeBrandPhone, normalizeCustomerPhone, type BrandPhoneCountry } from "../auth/brand-phone";
 import { normalizeInputDigits } from "../auth/input-digits";
 import { worldMobileRules } from "./world-mobile-rules";
+import { TOBACCO_HUT_CAFE_ID } from "./tobacco-hut";
 
 export const FAROUJ_CAFE_ID = "ec9b4415-b68e-4554-acbd-c918bd5cc2f2";
 export const FAROUJ_SLUG = "brand-4eb156760728";
@@ -38,7 +39,9 @@ export function faroujCustomerPhone(input: string): PhoneRegion | null {
 }
 
 export function loyaltyCustomerPhone(raw: string, country: BrandPhoneCountry, cafeId?: string) {
-  return cafeId === FAROUJ_CAFE_ID ? faroujCustomerPhone(raw)?.phone ?? null : normalizeCustomerPhone(raw, country);
+  if (cafeId === FAROUJ_CAFE_ID) return faroujCustomerPhone(raw)?.phone ?? null;
+  const local = normalizeCustomerPhone(raw, country);
+  return local ?? (cafeId === TOBACCO_HUT_CAFE_ID ? normalizeBrandPhone(raw, "SA") : null);
 }
 
 export function phoneRegionName(region: string, language: string) {
