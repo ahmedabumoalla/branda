@@ -6,6 +6,7 @@ import { prepareLoyaltyLogo } from "@/lib/cafe/prepare-loyalty-logo";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
+import { ensureBrandNearbyLocation } from "@/lib/whatsapp/agent/owner-setup";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { accountPhone, countriesDiffer, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
@@ -319,6 +320,9 @@ export async function processApprovedDrafts(limit = 1) {
         if (file.data) logoBytes = new Uint8Array(await file.data.arrayBuffer());
       }
     }
+
+    // «رابط قوقل ماب للفرع» on the rewards page: filled from the location the owner sent, when it can be read.
+    await ensureBrandNearbyLocation({ id: cafeId, name: row.brand_name, slug: "", category: row.category }, row.phone).catch(() => false);
 
     let welcome = "sent";
     try { await sendBrandOwnerWelcomeAs(row.decided_by, cafeId); }

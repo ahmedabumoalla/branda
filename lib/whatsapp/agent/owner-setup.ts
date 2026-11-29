@@ -29,6 +29,7 @@ const fail = (line: string): Result => ({ ok: false, line });
 const text = (value: unknown) => (typeof value === "string" ? value : value == null ? "" : String(value));
 const HEX = /^#[0-9a-fA-F]{6}$/;
 const NOT_OWNER = "ما قدرنا نتحقق إن هذا الرقم هو رقم دخول صاحب الحساب";
+const NEARBY_PLACED = "ضبطنا موقع القرب للبطاقة على موقع الفرع";
 
 /** Brands whose owner signs in with this phone. An empty list on any doubt. */
 export async function ownedBrands(phone: string): Promise<OwnedBrand[]> {
@@ -183,6 +184,56 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   return done;
 }
 
+/**
+ * The brand's own proximity place: the «رابط قوقل ماب للفرع» field of the rewards page. A branch
+ * carries its own place too, but an owner looks for it in that field, so the agent keeps it filled.
+ * With `onlyIfEmpty` a place the owner already chose is never replaced.
+ */
+export async function setBrandNearbyLocation(brand: OwnedBrand, phone: string, coordinates: { lat: number; lng: number }, onlyIfEmpty = true): Promise<boolean> {
+  const db = createAdminClient();
+  const [program, experience] = await Promise.all([
+    db.from("cafe_loyalty_programs").select("*").eq("cafe_id", brand.id).maybeSingle(),
+    db.from("cafe_loyalty_experience").select("reward_validity_days,reward_kind,reward_discount_percent,nearby_message,branch_latitude,branch_longitude").eq("cafe_id", brand.id).maybeSingle(),
+  ]);
+  const p = program.data as Row | null;
+  if (program.error || experience.error || !p) return false;
+  const x = experience.data as Row | null;
+  if (onlyIfEmpty && x?.branch_latitude != null && x?.branch_longitude != null) return false;
+  const saved = await db.rpc("agent_owner_set_loyalty", {
+    p_cafe: brand.id, p_phone: phone,
+    p_program: {
+      enabled: p.enabled === true, cardTitle: text(p.card_title), cardSubtitle: text(p.card_subtitle), purchasesRequired: Number(p.purchases_required),
+      rewardProductId: p.reward_product_id == null ? null : text(p.reward_product_id), rewardName: text(p.reward_name), stampLabel: text(p.stamp_label),
+      terms: text(p.terms), cardBackground: text(p.card_background), cardForeground: text(p.card_foreground), cardAccent: text(p.card_accent),
+      appleWalletEnabled: p.apple_wallet_enabled === true, googleWalletEnabled: p.google_wallet_enabled === true,
+    },
+    p_experience: {
+      rewardValidityDays: Number(x?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays), rewardKind: text(x?.reward_kind) || "custom",
+      rewardDiscountPercent: x?.reward_discount_percent == null ? null : Number(x.reward_discount_percent),
+      nearbyMessage: text(x?.nearby_message).trim() || nearbyDefault(brand.category), latitude: coordinates.lat, longitude: coordinates.lng,
+    },
+  });
+  return !saved.error;
+}
+
+/** «رابط قوقل ماب للفرع» on the rewards page must never stay empty after the agent sets an account up:
+ * it is taken from the first branch that has a place, else from the location the owner sent when the account was opened. */
+export async function ensureBrandNearbyLocation(brand: OwnedBrand, phone: string): Promise<boolean> {
+  const db = createAdminClient();
+  const experience = await db.from("cafe_loyalty_experience").select("branch_latitude,branch_longitude").eq("cafe_id", brand.id).maybeSingle();
+  const x = experience.data as Row | null;
+  if (experience.error || (x?.branch_latitude != null && x?.branch_longitude != null)) return false;
+  const branches = await db.from("branches").select("name,lat,lng").eq("cafe_id", brand.id).is("deleted_at", null).order("name", { ascending: true }).limit(50);
+  const placed = ((branches.data ?? []) as Row[]).find(hasCoordinates);
+  let coordinates = placed ? { lat: Number(placed.lat), lng: Number(placed.lng) } : null;
+  if (!coordinates) {
+    const draft = await db.from("whatsapp_agent_drafts").select("location").eq("cafe_id", brand.id).not("location", "is", null).limit(1).maybeSingle();
+    const location = text((draft.data as Row | null)?.location).trim();
+    coordinates = location ? await coordinatesOf(location) : null;
+  }
+  return coordinates ? setBrandNearbyLocation(brand, phone, coordinates) : false;
+}
+
 function plainCoordinates(value: string): { lat: number; lng: number } | null {
   const match = value.match(/^\s*(-?\d{1,2}(?:\.\d+)?)\s*[,،]\s*(-?\d{1,3}(?:\.\d+)?)\s*$/);
   if (!match) return null;
@@ -190,7 +241,7 @@ function plainCoordinates(value: string): { lat: number; lng: number } | null {
   return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0) ? { lat, lng } : null;
 }
 
-async function coordinatesOf(location: string): Promise<{ lat: number; lng: number } | null> {
+export async function coordinatesOf(location: string): Promise<{ lat: number; lng: number } | null> {
   const plain = plainCoordinates(location);
   if (plain) return plain;
   const link = findMapLink(location);
@@ -214,6 +265,7 @@ async function applyBranches(db: Db, brand: OwnedBrand, phone: string, setup: Ag
   const brandAccent = colour(colours?.card_accent, "#ff7900");
 
   const results: Result[] = [];
+  let firstPlace: { lat: number; lng: number } | null = null;
   const handled = new Set<string>();
   for (const item of setup.branches.slice(0, 20)) {
     const name = item.name.trim() || (setup.branches.length === 1 ? "الفرع الرئيسي" : "");
@@ -246,7 +298,10 @@ async function applyBranches(db: Db, brand: OwnedBrand, phone: string, setup: Ag
     const saved = await db.rpc("agent_owner_save_branch", { p_cafe: brand.id, p_phone: phone, p_input });
     if (saved.error) { results.push(rpcFailure(saved.error, `ما قدرنا نحفظ فرع ${name}، بنراجعه مع الفريق`)); continue; }
     results.push(ok(`${current ? "حدّثنا" : "أضفنا"} فرع ${name} بموقعه${p_input.nearbyMessage ? " ورسالة القرب" : ""}`));
+    firstPlace ??= coordinates;
   }
+  // The rewards page shows the brand's own proximity place: fill it from the first branch when it is empty.
+  if (firstPlace && await setBrandNearbyLocation(brand, phone, firstPlace).catch(() => false)) results.push(ok(NEARBY_PLACED));
   return results;
 }
 
@@ -431,6 +486,9 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
     if (wantsPeriods) await part(() => applyPeriods(db, brand, phone, setup), "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق");
     if (wantsInterval) await part(() => applyStampInterval(db, brand, phone, setup), INTERVAL_FAILED);
     if (wantsOffer) await part(() => applyFrontOffer(db, brand, phone, setup), "ما قدرنا نحفظ العرض على وجه البطاقة، بنراجعه مع الفريق");
+    // Whatever was set, the card's proximity place is filled when a branch or the opening location gives one.
+    const placedBefore = outcome.results.some(result => result.line === NEARBY_PLACED);
+    if (!placedBefore && features.loyalty && await ensureBrandNearbyLocation(brand, phone).catch(() => false)) outcome.results.push(ok(NEARBY_PLACED));
   }
 
   if (setup.menu_mode !== "none") {

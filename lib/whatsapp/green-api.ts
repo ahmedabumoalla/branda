@@ -42,10 +42,10 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
   if (message.length > 1024) throw new Error("OWNER_WELCOME_REJECTED");
   const primary = await requireDeliveryConfig("owner_handoff");
   const backup = backupOtpSender(primary);
-  const send = (target: OtpSender) => fetch(otpEndpoint(target, "sendMessage"), {
+  const send = async (target: OtpSender) => fetch(otpEndpoint(target, "sendMessage"), {
     method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
     signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({ chatId: `${input.phone}@c.us`, message, linkPreview: false }),
+    body: JSON.stringify({ chatId: `${await whatsappChatPhone(target, input.phone)}@c.us`, message, linkPreview: false }),
   });
   let response: Response;
   try { response = await submitPlatformMessage(validateOtpSender(primary), backup, send, OWNER_LOGIN_PACING); }
@@ -495,6 +495,28 @@ async function probeSenderReady(sender: OtpSender) {
   } catch { return false; }
 }
 
+/** A Palestinian mobile holds its WhatsApp account under +970 or under +972. The provider accepts a message to the
+ * form that has no account and it never arrives, so the stored +970 form is checked first and the +972 form is used
+ * only when WhatsApp itself says the account is there. Any doubt keeps the number exactly as stored. */
+const PALESTINIAN_MOBILE = /^970(5[69]d{7})$/;
+async function whatsappChatPhone(sender: OtpSender, phone: string) {
+  const local = phone.match(PALESTINIAN_MOBILE)?.[1];
+  if (!local) return phone;
+  const hasAccount = async (digits: string): Promise<boolean | null> => {
+    try {
+      const response = await fetch(`${sender.apiUrl}/waInstance${sender.idInstance}/checkWhatsapp/${sender.apiTokenInstance}`, {
+        method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
+        signal: AbortSignal.timeout(4000), body: JSON.stringify({ phoneNumber: Number(digits) }),
+      });
+      if (!response.ok) return null;
+      const exists = (await response.json())?.existsWhatsapp;
+      return typeof exists === "boolean" ? exists : null;
+    } catch { return null; }
+  };
+  if (await hasAccount(phone) !== false) return phone;
+  return await hasAccount(`972${local}`) === true ? `972${local}` : phone;
+}
+
 async function otpSenderReady(sender: OtpSender) {
   // Three primary attempts, thirty seconds apart, then the fourth slot may use standby.
   const attempts = sender.idInstance === process.env.GREEN_API_ID_INSTANCE?.trim() ? 3 : 1;
@@ -533,7 +555,8 @@ async function sendVerificationCode(phone: string, code: string, message: string
   if (notify && await probeSenderReady(notify)) {
     let outcome: Awaited<ReturnType<typeof sendGreenApiCustomerMessage>> | null = null;
     // Everything this call can throw happens before any request, so falling back cannot duplicate a code
-    try { outcome = await sendGreenApiCustomerMessage(notify, { phone, message }, timeoutMs, "otp"); } catch { outcome = null; }
+    // The number was validated above; only the chat form may differ, for a Palestinian mobile
+    try { const sender = validateOtpSender(notify); outcome = await postCustomerText(sender, { phone: await whatsappChatPhone(sender, phone), message }, timeoutMs); } catch { outcome = null; }
     if (outcome?.status === "queued" && outcome.providerMessageId) return { providerMessageId: outcome.providerMessageId };
     // An uncertain outcome may already be queued: the same code is never sent twice
     if (outcome && outcome.status !== "rejected") throw new Error("OTP_SEND_OUTCOME_UNKNOWN");
@@ -542,11 +565,11 @@ async function sendVerificationCode(phone: string, code: string, message: string
   const backup = backupOtpSender(primary);
   let response: Response;
   try {
-    response = await submitPlatformMessage(primary, backup, sender => fetch(otpEndpoint(sender, "sendMessage"), {
+    response = await submitPlatformMessage(primary, backup, async sender => fetch(otpEndpoint(sender, "sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" },
       cache: "no-store", redirect: "error",
       signal: AbortSignal.timeout(Math.max(1000, Math.min(25_000, timeoutMs))),
-      body: JSON.stringify({ chatId: `${phone}@c.us`, message, linkPreview: false }),
+      body: JSON.stringify({ chatId: `${await whatsappChatPhone(sender, phone)}@c.us`, message, linkPreview: false }),
     }));
   } catch (error) { throw new Error(error instanceof Error && error.message === "PLATFORM_SENDERS_UNAVAILABLE" ? "OTP_SENDERS_UNAVAILABLE" : "OTP_SEND_OUTCOME_UNKNOWN"); }
   if (!response.ok) {
