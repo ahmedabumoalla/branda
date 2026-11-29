@@ -1,6 +1,7 @@
 import { cashierPermissionsSchema, defaultCashierPermissions } from "@/lib/finance/cashier-permissions";
 import { employeePermissionsSchema } from "@/lib/finance/employee-permissions";
 import "server-only";
+import { notifyEmployeeAddition } from "@/lib/whatsapp/employee-addition";
 import { ownerLoginAliasEmail } from "@/lib/auth/owner-login-alias";
 import { isHospitalStore } from "@/lib/commerce/hospital-profile";
 import { getFinanceCashierMaintenance } from "@/lib/data/finance-cashier-maintenance";
@@ -20,7 +21,7 @@ import { normalizeBrandPhone, normalizeInternationalPhone, type BrandPhoneCountr
 import { getBrandPhoneCountry, getBrandPhoneCountryBySlug } from "@/lib/data/brand-phone-country";
 import { getSupabaseServiceRoleKey, requireSupabaseAnonKey, requireSupabaseUrl } from "@/lib/barndaksa/env";
 import { isSalesCashierPassword, SALES_CASHIER_PASSWORD_HINT } from "@/lib/finance/sales-cashier-password";
-import { greenApiProviderInstanceKey, sendGreenApiSalesCashierWelcome, sendGreenApiLinkedSalesCashierWelcome } from "@/lib/whatsapp/green-api";
+import { greenApiProviderInstanceKey } from "@/lib/whatsapp/green-api";
 
 const slugSchema = z.string().trim().regex(/^[a-z0-9][a-z0-9-]{0,79}$/);
 const staffSchema = z.object({
@@ -195,12 +196,7 @@ export async function provisionSalesCashier(input: { name: string; phone: string
       const linked = maintenance ? await maintenance.execute("link", { phone: parsed.phone, name: parsed.name, posPermissions: parsed.posPermissions, employeePermissions: parsed.employeePermissions }) : await supabase.rpc("brand_finance_cashier_with_permissions", { p_cafe: cafe.id, p_mode: "link", p_payload: { phone: parsed.phone, name: parsed.name, posPermissions: parsed.posPermissions, employeePermissions: parsed.employeePermissions } });
       if (linked.error || !linked.data?.id) throw new SalesCashierCreationError("existing_account_unavailable");
       if (!linked.data.changed) return { ok: true as const, delivery: "unchanged" as const, message: "الموظف مضاف بالفعل ككاشير مبيعات لهذه العلامة حساب العميل وكلمة مروره لم يتغيرا" };
-      try {
-        await sendGreenApiLinkedSalesCashierWelcome({ phone: parsed.phone, fullName: parsed.name, brandName: snapshot.cafe.name }, cafe.id);
-        return { ok: true as const, delivery: "queued" as const, message: "تم ربط حساب العميل بكاشير المبيعات وقبول رسالة رابط الدخول لدى مزود واتساب كلمة مروره لم تتغير ويمكنه الدخول برمز واتساب" };
-      } catch {
-        return { ok: true as const, delivery: "unconfirmed" as const, message: "تم ربط حساب العميل بكاشير المبيعات لكن لم يتأكد إرسال واتساب يمكنه الدخول برمز واتساب من صفحة الكاشيرات لا تكرر إضافته" };
-      }
+      return salesCashierAdditionResult(parsed, snapshot.cafe.name, true);
     }
     if (created.error?.code === "weak_password") throw new SalesCashierCreationError("password_rejected");
     throw new SalesCashierCreationError("service_unavailable");
@@ -220,14 +216,15 @@ export async function provisionSalesCashier(input: { name: string; phone: string
     } catch { console.error("Sales cashier cleanup requires review", { userId }); }
     throw new SalesCashierCreationError("grant_failed");
   }
-  // Send once, only after the committed grant; delivery failure never rolls back a usable account.
-  // The password stays in this request only, never in metadata, logs, or a delivery queue.
-  try {
-    await sendGreenApiSalesCashierWelcome({ phone: parsed.phone, fullName: parsed.name, brandName: snapshot.cafe.name, slug: cafe.slug, password: parsed.password }, cafe.id);
-    return { ok: true as const, delivery: "queued" as const, message: "تم إنشاء كاشير المبيعات وقبول رسالة بيانات الدخول ورابط نقطة البيع لدى مزود واتساب" };
-  } catch {
-    return { ok: true as const, delivery: "unconfirmed" as const, message: "تم إنشاء كاشير المبيعات لكن لم يتأكد إرسال واتساب سلّم بيانات الدخول للموظف ولا تكرر إضافة الحساب" };
-  }
+  return salesCashierAdditionResult(parsed, snapshot.cafe.name, false);
+}
+
+async function salesCashierAdditionResult(employee: { phone: string; name: string }, brandName: string, linked: boolean) {
+  const status = await notifyEmployeeAddition({ phone: employee.phone, name: employee.name, brandName, access: "sales" });
+  const delivery = status === "queued" ? "queued" as const : "unconfirmed" as const;
+  const account = linked ? "تم ربط حساب العميل بكاشير المبيعات" : "تم إنشاء كاشير المبيعات";
+  const notice = delivery === "queued" ? "وقبل مزود واتساب رسالة الإضافة برابط الدخول" : "وتعذر تأكيد إرسال رسالة الإضافة شارك رابط الدخول معه";
+  return { ok: true as const, delivery, message: account + " " + notice };
 }
 
 /** A split hospital owner shares contact details, but keeps a separate Auth identity. */
@@ -361,7 +358,10 @@ export async function provisionFinancePhoneStaff(input: z.input<typeof phoneStaf
     } catch { /* Never remove an identity whose membership could not be checked. */ }
     return { ok: false as const, message: "تعذر تأكيد ربط المستخدم حدّث قائمة الفريق قبل إعادة المحاولة" };
   }
-  return { ok: true as const, message: "تم إنشاء المستخدم يمكنه الدخول من بوابة الكاشير برقم الجوال وكلمة المرور" };
+  const delivery = await notifyEmployeeAddition({ phone: parsed.phone, name: parsed.name, brandName: cafe.name, access: "finance" });
+  return { ok: true as const, message: delivery === "queued"
+    ? "تم إنشاء المستخدم وقبل مزود واتساب رسالة الإضافة برابط الدخول"
+    : "تم إنشاء المستخدم وتعذر تأكيد إرسال رسالة الإضافة شارك رابط الدخول معه" };
 }
 
 export async function resetFinancePhoneStaffPassword(input: { userId: string; password: string }) {

@@ -4,7 +4,14 @@ function load(file,mocks){const exports={},code=ts.transpileModule(fs.readFileSy
 (async()=>{let context={id:cafe,slug:'naqwa',role:'owner'},snapshot={cafe:{id:cafe},role:'owner',canAdminister:true,userId:owner,ownerUserId:owner},enabled=true,createError=null,grantError=false,listError=false,linked=false,targetError=false,updateError=false,secondRevokeError=false,revokes=0,destinations=[];const log={creates:[],deletes:[],updates:[],rpc:[],signOut:0},checks=[];
 const check=(name,value)=>{assert.ok(value,name);checks.push(name);};const mocks={};for(const match of fs.readFileSync('lib/data/finance-access.ts','utf8').matchAll(/from "([^"]+)"/g))if(match[1].startsWith('@/')||match[1]==='next/headers')mocks[match[1]]={};
 const rpc=async(name,args)=>{log.rpc.push({name,args});if(name==='brand_finance_add_phone_staff')return{data:grantError?null:{id:staff},error:grantError?{}:null};if(name==='brand_finance_phone_staff_list')return{data:linked?[{userId:staff,phone:'966500000001',canResetPassword:true}]:[],error:listError?{}:null};if(name==='brand_finance_phone_staff_password_target'){revokes++;return{data:{id:staff},error:targetError||(secondRevokeError&&revokes===2)?{}:null};}if(name==='brand_finance_phone_staff_destinations')return{data:destinations,error:null};throw Error(name);};
+const normalizePhone = v => /^(?:0|\+966)5\d{8}$/.test(v) ? v.replace(/^0|^\+966/,'966') : null;
 Object.assign(mocks,{
+ '@/lib/finance/employee-permissions':{employeePermissionsSchema:require('zod').z.object({})},
+ '@/lib/finance/cashier-permissions':{cashierPermissionsSchema:require('zod').z.object({}),defaultCashierPermissions:{}},
+ '@/lib/auth/owner-phone':{normalizeOwnerPhone:normalizePhone},
+ '@/lib/whatsapp/employee-addition':{notifyEmployeeAddition:async input=>{assert.equal(input.access,'finance');assert.equal(input.phone,'966500000001');assert(!('password' in input));return 'queued';}},
+ '@/lib/data/brand-phone-country':{getBrandPhoneCountry:async()=> 'SA'},
+ '@/lib/auth/brand-phone':{normalizeInternationalPhone:normalizePhone},
  '@/lib/finance/permissions':{financeStaffRoles:['manager','accountant','warehouse','auditor','cashier']},
  '@/lib/finance/sales-cashier-password':{isSalesCashierPassword:v=>v.length>=8&&v.length<=128&&v.trim().length>0,SALES_CASHIER_PASSWORD_HINT:'Password policy'},
  '@/lib/auth/phone-utils':{normalizeSaudiPhone:v=>v==='0500000001'?'966500000001':null},

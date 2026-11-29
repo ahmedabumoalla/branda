@@ -30,10 +30,11 @@ let country = "SA", role = "owner", enabled = true, checks = 0;
 const cafe = { id: "94b9326e-9fd1-4b15-aa70-008ac4387f4b", slug: "fixture-brand", name: "Fixture brand" };
 const userId = "10000000-0000-4000-8000-000000000001";
 const created = [], grants = [], logins = [], notices = [];
+let existingPhone = false, membershipChanged = true, grantFails = false;
 const snapshot = () => ({ cafe, role, canAdminister: true, ownerUserId: userId, userId });
 const client = {
   auth: { signInWithPassword: async value => { logins.push(value); return { data: { user: { id: userId } }, error: null }; } },
-  rpc: async (name, args) => { grants.push({ name, args }); return { data: { id: userId, changed: true }, error: null }; },
+  rpc: async (name, args) => { grants.push({ name, args }); return { data: { id: userId, changed: membershipChanged }, error: grantFails ? {} : null }; },
 };
 const mocks = {
   "@/lib/data/cafes": { requireOwnerCafeContext: async () => ({ ...cafe, role }) },
@@ -43,10 +44,11 @@ const mocks = {
   "@/lib/data/finance-cashier-maintenance": { getFinanceCashierMaintenance: async () => null },
   "@/lib/supabase/server": { createClient: async () => client },
   "@/lib/supabase/admin": { createAdminClient: () => ({ auth: { admin: {
-    createUser: async value => { created.push(value); return { data: { user: { id: userId } }, error: null }; },
+    createUser: async value => { created.push(value); if (existingPhone) return { data: { user: null }, error: { code: "phone_exists" } }; return { data: { user: { id: userId } }, error: null }; },
     deleteUser: async () => { throw Error("Unexpected cleanup"); },
   } } }) },
-  "@/lib/whatsapp/green-api": { sendGreenApiSalesCashierWelcome: async value => notices.push(value) },
+  "@/lib/whatsapp/green-api": {},
+  "@/lib/whatsapp/employee-addition": { notifyEmployeeAddition: async value => { notices.push(value); return "queued"; } },
   "@/lib/barndaksa/env": {},
   "next/headers": {},
 };
@@ -87,6 +89,18 @@ try {
     assert.equal(logins.at(-1).phone, "+" + canonical);
     checks++;
   }
+  existingPhone = true;
+  const linked = { phone: "+201012345678", name: "Fixture", password: "Test-pass1" };
+  const previous = notices.length;
+  assert.equal((await finance.provisionSalesCashier(linked)).delivery, "queued");
+  assert.deepEqual(notices.at(-1), { phone: "201012345678", name: linked.name, brandName: cafe.name, access: "sales" });
+  membershipChanged = false;
+  assert.equal((await finance.provisionSalesCashier(linked)).delivery, "unchanged");
+  grantFails = true;
+  await assert.rejects(finance.provisionSalesCashier(linked));
+  assert.equal(notices.length, previous + 1);
+  existingPhone = false; membershipChanged = true; grantFails = false;
+  checks += 3;
   const legacySaudi = { phone: "0112345678", mobile: "0501234567" };
   normalizeFinanceContactPhones(legacySaudi, "SA");
   assert.deepEqual(legacySaudi, { phone: "0112345678", mobile: "0501234567" });

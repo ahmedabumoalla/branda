@@ -79,7 +79,7 @@ form.props.onSubmit({ preventDefault() {} }); await Promise.resolve(); await Pro
 assert.equal(createCalls.length, 1);
 assert.equal(createCalls[0].canUseLoyalty, true);
 assert.equal(createCalls[0].canUsePager, false);
-assert(text(render()).includes("وجدولة رسالة واتساب"));
+assert(text(render()).includes("وقبل مزود واتساب رسالة الإضافة"));
 checks++;
 let toggles = [];
 render = harness({ ...fixture, cashiers: [employee, { ...employee, id: "owner", fullName: "المالك", ownerUserId: "owner-user" }] }, { setLoyaltyCashierStatusAction: async (...args) => { toggles.push(args); } });

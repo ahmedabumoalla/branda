@@ -203,7 +203,7 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
       else if (/\.tsx?$/.test(entry.name) && /whatsapp\/notification-sender"/.test(fs.readFileSync(file, 'utf8'))) users.push(file);
     });
     ['app', 'lib', 'components'].forEach(walk);
-    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
+    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/employee-addition.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
     checks++;
   }
 

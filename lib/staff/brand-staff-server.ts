@@ -1,4 +1,5 @@
 import "server-only";
+import { notifyEmployeeAddition } from "@/lib/whatsapp/employee-addition";
 
 import { z } from "zod";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
@@ -139,7 +140,12 @@ export async function addBrandEmployee(input: z.input<typeof employeeSchema> & O
     await admin.from("brand_staff_accounts").delete().eq("id", created.data.id).is("user_id", null);
     return saved;
   }
-  return { ok: true, message: "تمت إضافة الموظف وحفظ صلاحياته" };
+  const delivery = await notifyEmployeeAddition({
+    phone, name: parsed.data.name, brandName: cafe.name, access: input.canLogin ? "dashboard" : "member",
+  });
+  return { ok: true, message: delivery === "queued"
+    ? "تمت إضافة الموظف وقبل مزود واتساب رسالة الإضافة"
+    : "تمت إضافة الموظف وحفظ صلاحياته وتعذر تأكيد إرسال رسالة الإضافة" };
 }
 
 export async function saveBrandStaffAccess(input: z.input<typeof accessSchema>): Promise<Result> {

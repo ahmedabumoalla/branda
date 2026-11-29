@@ -1,5 +1,5 @@
 // Checks the user's plan of 2026-11-22 for what Branda's own numbers send: a reward notice instead of the card
-// link, no cashier welcome, administrator handoff by text and three tutorials after verified self-registration.
+// link, employee addition from notifications, administrator handoff by text and three tutorials after verified self-registration.
 // No live request is made and nothing is sent.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -15,12 +15,34 @@ const read = file => fs.readFileSync(file, 'utf8');
   await require('./check-scheduled-card-links.cjs')();
   checks++;
 
-  // Cashier added: no welcome message while the switch is on, the owner is told to share the link
+  // Employee additions use the verified notifications sender, including in access-only mode.
   {
-    const source = read('lib/data/loyalty-cards.ts');
-    assert.match(source, /if \(process\.env\.BRANDA_ACCESS_MESSAGES_ONLY\?\.trim\(\) === "true"\) whatsappStatus = "code_only";\s*else if \(isGreenApiConfigured\(\)\) \{/);
-    const page = read('components/dashboard/pages/operational-cashier-page.tsx');
-    assert.match(page, /result\.whatsappStatus === "code_only"\s*\? "تم إنشاء حساب الموظف شارك رابط الكاشير معه ويدخل برقم جواله ورمز التحقق الذي يصله على واتساب"/);
+    const notify = { idInstance: 'notification-test' };
+    let sender = notify, status = 'queued';
+    const messages = [];
+    const api = {};
+    new Function('require', 'exports', transpile('lib/whatsapp/employee-addition.ts'))(name => ({
+      'server-only': {},
+      '@/lib/whatsapp/notification-sender': { selectNotificationSender: async () => sender },
+      '@/lib/whatsapp/green-api': { sendGreenApiCustomerMessage: async (selected, input) => {
+        assert.equal(selected, notify); messages.push(input); return { status };
+      } },
+    })[name], api);
+    const employee = { phone: '+966500000001', name: 'Employee', brandName: 'Brand' };
+    for (const [access, route] of Object.entries({ cashier: '/cashier/login', sales: '/cashier/login?type=sales', finance: '/cashier/login?type=sales', dashboard: '/login', member: null })) {
+      assert.equal(await api.notifyEmployeeAddition({ ...employee, access }), 'queued');
+      const last = messages.at(-1);
+      assert.equal(last.phone, employee.phone.slice(1));
+      assert(last.message.includes(employee.name) && last.message.includes(employee.brandName));
+      assert.deepEqual(last.message.split('\n').filter(line => line.startsWith('https://')), route ? ['https://barndaksa.com' + route] : []);
+      checks++;
+    }
+    sender = null;
+    assert.equal(await api.notifyEmployeeAddition({ ...employee, access: 'cashier' }), 'unavailable');
+    assert.equal(messages.length, 5);
+    sender = notify; status = 'unknown';
+    assert.equal(await api.notifyEmployeeAddition({ ...employee, access: 'cashier' }), 'unconfirmed');
+    assert.equal(messages.length, 6);
     checks++;
   }
   // Self-signup now ends with a receipt. The activation transaction schedules owner tutorials.

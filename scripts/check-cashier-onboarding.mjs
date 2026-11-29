@@ -57,13 +57,12 @@ try {
     "@/lib/supabase/server": { createClient: async () => ({ rpc: async (name, args) => { calls.push({ name, args }); return { data: rpcId, error: rpcError }; } }) },
     "@/lib/supabase/admin": {},
     "@/lib/data/cafes": { requireOwnerCafeContext: async () => { if (ownerDenied) throw new Error("Denied"); return { id: cafeId, name: "Test brand" }; } },
-    "@/lib/whatsapp/green-api": {
-      isGreenApiConfigured: () => configured,
-      sendGreenApiCashierWelcome: async (args) => {
+    "@/lib/whatsapp/employee-addition": {
+      notifyEmployeeAddition: async (args) => {
+        if (!configured) return "unavailable";
         assert(calls.length > 0 && !rpcError, "Send must follow a successful database call");
         sent.push(args);
-        if (sendError) throw new Error(`Provider contains sensitive ${password}`);
-        return { providerMessageId: "test-message" };
+        return sendError ? "unconfirmed" : "queued";
       },
     },
   });
@@ -89,7 +88,7 @@ try {
       p_cafe_id: cafeId, p_full_name: "Test employee",
       p_phone: "+966501234567", p_employee_number: "E-17", p_can_use_loyalty: true, p_can_use_pager: false, p_pager_station: "",
     } });
-    assert.deepEqual(sent[0], { phone: "+966501234567", fullName: "Test employee", brandName: "Test brand" });
+    assert.deepEqual(sent[0], { phone: "+966501234567", name: "Test employee", brandName: "Test brand", access: "cashier" });
     assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "queued");
     assert(!JSON.stringify(result).includes(password));
     assert(!Object.hasOwn(result.cashier, "password")); assert(!Object.hasOwn(result.cashier, "temporaryPassword"));
@@ -124,7 +123,7 @@ try {
   await check("provider failure preserves actual created account and truthful status", async () => {
     sendError = true;
     const result = await createOwnerCashier(input);
-    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "failed");
+    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "unconfirmed");
     assert(!JSON.stringify(result).includes(password)); sendError = false;
   });
   await check("unconfigured provider preserves account without attempting send", async () => {

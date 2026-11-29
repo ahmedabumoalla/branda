@@ -12,7 +12,7 @@ import type { LoyaltyCardDesign } from "@/lib/loyalty/types";
 import { readPointsProgram, type PointsProgram } from "@/lib/loyalty/points-program";
 import { normalizeInternationalPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
-import { isGreenApiConfigured, sendGreenApiCashierWelcome } from "@/lib/whatsapp/green-api";
+import { notifyEmployeeAddition } from "@/lib/whatsapp/employee-addition";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
@@ -481,20 +481,9 @@ export async function createOwnerCashier(input: {
 
   // Do not return raw SQL/provider errors: they may include submitted credentials.
   if (error || typeof cashierId !== "string") throw new Error("تعذر إنشاء الموظف تحقق من البيانات وأن رقم واتساب غير مستخدم لحساب موظف جديد");
-  let whatsappStatus: "queued" | "failed" | "unavailable" | "code_only" = "unavailable";
-  // User decision of 2026-11-22: while Branda's numbers carry access messages only, no welcome message is sent
-  // when a cashier is added. The employee signs in with a verification code
-  if (process.env.BRANDA_ACCESS_MESSAGES_ONLY?.trim() === "true") whatsappStatus = "code_only";
-  else if (isGreenApiConfigured()) {
-    try {
-      await sendGreenApiCashierWelcome({
-        phone, fullName: parsed.fullName, brandName: cafe.name,
-      }, cafe.id);
-      whatsappStatus = "queued";
-    } catch {
-      whatsappStatus = "failed";
-    }
-  }
+  const whatsappStatus = await notifyEmployeeAddition({
+    phone, name: parsed.fullName, brandName: cafe.name, access: "cashier",
+  });
   // Account creation remains successful even if the provider fails afterwards.
   const cashier: Omit<LoyaltyCashier, "temporaryPassword"> = {
     id: cashierId, fullName: parsed.fullName, email: "", phone, authMethod: "whatsapp_otp",
