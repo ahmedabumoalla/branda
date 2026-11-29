@@ -365,11 +365,16 @@ export async function isGreenApiCustomerSenderReady(sender: GreenApiCustomerSend
   try { return await otpSenderReady(validateOtpSender(sender)); } catch { return false; }
 }
 
+export const fawaselRewardNotice = "مبروك، جمعت مكافأة ولاء من فواصل 🎉\n\nعند زيارتك القادمة أعطِ الكاشير رقم جوالك لاستلام مكافأتك";
+
 /** This narrowly scoped exception is called after the database grants a card-link send slot. */
-export async function postScheduledCardLink(sender: GreenApiCustomerSender, input: { phone: string; message: string }) {
+export async function postScheduledCardLink(sender: GreenApiCustomerSender, input: { phone: string; message: string }, rewardOnly = false) {
+  const validMessage = rewardOnly
+    ? process.env.BRANDA_REWARD_NOTICES === "on" && input.message === fawaselRewardNotice
+    : /^https:\/\/barndaksa\.com\/loyalty\/[a-z0-9-]+(?:\/access\?token=[^\s]+)?$/m.test(input.message);
   if (process.env.BRANDA_PLATFORM_CARD_LINKS !== "on" || isGreenApiBackupOnly() ||
       !supportedMobile.test(input.phone) || input.message.length > 2000 ||
-      !/^https:\/\/barndaksa\.com\/loyalty\/[a-z0-9-]+(?:\/access\?token=[^\s]+)?$/m.test(input.message) ||
+      !validMessage ||
       sender.idInstance === process.env.GREEN_API_OTP_BACKUP_ID_INSTANCE?.trim()) throw new Error("INVALID_SCHEDULED_CARD_LINK");
   return postCustomerText(validateOtpSender(sender), input, 10_000);
 }

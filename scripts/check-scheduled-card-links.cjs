@@ -16,22 +16,24 @@ function load(file, mocks, clock) {
 async function verify() {
   let instant, ready = true, reservation = "ready", crossBoundary, wallet, cancelled = false, job, failPost = false;
   const sent = [], finished = [], lanes = [];
+  let lastRewardSource;
   let linked = null, refused = false, platformSelections = 0;
   class Clock extends Date { constructor() { super(instant); } }
   const routing = load("lib/whatsapp/scheduled-card-link.ts", {
-    "@/lib/whatsapp/brand-connection-types": { LOCO_CAFE_ID: "loco" },
+    "@/lib/whatsapp/brand-connection-types": { FAWASEL_CAFE_ID: "fawasel", LOCO_CAFE_ID: "loco" },
     "@/lib/whatsapp/customer-routing": { selectLocoLoyaltySender: async (id, refresh) => {
       assert.equal(id, "loco"); assert.equal(refresh, true); return linked;
     } },
     "@/lib/whatsapp/notification-sender": { NOTIFICATION_SENDER_PHONE: "notifications-phone", selectNotificationSender: async () => { platformSelections++; return ready ? "notifications" : null; } },
-    "@/lib/whatsapp/green-api": { isGreenApiBackupOnly: () => false, isGreenApiPlatformSender: sender => ["primary", "standby"].includes(sender.idInstance), getGreenApiCustomerPlatformSenders: () => { platformSelections++; return { primary: "primary", backup: "invalid" }; },
+    "@/lib/whatsapp/green-api": { fawaselRewardNotice: "مبروك، جمعت مكافأة ولاء من فواصل", isGreenApiBackupOnly: () => false, isGreenApiPlatformSender: sender => ["primary", "standby"].includes(sender.idInstance), getGreenApiCustomerPlatformSenders: () => { platformSelections++; return { primary: "primary", backup: "invalid" }; },
       isGreenApiCustomerSenderReady: async () => ready,
       postScheduledCardLink: async (sender, input) => { sent.push({sender, input}); if (failPost) throw Error("timeout"); if (refused) return {status:"rejected"}; return {status: "queued", providerMessageId: "fixture"}; } },
   }, Clock);
   const admin = { rpc: async (name, args) => {
-    if (name === "claim_stamp_card_link_v4") { const data = job; job = null; return { data }; }
+    if (name === "claim_stamp_card_link_v5") { const data = job; job = null; return { data }; }
     if (name === "finish_stamp_card_link_v2") { finished.push(args); return { data: true }; }
     assert.equal(name, "reserve_scheduled_card_link");
+    if (args.p_source.startsWith("fawasel_reward")) assert.equal(args.p_source, lastRewardSource);
     lanes.push(args.p_lane);
     assert.equal(args.p_token, "lease");
     if (crossBoundary) instant = crossBoundary;
@@ -54,6 +56,7 @@ async function verify() {
   reservation = "ready";
   const worker = load("lib/loyalty/read-card-links.ts", {
     "@/lib/whatsapp/scheduled-card-link": routing, "@/lib/supabase/admin": { createAdminClient: () => admin },
+    "@/lib/whatsapp/brand-connection-types": { FAWASEL_CAFE_ID: "fawasel" },
     "@/lib/loyalty/customer-phone": {}, "@/lib/auth/brand-phone": { canonicalBrandMobile: /^9665[0-9]{8}$/ },
     "@/lib/auth/loyalty-session-token": { createLoyaltySessionToken: () => "signed", loyaltyIdentityHash: () => "hash" },
     "@/lib/data/account-cancellation": { brandAllowsNewWork: async () => !cancelled },
@@ -96,6 +99,24 @@ async function verify() {
   refused=false; failPost=true; job=locoJob; await worker.dispatchStampCardLinks();
   assert.equal(finished.at(-1).p_status,"unknown"); assert.equal(sent.length,11);
   assert.equal(platformSelections,initialPlatformSelections);
+
+  failPost = false;
+  const fawasel = { ...base, cafeId: "fawasel", rewardEarned: true };
+  const before = sent.length;
+  for (const [flag, saved, status] of [[false, false, "skipped"], [true,true,"skipped"], [true,"error","deferred"]]) {
+    wallet = saved; job = { ...fawasel, fawaselReward: flag };
+    await worker.dispatchStampCardLinks();
+    assert.equal(finished.at(-1).p_status, status);
+  }
+  assert.equal(sent.length, before);
+  for (const googleIssued of [false,true]) {
+    lastRewardSource = googleIssued ? "fawasel_reward_google_checked" : "fawasel_reward";
+    wallet = false; job = { ...fawasel, googleIssued, fawaselReward: true };
+    await worker.dispatchStampCardLinks();
+    assert.equal(finished.at(-1).p_status, "queued");
+    assert.equal(sent.at(-1).input.message, routing.fawaselRewardNotice);
+    assert.doesNotMatch(sent.at(-1).input.message, /https?:/);
+  }
 
 }
 module.exports = verify;

@@ -1,6 +1,7 @@
 import type { MarketingConnectionStatus } from "@/lib/marketing/types";
 export { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 
+export const FAWASEL_CAFE_ID = "ec398cf0-1ff5-47c7-bf98-9653dbe7e8e0";
 export const LOCO_CAFE_ID = "321fd305-1883-48df-ab69-829cf7d1bc48";
 export const LOCO_BRAND_SLUG = "brand-9a8c97305195";
 export const WAHED_MASOUB_CAFE_ID = "8dbf85ba-df8f-4218-bc6f-9d2b39e937ef";

@@ -4,10 +4,11 @@ import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import { brandAllowsNewWork } from '@/lib/data/account-cancellation';
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createLoyaltySessionToken, loyaltyIdentityHash } from "@/lib/auth/loyalty-session-token";
-import { dispatchScheduledCardLink, serviceRatingQuestion } from "@/lib/whatsapp/scheduled-card-link";
+import { FAWASEL_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
+import { fawaselRewardNotice, dispatchScheduledCardLink, serviceRatingQuestion } from "@/lib/whatsapp/scheduled-card-link";
 import { getGoogleWalletSaveState } from "@/lib/wallet/google";
 
-type CardLinkJob = { id: string; claimToken: string; cafeId: string; profileId: string; cardId: string; brandSlug: string; brandName: string; phone: string; cardCreated: boolean; googleIssued: boolean; rewardEarned?: boolean; rewardName?: string | null };
+type CardLinkJob = { id: string; claimToken: string; cafeId: string; profileId: string; cardId: string; brandSlug: string; brandName: string; phone: string; cardCreated: boolean; googleIssued: boolean; fawaselReward?: boolean; rewardEarned?: boolean; rewardName?: string | null };
 
 export function stampCardLinkMessage(job: Pick<CardLinkJob, "cafeId" | "profileId" | "brandSlug" | "brandName" | "phone" | "cardCreated">, options: { rating?: boolean; cardId?: string } = {}) {
   const validPhone = job.cafeId === FAROUJ_CAFE_ID ? faroujCustomerPhone(job.phone)?.phone === job.phone : canonicalBrandMobile.test(job.phone);
@@ -31,7 +32,7 @@ export async function dispatchStampCardLinks(limit = 2) {
   if (process.env.BRANDA_PLATFORM_CARD_LINKS !== "on") return result;
   const admin = createAdminClient();
   for (let index = 0; index < Math.min(5, Math.max(1, limit)); index++) {
-    const { data, error } = await admin.rpc("claim_stamp_card_link_v4");
+    const { data, error } = await admin.rpc("claim_stamp_card_link_v5");
     if (error) throw new Error("stamp_card_link_claim_unavailable");
     if (!data) break;
     const job = data as CardLinkJob;
@@ -42,15 +43,18 @@ export async function dispatchStampCardLinks(limit = 2) {
       result[status]++;
     };
     if (!await brandAllowsNewWork(job.cafeId)) { await finish("skipped"); continue; }
+    const fawasel = job.cafeId === FAWASEL_CAFE_ID;
+    if (fawasel && (!job.fawaselReward || process.env.BRANDA_REWARD_NOTICES !== "on")) { await finish("skipped"); continue; }
     if (job.googleIssued) {
       let saved: boolean;
       try { saved = await getGoogleWalletSaveState({ cafeId: job.cafeId, cardId: job.cardId }); }
       catch { await finish("deferred"); continue; }
       if (saved) { await finish("skipped"); continue; }
     }
-    const message = job.rewardEarned && process.env.BRANDA_REWARD_NOTICES === "on"
+    const source = fawasel ? (job.googleIssued ? "fawasel_reward_google_checked" : "fawasel_reward") : "stamp";
+    const message = fawasel ? fawaselRewardNotice : job.rewardEarned && process.env.BRANDA_REWARD_NOTICES === "on"
       ? rewardNoticeMessage(job) : stampCardLinkMessage(job, { rating: true, cardId: job.cardId });
-    const outcome = await dispatchScheduledCardLink(admin, "stamp", job.id, job.claimToken, { phone: job.phone, message }, job.cafeId);
+    const outcome = await dispatchScheduledCardLink(admin, source, job.id, job.claimToken, { phone: job.phone, message }, job.cafeId);
     await finish(outcome.status, outcome.providerMessageId);
     if (outcome.status !== "skipped") break;
   }

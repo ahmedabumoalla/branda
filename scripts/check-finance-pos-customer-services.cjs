@@ -121,6 +121,13 @@ const lease = '33333333-3333-4333-8333-333333333333';
   assert.equal(sent.at(-1).pdf,pdf);
   assert(!sent.at(-1).message.includes('/loyalty/'), 'LOCO platform receipts carry no card link');
 
+  const fawaselId=load('lib/whatsapp/brand-connection-types.ts').FAWASEL_CAFE_ID;
+  const beforeFawaselReceipt=sent.length;
+  await worker.dispatchFinancePosCustomerMessages(fawaselId);
+  assert.equal(sent.length,beforeFawaselReceipt+1);
+  assert.equal(sent.at(-1).pdf,pdf);
+  assert(!sent.at(-1).message.includes('/loyalty/'), 'Fawasel invoice has no card link');
+
   let saleError = null, customerDispatches = 0, financeRpcCalls = [], deferred = [], businessCategory = 'cafes';
   const finance = load('lib/data/brand-finance.ts', {
     react: { cache: fn => fn }, '@/lib/finance/contact-phones': load('lib/finance/contact-phones.ts'),
