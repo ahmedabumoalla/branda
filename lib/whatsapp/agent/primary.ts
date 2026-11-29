@@ -57,6 +57,14 @@ export async function sendFromPrimary(chatId: string, message: string): Promise<
   return typeof data?.idMessage === "string" ? data.idMessage : "unknown";
 }
 
+/** Marks the customer's messages as read before answering, as a person would. */
+export async function markPrimaryChatRead(chatId: string) {
+  await fetch(endpoint("readChat"), {
+    method: "POST", headers: { "content-type": "application/json" }, redirect: "error", cache: "no-store",
+    signal: AbortSignal.timeout(5_000), body: JSON.stringify({ chatId }),
+  });
+}
+
 /** Sends a file that Green API already hosts (such as a customer's logo) with a caption. */
 export async function sendFileFromPrimary(chatId: string, urlFile: string, fileName: string, caption: string): Promise<string | null> {
   if (isGreenApiBackupOnly() || !/^https:\/\//.test(urlFile)) return null;

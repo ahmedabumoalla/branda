@@ -5,7 +5,7 @@ import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
-import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
@@ -245,6 +245,27 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
 
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 
+/** Limits that keep the primary number looking like a person, not a bulk sender. */
+const PER_CHAT_HOURLY = 15;
+const NUMBER_HOURLY = 200;
+
+/**
+ * Two automatic responders answering each other is the fastest way to get a number
+ * restricted, so a chat that passes a human pace stops, and the whole number slows
+ * down before it looks like bulk sending.
+ */
+async function sendingPace(chatId: string): Promise<"ok" | "loop" | "busy_number"> {
+  const db = createAdminClient();
+  const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  const [chatCount, numberCount] = await Promise.all([
+    db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("chat_id", chatId).eq("role", "agent").gte("created_at", hourAgo),
+    db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).in("role", ["agent", "notice"]).gte("created_at", hourAgo),
+  ]);
+  if ((numberCount.count ?? 0) >= NUMBER_HOURLY) return "busy_number";
+  if ((chatCount.count ?? 0) >= PER_CHAT_HOURLY) return "loop";
+  return "ok";
+}
+
 /** Answers a chat once its customer stopped typing. Safe to call more than once for the same chat. */
 export async function answerChat(chatId: string, waitForQuiet = true) {
   const db = createAdminClient();
@@ -292,7 +313,9 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     const context = [
       "# بيانات المحادثة",
       `دولة العميل من رقمه: ${origin.countryName}`,
-      origin.inSaudi ? "العميل داخل السعودية: استخدم أسعار السعودية بالريال" : "العميل خارج السعودية: استخدم الأسعار بالدولار",
+      origin.servable
+        ? (origin.inSaudi ? "العميل داخل السعودية: استخدم أسعار السعودية بالريال" : "العميل خارج السعودية: استخدم الأسعار بالدولار")
+        : "دولة العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر بلطف وقل قريب إن شاء الله، بدون أسعار ولا بيانات ولا lead",
       `طريقة الكلام: ${origin.speech}`,
       chat.customer_name ? `اسم العميل في واتساب: ${chat.customer_name}` : "",
       isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
@@ -301,6 +324,14 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     ].filter(Boolean).join("\n");
 
     const lastCustomer = history.filter(item => item.fresh).map(item => item.body ?? "").join("\n").trim();
+    const pace = await sendingPace(chatId);
+    if (pace === "busy_number") return "throttled";
+    if (pace === "loop") {
+      await pauseChat(chatId, 24, true);
+      await notifyTeam(chatId, "escalate", "المحادثة فيها رسائل كثيرة ورا بعض، غالباً رد آلي من جهة العميل. وقفت الرد الآلي فيها 24 ساعة عشان ما يتقيد الرقم", lastCustomer);
+      return "loop_paused";
+    }
+    await markPrimaryChatRead(chatId).catch(() => undefined);
     let decision = null;
     try { decision = await decideReply(history, context); } catch { decision = null; }
     if (!decision) {
@@ -314,7 +345,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       const sent = await sendFromPrimary(chatId, reply);
       if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: reply.slice(0, 8000) });
     }
-    if (decision.action === "lead") await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
+    if (decision.action === "lead" && !origin.servable) { /* No accounts for these countries, whatever the model chose */ }
+    else if (decision.action === "lead") await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
     else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);

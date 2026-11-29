@@ -27,7 +27,12 @@ const DIALECTS: Partial<Record<BrandPhoneCountry, string>> = {
   KM: "عربية فصحى بسيطة وودودة، ولو كتب العميل بلغة ثانية رد بلغته",
 };
 
+/** User's decision of 2026-11-29: no accounts for these countries for now. */
+const NOT_SERVED = new Set<string>(["YE", "IL", "IR"]);
+const NOT_SERVED_CODES = ["967", "972", "98"];
+
 export type CustomerOrigin = {
+  servable: boolean;
   phone: string;
   country: BrandPhoneCountry | null;
   countryName: string;
@@ -48,5 +53,6 @@ export function customerOrigin(chatId: string): CustomerOrigin {
   const speech = country && DIALECTS[country]
     ? DIALECTS[country]!
     : "رد بنفس لغة العميل، ولو كتب بالعربي استخدم عربية بيضاء سهلة";
-  return { phone, country, countryName, inSaudi: country === "SA", speech };
+  const servable = !(country && NOT_SERVED.has(country)) && !NOT_SERVED_CODES.some(code => phone.startsWith(code));
+  return { servable, phone, country, countryName, inSaudi: country === "SA", speech };
 }
