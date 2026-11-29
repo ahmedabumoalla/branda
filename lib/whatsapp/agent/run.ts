@@ -8,7 +8,8 @@ import { transcribeMedia } from "@/lib/whatsapp/agent/media";
 import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
-const DEBOUNCE_MS = 12_000;
+/** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
+const DEBOUNCE_MS = 5_000;
 
 type Settings = { enabled: boolean; forward_url: string | null; forward_types: string[]; pause_hours: number; only_chats: string[] };
 
@@ -267,7 +268,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
 
   try {
     const { data: rows } = await db.from("whatsapp_agent_messages").select("id,role,kind,body,media_url,media_mime,created_at")
-      .eq("chat_id", chatId).neq("role", "notice").order("created_at", { ascending: false }).limit(30);
+      .eq("chat_id", chatId).neq("role", "notice").order("created_at", { ascending: false }).limit(300);
     const recent = (rows ?? []).reverse();
     const lastAnswer = recent.findLastIndex(row => row.role !== "customer");
     if (!recent.length || recent[recent.length - 1].role !== "customer") {
@@ -286,14 +287,15 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
 
     const origin = customerOrigin(chatId);
     const lastAgent = recent.filter(row => row.role !== "customer").at(-1);
-    const isNew = !lastAgent || Date.now() - new Date(lastAgent.created_at).getTime() > 24 * 3_600_000;
+    // A chat is new only before Branda ever answered in it.
+    const isNew = !lastAgent;
     const context = [
       "# بيانات المحادثة",
       `دولة العميل من رقمه: ${origin.countryName}`,
       origin.inSaudi ? "العميل داخل السعودية: استخدم أسعار السعودية بالريال" : "العميل خارج السعودية: استخدم الأسعار بالدولار",
       `طريقة الكلام: ${origin.speech}`,
       chat.customer_name ? `اسم العميل في واتساب: ${chat.customer_name}` : "",
-      isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة: لا تكرر الترحيب",
+      isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
       await accountLines(origin.phone),
       `الوقت الآن في الرياض: ${new Date().toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", weekday: "long", hour: "numeric", minute: "2-digit" })}`,
     ].filter(Boolean).join("\n");
