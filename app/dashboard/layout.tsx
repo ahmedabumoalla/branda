@@ -14,7 +14,7 @@ import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { ManagedBrandBoundary } from "@/components/brands/managed-brand-boundary";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
-import { getBrandCurrency } from "@/lib/data/brand-currency";
+import { currencyForCountry } from "@/lib/currency/account-currency";
 
 const dashboardFont = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
@@ -43,13 +43,18 @@ export default async function DashboardLayout({
     const [maintenance, features] = await Promise.all([getCurrentMaintenanceSession(), getCafeFeatureCodes(cafe.id).catch(() => [])]);
     return <div className={dashboardFont.className}><AldeemCleanDashboard maintenance={!!maintenance} loyaltyEnabled={featureCodesAllow(features, "loyalty")}>{children}</AldeemCleanDashboard></div>;
   }
-  const [maintenanceSession, entryClient, initialSnapshot, currency] = await Promise.all([
+  const [maintenanceSession, entryClient, initialSnapshot] = await Promise.all([
     getCurrentMaintenanceSession(),
     createClient().catch(() => null),
     fetchOwnerDashboardShellAction().catch(() => null),
-    // Amounts across the dashboard read in the currency of the brand's registered country
-    getBrandCurrency(cafe.id),
   ]);
+  // Amounts across the dashboard read in the currency of the brand's registered country. It is read with the
+  // signed-in user's own access: the dashboard never uses the service role. Any doubt keeps the riyal wording
+  let currency = currencyForCountry(null);
+  try {
+    const country = entryClient ? await entryClient.from("cafes").select("phone_country").eq("id", cafe.id).maybeSingle() : null;
+    currency = currencyForCountry((country?.data as { phone_country?: string | null } | null)?.phone_country ?? null);
+  } catch { /* riyal wording */ }
   // Capture request cookies before after(); analytics must not delay page navigation.
   if (entryClient && !cafe.staff) after(() => recordCurrentBrandDashboardEntry("/dashboard", entryClient));
 

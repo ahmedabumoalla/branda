@@ -1,5 +1,6 @@
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
+import { getBrandLanguage } from "@/lib/data/brand-language";
 import { notFound, redirect } from "next/navigation";
 import { PublicLoyaltyCardView } from "@/components/loyalty/public-loyalty-card-view";
 import { getLoyaltyCardViewByCode } from "@/lib/data/loyalty-cards";
@@ -22,13 +23,15 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
 
   if (!view) notFound();
   // Static Rast card codes identify cards; they never authorize a public customer-data read.
-  const en = loyaltyLanguage(query.lang) === "en";
+  const firstLanguage = await getBrandLanguage(view.card.cafeId);
+  const language = loyaltyLanguage(query.lang, firstLanguage);
+  const en = language === "en";
   if (view.cafeSlug === "rast") redirect(en ? "/loyalty/rast?lang=en" : "/loyalty/rast");
   // The points balance is shown through the authenticated membership page.
   if (view.program.pointsProgram?.mode === "points") {
     const options = new URLSearchParams();
     if (view.card.branchId) options.set("branch", view.card.branchId);
-    if (en) options.set("lang", "en");
+    if (language !== firstLanguage) options.set("lang", language);
     redirect(`/loyalty/${encodeURIComponent(view.cafeSlug)}${options.size ? "?" + options : ""}`);
   }
 

@@ -19,7 +19,8 @@ function load(file, stubs = {}) {
 }
 
 async function run() {
-  const config = load("lib/loyalty/points-program.ts");
+  // The brand currency wording is checked by its own test; here amounts read in riyals
+  const config = load("lib/loyalty/points-program.ts", { "@/lib/currency/account-currency": { currencyText: text => text } });
   const stamps = config.defaultPointsProgram;
   const points = config.readPointsProgram({ points_mode: "points", points_rate_sar: "12.50", points_rate_quantity: 4,
     points_milestones: [{ points: 200, reward: "قهوة" }, { points: 500, reward: "قهوة وحلا" }] });
@@ -39,6 +40,7 @@ async function run() {
   });
   const { PointsProgramEditor } = load("components/loyalty/points-program-editor.tsx", {
     "next/navigation": { useRouter: () => ({ refresh() {} }) },
+    "@/components/currency/brand-currency": { useCurrencyText: () => text => text },
     "@/app/actions/coffee-points-program": { saveCoffeePointsProgram },
   });
   const render = draft => renderToStaticMarkup(React.createElement(PointsProgramEditor, { draft, saved: stamps }));
@@ -88,6 +90,7 @@ async function run() {
   let index = 0, savedResult;
   const latest = { ...points, rateQuantity: 3 };
   const { PointsProgramEditor: InteractiveEditor } = load("components/loyalty/points-program-editor.tsx", {
+    "@/components/currency/brand-currency": { useCurrencyText: () => text => text },
     react: { ...React, useState(initial) {
       const key = index++;
       if (!(key in state)) state[key] = initial;

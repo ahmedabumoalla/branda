@@ -10,6 +10,8 @@ import { CashierSessionGuard } from "@/components/cashier/cashier-session-guard"
 import { cashierWorkspaceKey } from "@/lib/cashier/workspace-session";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
+import { getBrandLanguage } from "@/lib/data/brand-language";
+import { CashierBrandLanguage } from "@/components/cashier/cashier-language";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -34,9 +36,9 @@ export default async function CashierPage() {
   const brand = data.cashier.loyaltyBranchId ? await getBranchLoyaltyBrand(data.cafe.slug, data.cashier.loyaltyBranchId) : await getLoyaltyBrand(data.cafe.slug);
   const initialData = { ...data, pointsProgram: brand?.program.pointsProgram };
   const salonBookings = hasManagedSalonBookings(data.cafe.id) && Boolean(await getDegreesBookingStaff().catch(() => null));
-  const currency = await getBrandCurrency(data.cafe.id);
-  if (data.cafe.businessCategory === "hair_salons") return <BrandCurrencyProvider currency={currency}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></BrandCurrencyProvider>;
+  const [currency, firstLanguage] = await Promise.all([getBrandCurrency(data.cafe.id), getBrandLanguage(data.cafe.id)]);
+  if (data.cafe.businessCategory === "hair_salons") return <BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></CashierBrandLanguage></BrandCurrencyProvider>;
   const token = await getCashierToken();
   if (!token) redirect("/cashier/login");
-  return <BrandCurrencyProvider currency={currency}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></BrandCurrencyProvider>;
+  return <BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></CashierBrandLanguage></BrandCurrencyProvider>;
 }

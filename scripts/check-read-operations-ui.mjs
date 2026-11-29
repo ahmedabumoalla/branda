@@ -15,6 +15,7 @@ function harness(data, actions = {}, initialError = "") {
   const stubs = {
     react: { ...React, useState(initial) { const i = cursor++; if (!(i in state)) state[i] = initial; return [state[i], next => { state[i] = typeof next === "function" ? next(state[i]) : next; }]; }, useRef(initial) { const i = cursor++; if (!(i in state)) state[i] = { current: initial }; return state[i]; }, useCallback: fn => fn, useEffect() {} },
     "@/app/actions/loyalty-read-operations": actions,
+    "@/components/currency/brand-currency": { CurrencyText: ({ children }) => children },
     "./read-operations-page.module.css": { __esModule: true, default: new Proxy({}, { get: (_, key) => key }) },
   };
   new Function("require", "exports", code)(name => stubs[name] ?? require(name), exports);

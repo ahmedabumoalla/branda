@@ -1,7 +1,8 @@
 export type LoyaltyLanguage = "ar" | "en";
 
-export function loyaltyLanguage(requested: unknown): LoyaltyLanguage {
-  return requested === "en" ? "en" : "ar";
+/** fallback: the brand's first language, used when the visitor asked for none. */
+export function loyaltyLanguage(requested: unknown, fallback: LoyaltyLanguage = "ar"): LoyaltyLanguage {
+  return requested === "en" ? "en" : requested === "ar" ? "ar" : fallback;
 }
 
 // Match the owner's published wording exactly. New offers and terms keep their

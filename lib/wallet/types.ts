@@ -10,6 +10,8 @@ export type WalletMember = {
   cafeSlug: string;
   cafeName: string;
   cafeNameEn?: string;
+  /** The brand's first language, used when a pass is asked for without one */
+  defaultLanguage?: "ar" | "en";
   /** The currency of the brand's registered country; absent means the Saudi riyal */
   currency?: AccountCurrency;
   logoUrl: string | null;

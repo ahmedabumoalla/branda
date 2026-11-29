@@ -3,7 +3,7 @@ import { englishLoyaltyCopy, localizePublicProgram, publicProgramCopy } from "@/
 import type { WalletMember } from "./types";
 
 export async function walletInLanguage(member: WalletMember, requested: unknown): Promise<WalletMember> {
-  const language = loyaltyLanguage(requested);
+  const language = loyaltyLanguage(requested, member.defaultLanguage);
   if (language === "ar") return { ...member, language };
 
   const name = member.cafeNameEn?.trim() || member.cafeName;

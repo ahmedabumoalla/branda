@@ -14,7 +14,15 @@ const navigation = {
   notFound: () => { throw unavailable; },
   redirect: (url) => { throw new Error(`redirect:${url}`); },
 };
+// Stand-ins for the brand's currency and first language: both are read by the loyalty and cashier pages
+const brandStubs = {
+  "@/lib/data/brand-currency": { getBrandCurrency: async () => ({ currencyCode: "SAR", currencyLabel: "ر.س", currencyName: "ريال سعودي", fractionDigits: 2 }) },
+  "@/lib/data/brand-language": { getBrandLanguage: async () => "ar", getBrandLanguageBySlug: async () => "ar" },
+  "@/components/currency/brand-currency": { BrandCurrencyProvider: ({ children }) => children },
+  "@/components/cashier/cashier-language": { CashierBrandLanguage: ({ children }) => children },
+};
 function load(file, stubs = {}) {
+  stubs = { ...brandStubs, ...stubs };
   const output = ts.transpileModule(fs.readFileSync(path.join(root, file), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
   }).outputText;

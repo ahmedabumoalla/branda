@@ -6,16 +6,18 @@ import { useBrandCurrency } from "@/components/currency/brand-currency";
 import { currencyText } from "@/lib/currency/account-currency";
 import s from "./cashier-language.module.css";
 
-const InitialLocale = createContext<CashierLocale>("ar");
+// null: this device has not chosen a language yet
+const InitialLocale = createContext<CashierLocale | null>(null);
+const BrandLocale = createContext<CashierLocale | null>(null);
 const FixedLocale = createContext<CashierLocale | null>(null);
 const EmbeddedTranslation = createContext<{ lang: string; labels: Record<string, string> } | undefined>(undefined);
 const changeEvent = "branda-cashier-language-change";
 let memoryLocale: CashierLocale | null = null;
-function readLocale() {
+function readLocale(): CashierLocale | null {
   try {
     const cookie = document.cookie.split("; ").find(value => value.startsWith(cashierLanguageCookie + "="))?.split("=")[1];
-    return cookie ? cashierLocale(cookie) : memoryLocale ?? "ar";
-  } catch { return memoryLocale ?? "ar"; }
+    return cookie ? cashierLocale(cookie) : memoryLocale;
+  } catch { return memoryLocale; }
 }
 function subscribe(listener: () => void) {
   window.addEventListener(changeEvent, listener);
@@ -34,7 +36,9 @@ export function useCashierLanguage() {
   const fixed = useContext(FixedLocale);
   const translation = useContext(EmbeddedTranslation);
   const stored = useSyncExternalStore(subscribe, readLocale, () => initial);
-  const locale = fixed ?? stored;
+  // The device's own choice first, then the brand's first language, then Arabic
+  const brand = useContext(BrandLocale);
+  const locale: CashierLocale = fixed ?? stored ?? brand ?? "ar";
   // Every cashier string passes here, so the brand's currency replaces the riyal in one place
   const currency = useBrandCurrency();
   return useMemo(() => ({ locale, lang: translation?.lang ?? locale, dir: locale === "ar" ? "rtl" as const : "ltr" as const,
@@ -45,7 +49,11 @@ function LanguageFrame({ children }: { children: ReactNode }) {
   const { lang, dir } = useCashierLanguage();
   return <div lang={lang} dir={dir} className={s.frame}>{children}</div>;
 }
-export function CashierLanguageProvider({ initialLocale, fixedLocale, translation, children }: { initialLocale: CashierLocale; fixedLocale?: CashierLocale; translation?: { lang: string; labels: Record<string, string> }; children: ReactNode }) {
+/** Placed by a page that knows the brand: its staff open in the brand's first language until they choose another. */
+export function CashierBrandLanguage({ locale, children }: { locale: CashierLocale; children: ReactNode }) {
+  return <BrandLocale.Provider value={locale}><LanguageFrame>{children}</LanguageFrame></BrandLocale.Provider>;
+}
+export function CashierLanguageProvider({ initialLocale, fixedLocale, translation, children }: { initialLocale: CashierLocale | null; fixedLocale?: CashierLocale; translation?: { lang: string; labels: Record<string, string> }; children: ReactNode }) {
   return <InitialLocale.Provider value={initialLocale}><FixedLocale.Provider value={fixedLocale ?? null}><EmbeddedTranslation.Provider value={translation}><LanguageFrame>{children}</LanguageFrame></EmbeddedTranslation.Provider></FixedLocale.Provider></InitialLocale.Provider>;
 }
 export function CashierLanguageSwitch({ dark = false }: { dark?: boolean }) {

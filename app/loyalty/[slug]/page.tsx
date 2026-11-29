@@ -16,21 +16,23 @@ import { englishLoyaltyCopy, localizePublicProgram, publicProgramCopy } from "@/
 import { getWalletReadiness } from "@/lib/wallet";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
+import { getBrandLanguageBySlug } from "@/lib/data/brand-language";
 
 export const dynamic = "force-dynamic";
 
 type Query = { lang?: string | string[]; source?: string | string[]; branch?: string | string[] };
 type PageProps = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
 
-export async function generateMetadata({ searchParams }: PageProps) {
-  const language = loyaltyLanguage((await searchParams).lang);
+export async function generateMetadata({ params, searchParams }: PageProps) {
+  const language = loyaltyLanguage((await searchParams).lang, await getBrandLanguageBySlug((await params).slug));
   return { title: language === "en" ? "Loyalty card and rewards" : "بطاقة الولاء والمكافآت", robots: { index: false, follow: false } };
 }
 
 export default async function LoyaltyJoinPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
   const query = await searchParams;
-  const language = loyaltyLanguage(query.lang);
+  const firstLanguage = await getBrandLanguageBySlug(slug);
+  const language = loyaltyLanguage(query.lang, firstLanguage);
   const en = language === "en";
   if (query.branch !== undefined && (typeof query.branch !== "string" || !/^[a-f0-9-]{36}$/i.test(query.branch))) notFound();
   const branchId = typeof query.branch === "string" ? query.branch : undefined;
@@ -42,7 +44,7 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
     if (branches.length) {
       const translate = en ? await englishLoyaltyCopy(branches.map(branch => branch.name)) : (value: string) => value;
       const options = new URLSearchParams();
-      if (en) options.set("lang", "en");
+      if (language !== firstLanguage) options.set("lang", language);
       if (typeof query.source === "string") options.set("source", query.source);
       const suffix = options.size ? "&" + options.toString() : "";
       return <main lang={language} dir={en ? "ltr" : "rtl"} className="mx-auto max-w-3xl px-5 py-12">
@@ -70,7 +72,7 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
     const readiness = getWalletReadiness();
     // Snapshot text only reuses translations for public program wording; customer records stay private.
     const rewardCopy = en ? Object.fromEntries(programFields.map(value => [value, translate(value)])) : undefined;
-    return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastMemberCard language={language} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
+    return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastMemberCard language={language} firstLanguage={firstLanguage} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
       loadedAt={membership.loadedAt} walletAvailability={{ apple: readiness.apple && brand.program.appleWalletEnabled, google: readiness.google && brand.program.googleWalletEnabled }} /></BrandCurrencyProvider>;
   }
   return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastEnrollment language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></BrandCurrencyProvider>;

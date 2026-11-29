@@ -36,7 +36,7 @@ function RewardDetailsCopy({ reward, language, translate }: { language: LoyaltyL
   return <>{discount ? <p className={s.rewardValue}>{language === "en" ? "Discount" : "خصم"} {discount}%</p> : null}{productName ? <p className={s.rewardValue}>{translate(productName)}</p> : null}{reward.rewardDescription ? <p>{translate(reward.rewardDescription)}</p> : null}{terms && terms !== reward.rewardDescription ? <p>{translate(terms)}</p> : null}</>;
 }
 
-export function RastMemberCard({ language = "ar", identity, member, walletAvailability, loadedAt, rewardCopy }: { language?: LoyaltyLanguage; rewardCopy?: Record<string, string>; identity: LoyaltyIdentity; member: RastMembership; walletAvailability: RastWalletAvailability; loadedAt: number }) {
+export function RastMemberCard({ language = "ar", firstLanguage = "ar", identity, member, walletAvailability, loadedAt, rewardCopy }: { language?: LoyaltyLanguage; firstLanguage?: LoyaltyLanguage; rewardCopy?: Record<string, string>; identity: LoyaltyIdentity; member: RastMembership; walletAvailability: RastWalletAvailability; loadedAt: number }) {
   const en = language === "en";
   const translateReward = (value: string) => rewardCopy && Object.hasOwn(rewardCopy, value) ? rewardCopy[value] : loyaltyText(value, language);
   const router = useRouter();
@@ -80,7 +80,7 @@ export function RastMemberCard({ language = "ar", identity, member, walletAvaila
         <div className={s.walletSection}>
           <h2>{en ? "Add your loyalty card" : identity.slug === "taza" ? "حمّل بطاقة الولاء من هنا" : "خلّ بطاقتك قريبة"}</h2><p>{en ? "Save your card to your mobile wallet and show it to the cashier" : identity.slug === "taza" ? "اضغط على محفظة جوالك بالأسفل ثم اختر إضافة لحفظ بطاقتك واعرضها عند الكاشير في كل زيارة" : "أضفها لمحفظة جوالك واعرضها عند الكاشير"}</p>
           <div className={s.walletButtons}>
-            {([{ id: "apple", name: "Apple Wallet", available: walletAvailability.apple }, { id: "google", name: "Google Wallet", available: walletAvailability.google }] as const).map((wallet) => wallet.available ? <WalletDownloadLink language={language} key={wallet.id} provider={wallet.id} cardCode={member.card.cardCode} /> : <button key={wallet.id} type="button" className={s.walletButton} disabled aria-describedby="wallet-unavailable"><Wallet aria-hidden="true" /><span><small>{en ? "Currently unavailable" : "غير متاحة حاليًا"}</small><strong dir="ltr">{wallet.name}</strong></span></button>)}
+            {([{ id: "apple", name: "Apple Wallet", available: walletAvailability.apple }, { id: "google", name: "Google Wallet", available: walletAvailability.google }] as const).map((wallet) => wallet.available ? <WalletDownloadLink language={language} firstLanguage={firstLanguage} key={wallet.id} provider={wallet.id} cardCode={member.card.cardCode} /> : <button key={wallet.id} type="button" className={s.walletButton} disabled aria-describedby="wallet-unavailable"><Wallet aria-hidden="true" /><span><small>{en ? "Currently unavailable" : "غير متاحة حاليًا"}</small><strong dir="ltr">{wallet.name}</strong></span></button>)}
           </div>
           {!walletAvailability.apple || !walletAvailability.google ? <p className={s.hint} id="wallet-unavailable">{en ? "You can use the code on this page if your wallet is unavailable" : "الإضافة للمحافظ غير المتاحة لم تُفعّل بعد تقدر تستخدم رمز بطاقتك من هذه الصفحة"}</p> : null}
         </div>

@@ -9,7 +9,9 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   const { slug } = await context.params;
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return new Response(null, { status: 404 });
   const destination = new URL(`/loyalty/${slug}`, request.url);
-  if (new URL(request.url).searchParams.get("lang") === "en") destination.searchParams.set("lang", "en");
+  const lang = new URL(request.url).searchParams.get("lang");
+  // No language asked: the page opens in the brand's first language
+  if (lang === "en" || lang === "ar") destination.searchParams.set("lang", lang);
   const response = NextResponse.redirect(destination);
   response.headers.set("cache-control", "private, no-store");
   response.headers.set("referrer-policy", "no-referrer");
