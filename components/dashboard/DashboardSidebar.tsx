@@ -11,6 +11,7 @@ import type { SubscriptionSummary } from "@/lib/platform/subscription-clock";
 import { CafeLogo } from "@/components/cafe/cafe-logo";
 import { NotificationsPanel } from "@/components/dashboard/notifications-panel";
 import { BarndaksaLogo } from "@/components/ui/barndaksa-logo";
+import { InterfaceLanguageToggle } from "@/components/i18n/interface-language";
 import { useResolvedCafeLogoUrl } from "@/lib/cafe/use-resolved-cafe-logo";
 import { logoutBarndaksaAuth } from "@/lib/platform/auth";
 import { getSidebarFeaturesForBrand, type BrandFeatureOverride } from "@/lib/platform/feature-access";
@@ -163,6 +164,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
     </nav>
 
     <div className={`border-t border-white/10 ${collapsed ? "px-2 py-3" : "px-2.5 py-3"}`}>
+      <InterfaceLanguageToggle tone="dark" compact={collapsed} className="mb-2 w-full" />
       {onEndMaintenance && !collapsed && <p className="mb-2 px-3 text-xs font-semibold text-[#FFD77E]">أنت في وضع الصيانة</p>}
       <button type="button" onClick={handleLogout} disabled={isEndingMaintenance} aria-label={exitLabel} title={collapsed ? exitLabel : undefined}
         className={`flex min-h-10 w-full items-center rounded-lg border border-white/10 bg-white/[0.045] text-[13px] font-semibold text-[#F7EFE6] transition hover:border-red-400/40 hover:bg-red-500/15 hover:text-red-200 ${collapsed ? "justify-center px-0" : "justify-between gap-2 px-3"}`}>

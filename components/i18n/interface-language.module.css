@@ -1,0 +1,23 @@
+.frame { display: contents; }
+/* Hidden while English is prepared. If the script never answers, the page shows by itself after two seconds */
+.frame[data-interface-pending] { visibility: hidden; animation: interface-reveal 0s linear 2s forwards; }
+@keyframes interface-reveal { to { visibility: visible; } }
+
+.toggle {
+  --ink: #563421;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; flex-shrink: 0;
+  min-height: 40px; min-width: 104px; padding: 8px 12px;
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent); border-radius: 12px;
+  background: transparent; color: var(--ink);
+  font: inherit; font-size: 13px; font-weight: 600; line-height: 1.5; white-space: nowrap; cursor: pointer;
+  transition: background-color .16s ease, border-color .16s ease;
+}
+.toggle:hover { background: color-mix(in srgb, var(--ink) 8%, transparent); }
+.toggle:active { background: color-mix(in srgb, var(--ink) 14%, transparent); }
+.toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.toggle svg { flex-shrink: 0; opacity: .85; }
+.dark { --ink: #F7EFE6; }
+.compact { min-width: 40px; padding: 8px; }
+/* In a page's top row: the icon alone on a narrow screen */
+@media (max-width: 520px) { .responsive { min-width: 40px; padding: 8px; } .responsive span { display: none; } }
+@media (prefers-reduced-motion: reduce) { .toggle { transition: none; } }

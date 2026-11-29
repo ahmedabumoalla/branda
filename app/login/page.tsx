@@ -9,6 +9,7 @@ import { normalizeInternationalPhone, BRAND_COUNTRIES, inferEnteredPhoneCountry,
 import { normalizeInputDigits } from "@/lib/auth/input-digits";
 import { BarndaksaLogo } from "@/components/ui/barndaksa-logo";
 import styles from "./login.module.css";
+import { InterfaceLanguageArea, InterfaceLanguageToggle } from "@/components/i18n/interface-language";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -73,6 +74,7 @@ export default function LoginPage() {
   }
 
   return (
+    <InterfaceLanguageArea>
     <main dir="rtl" className={styles.page}>
       <aside className={styles.story} aria-labelledby="login-story-title">
         <Link href="/" aria-label="برندة الرئيسية" className={styles.storyLogo}>
@@ -103,7 +105,7 @@ export default function LoginPage() {
         <header className={styles.topbar}>
           <Link href="/" aria-label="برندة الرئيسية" className={styles.mobileLogo}><BarndaksaLogo variant="brown" width={100} height={42} priority /></Link>
           <span className={styles.desktopLabel}>لوحة تحكم برندة</span>
-          <Link href="/" className={styles.homeLink}>الصفحة الرئيسية <ArrowUpLeft size={17} aria-hidden="true" /></Link>
+          <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}><InterfaceLanguageToggle responsive /><Link href="/" className={styles.homeLink}>الصفحة الرئيسية <ArrowUpLeft size={17} aria-hidden="true" /></Link></span>
         </header>
         <div className={styles.formArea}>
           <div className={styles.welcomeIcon}><LockKeyhole size={24} strokeWidth={1.6} aria-hidden="true" /></div>
@@ -169,5 +171,6 @@ export default function LoginPage() {
         </form>
       </dialog>
     </main>
+    </InterfaceLanguageArea>
   );
 }

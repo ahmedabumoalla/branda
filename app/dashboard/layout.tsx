@@ -15,6 +15,8 @@ import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { ManagedBrandBoundary } from "@/components/brands/managed-brand-boundary";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { currencyForCountry } from "@/lib/currency/account-currency";
+import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
+import { getInterfaceLanguageChoice } from "@/lib/i18n/server-language";
 
 const dashboardFont = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
@@ -50,11 +52,16 @@ export default async function DashboardLayout({
   ]);
   // Amounts across the dashboard read in the currency of the brand's registered country. It is read with the
   // signed-in user's own access: the dashboard never uses the service role. Any doubt keeps the riyal wording
-  let currency = currencyForCountry(null);
+  let currency = currencyForCountry(null), firstLanguage: "ar" | "en" = "ar";
   try {
-    const country = entryClient ? await entryClient.from("cafes").select("phone_country").eq("id", cafe.id).maybeSingle() : null;
-    currency = currencyForCountry((country?.data as { phone_country?: string | null } | null)?.phone_country ?? null);
-  } catch { /* riyal wording */ }
+    const brand = entryClient ? await entryClient.from("cafes").select("phone_country,default_language").eq("id", cafe.id).maybeSingle() : null;
+    const row = brand?.data as { phone_country?: string | null; default_language?: string | null } | null;
+    currency = currencyForCountry(row?.phone_country ?? null);
+    // The English reading of the dashboard is new: it opens in Arabic for every brand and switches by the
+    // sidebar button. Opening it in an English-first brand's language waits until it has been seen on real pages
+    void row?.default_language;
+  } catch { /* riyal wording, Arabic first */ }
+  const languageChoice = await getInterfaceLanguageChoice();
   // Capture request cookies before after(); analytics must not delay page navigation.
   if (entryClient && !cafe.staff) after(() => recordCurrentBrandDashboardEntry("/dashboard", entryClient));
 
@@ -62,6 +69,7 @@ export default async function DashboardLayout({
     <main dir="rtl" className={`${dashboardFont.className} min-h-screen overflow-x-hidden bg-[#FCF8F3] text-[#311912]`}>
       {cafe.managementUserId && <ManagedBrandBoundary userId={cafe.managementUserId} brandId={cafe.id} />}
       {cafe.managementName && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DBD1] bg-white px-5 py-3 text-sm"><span>{cafe.managementName} <span className="mx-2" aria-hidden="true">/</span><strong>{cafe.name}</strong></span><a href="/brands" className="rounded-lg bg-[#713B26] px-4 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2">تبديل العلامة</a></div>}
+      <InterfaceLanguageArea initialChoice={languageChoice} firstLanguage={firstLanguage}>
       <DashboardAppLayout
         initialSnapshot={initialSnapshot}
         maintenanceSession={
@@ -76,6 +84,7 @@ export default async function DashboardLayout({
       >
         <BrandCurrencyProvider currency={currency}>{children}</BrandCurrencyProvider>
       </DashboardAppLayout>
+      </InterfaceLanguageArea>
     </main>
   );
 }

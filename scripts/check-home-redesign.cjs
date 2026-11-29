@@ -5,7 +5,8 @@ function load(file,stubs={},cache=new Map()) { file=path.resolve(file);if(cache.
  if(name.startsWith('@/')||name.startsWith('.')){const target=name.startsWith('@/')?path.resolve(name.slice(2)):path.resolve(path.dirname(file),name);return load(target+(fs.existsSync(target+'.tsx')?'.tsx':'.ts'),stubs,cache);}return require(name);
 },exports);return exports;}
 const image=({unoptimized,priority,...props})=>React.createElement('img',props);
-const stubs={'next/image':{__esModule:true,default:image},'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/app/actions/contact-requests':{submitHomeContactAction:async()=>{throw Error('No contact messages allowed in render test');}}};
+let chosenLanguage='ar';
+const stubs={'@/components/i18n/interface-language':{useInterfaceLanguage:()=>chosenLanguage,chooseInterfaceLanguage:next=>{chosenLanguage=next;}},'next/image':{__esModule:true,default:image},'next/link':{__esModule:true,default:({children,...props})=>React.createElement('a',props,children)},'@/app/actions/contact-requests':{submitHomeContactAction:async()=>{throw Error('No contact messages allowed in render test');}}};
 const {BrandaHome}=load('components/marketing/branda-home-redesign.tsx',stubs);
 const {homeBrands}=load('lib/marketing/home-brands.ts');
 const props={contacts:{whatsapp:'0508333556'},featuredBrandSlugs:homeBrands.map(b=>b.slug)};

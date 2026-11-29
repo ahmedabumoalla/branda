@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent, type ReactNode } from "react";
 import { registerCafeOwnerAction, requestOwnerRegistrationOtpAction, verifyOwnerRegistrationOtpAction } from "@/app/actions/auth";
 import { BarndaksaLogo } from "@/components/ui/barndaksa-logo";
 import styles from "./register.module.css";
+import { InterfaceLanguageArea, InterfaceLanguageToggle } from "@/components/i18n/interface-language";
 import { normalizeInputDigits } from "@/lib/auth/input-digits";
 import { BUSINESS_CATEGORIES, SELF_SIGNUP_CATEGORIES } from "@/lib/platform/business-categories";
 
@@ -70,6 +71,7 @@ export default function RegisterPage() {
     finally { setPending(false); }
   }
   return (
+    <InterfaceLanguageArea>
     <main dir="rtl" className={styles.page}>
       <aside className={styles.story}>
         <BarndaksaLogo variant="dark" width={168} height={72} />
@@ -88,7 +90,7 @@ export default function RegisterPage() {
         <div className={styles.storyFoot}><span className={styles.signature}>من أول منتج إلى تجربة كاملة</span><span>صُنعت لعلامتك</span></div>
       </aside>
       <section className={styles.content}><div className={styles.formWrap}>
-        <div className={styles.topline}><Link href="/" aria-label="برندة الرئيسية"><BarndaksaLogo variant="brown" width={100} height={42} /></Link><span>لديك حساب؟ <Link href="/login">تسجيل الدخول <ArrowLeft size={15} aria-hidden="true" /></Link></span></div>
+        <div className={styles.topline}><Link href="/" aria-label="برندة الرئيسية"><BarndaksaLogo variant="brown" width={100} height={42} /></Link><span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}><InterfaceLanguageToggle responsive /><span>لديك حساب؟ <Link href="/login">تسجيل الدخول <ArrowLeft size={15} aria-hidden="true" /></Link></span></span></div>
         <div className={styles.formCard}>
         {completed ? <header className={styles.heading} role="status">
           <Check size={28} aria-hidden="true" /><h2>تم استلام طلبكم</h2><p>{message}</p>
@@ -139,6 +141,7 @@ export default function RegisterPage() {
         <p className={styles.bottomNote}>علامتك تستحق تجربة تليق بها</p>
       </div></section>
     </main>
+    </InterfaceLanguageArea>
   );
 }
 function PasswordField({ label, value, setValue, visible, toggle }: { label: string; value: string; setValue: (value: string) => void; visible: boolean; toggle: () => void }) {

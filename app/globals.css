@@ -395,3 +395,7 @@ body {
     filter: none !important;
   }
 }
+
+/* The interface read in English keeps the Arabic layout. Each line takes its direction from its own text,
+   so English sentences, numbers and punctuation read in their natural order */
+html[data-interface-language="en"] body * { unicode-bidi: plaintext; }

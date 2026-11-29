@@ -13,11 +13,13 @@ import { isSupabaseConfigured } from "@/lib/barndaksa/env";
 import { getHomeAccount } from "@/lib/data/home-account";
 import { getPublicHomePlans } from "@/lib/data/public-home-catalog";
 import { getHomeFeaturedBrandSlugs } from "@/lib/data/home-featured-brands";
+import { InterfaceLanguageStart } from "@/components/i18n/interface-language";
+import { getInterfaceLanguageChoice } from "@/lib/i18n/server-language";
 const homeFont = IBM_Plex_Sans_Arabic({ subsets: ["arabic", "latin"], weight: ["300", "400", "500", "600", "700"], variable: "--font-branda-home", display: "swap" });
 
 export default async function HomePage() {
   if (!isSupabaseConfigured()) {
-    return <div className={homeFont.variable}><BrandaHome contacts={defaultPlatformContactSettings} /></div>;
+    return <div className={homeFont.variable}><InterfaceLanguageStart initialChoice={await getInterfaceLanguageChoice()}><BrandaHome contacts={defaultPlatformContactSettings} /></InterfaceLanguageStart></div>;
   }
 
   const [contacts, account, catalog, featuredBrandSlugs] = await Promise.all([
@@ -26,5 +28,5 @@ export default async function HomePage() {
     getPublicHomePlans(),
     getHomeFeaturedBrandSlugs(),
   ]);
-  return <div className={homeFont.variable}><BrandaHome contacts={contacts} account={account} accountHref={account?.href ?? "/login"} plans={catalog.plans} plansError={catalog.error} featuredBrandSlugs={featuredBrandSlugs} /></div>;
+  return <div className={homeFont.variable}><InterfaceLanguageStart initialChoice={await getInterfaceLanguageChoice()}><BrandaHome contacts={contacts} account={account} accountHref={account?.href ?? "/login"} plans={catalog.plans} plansError={catalog.error} featuredBrandSlugs={featuredBrandSlugs} /></InterfaceLanguageStart></div>;
 }

@@ -1,0 +1,86 @@
+/* The hero's stamp card. Colours come from the page's own tokens (branda-home-redesign.module.css). */
+.stage { position: relative; display: grid; justify-items: center; gap: 22px; padding-block: 8px 4px; min-width: 0; }
+
+/* The three steps that end in a stamp: order, invoice, stamp */
+.trail { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 10px; color: var(--on-dark); font-size: 12px; line-height: 1.6; }
+.trail li { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px 6px 8px; border: 1px solid var(--dark-line); border-radius: 100px; background: #ffffff08; white-space: nowrap; }
+[dir="rtl"] .trail li { padding: 6px 8px 6px 12px; }
+.trail li span { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%; background: #ecc7771c; color: var(--gold); }
+.trail li:last-child { border-color: #ecc77766; color: var(--gold); }
+
+.card {
+  position: relative; width: min(360px, 100%); padding: 22px 22px 18px; border-radius: 26px; color: #fbf3e6;
+  background:
+    radial-gradient(120% 90% at 100% 0, #8a5a3c66 0, transparent 60%),
+    radial-gradient(#ffffff0a 1px, transparent 1.4px) 0 0 / 7px 7px,
+    linear-gradient(160deg, #5b3524, #3a2218 62%, #2b1911);
+  border: 1px solid #ecc7774d;
+  box-shadow: 0 34px 70px -22px #0a0604cc, 0 2px 0 #ffffff14 inset, 0 0 0 7px #ffffff06;
+  transform: rotate(-3deg); transform-origin: 60% 60%;
+  transition: transform .5s cubic-bezier(.2, .8, .2, 1), box-shadow .5s, border-color .5s;
+}
+[dir="ltr"] .card { transform: rotate(3deg); }
+.card:hover { transform: rotate(0deg) translateY(-4px); }
+.card[data-full="true"] { border-color: var(--gold); box-shadow: 0 34px 70px -22px #0a0604cc, 0 0 0 7px #ecc7771f, 0 0 60px #ecc77738; }
+
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cardHead img { width: 86px; height: 36px; object-fit: contain; }
+.cardHead span { font-size: 11px; letter-spacing: .4px; color: #e9d7bf; border: 1px solid #ffffff24; border-radius: 100px; padding: 4px 11px; }
+
+.balance { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 20px 0 16px; }
+.balance span { font-size: 14px; color: #f1e2cc; line-height: 1.8; }
+.balance strong { font-size: 40px; font-weight: 700; line-height: 1; letter-spacing: -1px; color: #fff; font-variant-numeric: tabular-nums; }
+.balance small { font-size: 15px; font-weight: 500; color: #d9c4a8; letter-spacing: 0; }
+
+.grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 11px; }
+.grid li {
+  position: relative; aspect-ratio: 1; display: grid; place-items: center; border-radius: 50%;
+  border: 1.5px dashed #ffffff3d; color: #ffffff47; background: #00000014;
+}
+.grid li svg { transition: color .2s; }
+/* A pressed stamp: gold ink, pressed slightly off-true like a real stamp */
+.grid li[data-on="true"] {
+  border: 0; color: #3a2218;
+  background: radial-gradient(circle at 34% 30%, #fbe7ad, #ecc777 58%, #d2a653);
+  box-shadow: 0 0 0 3px #ecc77726, 0 6px 14px -6px #000000a6, inset 0 0 0 1.5px #3a221829;
+  animation: press .42s cubic-bezier(.2, 1.4, .4, 1) both;
+}
+.grid li[data-on="true"]:nth-child(3n + 1) { rotate: -9deg; }
+.grid li[data-on="true"]:nth-child(3n + 2) { rotate: 6deg; }
+.grid li[data-on="true"]:nth-child(3n) { rotate: -3deg; }
+.card[data-intro="true"] .grid li[data-on="true"] { animation-delay: calc(450ms + var(--i) * 130ms); }
+.grid li[data-reward="true"]:not([data-on="true"]) { border-style: solid; border-color: #ecc77780; color: #ecc777b3; }
+.grid li[data-reward="true"][data-on="true"] { background: radial-gradient(circle at 34% 30%, #fff3cf, #f3d58c 55%, #dcae52); box-shadow: 0 0 0 4px #ecc77740, 0 0 26px #ecc77780; }
+@keyframes press {
+  0% { opacity: 0; scale: 1.9; filter: blur(2px); }
+  62% { opacity: 1; scale: .9; filter: none; }
+  100% { opacity: 1; scale: 1; }
+}
+
+.cardFoot { display: flex; align-items: center; gap: 13px; margin-top: 18px; padding-top: 15px; border-top: 1px dashed #ffffff33; color: #ead8be; }
+.cardFoot svg { flex-shrink: 0; color: #fff; background: #ffffff12; border-radius: 9px; padding: 5px; width: 44px; height: 44px; }
+.cardFoot p { margin: 0; font-size: 12px; line-height: 1.8; }
+
+.controls { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; justify-content: center; }
+.press {
+  display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 20px; border-radius: 100px;
+  border: 1px solid #ecc7778c; background: #ecc77714; color: var(--gold); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
+  transition: background .2s, transform .15s;
+}
+.press:hover { background: #ecc77726; }
+.press:active { transform: scale(.96); }
+.controls small { color: #bda98f; font-size: 11px; letter-spacing: .3px; }
+.live { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+@media (max-width: 760px) {
+  .card { transform: rotate(-2deg); padding: 20px 18px 16px; }
+  [dir="ltr"] .card { transform: rotate(2deg); }
+  .balance strong { font-size: 34px; }
+  .grid { gap: 9px; }
+  .trail { font-size: 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .card, [dir="ltr"] .card, .card:hover { transform: none; transition: none; }
+  .grid li[data-on="true"] { animation: none; }
+  .press { transition: none; }
+}
