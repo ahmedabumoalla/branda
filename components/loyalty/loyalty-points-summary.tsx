@@ -1,6 +1,7 @@
 "use client";
 
 import { Coins, ReceiptText, TrendingUp, Wallet } from "lucide-react";
+import { useCurrencyText } from "@/components/currency/brand-currency";
 import type { LoyaltyPointsSettings } from "@/lib/loyalty/types";
 
 type Props = {
@@ -8,14 +9,15 @@ type Props = {
 };
 
 export function LoyaltyPointsSummary({ points }: Props) {
+  const money = useCurrencyText();
   const availableValue = Math.round(points.customerPointsBalance * points.pointValueSar * 100) / 100;
   const usedValue = Math.round(points.usedPoints * points.pointValueSar * 100) / 100;
 
   const stats = [
-    { label: "الرصيد", value: `${points.customerPointsBalance} نقطة`, hint: `${availableValue} ر.س`, icon: Wallet },
-    { label: "قيمة النقطة", value: `${points.pointValueSar} ر.س`, hint: "قابلة للتعديل", icon: Coins },
-    { label: "نقاط مستخدمة", value: points.usedPoints, hint: `${usedValue} ر.س`, icon: ReceiptText },
-    { label: "آخر عملية", value: `+${points.earnedLastOperation}`, hint: `${points.sampleInvoiceAmount} ر.س`, icon: TrendingUp },
+    { label: "الرصيد", value: `${points.customerPointsBalance} نقطة`, hint: money(`${availableValue} ر.س`), icon: Wallet },
+    { label: "قيمة النقطة", value: money(`${points.pointValueSar} ر.س`), hint: "قابلة للتعديل", icon: Coins },
+    { label: "نقاط مستخدمة", value: points.usedPoints, hint: money(`${usedValue} ر.س`), icon: ReceiptText },
+    { label: "آخر عملية", value: `+${points.earnedLastOperation}`, hint: money(`${points.sampleInvoiceAmount} ر.س`), icon: TrendingUp },
   ];
 
   return (

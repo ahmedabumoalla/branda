@@ -93,7 +93,7 @@ async function baseStampArtwork(member: WalletMember, scale: 1 | 2 | 3 = 2, dark
     const balance = member.card.availableLoyaltyPoints ?? 0;
     const key = walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.language ?? "ar", points.credit ?? points.milestones, balance, background, foreground, accent, scale, dark]));
     return cachedArtwork(key, async () => {
-      const svg = await walletPointsSvg(points.milestones, balance, background, foreground, accent, scale, member.language, points.credit);
+      const svg = await walletPointsSvg(points.milestones, balance, background, foreground, accent, scale, member.language, points.credit, member.currency);
       return sharp(Buffer.from(svg)).png().toBuffer();
     });
   }

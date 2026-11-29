@@ -14,6 +14,8 @@ import { branchEnrollmentPath } from "@/lib/loyalty/branch-types";
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { englishLoyaltyCopy, localizePublicProgram, publicProgramCopy } from "@/lib/loyalty/localize-public-copy";
 import { getWalletReadiness } from "@/lib/wallet";
+import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
+import { getBrandCurrency } from "@/lib/data/brand-currency";
 
 export const dynamic = "force-dynamic";
 
@@ -68,8 +70,8 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
     const readiness = getWalletReadiness();
     // Snapshot text only reuses translations for public program wording; customer records stay private.
     const rewardCopy = en ? Object.fromEntries(programFields.map(value => [value, translate(value)])) : undefined;
-    return <>{analytics}<RastMemberCard language={language} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
-      loadedAt={membership.loadedAt} walletAvailability={{ apple: readiness.apple && brand.program.appleWalletEnabled, google: readiness.google && brand.program.googleWalletEnabled }} /></>;
+    return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastMemberCard language={language} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
+      loadedAt={membership.loadedAt} walletAvailability={{ apple: readiness.apple && brand.program.appleWalletEnabled, google: readiness.google && brand.program.googleWalletEnabled }} /></BrandCurrencyProvider>;
   }
-  return <>{analytics}<RastEnrollment language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></>;
+  return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastEnrollment language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></BrandCurrencyProvider>;
 }

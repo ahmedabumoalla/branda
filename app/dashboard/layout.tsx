@@ -13,6 +13,8 @@ import { brandStaffLandingPath, brandStaffPathAllowed } from "@/lib/staff/brand-
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { ManagedBrandBoundary } from "@/components/brands/managed-brand-boundary";
+import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
+import { getBrandCurrency } from "@/lib/data/brand-currency";
 
 const dashboardFont = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],
@@ -41,10 +43,12 @@ export default async function DashboardLayout({
     const [maintenance, features] = await Promise.all([getCurrentMaintenanceSession(), getCafeFeatureCodes(cafe.id).catch(() => [])]);
     return <div className={dashboardFont.className}><AldeemCleanDashboard maintenance={!!maintenance} loyaltyEnabled={featureCodesAllow(features, "loyalty")}>{children}</AldeemCleanDashboard></div>;
   }
-  const [maintenanceSession, entryClient, initialSnapshot] = await Promise.all([
+  const [maintenanceSession, entryClient, initialSnapshot, currency] = await Promise.all([
     getCurrentMaintenanceSession(),
     createClient().catch(() => null),
     fetchOwnerDashboardShellAction().catch(() => null),
+    // Amounts across the dashboard read in the currency of the brand's registered country
+    getBrandCurrency(cafe.id),
   ]);
   // Capture request cookies before after(); analytics must not delay page navigation.
   if (entryClient && !cafe.staff) after(() => recordCurrentBrandDashboardEntry("/dashboard", entryClient));
@@ -65,7 +69,7 @@ export default async function DashboardLayout({
             : null
         }
       >
-        {children}
+        <BrandCurrencyProvider currency={currency}>{children}</BrandCurrencyProvider>
       </DashboardAppLayout>
     </main>
   );

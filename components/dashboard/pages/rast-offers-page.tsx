@@ -9,6 +9,7 @@ import type { CafeOffer, OfferRules, OfferStatus } from "@/lib/mock/offers";
 import type { MenuProduct } from "@/lib/mock/menu";
 import type { StandaloneHighlight, StandaloneMenuProduct } from "@/lib/menu/standalone-menu";
 import { isMeramStore } from "@/lib/commerce/meram-profile";
+import { useCurrencyText } from "@/components/currency/brand-currency";
 import s from "./rast-offers-page.module.css";
 
 const kinds = [
@@ -31,6 +32,7 @@ function editable(offer: CafeOffer): CafeOffer {
 
 export function RastOffersPage({ initialOffers, products, brandName, slug, salon = false }: { salon?: boolean; initialOffers: CafeOffer[]; products: MenuProduct[]; brandName: string; slug: string }) {
   const [offers, setOffers] = useState(initialOffers);
+  const money = useCurrencyText();
   const [draft, setDraft] = useState<CafeOffer>(() => initialOffers[0] ? editable(initialOffers[0]) : newDraft());
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState(false);
@@ -140,7 +142,7 @@ export function RastOffersPage({ initialOffers, products, brandName, slug, salon
               <label className={s.search}>{salon ? "ابحث عن خدمة أو منتج" : "ابحث عن منتج"}<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="اسم المنتج" /></label>
               <div className={s.productList}>{products.filter((product) => product.name.toLowerCase().includes(search.toLowerCase())).map((product) => <label key={product.id}>
                 <input type="checkbox" checked={selected.includes(product.id)} disabled={!selected.includes(product.id) && selected.length >= 24} onChange={(e) => updateRules({ selectedProductIds: e.target.checked ? [...selected, product.id] : selected.filter((id) => id !== product.id) })} />
-                <span>{product.name}<small>{product.available ? `${product.price} ريال` : "غير متاح حاليًا لن يظهر في البطاقة"}</small></span>
+                <span>{product.name}<small>{product.available ? `${product.price} ${money("ريال")}` : "غير متاح حاليًا لن يظهر في البطاقة"}</small></span>
               </label>)}</div>
               {!products.length && <p className={s.hint}>{salon ? "أضف خدمات الصالون أولًا" : "أضف منتجاتك إلى المنيو أولًا"}</p>}
               <p className={s.hint}>عند اختيار أكثر من منتج يظهر كل منتج بصورته وسعره ضمن العروض</p>

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import {
   AlertTriangle,
   ArrowUpLeft,
@@ -139,7 +140,7 @@ export async function DashboardRecentOrdersSection() {
                 <span className={`${styles.status} ${statusTones[order.status] ?? styles.statusMuted}`}>
                   {statusLabels[order.status] ?? order.status}
                 </span>
-                <strong className={styles.orderTotal}>{order.total.toFixed(2)} <small>ر.س</small></strong>
+                <strong className={styles.orderTotal}>{order.total.toFixed(2)} <small><CurrencyText>ر.س</CurrencyText></small></strong>
                 <time className={styles.orderTime}>
                   {new Intl.DateTimeFormat("ar-SA", {
                     hour: "2-digit",

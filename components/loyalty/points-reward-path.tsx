@@ -1,6 +1,7 @@
 import type { LoyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { pointsCreditTerms, pointsCreditValue, type PointsCredit, type PointsMilestone } from "@/lib/loyalty/points-program";
 import { nextPointsReward, rewardGlyphPaths } from "@/lib/loyalty/reward-path";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import s from "./points-reward-path.module.css";
 
 export function PointsRewardPath({ balance, milestones, credit, language = "ar" }: { credit?: PointsCredit; language?: LoyaltyLanguage; balance: number; milestones: PointsMilestone[] }) {
@@ -8,7 +9,7 @@ export function PointsRewardPath({ balance, milestones, credit, language = "ar" 
   const next = nextPointsReward(milestones, balance);
   return <section className={s.path} lang={language} dir={en ? "ltr" : "rtl"} aria-label={en ? "Points balance and rewards" : "رصيد النقاط ومسار المكافآت"}>
     <div className={s.balance}><span>{en ? "Points balance" : "رصيد النقاط"}</span><strong><bdi>{balance}</bdi> <small>{en ? "points" : "نقطة"}</small></strong></div>
-    {credit && <div className={s.balance}><span>{en ? "Balance value" : "قيمة الرصيد"}</span><strong>{pointsCreditValue(credit, balance, language)}</strong><small>{pointsCreditTerms(credit, language)}</small></div>}
+    {credit && <div className={s.balance}><span>{en ? "Balance value" : "قيمة الرصيد"}</span><strong><CurrencyText>{pointsCreditValue(credit, balance, language)}</CurrencyText></strong><small><CurrencyText>{pointsCreditTerms(credit, language)}</CurrencyText></small></div>}
     {!credit && milestones.length > 0 && <ol aria-label={en ? "Rewards" : "مسار المكافآت"}>
       {milestones.map(tier => {
         const affordable = tier.points <= balance;

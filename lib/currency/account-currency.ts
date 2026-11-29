@@ -42,10 +42,12 @@ const currencies = new Map<string, AccountCurrency>(
   Object.values(ARAB_ACCOUNT_CURRENCIES).map(currency => [currency.currencyCode, currency]),
 );
 const names = new Intl.DisplayNames(["ar"], { type: "currency" });
-// These two current ISO codes postdate the ICU data in supported Node runtimes.
+// Two current ISO codes postdate the ICU data in supported Node runtimes; the rest correct awkward runtime names.
 const recentNames: Readonly<Record<string, string>> = {
   XCG: "غيلدر كاريبي",
   ZWG: "ذهب زيمبابوي",
+  // Plain Arabic where the runtime name reads oddly
+  KES: "شلن كيني",
 };
 for (const code of Object.values(REGION_CURRENCY)) {
   if (currencies.has(code)) continue;
@@ -80,4 +82,22 @@ export function formatAccountMoney(amount: number, code?: string, locale = "ar-S
 export function menuCurrencyLabel(code?: string) {
   const currency = currencyByCode(code);
   return currency.currencyCode === "SAR" ? "ريال" : currency.currencyLabel;
+}
+
+/** Interface copy is written for the Saudi riyal. For an account in another country the riyal words are swapped for
+ * the account’s own currency; a Saudi account’s copy comes back untouched. Denomination only: no amount is converted.
+ * Use it on the platform’s own interface text, never on text a brand or a customer wrote. */
+export function currencyText(text: string, currency: Pick<AccountCurrency, "currencyCode" | "currencyLabel" | "currencyName">): string {
+  if (!text || currency.currencyCode === "SAR") return text;
+  // A currency with no Arabic short label carries its ISO code: Arabic copy reads its name instead («شلن كيني»)
+  const arabicCopy = /[\u0621-\u064A]/.test(text);
+  const word = arabicCopy && /^[A-Z]{3}$/.test(currency.currencyLabel) ? currency.currencyName : currency.currencyLabel;
+  // «بالشيكل» reads naturally; a symbol such as «د.إ» or a two-word name goes in brackets instead
+  const spoken = /^[\u0621-\u064A]+$/.test(word);
+  return text
+    .replace(/بالريال(?: السعودي)?/g, spoken ? `بال${word}` : `(${word})`)
+    .replace(/الريال السعودي|ريال سعودي/g, currency.currencyName)
+    .replace(/ريالات|ريالًا|ريالاً|ريال/g, word)
+    .replace(/ر\.س|\uFDFC|\u20C1/g, word)
+    .replace(/\bSAR\b/g, currency.currencyCode);
 }

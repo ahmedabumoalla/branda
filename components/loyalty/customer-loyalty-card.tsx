@@ -2,6 +2,7 @@
 
 import { WalletCards } from "lucide-react";
 import { SecureQrCode } from "@/components/loyalty/secure-qr-code";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import { LoyaltyBarcode } from "@/components/loyalty/loyalty-card-preview";
 
 type Props = {
@@ -87,7 +88,7 @@ export function CustomerLoyaltyCard({
           <LoyaltyBarcode value={cardCode} dark />
           <div className="grid grid-cols-2 gap-2 text-xs font-black">
             <span className="rounded-xl bg-white/12 px-3 py-2">{pointsBalance} نقطة</span>
-            <span className="rounded-xl bg-white/12 px-3 py-2">{valueSar} ر.س</span>
+            <span className="rounded-xl bg-white/12 px-3 py-2">{valueSar} <CurrencyText>ر.س</CurrencyText></span>
           </div>
         </div>
       </div>

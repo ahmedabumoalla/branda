@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import {
   ArrowRight,
   Badge,
@@ -498,14 +499,14 @@ export function LoyaltyCardDesignerPage({ initialDashboard, initialSettings, con
                   activeTextId === id ? "bg-[#D9A33F] text-[#2F241D]" : "bg-white text-[#6B3A25]"
                 }`}
               >
-                {textElementLabels[id]}
+                <CurrencyText>{textElementLabels[id]}</CurrencyText>
               </button>
             ))}
           </div>
 
           <div className="rounded-[12px] bg-white p-3">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-sm font-black text-[#2F241D]">{textElementLabels[activeTextId]}</h2>
+              <h2 className="text-sm font-black text-[#2F241D]"><CurrencyText>{textElementLabels[activeTextId]}</CurrencyText></h2>
               <CompactToggle enabled={element.enabled} label={element.enabled ? "إخفاء" : "إظهار"} onClick={() => patchTextElement(activeTextId, { enabled: !element.enabled })} />
             </div>
 

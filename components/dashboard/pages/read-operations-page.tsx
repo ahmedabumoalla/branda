@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ClipboardList, RefreshCw, RotateCcw } from "lucide-react";
 import { loadOwnerLoyaltyReadsAction, retryOwnerLoyaltyReadsAction } from "@/app/actions/loyalty-read-operations";
 import type { getOwnerLoyaltyReads } from "@/lib/data/loyalty-read-operations";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import styles from "./read-operations-page.module.css";
 
 type ReadData = Awaited<ReturnType<typeof getOwnerLoyaltyReads>>;
@@ -143,7 +144,7 @@ export function ReadOperationsPage({ initialData, initialError = "" }: { initial
               <td><strong>{item.customerName || "لم يُحدد العميل بعد"}</strong><small><bdi dir="ltr">{item.identifierHint}</bdi></small></td>
               <td><span className={styles.badge} data-status={item.status}>{item.status === "succeeded" ? (item.kind === "points" ? "تم تسجيل النقاط" : "تم تسجيل الختم") : statusLabels[item.status]}</span>{item.completedAt && <small>آخر معالجة {formatDate(item.completedAt)}</small>}</td>
               <td>{item.kind === "points" ? <>
-                <p>مبلغ الفاتورة <strong>{item.invoiceAmountSar == null ? "—" : amountFormat.format(item.invoiceAmountSar)} ريال</strong></p>
+                <p>مبلغ الفاتورة <strong>{item.invoiceAmountSar == null ? "—" : amountFormat.format(item.invoiceAmountSar)} <CurrencyText>ريال</CurrencyText></strong></p>
                 <p>النقاط المكتسبة <strong>{item.pointsAdded == null ? "—" : amountFormat.format(item.pointsAdded)}</strong></p>
               </> : <p>{item.errorMessage || (item.status === "succeeded" ? "تم حفظ الختم في بطاقة العميل" : item.status === "duplicate" ? "لم يُسجل ختم إضافي لهذه القراءة" : item.status === "pending" || item.status === "processing" ? "لم يتأكد تسجيل الختم بعد" : "راجع بيانات العملية قبل المحاولة مجددًا")}</p>}
                 {item.status === "failed" && <small>{item.retryable ? "قابلة لإعادة المزامنة" : "لا تعاد تلقائيًا وتحتاج مراجعة"}</small>}

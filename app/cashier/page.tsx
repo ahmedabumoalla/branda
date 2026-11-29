@@ -8,6 +8,8 @@ import { PublicServiceUnavailable } from "@/components/public-service-unavailabl
 import { StaffWorkspace } from "@/components/cashier/staff-workspace";
 import { CashierSessionGuard } from "@/components/cashier/cashier-session-guard";
 import { cashierWorkspaceKey } from "@/lib/cashier/workspace-session";
+import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
+import { getBrandCurrency } from "@/lib/data/brand-currency";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
@@ -32,8 +34,9 @@ export default async function CashierPage() {
   const brand = data.cashier.loyaltyBranchId ? await getBranchLoyaltyBrand(data.cafe.slug, data.cashier.loyaltyBranchId) : await getLoyaltyBrand(data.cafe.slug);
   const initialData = { ...data, pointsProgram: brand?.program.pointsProgram };
   const salonBookings = hasManagedSalonBookings(data.cafe.id) && Boolean(await getDegreesBookingStaff().catch(() => null));
-  if (data.cafe.businessCategory === "hair_salons") return <><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></>;
+  const currency = await getBrandCurrency(data.cafe.id);
+  if (data.cafe.businessCategory === "hair_salons") return <BrandCurrencyProvider currency={currency}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></BrandCurrencyProvider>;
   const token = await getCashierToken();
   if (!token) redirect("/cashier/login");
-  return <StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} />;
+  return <BrandCurrencyProvider currency={currency}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></BrandCurrencyProvider>;
 }

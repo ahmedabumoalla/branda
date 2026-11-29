@@ -83,8 +83,8 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     const balance = member.card.availableLoyaltyPoints ?? 0;
     style.headerFields.push({ key: "points", label: en ? "Points balance" : "رصيد النقاط", value: balance, changeMessage: en ? "Your points balance is now %@" : "رصيد نقاطك الآن %@" });
     if (points.credit) {
-      style.secondaryFields.push({ key: "creditValue", label: en ? "Balance value" : "قيمة الرصيد", value: pointsCreditValue(points.credit, balance, member.language) });
-      style.backFields.push({ key: "creditTerms", label: en ? "Invoice discount" : "خصم من الفاتورة", value: pointsCreditTerms(points.credit, member.language) });
+      style.secondaryFields.push({ key: "creditValue", label: en ? "Balance value" : "قيمة الرصيد", value: pointsCreditValue(points.credit, balance, member.language, member.currency) });
+      style.backFields.push({ key: "creditTerms", label: en ? "Invoice discount" : "خصم من الفاتورة", value: pointsCreditTerms(points.credit, member.language, member.currency) });
     } else {
       const next = nextPointsReward(points.milestones, balance);
       const affordable = points.milestones.findLast(tier => tier.points <= balance);

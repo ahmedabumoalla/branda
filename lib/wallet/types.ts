@@ -1,6 +1,7 @@
 import type { LoyaltyBrandCard, LoyaltyCardProgram } from "@/lib/data/loyalty-cards";
 import type { WalletBranchLocation } from "./branch-locations";
 import type { WalletLink } from "@/lib/loyalty/wallet-links";
+import type { AccountCurrency } from "@/lib/currency/account-currency";
 
 export type WalletMember = {
   language?: "ar" | "en";
@@ -9,6 +10,8 @@ export type WalletMember = {
   cafeSlug: string;
   cafeName: string;
   cafeNameEn?: string;
+  /** The currency of the brand's registered country; absent means the Saudi riyal */
+  currency?: AccountCurrency;
   logoUrl: string | null;
   branchId?: string;
   bannerUrl?: string | null;

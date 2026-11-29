@@ -22,6 +22,7 @@ import {
   updateCashierOrderStatusAction,
 } from "@/app/actions/cashier";
 import type { CashierConsole } from "@/lib/data/cashier";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import { parseBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 
 const BarcodeCameraScanner = dynamic(
@@ -306,7 +307,7 @@ export function CashierConsoleClient({ initialData }: { initialData: CashierCons
                         </div>
                         <p className="mt-2 text-xs font-bold text-[#806A5E]">#{id.slice(0, 8).toUpperCase()} · {formatTime(text(order, "created_at", "createdAt"))}</p>
                       </div>
-                      <p className="shrink-0 text-lg font-black">{number(order, "total", "total_amount", "totalAmount").toLocaleString("ar-SA")} ر.س</p>
+                      <p className="shrink-0 text-lg font-black">{number(order, "total", "total_amount", "totalAmount").toLocaleString("ar-SA")} <CurrencyText>ر.س</CurrencyText></p>
                     </div>
 
                     <div className="mt-3 flex flex-wrap gap-2 text-xs font-bold text-[#806A5E]">
@@ -319,7 +320,7 @@ export function CashierConsoleClient({ initialData }: { initialData: CashierCons
                         <div key={text(item, "id") || `${id}-${index}`} className="rounded-xl bg-[#FCFAF7] p-3">
                           <div className="flex items-start justify-between gap-3">
                             <p className="min-w-0 break-words text-sm font-black">{number(item, "quantity", "qty") || 1} × {text(item, "name") || "منتج"}</p>
-                            <p className="shrink-0 text-xs font-black">{number(item, "total") || number(item, "unit_price", "unitPrice")} ر.س</p>
+                            <p className="shrink-0 text-xs font-black">{number(item, "total") || number(item, "unit_price", "unitPrice")} <CurrencyText>ر.س</CurrencyText></p>
                           </div>
                           {text(item, "notes") ? <p className="mt-2 break-words rounded-lg bg-amber-50 p-2 text-xs font-bold text-amber-900">ملاحظة: {text(item, "notes")}</p> : null}
                         </div>

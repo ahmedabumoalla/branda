@@ -2,6 +2,8 @@
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import { Languages } from "lucide-react";
 import { cashierLanguageCookie, cashierLocale, cashierText, cashierError, type CashierLocale, type CashierMessage } from "@/lib/cashier/language";
+import { useBrandCurrency } from "@/components/currency/brand-currency";
+import { currencyText } from "@/lib/currency/account-currency";
 import s from "./cashier-language.module.css";
 
 const InitialLocale = createContext<CashierLocale>("ar");
@@ -33,9 +35,11 @@ export function useCashierLanguage() {
   const translation = useContext(EmbeddedTranslation);
   const stored = useSyncExternalStore(subscribe, readLocale, () => initial);
   const locale = fixed ?? stored;
+  // Every cashier string passes here, so the brand's currency replaces the riyal in one place
+  const currency = useBrandCurrency();
   return useMemo(() => ({ locale, lang: translation?.lang ?? locale, dir: locale === "ar" ? "rtl" as const : "ltr" as const,
-    t: (message: CashierMessage) => cashierText(locale, message, translation?.labels), errorText: (message: string) => { const result = cashierError(locale, message); return translation?.labels[result] ?? result; },
-    selectLocale: (next: CashierLocale) => { if (!fixed) selectLocale(next); } }), [locale, fixed, translation]);
+    t: (message: CashierMessage) => currencyText(cashierText(locale, message, translation?.labels), currency), errorText: (message: string) => { const result = cashierError(locale, message); return currencyText(translation?.labels[result] ?? result, currency); },
+    selectLocale: (next: CashierLocale) => { if (!fixed) selectLocale(next); } }), [locale, fixed, translation, currency]);
 }
 function LanguageFrame({ children }: { children: ReactNode }) {
   const { lang, dir } = useCashierLanguage();

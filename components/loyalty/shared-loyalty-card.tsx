@@ -1,6 +1,7 @@
 "use client";
 
 import { RastStampCard } from "@/components/rast-loyalty/rast-stamp-card";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import { DEFAULT_LOYALTY_COLORS, readableBrandForeground, validBrandColor } from "@/lib/loyalty/approved-design";
 import type { LoyaltyCardDesign, LoyaltyTextElementId } from "@/lib/loyalty/types";
 
@@ -49,6 +50,6 @@ export function SharedLoyaltyCard({ card, displayNumber, pointsBalance = 0, poin
       cardBackground: background, cardForeground: readableBrandForeground(background, card.cardForeground), cardAccent: validBrandColor(card.cardAccent) || DEFAULT_LOYALTY_COLORS.accent }}
       stamps={card.completedStamps || 0} required={card.stampsRequired || 7} rewardName={card.rewardTitle || "مكافأتك عند اكتمال الأختام"}
       cardCode={code} displayNumber={displayNumber} stampStyle={card.stampStyle} preview={!code}
-      details={(pointsEnabled ?? card.pointsEnabled ?? card.pointsBadgeVisible) ? <p>رصيد النقاط <strong>{balance}</strong> · قيمة النقاط <strong>{(balance * Math.max(0, pointValueSar)).toFixed(2)} ر.س</strong></p> : null} />
+      details={(pointsEnabled ?? card.pointsEnabled ?? card.pointsBadgeVisible) ? <p>رصيد النقاط <strong>{balance}</strong> · قيمة النقاط <strong>{(balance * Math.max(0, pointValueSar)).toFixed(2)} <CurrencyText>ر.س</CurrencyText></strong></p> : null} />
   </div>;
 }

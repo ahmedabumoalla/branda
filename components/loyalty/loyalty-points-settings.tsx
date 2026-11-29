@@ -1,6 +1,7 @@
 "use client";
 
 import { ToggleLeft, ToggleRight } from "lucide-react";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import { LoyaltyPointsSummary } from "@/components/loyalty/loyalty-points-summary";
 import { NeumoInput, NeumoTextarea } from "@/components/ui/design-system";
 import type { LoyaltyPointsSettings as LoyaltyPointsSettingsType } from "@/lib/loyalty/types";
@@ -43,7 +44,7 @@ export function LoyaltyPointsSettings({ value, onChange }: Props) {
           <h3 className="text-base font-black text-[#311912]">القيمة والاستبدال</h3>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <label className="space-y-2">
-              <span className="text-xs font-black text-[#6B3A25]">قيمة النقطة بالريال</span>
+              <span className="text-xs font-black text-[#6B3A25]"><CurrencyText>قيمة النقطة بالريال</CurrencyText></span>
               <NeumoInput type="number" min={0} step="0.01" value={value.pointValueSar} onChange={(event) => patch({ pointValueSar: Number(event.target.value) || 0 })} />
             </label>
             <label className="space-y-2">

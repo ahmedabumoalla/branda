@@ -1,6 +1,7 @@
 import path from "node:path";
 import sharp from "sharp";
 import { pointsCreditValue, type PointsCredit, type PointsMilestone } from "@/lib/loyalty/points-program";
+import type { AccountCurrency } from "@/lib/currency/account-currency";
 
 const arabicDigits = new Intl.NumberFormat("ar-SA-u-nu-arab");
 const fontFile = path.join(process.cwd(), "public/fonts/tajawal-bold.ttf");
@@ -53,7 +54,7 @@ function trackSection(from: Point, to: Point, progress: number) {
   return { base: curve(c1, c2, to), lit: curve(first, second, tip), tip };
 }
 
-export async function walletPointsSvg(milestones: PointsMilestone[], balance: number, surface: string, foreground: string, accent: string, scale: number, language: "ar" | "en" = "ar", credit?: PointsCredit) {
+export async function walletPointsSvg(milestones: PointsMilestone[], balance: number, surface: string, foreground: string, accent: string, scale: number, language: "ar" | "en" = "ar", credit?: PointsCredit, currency?: AccountCurrency) {
   const en = language === "en";
   const direction = en ? 1 : -1;
   const next = milestones.findIndex(tier => tier.points > balance);
@@ -73,7 +74,7 @@ export async function walletPointsSvg(milestones: PointsMilestone[], balance: nu
   if (credit) {
     const [title, value] = await Promise.all([
       walletArtworkLabel(en ? "Balance value" : "قيمة رصيد النقاط", 18, ink, 325, 187.5, 30),
-      walletArtworkLabel(pointsCreditValue(credit, balance, language), 36, ink, 325, 187.5, 66),
+      walletArtworkLabel(pointsCreditValue(credit, balance, language, currency), 36, ink, 325, 187.5, 66),
     ]);
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${375 * scale}" height="${144 * scale}" viewBox="0 0 375 144">${title}${value}</svg>`;
   }

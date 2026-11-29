@@ -6,6 +6,7 @@ import { TicketPercent } from "lucide-react";
 import { loadAnalyticsCouponAction, redeemAnalyticsCouponAction } from "@/app/actions/analytics-coupons";
 import { normalizeAnalyticsCouponPhone, type AnalyticsCouponLookupInput, type AnalyticsCouponPreview, type AnalyticsCouponRedeemInput } from "@/lib/analytics/analytics-coupons";
 import { useCashierLanguage } from "@/components/cashier/cashier-language";
+import { useCurrencyText } from "@/components/currency/brand-currency";
 import styles from "./analytics-coupon-redemption.module.css";
 
 type Review = { input: AnalyticsCouponLookupInput; data: AnalyticsCouponPreview };
@@ -26,7 +27,8 @@ function moneyInput(raw: string) {
 /** Confirmation records a coupon redemption; it does not collect a payment. */
 export function AnalyticsCouponRedemption({ phoneCountry = "SA" }: { phoneCountry?: BrandPhoneCountry } = {}) {
   const { locale } = useCashierLanguage();
-  const copy = (ar: string, en: string) => locale === "ar" ? ar : en;
+  const money = useCurrencyText();
+  const copy = (ar: string, en: string) => money(locale === "ar" ? ar : en);
   const [code, setCode] = useState("");
   const [phone, setPhone] = useState("");
   const [subtotal, setSubtotal] = useState("");

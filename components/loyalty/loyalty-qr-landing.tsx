@@ -2,6 +2,7 @@ import { LoyaltyLanguageLink } from "@/components/rast-loyalty/loyalty-language-
 import type { LoyaltyLanguage } from "@/lib/loyalty/customer-language";
 import type { LoyaltyCardProgram } from "@/lib/data/loyalty-cards";
 import { pointsCreditTerms } from "@/lib/loyalty/points-program";
+import { CurrencyText } from "@/components/currency/brand-currency";
 import Image from "next/image";
 import { ArrowUpLeft, Gift, ScanLine, ShieldCheck } from "lucide-react";
 import type { LoyaltyIdentity } from "@/lib/loyalty/experience-types";
@@ -31,7 +32,7 @@ export function LoyaltyQrLanding({ language = "ar", identity, program, signupUrl
       <div className={s.story}>
         <span className={s.eyebrow}><Gift size={17} aria-hidden="true" />{en ? "Earn rewards with us" : "مكانك معنا له مكافأة"}</span>
         <h1 id="loyalty-title">{en ? "Every visit counts" : "زياراتك تكبر"}<span>{en ? "Get closer to your reward" : "ومكافأتك تقرّب"}</span></h1>
-        <p>{credit ? pointsCreditTerms(credit, language) : points ? (en ? "Earn points on purchases and redeem them for rewards" : "اجمع نقاطًا على مشترياتك واستبدلها بمكافآت") : <>{en ? "Collect" : "اجمع"} <strong>{program.purchasesRequired} {en ? "stamps" : "أختام"}</strong> {en ? "to earn your reward" : "واستمتع بمكافأتك"}</>}</p>
+        <p>{credit ? <CurrencyText>{pointsCreditTerms(credit, language)}</CurrencyText> : points ? (en ? "Earn points on purchases and redeem them for rewards" : "اجمع نقاطًا على مشترياتك واستبدلها بمكافآت") : <>{en ? "Collect" : "اجمع"} <strong>{program.purchasesRequired} {en ? "stamps" : "أختام"}</strong> {en ? "to earn your reward" : "واستمتع بمكافأتك"}</>}</p>
         <div className={s.reward}>{logo && <Image src={plant ? "/together/logo.webp" : logo} alt={en ? `${identity.name} logo` : `شعار ${identity.name}`} width={48} height={48} unoptimized />}<div><span>{credit ? (en ? "Redeem points for" : "استبدل نقاطك مقابل") : en ? "Your next reward" : "مكافأتك القادمة"}</span><strong>{reward}</strong></div></div>
       </div>
       <div className={s.scan}>
