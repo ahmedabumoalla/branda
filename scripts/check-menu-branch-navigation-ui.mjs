@@ -15,6 +15,7 @@ const nav=hookHarness(),pushed=[];
 const BranchSwitcher=()=>null;
 const shared=({children})=>React.createElement('div',null,children);
 const {MenuPageClient}=load('components/dashboard/pages/menu-page.tsx',{
+ '@/lib/currency/account-currency':{},'@/components/menu/awlad-sections':{},'@/lib/menu/awlad-al-izz':{},'@/app/actions/awlad-draft':{},
  '@/components/erp/inventory/catalog-tabs':{InventoryCatalogTabs:()=>null},'@/components/erp/inventory/catalog-skin.module.css':{__esModule:true,default:{}},'@/components/erp/inventory/menu-ingredients-cache':{prewarmMenuIngredients(){}},'@/lib/menu/product-price-mode':{withMenuProductPriceMode:p=>p},react:nav.hooks,'@/components/erp/navigation':{useRouter:()=>({push:(...args)=>pushed.push(args)})},'next/dynamic':{__esModule:true,default:()=>()=>null},
  '@/app/actions/menu':{},'@/components/dashboard/menu/category-manager':{CategoryManager:()=>null},'@/components/dashboard/menu/product-card':{MenuProductCard:({product})=>React.createElement('div',null,product.name)},'@/components/dashboard/menu/branch-switcher':{MenuBranchSwitcher:BranchSwitcher},
  '@/components/ui/design-system':{BentoCard:shared,DashboardPageShell:({title,children})=>React.createElement('section',null,title,children),NeumoInput:props=>React.createElement('input',props),PrimaryButton:props=>React.createElement('button',props)},
@@ -23,6 +24,15 @@ const {MenuPageClient}=load('components/dashboard/pages/menu-page.tsx',{
 const props={initialProducts:[{id:'old',name:'Old branch product',available:true,category:'Coffee'}],initialCategories:[],cafeSlug:'loco',branchId:'main',branchName:'فرع المروج',branches};
 const renderMenu=()=>{nav.start();return MenuPageClient(props)};
 check(()=>assert(renderToStaticMarkup(renderMenu()).includes('Old branch product')));
+for (const cafeSlug of ['brand-e6fb577df2f0', 'brand-c15aff5a781d']) {
+ for (const branchSlug of [undefined, 'drive-thru']) {
+  nav.start();
+  const page = MenuPageClient({...props, cafeSlug, branchSlug});
+  const actions = nodes(page).find(node => node.props?.action)?.props.action;
+  const link = nodes(actions).find(node => node.type === 'a' && node.props.children.includes('فتح المنيو المستقل'));
+  check(()=>assert.equal(link?.props.href, `/menu/${cafeSlug}${branchSlug ? '?branch=' + branchSlug : ''}`));
+ }
+}
 nodes(renderMenu()).find(n=>n.type===BranchSwitcher).props.onSwitch(branches[1]);
 check(()=>{assert.deepEqual(pushed,[['/dashboard/menu?branch=drive',{scroll:false}]]);const html=renderToStaticMarkup(renderMenu());assert(html.includes('جارٍ تحميل منيو الدرايف ثرو'));assert(html.includes('aria-busy="true"'));assert(!html.includes('Old branch product'));assert(nodes(renderMenu()).find(n=>n.type===BranchSwitcher).props.busy)});
 const controls=hookHarness();let response={ok:true,menuEnabled:true,branches};let calls=0;

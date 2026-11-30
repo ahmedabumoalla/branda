@@ -36,6 +36,12 @@ import { AWLAD_SLUG, AWLAD_BLUE, isAwladAlIzz } from "@/lib/menu/awlad-al-izz";
 
 import { AWJ_ID, AWJ_SLUG } from "@/lib/menu/awj";
 import { AwjMenu } from "@/components/menu/awj-menu";
+import { BaytDimashqiMenu } from "@/components/menu/bayt-dimashqi-menu";
+import { HekayaMenu } from "@/components/menu/hekaya-menu";
+import { hekayaMenuForDisplay } from "@/lib/data/hekaya-menu";
+import { HEKAYA_ID, HEKAYA_LOGO, HEKAYA_SLUG } from "@/lib/menu/hekaya";
+import { hekayaMenuNotes } from "@/lib/menu/hekaya-catalog";
+import { BAYT_ID, BAYT_SLUG, baytMenuForDisplay } from "@/lib/data/bayt-dimashqi-menu";
 import { awjPreview } from "@/lib/data/awj-preview";
 
 export const dynamic = "force-dynamic";
@@ -46,6 +52,8 @@ type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<Record<
 
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const { slug } = await params;
+  if (slug === HEKAYA_SLUG) return { themeColor: "#fff2e5", width: "device-width", initialScale: 1 };
+  if (slug === BAYT_SLUG) return { themeColor: "#fff6e7", width: "device-width", initialScale: 1 };
   if (slug === "brand-10620d3a586c") return { themeColor: "#0b1c35", width: "device-width", initialScale: 1 };
   if (isVelvetStore(slug)) return { themeColor: "#171413", width: "device-width", initialScale: 1 };
   if (slug === AWJ_SLUG) return { themeColor: "#faf7f1", width: "device-width", initialScale: 1 };
@@ -64,6 +72,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (loyaltyBrand) return { title: `${loyaltyBrand.identity.name} | الولاء والمكافآت`, description: `انضم إلى برنامج ولاء ${loyaltyBrand.identity.name} واجمع أختامك`, alternates: { canonical: `/loyalty/${loyaltyBrand.identity.slug}/qr` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
   const menu = await getStandaloneMenu(slug, showcase, branch);
   if (!menu) return { title: "المنيو غير متاح", robots: { index: false, follow: false } };
+  if ((menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID) || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
+    const logo = menu.slug === HEKAYA_SLUG ? HEKAYA_LOGO : "/bayt-dimashqi/logo.webp";
+    const title = `منيو ${menu.name}${menu.branch ? ` | ${menu.branch.name}` : ""}`;
+    return { title, icons: { icon: logo }, openGraph: { title, images: [logo] },
+      alternates: { canonical: `/menu/${menu.slug}${branch ? `?branch=${encodeURIComponent(branch)}` : ""}` },
+      ...(showcase ? { robots: { index: false, follow: false } } : {}) };
+  }
   if (menu.cafeId === AWJ_ID) return { title: "AWJ CAFE | منيو أوج", description: "قهوة أوج والموهيتو والآيس كريم والحلويات", alternates: { canonical: `/menu/${menu.slug}` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
   if (isAwladAlIzz(menu.cafeId)) return { title: `${menu.name} | المشروبات والمنيو`, description: "في ضيافة أولاد العز القهوة والمشروبات والمعجنات", alternates: { canonical: `/menu/${menu.slug}` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
   if (isVelvetStore(menu.slug)) return { title: "فيلفت بوكس | ورد وهدايا", description: "اختر باقتك من فيلفت بوكس وأضف كلماتك وحدد موقع التسليم", alternates: { canonical: `/menu/${menu.slug}` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
@@ -93,6 +108,19 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   if (loyaltyBrand) redirect(`/loyalty/${loyaltyBrand.identity.slug}/qr`);
   const menu = await getStandaloneMenu(slug, showcase, branch);
   if (!menu) notFound();
+  const hekaya = menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID;
+  if (hekaya || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
+    const [catalog, program] = await Promise.all([
+      hekaya ? hekayaMenuForDisplay(menu) : baytMenuForDisplay(menu),
+      menu.loyaltyEnabled ? getPublicLoyaltyProgramBySlug(menu.slug) : null,
+    ]);
+    const key = menu.branch?.id ?? menu.slug;
+    const content = hekaya
+      ? <HekayaMenu key={key} menu={catalog} loyalty={Boolean(program?.enabled)} contacts={menu.branch ? undefined : hekayaMenuNotes} />
+      : <BaytDimashqiMenu key={key} menu={catalog} loyalty={Boolean(program?.enabled)} />;
+    if (showcase) return <div inert>{content}</div>;
+    return <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{content}</>;
+  }
   if (menu.cafeId === AWJ_ID) {
     const catalog = awjPreview(menu);
     const program = menu.loyaltyEnabled ? await getPublicLoyaltyProgramBySlug(menu.slug) : null;

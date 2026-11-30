@@ -10,19 +10,19 @@ export function BrandedMenuLoading({ brand }: { brand: LoadingBrand }) {
       {!brand.plain && <div className={styles.glow} aria-hidden="true" />}
       {!brand.plain && <div className={styles.frame} aria-hidden="true" />}
       <div className={styles.content}>
-        <span className={styles.eyebrow}>{brand.salon ? "عناية تليق بك" : "لحظات بطعم مختلف"}</span>
+        {brand.greeting && <span className={styles.eyebrow}>{brand.salon ? "عناية تليق بك" : "لحظات بطعم مختلف"}</span>}
         <div className={styles.identity}>
           {brand.logo ? (
             <Image src={brand.logo} alt={brand.name} width={420} height={300} unoptimized loading="eager" fetchPriority="high" className={brand.blend ? styles.blendedLogo : styles.logo} />
           ) : <span className={styles.wordmark} dir="ltr">Double <i>B</i></span>}
         </div>
         <div className={styles.copy}>
-          <p className={styles.greeting}>{brand.greeting}</p>
+          {brand.greeting && <p className={styles.greeting}>{brand.greeting}</p>}
           <span className={styles.progress} aria-hidden="true"><span /></span>
-          <p className={styles.status} role="status">{brand.detail}</p>
+          {brand.detail && <p className={styles.status} role="status">{brand.detail}</p>}
         </div>
       </div>
-      <span className={styles.signature} dir="ltr">{brand.name}</span>
+      {brand.greeting && <span className={styles.signature} dir="ltr">{brand.name}</span>}
     </main>
   );
 }

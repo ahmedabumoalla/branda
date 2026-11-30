@@ -1,0 +1,116 @@
+[
+  {
+    "id": "grills",
+    "name": "المشويات",
+    "items": [
+      {"name":"أوصال لحم","photo":"lamb-skewers","calories":600,"prices":[43,80,160]},
+      {"name":"كباب لحم","calories":500,"prices":[40,75,150]},
+      {"name":"مشكل لحم","calories":650,"prices":[40,75,150]},
+      {"name":"شيش طاووق","calories":950,"prices":[35,65,125]},
+      {"name":"كباب دجاج","calories":550,"prices":[35,65,125]},
+      {"name":"مشكل دجاج","calories":550,"prices":[35,65,125]},
+      {"name":"مشكل لحم ودجاج","calories":550,"prices":[38,70,140]},
+      {"name":"كبدة مشوية","calories":550,"prices":[35,65,130]},
+      {"name":"عرايس لحم","calories":620,"prices":[35,65,130]},
+      {"name":"عرايس دجاج","calories":630,"prices":[35,65,130]},
+      {"name":"كباب باذنجان","calories":950,"prices":[35]},
+      {"name":"ريش","photo":"lamb-chops","calories":650,"prices":[45]},
+      {"name":"سمان مشوي","calories":185,"prices":[40]},
+      {"name":"كبة مشوية","calories":240,"prices":[8]},
+      {"name":"المميز الدمشقي العائلي 1","calories":900,"prices":[180],"description":"مشاوي مشكل 18 قطعة مع عرايس وصحن مقبلات"},
+      {"name":"المميز الدمشقي العائلي 2","prices":[250],"description":"مشاوي مشكل 24 قطعة مع رز و4 حبات كبة مقلية وسلطتين خضراوين وصحنين مقبلات"}
+    ]
+  },
+  {
+    "id": "shawarma",
+    "name": "الشاورما والبروستد",
+    "items": [
+      {"name":"ساندويش شاورما دجاج صغير","calories":430,"prices":[6]},
+      {"name":"ساندويش شاورما دجاج وسط","calories":550,"prices":[8]},
+      {"name":"ساندويش شاورما دجاج كبير","calories":600,"prices":[12]},
+      {"name":"وجبة شاورما عربي","calories":747,"prices":[18]},
+      {"name":"وجبة شاورما عربي دبل","calories":1250,"prices":[30]},
+      {"name":"صحن شاورما شرحات","calories":900,"prices":[30]},
+      {"name":"صحن شاورما أصابع","calories":650,"prices":[30],"description":"8 أصابع"},
+      {"name":"وجبة بروست","photo":"broast","calories":950,"prices":[20]}
+    ]
+  },
+  {
+    "id": "starters",
+    "name": "المقبلات",
+    "items": [
+      {"name":"حمص","calories":230,"prices":[15]},
+      {"name":"متبل","calories":150,"prices":[15]},
+      {"name":"ورق عنب","photo":"vine-leaves","calories":240,"prices":[15]},
+      {"name":"بابا غنوج","calories":180,"prices":[15]},
+      {"name":"مقبلات مشكلة","calories":130,"prices":[15]},
+      {"name":"فتوش","calories":104,"prices":[15]},
+      {"name":"تبولة","calories":250,"prices":[15]},
+      {"name":"سلطة خضراء","calories":120,"prices":[15]},
+      {"name":"سلطة جرجير","calories":100,"prices":[15]},
+      {"name":"كبة مقلية","calories":185,"prices":[5]},
+      {"name":"بطاطس مقلية","calories":115,"prices":[10]},
+      {"name":"محمرة","calories":185,"prices":[15]},
+      {"name":"ثوم","calories":235,"prices":[5]},
+      {"name":"كبة نية","calories":350,"prices":[25]},
+      {"name":"سمبوسة","calories":150,"prices":[2]},
+      {"name":"شوربة عدس","calories":320,"prices":[12]},
+      {"name":"شوربة كريمة دجاج","calories":450,"prices":[15]},
+      {"name":"شوربة كريمة فطر","calories":450,"prices":[15]}
+    ]
+  },
+  {
+    "id": "meals",
+    "name": "الوجبات",
+    "items": [
+      {"name":"يبرق مع موزات غنم","photo":"yabraq-lamb","calories":480,"prices":[50]},
+      {"name":"فيليه سمك مقلي مع البطاطس","calories":330,"prices":[35]},
+      {"name":"جمبري مقلي مع البطاطس","calories":360,"prices":[35]},
+      {"name":"سمك مشوي مع البطاطس","calories":480,"prices":[75]},
+      {"name":"سمك مشوي مع رز صيادية","calories":550,"prices":[85]},
+      {"name":"صيادية سمك فيليه","calories":600,"prices":[35]},
+      {"name":"كرسبي مع بطاطس","calories":500,"prices":[25]},
+      {"name":"فريكة مع موزات غنم","photo":"lamb-freekeh","calories":900,"prices":[50]},
+      {"name":"كبة باللبن مع رز","calories":450,"prices":[35]},
+      {"name":"كوسة باللبن مع رز","calories":800,"prices":[35]},
+      {"name":"شيش برك مع الرز","calories":400,"prices":[35]},
+      {"name":"شرحات لحم مطفاية","calories":450,"prices":[50]},
+      {"name":"شرحات دجاج مطفاية","calories":400,"prices":[40]}
+    ]
+  },
+  {
+    "id": "pastries",
+    "name": "المعجنات",
+    "items": [
+      {"name":"صفيحة دبس رمان","calories":747,"prices":[30,50,100]},
+      {"name":"صفيحة خضار","calories":600,"prices":[30,50,100]},
+      {"name":"مجرمشة","calories":747,"prices":[30,55,110]},
+      {"name":"شرحات لحم على العجين","calories":430,"prices":[40,75,140]},
+      {"name":"جبنة عكاوي","calories":700,"prices":[30,50,100]},
+      {"name":"سبانخ","calories":350,"prices":[25,45,90]},
+      {"name":"حميس لحم","calories":320,"prices":[38]},
+      {"name":"كفتة لحم بالطماطم","calories":340,"prices":[38]},
+      {"name":"كفتة لحم بالطحينية","calories":340,"prices":[38]},
+      {"name":"كفتة دجاج","calories":350,"prices":[35]},
+      {"name":"توشكا","calories":840,"prices":[40]},
+      {"name":"كباب هندي","calories":650,"prices":[40]}
+    ]
+  },
+  {
+    "id": "pizza",
+    "name": "البيتزا",
+    "items": [
+      {"name":"بيتزا العزائم الدمشقي","calories":1100,"prices":[35]},
+      {"name":"بيتزا رانش","calories":995,"prices":[30]},
+      {"name":"بيتزا خضار","calories":1010,"prices":[30]},
+      {"name":"بيتزا جمبري","calories":1090,"prices":[35]},
+      {"name":"بيتزا باربكيو","calories":995,"prices":[30]},
+      {"name":"بيتزا مارغريتا","calories":850,"prices":[25]},
+      {"name":"عش البلبل","calories":1100,"prices":[30]},
+      {"name":"محمرة سادة","calories":400,"prices":[10]},
+      {"name":"محمرة بالجبن","calories":450,"prices":[12]},
+      {"name":"زعتر","calories":430,"prices":[10]},
+      {"name":"زعتر بالجبن","calories":480,"prices":[12]}
+    ]
+  }
+]

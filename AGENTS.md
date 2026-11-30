@@ -10,6 +10,8 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Continuity and execution
 
+- Every custom menu must open from «فتح المنيو المستقل» in the brand dashboard's Menu & Products page. Register the design at the public tenant menu route and preserve the selected branch in this link.
+
 - USER RELEASE AUTHORIZATION 2026-11-19 (Claude): Before a client meeting the user explicitly asked to publish the Aldeem account with its browser-only presentation data to GitHub and Vercel. This supersedes the same-day Aldeem local-only note for this release. Presentation mode is on by default with a sidebar switch, reads nothing from the database and writes nothing; see components/aldeem/demo and docs/task-state.md
 
 - ALDEEM LOCAL ONLY2026-11-19: User explicitly clarified all Aldeem changes are local only. Do not publish Aldeem source/data changes until newly authorized. Canceled unfinished sidebar logo deployment and reverted its own GitHub commit; keep local logo and loyalty navigation work out of unrelated releases
