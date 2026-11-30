@@ -1,0 +1,37 @@
+.cover { background: var(--surface); color: var(--brand); }
+.identity { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; margin: auto; max-width: 1460px; padding: 10px clamp(16px,5vw,76px); }
+.utilities { display: flex; gap: 8px; align-items: center; }
+.utilities > button, .share { width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 11px; border: 1px solid var(--edge); border-radius: 50%; background: transparent; color: var(--brand); display: inline-grid; place-items: center; cursor: pointer; }
+.utilities svg, .share svg { width: 19px; height: 19px; }
+.share { justify-self: end; }
+.mark { display: flex; align-items: center; justify-content: center; width: 135px; height: 112px; overflow: hidden; }
+.mark img { width: 108px; height: 103px; object-fit: contain; }
+.cover[data-brand="hekaya"] .mark img { height: 136px; width: 132px; flex-shrink: 0; max-width: none; filter: contrast(1.13); mix-blend-mode: multiply; }
+.cover[data-brand="bayt"] .mark img { border-radius: 7px; }
+.scene { position: relative; isolation: isolate; overflow: hidden; display: flex; align-items: flex-end; background: var(--tone); min-height: clamp(390px,47vw,630px); }
+.scene picture, .scene picture img, .scene::after { position: absolute; inset: 0; width: 100%; height: 100%; }
+.scene picture { z-index: -2; }
+.scene picture img { object-fit: cover; object-position: center 55%; }
+.scene::after { content: ""; z-index: -1; background: linear-gradient(to left,rgba(25,12,12,.79),rgba(25,12,12,.28) 48%,transparent 78%),linear-gradient(to top,rgba(23,11,10,.32),transparent 60%); }
+.copy { width: min(1460px,100%); margin: 0 auto; padding: clamp(30px,6vw,90px); color: #fffaf3; }
+.copy h1 { margin: 0; font-family: "Bistro Arabic", sans-serif; font-size: clamp(48px,6.8vw,104px); line-height: 1.18; font-weight: 700; text-wrap: balance; }
+.copy h1 em { display: block; font-style: normal; color: var(--accent); }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 24px; }
+.actions a { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 10px 19px; border: 1px solid #fff9ed; border-radius: 30px; font-weight: 700; background: #fff9ed; color: var(--brand); text-decoration: none; }
+.actions a + a { border-color: #ffffffa8; color: white; background: #21140ea8; }
+.actions svg { width: 17px; height: 17px; }
+.cover :is(a,button):focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+@media (max-width: 700px) {
+  .identity { padding: 5px 15px; }
+  .mark { height: 97px; width: 104px; }
+  .mark img { height: 78px; width: 84px; }
+  .cover[data-brand="hekaya"] .mark img { height: 122px; width: 115px; }
+  .scene { min-height: clamp(330px,64svh,560px); }
+  .scene picture img { object-position: center 45%; }
+  .scene::after { background: linear-gradient(to top,rgba(26,11,12,.91),rgba(25,12,12,.35) 44%,transparent 76%); }
+  .copy { padding: 26px 23px; }
+  .copy h1 { font-size: clamp(43px,11vw,65px); }
+  .actions { margin-top: 15px; }
+  .actions a { font-size: 14px; min-height: 45px; }
+}
+@media (max-width: 350px) { .identity { padding-inline: 8px; } .utilities { gap: 2px; } .actions { gap: 6px; } .actions a { padding-inline: 12px; } }

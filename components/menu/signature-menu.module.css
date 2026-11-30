@@ -598,3 +598,17 @@
 .menu[data-signature="hulm"] dialog { --ink: #405447; --paper: #fffef8; --gold: #dec58d; --panel: #d8e2cb; --line: #b6c4aa; --muted: #d3dccd; color: #fffef8; }
 
 .menu[data-signature="hulm"] .footer a { color: var(--brand); }
+
+.imageNote, .dishCalories { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.menu:is([data-signature="hekaya"],[data-signature="bayt"]) { background: var(--surface); color: var(--text); color-scheme: light; }
+.imageNote { margin: 0 0 14px; }
+.printedContacts { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px 16px; font-style: normal; font-size: 14px; }
+.menu:is([data-signature="hekaya"],[data-signature="bayt"]) .productPhoto > img { object-fit: cover; }
+.menu:is([data-signature="hekaya"],[data-signature="bayt"]) .productInfo { gap: 6px; }
+.menu:is([data-signature="hekaya"],[data-signature="bayt"]) .footer .mark img { filter: none; mix-blend-mode: normal; }
+.menu[data-signature="hekaya"] .footer .mark { background: var(--surface); border-radius: 10px; }
+.menu[data-signature="hekaya"] .footer .mark img { mix-blend-mode: multiply; filter: contrast(1.12); }
+@media (max-width: 700px) {
+  .menu:is([data-signature="hekaya"],[data-signature="bayt"]) .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 19px 12px; }
+  .menu:is([data-signature="hekaya"],[data-signature="bayt"]) .productPhoto { border-radius: 12px; }
+}

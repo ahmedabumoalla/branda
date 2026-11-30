@@ -36,8 +36,7 @@ import { AWLAD_SLUG, AWLAD_BLUE, isAwladAlIzz } from "@/lib/menu/awlad-al-izz";
 
 import { AWJ_ID, AWJ_SLUG } from "@/lib/menu/awj";
 import { AwjMenu } from "@/components/menu/awj-menu";
-import { BaytDimashqiMenu } from "@/components/menu/bayt-dimashqi-menu";
-import { HekayaMenu } from "@/components/menu/hekaya-menu";
+import { hekayaSignature, baytSignature } from "@/lib/menu/printed-signatures";
 import { hekayaMenuForDisplay } from "@/lib/data/hekaya-menu";
 import { HEKAYA_ID, HEKAYA_LOGO, HEKAYA_SLUG } from "@/lib/menu/hekaya";
 import { hekayaMenuNotes } from "@/lib/menu/hekaya-catalog";
@@ -115,9 +114,10 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
       menu.loyaltyEnabled ? getPublicLoyaltyProgramBySlug(menu.slug) : null,
     ]);
     const key = menu.branch?.id ?? menu.slug;
-    const content = hekaya
-      ? <HekayaMenu key={key} menu={catalog} loyalty={Boolean(program?.enabled)} contacts={menu.branch ? undefined : hekayaMenuNotes} />
-      : <BaytDimashqiMenu key={key} menu={catalog} loyalty={Boolean(program?.enabled)} />;
+    const brand = hekaya ? hekayaSignature : baytSignature;
+    const content = <SignatureMenu key={key} menu={{ ...catalog, logoUrl: brand.logo }} brand={brand}
+      loyalty={program?.enabled ? { purchasesRequired: program.purchasesRequired, rewardName: program.rewardName } : null}
+      printedContacts={hekaya && !menu.branch ? hekayaMenuNotes : undefined} />;
     if (showcase) return <div inert>{content}</div>;
     return <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{content}</>;
   }
