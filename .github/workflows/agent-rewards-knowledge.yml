@@ -1,0 +1,51 @@
+name: Agent knows the rewards page
+# The WhatsApp agent reads the loyalty card's features from lib/loyalty/rewards-management-catalog.json.
+# Runs on any branch when the «إدارة المكافآت» page, that list or the agent's knowledge changes, and fails when a
+# setting was added to the page or removed from it without the list saying so. No build, no network, no secrets.
+# See docs/BARNDAKSA_HANDOFF/AGENT_REWARDS_KNOWLEDGE_20261130.md
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'lib/loyalty/rewards-management-catalog.json'
+      - 'lib/loyalty/nearby-schedule.ts'
+      - 'scripts/check-agent-rewards-knowledge.cjs'
+      - 'components/rast-loyalty/rast-dashboard.tsx'
+      - 'components/loyalty/owner-loyalty-page.tsx'
+      - 'components/loyalty/points-program-editor.tsx'
+      - 'components/loyalty/stamp-milestone-editor.tsx'
+      - 'components/loyalty/wallet-front-offer-editor.tsx'
+      - 'components/loyalty/stamp-inactivity-editor.tsx'
+      - 'components/loyalty/nearby-schedule-editor.tsx'
+      - 'lib/whatsapp/agent/knowledge.ts'
+      - 'lib/whatsapp/agent/rewards-knowledge.ts'
+      - 'lib/whatsapp/agent/brain.ts'
+      - '.github/workflows/agent-rewards-knowledge.yml'
+permissions:
+  contents: read
+jobs:
+  knowledge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            lib/loyalty/rewards-management-catalog.json
+            lib/loyalty/nearby-schedule.ts
+            scripts/check-agent-rewards-knowledge.cjs
+            components/rast-loyalty/rast-dashboard.tsx
+            components/loyalty/owner-loyalty-page.tsx
+            components/loyalty/points-program-editor.tsx
+            components/loyalty/stamp-milestone-editor.tsx
+            components/loyalty/wallet-front-offer-editor.tsx
+            components/loyalty/stamp-inactivity-editor.tsx
+            components/loyalty/nearby-schedule-editor.tsx
+            lib/whatsapp/agent/knowledge.ts
+            lib/whatsapp/agent/rewards-knowledge.ts
+            lib/whatsapp/agent/brain.ts
+      - name: The list of features matches the page
+        run: node scripts/check-agent-rewards-knowledge.cjs
+      - name: The check still catches every kind of drift
+        run: node scripts/check-agent-rewards-knowledge.cjs --self-test

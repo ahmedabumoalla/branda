@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { accountPhone, customerOrigin, isServedCountry } from "@/lib/whatsapp/agent/dialect";
+import { accountPhone, customerOrigin, hasArabicDialect, isServedCountry } from "@/lib/whatsapp/agent/dialect";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
@@ -10,7 +10,7 @@ import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFro
 import { applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
-import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
+import { handleTeamSignupMessage, pendingSignups, setupOffer, signupContext, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
@@ -375,9 +375,14 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     const statedPhone = teamMember ? lastPhoneIn(history, sender.phone) : null;
     const origin = teamMember && statedPhone ? customerOrigin(`${statedPhone}@c.us`) : sender;
     const originPhone = teamMember && statedPhone ? statedPhone : senderPhone;
-    const brands = teamMember && !statedPhone ? [] : await ownedBrands(originPhone).catch((): OwnedBrand[] => []);
+    const ownedHere = teamMember && !statedPhone ? [] : await ownedBrands(originPhone).catch((): OwnedBrand[] => []);
+    const pendingHere = teamMember && !statedPhone ? [] : await pendingSignups(originPhone) ?? [];
+    // A country where no new account is opened: an account that already works stays served (user's word of
+    // 2026-11-30 for Sudan), and one that still waits for activation is left alone.
+    const closedCountry = !origin.servable;
+    const brands = closedCountry ? ownedHere.filter(brand => !pendingHere.some(row => row.cafeId === brand.id)) : ownedHere;
     // The owner registered on the site and the account still waits for activation: the agent finishes it.
-    const waiting = teamMember && !statedPhone ? null : (await pendingSignups(originPhone))?.[0] ?? null;
+    const waiting = closedCountry ? null : pendingHere[0] ?? null;
     // A team member may ask which accounts wait, and works on one of them by its number like any other brand.
     const waitingList = teamMember ? (await pendingSignups() ?? []).slice(0, 15) : [];
     const lastAgent = recent.filter(row => row.role !== "customer").at(-1);
@@ -406,7 +411,9 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
         ? (origin.inSaudi
           ? "رقم العميل سعودي: استخدم أسعار السعودية بالريال، إلا إذا أرسل لوكيشن المحل وطلع في دولة ثانية فدولة اللوكيشن هي اللي تحدد"
           : "رقم العميل من خارج السعودية: استخدم الأسعار بالدولار، إلا إذا أرسل لوكيشن المحل وطلع داخل السعودية فدولة اللوكيشن هي اللي تحدد")
-        : "دولة رقم العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر بلطف وقل قريب إن شاء الله، بدون أسعار ولا بيانات ولا lead",
+        : brands.length
+          ? "دولة رقم العميل من الدول اللي ما نفتح فيها حسابات جديدة حالياً، لكنه صاحب حساب قائم عندنا: اخدمه في حسابه كالمعتاد ولا تعتذر له عن الخدمة، بس لا تفتح له حساب جديد ولا تختر lead"
+          : "دولة رقم العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر منه بطريقة جميلة حسب قسم «دول ما نفتح لها حسابات حالياً»، بدون أسعار ولا بيانات ولا lead",
       `طريقة الكلام: ${sender.speech}`,
       chat.customer_name ? `اسم ${teamMember ? "عضو الفريق" : "العميل"} في واتساب: ${chat.customer_name}` : "",
       isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
@@ -462,8 +469,17 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
           reply = [
             ...(done.length ? ["اللي انضبط:", ...done.map(result => `✅ ${result.line}`), ""] : []),
             "واللي ما اكتمل:", ...failed.map(result => `▫️ ${result.line}`),
+            // The model's own closing question went with its reply: the owner is still asked.
+            ...(outcome.activated && !teamMember ? ["", setupOffer(hasArabicDialect(sender.country))] : []),
           ].join("\n");
           await notifyTeam(chatId, "escalate", `الوكيل ما قدر يكمل ضبط الحساب لصاحبه: ${failed.map(result => result.line).join("، ")}`, lastCustomer);
+        }
+        // A team member activated a brand's account from their own chat: the owner is told and asked in theirs.
+        if (outcome.activated && teamMember) {
+          const told = await tellActivatedOwner(actingPhone).catch(() => false);
+          const line = told ? "بلغنا صاحب الحساب على رقمه وسألناه إذا يحتاج نضبط الحساب معه" : "ما قدرنا نبلغ صاحب الحساب على رقمه، بلغه أنت واسأله إذا يحتاج نضبط الحساب معه";
+          reply = [reply, line].filter(Boolean).join("\n");
+          executed = [executed, line].filter(Boolean).join("، ");
         }
       }
     }

@@ -16,6 +16,10 @@ const Setup = z.object({
   brand: z.string(),
   stamps_required: z.number(),
   reward_name: z.string(),
+  /** 0 leaves the reward's kind as it is. 1 to 100 makes the reward a percentage discount on the invoice. */
+  reward_discount_percent: z.number(),
+  /** The reward's details and terms. Empty leaves them as they are. */
+  reward_terms: z.string(),
   reward_validity_days: z.number(),
   stamp_interval_minutes: z.number(),
   stamp_shape: z.enum(["unchanged", "ceramic", "paper", "meal", "cutlery", "star", "check", "brand", "scissors", "comb"]),

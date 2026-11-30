@@ -5,6 +5,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { defaultLoyaltyExperience } from "@/lib/loyalty/experience-types";
+import { readPointsProgram } from "@/lib/loyalty/points-program";
 import { canChooseCutleryStamp } from "@/lib/loyalty/stamp-style";
 import { MAX_NEARBY_PERIODS, nearbyScheduleSchema, type NearbyPeriod } from "@/lib/loyalty/nearby-schedule";
 import { prepareLoyaltyLogo } from "@/lib/cafe/prepare-loyalty-logo";
@@ -23,7 +24,11 @@ import type { AgentSetup } from "@/lib/whatsapp/agent/brain";
  */
 
 export type OwnedBrand = { id: string; name: string; slug: string; category: string };
-export type SetupOutcome = { results: { ok: boolean; line: string }[]; files: { bytes: Uint8Array; name: string; mime: string; caption: string }[] };
+export type SetupOutcome = {
+  results: { ok: boolean; line: string }[]; files: { bytes: Uint8Array; name: string; mime: string; caption: string }[];
+  /** The account was activated in this request: its owner is then asked whether to set it up together. */
+  activated?: boolean;
+};
 
 type Result = SetupOutcome["results"][number];
 type MenuItem = { category: string; name: string; price: number; description: string };
@@ -79,10 +84,11 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
   const db = createAdminClient();
   const { data: draft } = await db.from("whatsapp_agent_menu_drafts").select("cafe_id,items").eq("chat_id", chatId).maybeSingle();
   const sections = await Promise.all(brands.slice(0, 3).map(async brand => {
-    const [features, program, experience, branches, schedule, offer, products] = await Promise.all([
+    const [features, program, experience, logo, branches, schedule, offer, products] = await Promise.all([
       brandFeatures(brand.id),
-      db.from("cafe_loyalty_programs").select("enabled,purchases_required,reward_name").eq("cafe_id", brand.id).maybeSingle(),
-      db.from("cafe_loyalty_experience").select("reward_validity_days,stamp_interval_minutes").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("cafe_loyalty_programs").select("enabled,purchases_required,reward_name,reward_product_id,terms,card_design,apple_wallet_enabled,google_wallet_enabled,points_mode,points_rate_sar,points_rate_quantity,points_milestones,points_credit,stamp_milestone_at,stamp_milestone_percent").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("cafe_loyalty_experience").select("reward_validity_days,stamp_interval_minutes,reward_kind,reward_discount_percent,nearby_message").eq("cafe_id", brand.id).maybeSingle(),
+      db.from("cafe_settings").select("logo_storage_path,logo_url").eq("cafe_id", brand.id).maybeSingle(),
       db.from("branches").select("name,lat,lng,welcome_message,active").eq("cafe_id", brand.id).is("deleted_at", null).order("sort_order", { ascending: true }).limit(12),
       db.from("loyalty_nearby_schedules").select("enabled,periods").eq("cafe_id", brand.id).maybeSingle(),
       db.from("cafe_wallet_front_offers").select("offer").eq("cafe_id", brand.id).maybeSingle(),
@@ -91,16 +97,35 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
     const lines = [
       `العلامة: ${brand.name}`,
       `الخدمات في حسابه: ${[features.loyalty ? "الولاء" : "", features.menu ? "المنيو" : ""].filter(Boolean).join(" و") || "لا الولاء ولا المنيو"}`,
+      `لوقو العلامة: ${(logo.data as Row | null)?.logo_storage_path || (logo.data as Row | null)?.logo_url ? "محفوظ في الحساب" : "ما انحفظ للحين"}`,
     ];
     if (features.loyalty) {
+      // Everything the «إدارة المكافآت» page holds for this brand, in the same words as the features list.
       const p = program.data as Row | null;
-      lines.push(p
-        ? `برنامج الولاء: ${p.enabled ? "مفعّل والتسجيل مفتوح" : "غير مفعّل"} · عدد الأختام للمكافأة: ${Number(p.purchases_required)} · اسم المكافأة: ${text(p.reward_name)} · صلاحية المكافأة بالأيام: ${Number((experience.data as Row | null)?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays)}`
-        : "برنامج الولاء: غير مهيأ في الحساب");
-      if (p) {
+      const x = experience.data as Row | null;
+      const points = p ? readPointsProgram(p) : null;
+      lines.push(!p ? "برنامج الولاء: غير مهيأ في الحساب" : `برنامج الولاء: ${p.enabled ? "مفعّل والتسجيل مفتوح" : "غير مفعّل"} · نظام البطاقة: ${points?.mode === "points" ? "نقاط" : "أختام"}`);
+      if (p && points?.mode === "points") {
+        lines.push(`تسعيرة النقاط: كل ${points.rateSar} بعملة الحساب تعطي ${points.rateQuantity} نقطة`);
+        lines.push(points.credit
+          ? `استبدال النقاط: خصم من الفاتورة · قيمة النقطة عند الصرف ${points.credit.valueSar} بعملة الحساب · من ${points.credit.minPoints} إلى ${points.credit.maxPoints} نقطة في عملية الصرف`
+          : `استبدال النقاط: مكافآت محددة · ${points.milestones.map(tier => `${tier.points} نقطة = ${tier.reward}`).join("، ") || "ما أضاف مراحل"}`);
+      }
+      if (p && points?.mode !== "points") {
+        const kind = text(x?.reward_kind) || "custom";
+        const product = kind === "product" && p.reward_product_id
+          ? text(((await db.from("menu_products").select("name").eq("id", text(p.reward_product_id)).maybeSingle()).data as Row | null)?.name) : "";
+        lines.push(`عدد الأختام للمكافأة: ${Number(p.purchases_required)} · اسم المكافأة: ${text(p.reward_name)} · نوع المكافأة: ${kind === "discount" ? `خصم بنسبة ${Number(x?.reward_discount_percent ?? 0)}٪` : kind === "product" ? `منتج من القائمة${product ? ` (${product})` : ""}` : "مكافأة خاصة"} · صلاحية المكافأة بالأيام: ${Number(x?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays)}`);
+        lines.push(`خصم أثناء جمع الأختام: ${typeof p.stamp_milestone_at === "number" && typeof p.stamp_milestone_percent === "number" ? `خصم ${p.stamp_milestone_percent}٪ عند الختم ${p.stamp_milestone_at}` : "غير مفعّل"}`);
         const design = p.card_design && typeof p.card_design === "object" ? p.card_design as Row : {};
         const shape = text(design.stampStyle) || (brand.category === "hair_salons" ? "scissors" : "ceramic");
         lines.push(`شكل الختم الحالي: ${STAMP_SHAPES[shape] ?? shape} · الأشكال المتاحة لهذا الحساب: ${allowedStampShapes(brand.category).map(key => STAMP_SHAPES[key]).join("، ")}`);
+      }
+      if (p) {
+        const terms = text(p.terms).replace(/\s+/gu, " ").trim();
+        lines.push(`تفاصيل وشروط المكافأة: ${terms ? terms.slice(0, 300) : "ما كتب شروط"}`);
+        lines.push(`المحافظ: أبل ${p.apple_wallet_enabled === true ? "متاحة لعملائه" : "موقفة"} · قوقل ${p.google_wallet_enabled === true ? "متاحة لعملائه" : "موقفة"}`);
+        lines.push(`رسالة القرب المعتادة: ${text(x?.nearby_message).replace(/\s+/gu, " ").trim() || nearbyDefault(brand.category)}`);
       }
       const interval = Number((experience.data as Row | null)?.stamp_interval_minutes ?? 0);
       lines.push(`المدة بين الختم والختم لنفس البطاقة: ${interval > 0 ? `${interval} دقيقة` : "المعتاد في المنصة (30 ثانية)"}`);
@@ -155,6 +180,10 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   if (stamps > 0 && (!Number.isInteger(stamps) || stamps > 100)) return [fail("عدد الأختام لازم يكون رقم من 1 إلى 100")];
   if (reward && (reward.length < 2 || reward.length > 80)) return [fail("اسم المكافأة لازم يكون من حرفين إلى 80 حرف")];
   if (validity > 0 && (!Number.isInteger(validity) || validity > 365)) return [fail("صلاحية المكافأة لازم تكون من يوم إلى 365 يوم")];
+  const discount = setup.reward_discount_percent;
+  if (discount !== 0 && (!Number.isInteger(discount) || discount < 1 || discount > 100)) return [fail("نسبة الخصم لازم تكون رقم من 1 إلى 100")];
+  const terms = setup.reward_terms.replace(/[ \t]+/gu, " ").trim();
+  if ([...terms].length > 500) return [fail("تفاصيل وشروط المكافأة حدها 500 حرف، اختصرها")];
   const shape = setup.stamp_shape === "unchanged" ? "" : setup.stamp_shape;
   // The shape asked for is set exactly, or refused with what is available: never replaced by another
   if (shape && !allowedStampShapes(brand.category).includes(shape)) return [fail(`شكل ${STAMP_SHAPES[shape] ?? shape} غير متاح لهذا الحساب، المتاح: ${allowedStampShapes(brand.category).map(key => STAMP_SHAPES[key]).join("، ")}`)];
@@ -167,6 +196,10 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   const p = program.data as Row | null;
   if (!p) return [fail("برنامج الولاء غير مهيأ في الحساب، بنراجعه مع الفريق")];
   const x = experience.data as Row | null;
+  // On a points card the stamps and their reward are not what the customer collects: nothing here is changed quietly.
+  if (p.points_mode === "points" && (stamps > 0 || reward || discount > 0 || shape)) return [fail("حسابك على نظام النقاط، وإعدادات الأختام والمكافأة ما تنطبق عليه. الفريق بيراجع طلبك معك")];
+  // A percentage discount needs a name on the card: the one the owner gave, else a plain one.
+  const rewardName = reward || (discount > 0 ? `خصم ${discount}٪` : "");
 
   const wasEnabled = p.enabled === true;
   const p_program = {
@@ -174,10 +207,10 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
     cardTitle: text(p.card_title),
     cardSubtitle: text(p.card_subtitle),
     purchasesRequired: stamps > 0 ? stamps : Number(p.purchases_required),
-    rewardProductId: reward ? null : (p.reward_product_id == null ? null : text(p.reward_product_id)),
-    rewardName: reward || text(p.reward_name),
+    rewardProductId: rewardName ? null : (p.reward_product_id == null ? null : text(p.reward_product_id)),
+    rewardName: rewardName || text(p.reward_name),
     stampLabel: text(p.stamp_label),
-    terms: text(p.terms),
+    terms: terms || text(p.terms),
     cardBackground: text(p.card_background),
     cardForeground: text(p.card_foreground),
     cardAccent: text(p.card_accent),
@@ -193,8 +226,9 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   const currentKind = text(x?.reward_kind) || "custom";
   const p_experience = {
     rewardValidityDays: validity > 0 ? validity : Number(x?.reward_validity_days ?? defaultLoyaltyExperience.rewardValidityDays),
-    rewardKind: reward ? "custom" : currentKind,
-    rewardDiscountPercent: reward || x?.reward_discount_percent == null ? null : Number(x.reward_discount_percent),
+    // A discount the owner asked for makes the reward a discount; a new name alone makes it a reward of the owner's own.
+    rewardKind: discount > 0 ? "discount" : reward ? "custom" : currentKind,
+    rewardDiscountPercent: discount > 0 ? discount : reward || x?.reward_discount_percent == null ? null : Number(x.reward_discount_percent),
     nearbyMessage: text(x?.nearby_message).trim() || nearbyDefault(brand.category),
     latitude: x?.branch_latitude == null ? null : Number(x.branch_latitude),
     longitude: x?.branch_longitude == null ? null : Number(x.branch_longitude),
@@ -204,7 +238,9 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   if (saved.error) return [rpcFailure(saved.error, "ما قدرنا نحفظ إعدادات الولاء، بنراجعها مع الفريق")];
   const done: Result[] = [];
   if (stamps > 0) done.push(ok(`ضبطنا عدد الأختام للمكافأة على ${stamps}`));
-  if (reward) done.push(ok(`ضبطنا المكافأة: ${reward}`));
+  if (discount > 0) done.push(ok(`ضبطنا المكافأة خصم بنسبة ${discount}٪ على الفاتورة باسم: ${rewardName}`));
+  else if (reward) done.push(ok(`ضبطنا المكافأة: ${reward}`));
+  if (terms) done.push(ok("حفظنا تفاصيل وشروط المكافأة"));
   if (validity > 0) done.push(ok(`ضبطنا صلاحية المكافأة على ${validity} يوم`));
   if (shape) done.push(ok(`ضبطنا شكل الختم على ${STAMP_SHAPES[shape]}`));
   if (setup.enable_loyalty) done.push(ok(wasEnabled ? "برنامج الولاء مفعّل والتسجيل مفتوح" : "فعّلنا برنامج الولاء وفتحنا التسجيل"));
@@ -530,6 +566,7 @@ async function applyLogo(db: Db, chatId: string, brand: OwnedBrand, position: nu
 }
 
 const ACTIVATION_FAILED = "ما قدرنا نفعّل الحساب الحين، فريق برندة بيفعّله لك";
+const ACTIVATED = "فعّلنا الحساب وصار صاحبه يقدر يدخله";
 
 /**
  * Activates the owner's self-registered account. The account must still be waiting, the team must not
@@ -566,7 +603,7 @@ async function applyActivation(db: Db, brand: OwnedBrand, phone: string, loyalty
 
   // A sheet that fails never undoes an activation.
   if (loyalty) await pushLoyaltySheet(db, brand, phone, files);
-  return [ok("فعّلنا الحساب وصار صاحبه يقدر يدخله")];
+  return [ok(ACTIVATED)];
 }
 
 /**
@@ -587,7 +624,8 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   };
   const loyaltyOff = fail("خدمة الولاء غير مفعّلة في باقة حسابك حالياً، الفريق بيساعدك فيها");
 
-  const wantsLoyalty = setup.stamps_required > 0 || Boolean(setup.reward_name.trim()) || setup.reward_validity_days > 0 || setup.enable_loyalty || setup.stamp_shape !== "unchanged";
+  const wantsLoyalty = setup.stamps_required > 0 || Boolean(setup.reward_name.trim()) || setup.reward_validity_days > 0 || setup.enable_loyalty || setup.stamp_shape !== "unchanged"
+    || setup.reward_discount_percent !== 0 || Boolean(setup.reward_terms.trim());
   const wantsBranches = setup.branches.length > 0;
   const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
   const wantsOffer = setup.front_offer_mode !== "unchanged";
@@ -615,6 +653,7 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
 
   // Last, so the owner signs in to an account that is already set up.
   if (setup.activate_account) await part(() => applyActivation(db, brand, phone, features.loyalty, locationCountry, outcome.files), ACTIVATION_FAILED);
+  outcome.activated = outcome.results.some(result => result.ok && result.line === ACTIVATED);
 
   if (!outcome.results.length) outcome.results.push(fail("ما وصلنا شي واضح نضبطه، وضح لنا المطلوب"));
   return outcome;

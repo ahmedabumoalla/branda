@@ -63,7 +63,7 @@ export function signupContext(signup: PendingSignup): string {
     `اللوقو: ${signup.hasLogo ? "محفوظ في الحساب" : "ما انحفظ للحين"}`,
     `لوكيشن المحل: ${signup.hasLocation ? "مضبوط في الحساب" : "ما انضبط للحين"}`,
     signup.hold ? "فريق برندة طلب عدم تفعيل هذا الحساب: لا تختر activate_account أبداً، وقل للعميل إن الفريق بيتواصل معه، واختر escalate" : "",
-    signup.activateFirst && !signup.hold ? "فريق برندة طلب تفعيل هذا الحساب بدون انتظار: اختر setup مع activate_account في ردك هذا حتى لو ما أكد بياناته، واطلب منه الناقص بعد التفعيل" : "",
+    signup.activateFirst && !signup.hold ? "فريق برندة طلب تفعيل هذا الحساب بدون انتظار: اختر setup مع activate_account في ردك هذا حتى لو ما أكد بياناته، واختم ردك بسؤاله إذا يحتاج نضبط الحساب معه" : "",
     signup.teamNote ? `تعليمات فريق برندة لهذا الحساب: ${signup.teamNote}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -164,27 +164,48 @@ async function contactSignup(signup: PendingSignup, reminder: boolean): Promise<
 const tellTeam = (lines: string[]) => sendFromPrimary(BRANDA_TEAM_CHAT_ID, lines.filter(Boolean).join("\n")).catch(() => null);
 
 /**
- * Activates a waiting account without waiting for its owner's answer, then tells the owner where to
- * sign in and what is still missing so the agent can finish the card with them. Only when the user
- * or the team asked for it.
+ * User's word of 2026-11-30: after an account is activated, whether the agent opened it or its owner
+ * registered it and the agent only activated it, the owner is asked one question: set the account up
+ * with us here, or on their own. The agent starts the setup only on a yes.
  */
-async function activateAndTell(signup: PendingSignup, origin: CustomerOrigin): Promise<"told" | "untold" | "failed"> {
+export function setupOffer(arabic: boolean): string {
+  return arabic
+    ? "تحتاج نضبط حسابك معك من هنا؟ نجهز لك المكافأة وبطاقة الولاء والفروع في دقايق، وإذا تفضّل تضبطه بنفسك من لوحة التحكم خبرنا"
+    : "Would you like us to set up your account with you here? We can prepare your reward, loyalty card and branches in a few minutes. If you prefer to set it up yourself from the dashboard, just let us know";
+}
+
+/**
+ * The word to the owner of an account that was just activated, in their own chat: where to sign in, and
+ * the question whether to set the account up together. An owner who registered chose the password
+ * ("own_password"); an account the team opened gets its sign-in details in a message of its own, which
+ * either went out ("sent") or is still to come from the team ("coming").
+ */
+export async function tellActivatedOwner(phone: string, signIn: "own_password" | "sent" | "coming" = "own_password"): Promise<boolean> {
   const db = createAdminClient();
-  const result = await activateSignup(signup.cafeId, signup.phone);
-  if (result !== "activated" && result !== "active") return "failed";
+  const origin = customerOrigin(`${phone}@c.us`);
+  if (!origin.servable || isGreenApiBackupOnly()) return false;
   const arabic = hasArabicDialect(origin.country);
-  const need = missingParts(signup, arabic);
   const welcome = (arabic
-    ? ["تم تفعيل حسابك في برندة 🎉", `تقدر تدخل الحين من ${LOGIN} برقم جوالك وكلمة المرور اللي اخترتها وقت التسجيل`, need.length ? `وعشان نجهز لك بطاقة الولاء بهوية محلك أرسل لنا ${need.join("، و")}` : "وإذا احتجت أي مساعدة في تجهيز بطاقة الولاء حنا معك"]
-    : ["Your Branda account is now active 🎉", `You can sign in at ${LOGIN} with your mobile number and the password you chose when you registered`, need.length ? `To prepare your loyalty card in your brand's look, please send us ${need.join(", and ")}` : "We are here if you need any help setting up your loyalty card"]).join("\n");
+    ? ["تم تفعيل حسابك في برندة 🎉", signIn === "own_password" ? `تقدر تدخل الحين من ${LOGIN} برقم جوالك وكلمة المرور اللي اخترتها وقت التسجيل` : signIn === "sent" ? `وصلتك بيانات الدخول في رسالة مستقلة، وتدخل من ${LOGIN}` : "بيانات الدخول بتوصلك من الفريق قريب", setupOffer(true)]
+    : ["Your Branda account is now active 🎉", signIn === "own_password" ? `You can sign in at ${LOGIN} with your mobile number and the password you chose when you registered` : signIn === "sent" ? `Your sign-in details reached you in a separate message, and you sign in at ${LOGIN}` : "Your sign-in details will reach you from the team shortly", setupOffer(false)]).join("\n");
   const at = new Date().toISOString();
-  const chatId = await primaryChatFor(signup.phone);
+  const chatId = await primaryChatFor(phone);
   await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: at }, { onConflict: "chat_id" });
   const sent = await sendFromPrimary(chatId, welcome).catch(() => null);
-  if (!sent) return "untold";
+  if (!sent) return false;
   await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "signup", body: welcome });
   await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
-  return "told";
+  return true;
+}
+
+/**
+ * Activates a waiting account without waiting for its owner's answer, then tells the owner where to
+ * sign in and asks whether to set the account up together. Only when the user or the team asked for it.
+ */
+async function activateAndTell(signup: PendingSignup): Promise<"told" | "untold" | "failed"> {
+  const result = await activateSignup(signup.cafeId, signup.phone);
+  if (result !== "activated" && result !== "active") return "failed";
+  return await tellActivatedOwner(signup.phone) ? "told" : "untold";
 }
 
 /**
@@ -239,7 +260,7 @@ export async function runSignupContact(): Promise<string> {
   for (const row of candidates.slice(0, 12)) {
     if (paced && !row.urgent) return "spacing";
     if (row.activateFirst && row.attempts === 0) {
-      // The user asked for this account to be activated without waiting: activate, tell the owner, ask for what is missing.
+      // The user asked for this account to be activated without waiting: activate, tell the owner, ask whether to set it up together.
       const origin = customerOrigin(`${row.phone}@c.us`);
       if (!origin.servable) continue;
       if (isGreenApiBackupOnly()) return "restricted";
@@ -247,7 +268,7 @@ export async function runSignupContact(): Promise<string> {
       const claimed = await db.from("whatsapp_agent_signups").update({ attempts: 1, last_sent_at: at, urgent: false, updated_at: at })
         .eq("cafe_id", row.cafeId).eq("attempts", 0).select("cafe_id");
       if (claimed.error || !claimed.data?.length) return "claim_failed";
-      const told = await activateAndTell(row, origin);
+      const told = await activateAndTell(row);
       if (told === "failed") {
         // Never tried twice on its own, and no reminder follows a message that was never sent.
         await db.from("whatsapp_agent_signups").update({ attempts: MAX_ATTEMPTS, gave_up_at: at, updated_at: at }).eq("cafe_id", row.cafeId);
@@ -257,7 +278,7 @@ export async function runSignupContact(): Promise<string> {
       await tellTeam([
         `✅ تفعّل حساب «${row.name}»`,
         `الجوال: +${row.phone}`,
-        told === "untold" ? "بس تعذر إبلاغ صاحبه على الواتساب" : missingParts(row, true).length ? "بلغنا صاحبه وطلبنا منه اللوقو واللوكيشن عشان نجهز بطاقته" : "وبلغنا صاحبه",
+        told === "untold" ? "بس تعذر إبلاغ صاحبه على الواتساب" : "بلغنا صاحبه وسألناه إذا يحتاج نضبط الحساب معه",
       ]);
       return "activated";
     }
@@ -347,9 +368,9 @@ export async function handleTeamSignupMessage(text: string, quoted: string | nul
 
   if (order.intent === "activate_now") {
     await save({ hold: false, urgent: false });
-    const told = await activateAndTell(signup, origin);
+    const told = await activateAndTell(signup);
     if (told === "failed") { await say(`تعذر تفعيل حساب «${signup.name}» الحين، فعّله من لوحة الإدارة`); return true; }
-    await say(`✅ تفعّل حساب «${signup.name}»${told === "told" ? " وبلغنا صاحبه" : "، بس تعذر إبلاغ صاحبه على الواتساب"}${told === "told" && missingParts(signup, true).length ? "، وطلبنا منه اللوقو واللوكيشن" : ""}`);
+    await say(`✅ تفعّل حساب «${signup.name}»${told === "told" ? " وبلغنا صاحبه وسألناه إذا يحتاج نضبط الحساب معه" : "، بس تعذر إبلاغ صاحبه على الواتساب"}`);
     return true;
   }
 

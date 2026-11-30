@@ -27,9 +27,9 @@ const DIALECTS: Partial<Record<BrandPhoneCountry, string>> = {
   KM: "عربية فصحى بسيطة وودودة، ولو كتب العميل بلغة ثانية رد بلغته",
 };
 
-/** User's decision of 2026-11-29: no accounts for these countries for now. */
-const NOT_SERVED = new Set<string>(["YE", "IL", "IR"]);
-const NOT_SERVED_CODES = ["967", "972", "98"];
+/** User's decision of 2026-11-29: no accounts for these countries for now. Sudan joined them on 2026-11-30, by the user's word. */
+const NOT_SERVED = new Set<string>(["YE", "IL", "IR", "SD"]);
+const NOT_SERVED_CODES = ["967", "972", "98", "249"];
 
 /** A country code (ISO alpha-2) where accounts can be opened. Unknown or empty counts as served. */
 export function isServedCountry(code: string | null | undefined): boolean {

@@ -8,7 +8,8 @@ import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { ensureBrandNearbyLocation } from "@/lib/whatsapp/agent/owner-setup";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { accountPhone, countriesDiffer, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
+import { accountPhone, countriesDiffer, customerOrigin, hasArabicDialect, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
+import { setupOffer, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
 import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
 import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
@@ -341,15 +342,23 @@ export async function processApprovedDrafts(limit = 1) {
         await sendUploadFromPrimary(row.chat_id, design.pdf, "branda-loyalty-qr-print.pdf", "application/pdf");
       } catch { sheet = "failed"; }
     }
-    // The agent finishes the card with the owner: three short questions, answered in one message.
-    const setupAsk = "باقي نجهز بطاقة الولاء معك، جاوبنا باختصار:\n1) كم ختم يجمع العميل عشان ياخذ المكافأة؟ المعتاد 7\n2) إيش المكافأة؟\n3) عندك أكثر من فرع؟ أرسل لوكيشن كل فرع";
+    // User's word of 2026-11-30: the owner is asked whether to set the account up together, and the agent
+    // starts only on a yes. A team member who prepared the account keeps the three short questions, and
+    // the owner is asked in their own chat.
+    const requesterOrigin = customerOrigin(row.chat_id);
+    const ownerAsked = (accountPhone(requesterOrigin.phone) ?? requesterOrigin.phone) === row.phone;
+    const setupAsk = ownerAsked
+      ? setupOffer(hasArabicDialect(requesterOrigin.country))
+      : "باقي نجهز بطاقة الولاء معك، جاوبنا باختصار:\n1) كم ختم يجمع العميل عشان ياخذ المكافأة؟ المعتاد 7\n2) إيش المكافأة؟\n3) عندك أكثر من فرع؟ أرسل لوكيشن كل فرع";
     const askSent = await sendFromPrimary(row.chat_id, setupAsk).catch(() => null);
     if (askSent) await db.from("whatsapp_agent_messages").insert({ chat_id: row.chat_id, provider_id: askSent === "unknown" ? null : askSent, role: "agent", kind: "text", body: setupAsk });
+    const ownerTold = ownerAsked ? Boolean(askSent) : await tellActivatedOwner(row.phone, welcome === "sent" ? "sent" : "coming").catch(() => false);
     await db.from("whatsapp_agent_drafts").update({ status: "created", error: welcome === "sent" ? null : welcome.slice(0, 500), updated_at: new Date().toISOString() }).eq("id", row.id);
     await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [
       `انشأ حساب ${row.brand_name} ✅`,
       welcome === "sent" ? "بيانات الدخول وصلت له" : `بيانات الدخول ما انرسلت: ${welcome}`,
       sheet === "sent" ? "وأرسلت له تصميم باركود الولاء جاهز للطباعة" : "تصميم الباركود ما انرسل، تابعه من لوحة الإدارة",
+      ownerTold ? "وسألت صاحبه إذا يحتاج نضبط الحساب معه" : "وما قدرت أسأل صاحبه إذا يحتاج نضبط الحساب معه",
     ].join("\n")).catch(() => null);
     results.push("created");
   }

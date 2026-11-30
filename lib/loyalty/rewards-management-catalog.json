@@ -1,0 +1,275 @@
+{
+  "_readme": [
+    "What the «إدارة المكافآت» page (/dashboard/loyalty) and the «إدارة رسائل الولاء» page offer an owner, written once.",
+    "The WhatsApp agent reads its knowledge of the loyalty card's features from this file (lib/whatsapp/agent/rewards-knowledge.ts).",
+    "scripts/check-agent-rewards-knowledge.cjs ties this file to the page: it fails when a setting, an option or a block is added to",
+    "the page or removed from it without this file saying so. When you change the page, change the matching feature here in the same commit:",
+    "title and labels as they read on the page, what it does in «about», its limits, and whether the agent sets it («sets»), the owner",
+    "sets it on the page («owner») or only Branda's team does («team»). Arabic here is read by the agent as is: plain, no trailing periods."
+  ],
+  "page": {
+    "title": "إدارة المكافآت",
+    "sidebar": "القائمة الجانبية ← الولاء ← إدارة المكافآت",
+    "save": "حفظ إعدادات الولاء"
+  },
+  "files": {
+    "components/loyalty/owner-loyalty-page.tsx": { "controls": 0, "options": [] },
+    "components/rast-loyalty/rast-dashboard.tsx": {
+      "controls": 15,
+      "options": ["product", "discount", "custom", "", "tea", "phone", "sim", "headphones", "shirt", "plant", "scissors", "comb", "ceramic", "paper", "meal", "cutlery", "star", "check", "brand"]
+    },
+    "components/loyalty/points-program-editor.tsx": { "controls": 8, "options": [] },
+    "components/loyalty/stamp-milestone-editor.tsx": { "controls": 3, "options": [] },
+    "components/loyalty/wallet-front-offer-editor.tsx": { "controls": 1, "options": [] },
+    "components/loyalty/stamp-inactivity-editor.tsx": { "controls": 1, "options": [] },
+    "components/loyalty/nearby-schedule-editor.tsx": { "controls": 3, "options": [] }
+  },
+  "blocks": {
+    "PointsProgramEditor": "card_system",
+    "StampMilestoneEditor": "cycle_discount",
+    "WalletFrontOfferEditor": "front_offer",
+    "StampInactivityEditor": "inactivity_reset",
+    "NearbyScheduleEditor": "nearby_periods",
+    "RastLoyaltyDashboard": "stamps_required"
+  },
+  "notSettings": ["DashboardFeatureBlockedState", "LoyaltyCustomerDirectory", "WalletMessageHistory", "RastBrand", "RastQrCode", "RastStampCard", "PointsRewardPath", "Link"],
+  "features": [
+    {
+      "key": "signup_link",
+      "title": "رابط التسجيل وباركود الولاء",
+      "where": "أعلى الصفحة في «رحلة الولاء تبدأ بمسحة»",
+      "about": "لكل محل رابط تسجيل وباركود خاص فيه. العميل يمسح الباركود أو يفتح الرابط، يسجل باسمه ورقم جواله، وتطلع له بطاقته ويضيفها لمحفظة جواله. فيه زر «نسخ الرابط» وزر «تحميل الرمز»، ورابط «صفحة باركود الولاء» يفتح صفحة بهوية المحل تنعرض عند الكاشير أو تنرسل للعملاء",
+      "agent": "owner",
+      "how": "تصميم الباركود الجاهز للطباعة نرسله له حنا بعد التفعيل، وموجود كمان في «دليل نظام الولاء»",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "رحلة الولاء تبدأ بمسحة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "صفحة باركود الولاء" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "تحميل الرمز" }
+      ]
+    },
+    {
+      "key": "card_system",
+      "title": "نظام بطاقة الولاء: أختام أو نقاط",
+      "where": "قسم «نظام بطاقة الولاء»",
+      "about": "صاحب المحل يختار واحد من نظامين للبطاقة: «أختام» يعني ختم لكل زيارة لين يكمل العدد وياخذ المكافأة، أو «نقاط» يعني العميل يكسب نقاط حسب قيمة فاتورته ويستبدلها. يختار النظام ويضغط «حفظ نظام البطاقة». مع نظام النقاط تختفي إعدادات الأختام: عدد الأختام ونوع المكافأة وشكل الختم والخصم أثناء جمع الأختام",
+      "agent": "owner",
+      "proof": [
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "نظام بطاقة الولاء" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "\"أختام\" : \"نقاط\"" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "حفظ نظام البطاقة" },
+        { "file": "components/loyalty/owner-loyalty-page.tsx", "text": "pointsAvailable view={view}" }
+      ]
+    },
+    {
+      "key": "points",
+      "title": "نظام النقاط: تسعيرة النقاط وطريقة استبدالها",
+      "where": "نفس قسم «نظام بطاقة الولاء» بعد اختيار «نقاط»",
+      "about": "«تسعيرة النقاط»: يحدد مبلغ بعملة حسابه وكم نقطة تقابله، مثل كل 10 تعطي نقطة وحدة. الكاشير يدخل مبلغ الفاتورة والنقاط تنضاف للعميل بعد تقريب الكسر للأسفل. «طريقة استبدال النقاط» نوعين: «مكافآت محددة» وهي مراحل، كل مرحلة لها «تكلفة المكافأة بالنقاط» واسم المكافأة، مرتبة من الأقل للأعلى وتنضاف بزر «إضافة مرحلة»، وتنخصم تكلفتها من رصيد العميل لما يصرفها. أو «خصم من الفاتورة»: يحدد قيمة النقطة عند الصرف بعملة حسابه، وأقل وأعلى عدد نقاط في عملية الصرف الوحدة، فالنقاط تصير خصم على فاتورة العميل",
+      "limits": "حتى 20 مرحلة مكافآت، والمبالغ بكسرين عشريين. لازم مرحلة وحدة على الأقل أو يختار خصم من الفاتورة",
+      "agent": "owner",
+      "proof": [
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "تسعيرة النقاط" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "المبلغ بالريال" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "النقاط المقابلة" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "طريقة استبدال النقاط" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "مكافآت محددة" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "خصم من الفاتورة" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "تكلفة المكافأة بالنقاط" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "قيمة النقطة عند الصرف بالريال" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "أقل عدد نقاط لكل عملية صرف" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "أعلى عدد نقاط لكل عملية صرف" },
+        { "file": "components/loyalty/points-program-editor.tsx", "text": "draft.milestones.length < 20" }
+      ]
+    },
+    {
+      "key": "cycle_discount",
+      "title": "خصم أثناء جمع الأختام",
+      "where": "قسم «خصم أثناء جمع الأختام»",
+      "about": "خصم بنسبة مئوية ياخذه العميل لما يوصل ختم معين قبل المكافأة النهائية، مثل خصم 20٪ عند الختم الخامس. يستحقه مرة وحدة في كل دورة أختام ويكمل يجمع للمكافأة النهائية. يفعّل «تفعيل الخصم»، يكتب «رقم الختم الذي يمنح الخصم» و«نسبة الخصم ٪»، ويضغط «حفظ إعدادات الخصم». وعند الحفظ يستحقه كمان العملاء اللي وصلوا هذا الختم في دورتهم الحالية",
+      "limits": "مع نظام الأختام بس، ويظهر لصاحب الحساب فقط. رقم الختم من 1 إلى عدد الأختام ناقص واحد، والنسبة من 1 إلى 100",
+      "agent": "owner",
+      "proof": [
+        { "file": "components/loyalty/stamp-milestone-editor.tsx", "text": "خصم أثناء جمع الأختام" },
+        { "file": "components/loyalty/stamp-milestone-editor.tsx", "text": "تفعيل الخصم" },
+        { "file": "components/loyalty/stamp-milestone-editor.tsx", "text": "رقم الختم الذي يمنح الخصم" },
+        { "file": "components/loyalty/stamp-milestone-editor.tsx", "text": "نسبة الخصم ٪" },
+        { "file": "components/loyalty/stamp-milestone-editor.tsx", "text": "max={cycleLength - 1}" },
+        { "file": "components/loyalty/stamp-milestone-editor.tsx", "text": "حفظ إعدادات الخصم" }
+      ]
+    },
+    {
+      "key": "front_offer",
+      "title": "عرض على وجه البطاقة",
+      "where": "قسم «عرض على وجه البطاقة»",
+      "about": "سطر واحد قصير يطلع على وجه بطاقة العميل في محفظة أبل وقوقل، على البطاقات الجديدة والمحفوظة من قبل، مثل «خصم 20٪ على القهوة اليوم». يكتب «نص العرض» ويضغط «حفظ العرض»، ويشيله بزر «إزالة العرض»",
+      "limits": "حتى 48 حرف في سطر واحد",
+      "agent": "sets",
+      "how": "front_offer_mode و front_offer",
+      "proof": [
+        { "file": "components/loyalty/wallet-front-offer-editor.tsx", "text": "عرض على وجه البطاقة" },
+        { "file": "components/loyalty/wallet-front-offer-editor.tsx", "text": "نص العرض" },
+        { "file": "components/loyalty/wallet-front-offer-editor.tsx", "text": ".slice(0, 48)" },
+        { "file": "components/loyalty/wallet-front-offer-editor.tsx", "text": "إزالة العرض" }
+      ]
+    },
+    {
+      "key": "inactivity_reset",
+      "title": "تصفير الأختام بعد الانقطاع",
+      "where": "قسم «تصفير الأختام بعد الانقطاع»",
+      "about": "إذا انقطع العميل عدد أيام من آخر ختم له تتصفر أختامه، والمكافآت اللي كسبها تبقى محفوظة. يكتب «مدة الانقطاع بالأيام» ويضغط «حفظ مدة الانقطاع»، وإذا تركها فاضية يتوقف التصفير",
+      "limits": "من 1 إلى 3650 يوم",
+      "availability": "مفعّلة حالياً لعلامة وحدة بطلب خاص، وما تظهر في صفحة باقي الحسابات: لا تعرضها على أحد",
+      "agent": "team",
+      "proof": [
+        { "file": "components/loyalty/stamp-inactivity-editor.tsx", "text": "تصفير الأختام بعد الانقطاع" },
+        { "file": "components/loyalty/stamp-inactivity-editor.tsx", "text": "مدة الانقطاع بالأيام" },
+        { "file": "components/loyalty/stamp-inactivity-editor.tsx", "text": "days > 3650" },
+        { "file": "components/loyalty/owner-loyalty-page.tsx", "text": "dashboard.cafeId === \"ec9b4415-b68e-4554-acbd-c918bd5cc2f2\"" }
+      ]
+    },
+    {
+      "key": "program_enable",
+      "title": "تفعيل برنامج الولاء وفتح التسجيل",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "مفتاح يفتح تسجيل العملاء في البطاقة. حفظ الإعدادات لحاله ما يفتح التسجيل: لازم يفعّل المفتاح ويضغط «حفظ إعدادات الولاء»",
+      "agent": "sets",
+      "how": "enable_loyalty",
+      "proof": [{ "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "تفعيل برنامج الولاء وفتح التسجيل" }]
+    },
+    {
+      "key": "stamps_required",
+      "title": "عدد الأختام للمكافأة",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "كم ختم يجمع العميل عشان تطلع له المكافأة. لما يكمل العدد تصدر له مكافأة ويبدأ رصيد أختام جديد",
+      "limits": "من 1 إلى 100",
+      "agent": "sets",
+      "how": "stamps_required",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "عدد الأختام للمكافأة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "min={1} max={100} step={1} required value={program.purchasesRequired" }
+      ]
+    },
+    {
+      "key": "reward_validity",
+      "title": "صلاحية المكافأة بالأيام",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "كم يوم تبقى المكافأة صالحة للصرف، وتنحسب من وقت ما تصدر للعميل",
+      "limits": "من 1 إلى 365 يوم",
+      "agent": "sets",
+      "how": "reward_validity_days",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "صلاحية المكافأة بالأيام" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "min={1} max={365} step={1} required value={experience.rewardValidityDays" }
+      ]
+    },
+    {
+      "key": "reward_kind",
+      "title": "نوع المكافأة",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "ثلاث أنواع: «مكافأة خاصة» يكتب اسمها بنفسه مثل قهوة مجانية. «خصم بنسبة مئوية» يحدد «نسبة الخصم»، والكاشير يسجل صرف المكافأة ويطبق النسبة على الفاتورة. «منتج من القائمة» يختار «منتج المكافأة» من منتجات المنيو حقته، وهو المنتج اللي يصرفه الكاشير",
+      "limits": "نسبة الخصم من 1 إلى 100. «منتج من القائمة» يحتاج منتجات مضافة في المنيو",
+      "agent": "sets",
+      "how": "المكافأة الخاصة باسمها في reward_name، والخصم بنسبة مئوية في reward_discount_percent. «منتج من القائمة» يختاره صاحب الحساب بنفسه من الصفحة",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "نوع المكافأة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "منتج من القائمة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "خصم بنسبة مئوية" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "مكافأة خاصة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "منتج المكافأة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "<span>نسبة الخصم</span>" }
+      ]
+    },
+    {
+      "key": "reward_name",
+      "title": "اسم المكافأة",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "الاسم اللي يشوفه العميل على بطاقته، مثل مشروب من اختيارك",
+      "limits": "من حرفين إلى 80 حرف",
+      "agent": "sets",
+      "how": "reward_name",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "اسم المكافأة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "minLength={2} maxLength={80} required value={program.rewardName}" }
+      ]
+    },
+    {
+      "key": "stamp_shape",
+      "title": "شكل الختم",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "الأيقونة اللي تمثل كل ختم على بطاقة العميل ومحفظة جواله. المتاح حسب نشاط الحساب: للصالونات مقص الحلاقة أو مشط العناية، ولباقي الأنشطة كوب سيراميك أو كوب ورقي أو طبق وجبة ساخنة، وللمقاهي والمطاعم كمان شوكة وسكين، وللكل نجمة وعلامة صح داخل دائرة وشعار العلامة إذا للحساب لوقو محفوظ. وبعض العلامات لها أشكال خاصة فيها جهزها لها الفريق",
+      "agent": "sets",
+      "how": "stamp_shape، والأشكال المتاحة لكل حساب مكتوبة في إعداداته الحالية",
+      "proof": [{ "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "شكل الختم" }]
+    },
+    {
+      "key": "reward_terms",
+      "title": "تفاصيل وشروط المكافأة",
+      "where": "قسم «إعدادات البرنامج»",
+      "about": "نص يوضح للعميل اللي يحتاج يعرفه قبل ما يصرف المكافأة، مثل إنها ما تشمل العروض",
+      "limits": "حتى 500 حرف",
+      "agent": "sets",
+      "how": "reward_terms",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "تفاصيل وشروط المكافأة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "maxLength={500} value={program.terms}" }
+      ]
+    },
+    {
+      "key": "nearby",
+      "title": "تذكير القرب من الفرع",
+      "where": "قسم «إذا صار قريب ذكّره» داخل إعدادات البرنامج",
+      "about": "إشعار يطلع على جوال العميل لما يكون قريب من الفرع وبطاقته في المحفظة، حسب إعدادات جهازه. يتكون من «رسالة الترحيب بالقرب من الفرع» و«رابط قوقل ماب للفرع». إذا ترك الرابط فاضي وحفظ يتوقف التذكير. أبل تعرض نص الرسالة في التنبيه، وقوقل تعرضها داخل تفاصيل البطاقة ونص تنبيهها تحدده المحفظة",
+      "limits": "الرسالة من حرفين إلى 240 حرف",
+      "agent": "sets",
+      "how": "branches: لكل فرع location و nearby_message",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "رسالة الترحيب بالقرب من الفرع" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "رابط قوقل ماب للفرع" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "minLength={2} maxLength={240} required rows={2} value={experience.nearbyMessage}" }
+      ]
+    },
+    {
+      "key": "nearby_periods",
+      "title": "تحديد فترات لرسالة القرب",
+      "where": "«تحديد فترات» تحت تذكير القرب",
+      "about": "رسالة قرب مختلفة لكل فترة من اليوم بتوقيت السعودية وتتكرر كل يوم، مثل رسالة للصباح ورسالة للمساء، وخارج الفترات تنستخدم رسالة القرب المعتادة. يفعّل «تفعيل تحديد الفترات»، يضيف كل فترة بزر «إضافة فترة» ويحدد «من الساعة» و«إلى الساعة» و«رسالة الفترة»، ويضغط «حفظ الفترات». تنحفظ مستقلة عن إعدادات المكافأة",
+      "limits": "حتى 48 فترة بدون تداخل، والفترة ممكن تمتد بعد نص الليل، ورسالة الفترة حتى 240 حرف",
+      "agent": "sets",
+      "how": "nearby_periods_mode و nearby_periods",
+      "proof": [
+        { "file": "components/loyalty/nearby-schedule-editor.tsx", "text": "تحديد فترات" },
+        { "file": "components/loyalty/nearby-schedule-editor.tsx", "text": "تفعيل تحديد الفترات" },
+        { "file": "components/loyalty/nearby-schedule-editor.tsx", "text": "رسالة الفترة" },
+        { "file": "components/loyalty/nearby-schedule-editor.tsx", "text": "حفظ الفترات" },
+        { "file": "lib/loyalty/nearby-schedule.ts", "text": "MAX_NEARBY_PERIODS = 48" }
+      ]
+    },
+    {
+      "key": "wallets",
+      "title": "إضافة البطاقة إلى المحافظ",
+      "where": "قسم «إضافة البطاقة إلى المحافظ» آخر إعدادات البرنامج",
+      "about": "مفتاحين: «إتاحة بطاقة محفظة أبل» و«إتاحة بطاقة محفظة قوقل». يحدد أي محفظة تتاح لعملائه، وأزرار الإضافة تطلع للعميل بعد تفعيل البرنامج وحفظ الإعدادات وتسجيل العميل",
+      "agent": "owner",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "إضافة البطاقة إلى المحافظ" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "إتاحة بطاقة محفظة أبل" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "إتاحة بطاقة محفظة قوقل" }
+      ]
+    },
+    {
+      "key": "wallet_messages",
+      "title": "رسائل الولاء: إشعار لمحافظ العملاء",
+      "where": "صفحة مستقلة: القائمة الجانبية ← الولاء ← «إدارة رسائل الولاء»",
+      "about": "صاحب المحل يرسل عرض أو خبر لكل عملائه اللي أضافوا بطاقته في محفظة جوالهم: يكتب «عنوان الإشعار» و«نص الرسالة»، يضغط «مراجعة الإشعار وإرساله» ثم «إرسال الإشعار». ظهور الإشعار على الجوال يعتمد على إعدادات العميل، وتحت النموذج سجل بالرسائل اللي أرسلها",
+      "limits": "العنوان من حرفين إلى 80 حرف والنص حتى 240 حرف. يتاح بعد تفعيل محفظة وحدة على الأقل وإضافة العملاء لبطاقاتهم",
+      "agent": "owner",
+      "how": "الإرسال لعملائه يسويه هو بنفسه من الصفحة: لا ترسل عنه ولا تحوّل طلب الإرسال للفريق، اشرح له الخطوات واقترح عليه نص إذا طلب",
+      "proof": [
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "عنوان الإشعار" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "نص الرسالة" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "مراجعة الإشعار وإرساله" },
+        { "file": "components/rast-loyalty/rast-dashboard.tsx", "text": "minLength={2} maxLength={80} required placeholder" }
+      ]
+    }
+  ]
+}
