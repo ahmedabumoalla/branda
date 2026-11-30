@@ -33,9 +33,9 @@ export function PrintedMenuHero({ menu, brand, loyalty, search, share }: Props) 
         <img src={signatureAsset(brand.hero)} width={1480} height={900} fetchPriority="high" loading="eager"
           alt={brand.key === "hekaya" ? "لاتيه وكريب بالشوكولاتة" : "مشاوي شامية على الفحم"} />
       </picture>
-      {fullCover && <div className={s.centerMark}>{logo}</div>}
+      {fullCover && <h1 className={s.centerMark} id="signature-title">{logo}</h1>}
       <div className={s.copy}>
-        <h1 id="signature-title">{brand.headline} <em>{brand.emphasis}</em></h1>
+        {!fullCover && <h1 id="signature-title">{brand.headline} <em>{brand.emphasis}</em></h1>}
         <div className={s.actions}>
           <a href="#signature-catalog">تصفح المنيو<ArrowDownLeft aria-hidden="true" /></a>
           {!fullCover && loyalty && <Link href={`/loyalty/${encodeURIComponent(menu.slug)}?source=menu`} onClick={() => trackBrandEngagement(menu.slug, "menu_loyalty_click")}><WalletCards aria-hidden="true" />بطاقة الولاء</Link>}

@@ -10,7 +10,7 @@ export const hekayaSignature: SignatureBrand = {
 
 export const baytSignature: SignatureBrand = {
   key: "bayt", name: "بيت الدمشقي", arabic: "بيت الدمشقي", logo: "/bayt-dimashqi/logo-clear-v1.webp",
-  hero: "bayt-hero", headline: "مشاوي", emphasis: "على الفحم", note: "من المطبخ الدمشقي",
+  hero: "bayt-hero", headline: "بيت الدمشقي", emphasis: "", note: "من المطبخ الدمشقي",
   signature: "بيت الدمشقي", catalog: "من المطبخ الدمشقي", loyalty: "بطاقة البيت الدمشقي",
   cssVariables: { "--brand": "#573421", "--tone": "#30241b", "--accent": "#ebc48a", "--surface": "#fbf6ed", "--text": "#30231d", "--muted": "#6f5a4b", "--edge": "#e5d8c5", "--white": "#fffaf0" },
 };

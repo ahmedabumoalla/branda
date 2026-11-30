@@ -50,19 +50,14 @@
     linear-gradient(180deg, #56341cf2 0%, #67402391 26%, #24140b32 52%, #1d100b70 72%, #190f0cef 100%);
 }
 .centerMark {
+  margin: 0;
   position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
   width: clamp(148px, min(56vw, 35svh), 320px);
   filter: drop-shadow(0 2px 8px #1a0d08a8);
 }
 .centerMark img { display: block; width: 100%; height: auto; }
 .cover[data-brand="bayt"] .copy { padding-block-end: max(clamp(24px, 6vh, 78px), env(safe-area-inset-bottom)); }
-@media (min-width: 701px) {
-  .cover[data-brand="bayt"] .copy h1 { font-size: clamp(42px, 6vw, 80px); }
-  .cover[data-brand="bayt"] .copy h1 em { display: inline; }
-}
 @media (max-height: 560px) {
   .cover[data-brand="bayt"] .copy { padding-block: 12px 16px; }
-  .cover[data-brand="bayt"] .copy h1 { font-size: clamp(26px, 7svh, 40px); }
-  .cover[data-brand="bayt"] .copy h1 em { display: inline; }
   .cover[data-brand="bayt"] .actions { margin-top: 8px; }
 }
