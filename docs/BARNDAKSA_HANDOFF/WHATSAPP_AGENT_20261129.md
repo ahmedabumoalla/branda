@@ -92,3 +92,7 @@ Written by Claude for Codex. The user asked for it, tested it from their own pho
 - After an activation the owner is asked one question, whether to set the account up together (`setupOffer`), and the agent starts only on a yes
 - Details in `AGENT_REWARDS_KNOWLEDGE_20261130.md`
 - Sudan, user’s word the same day («وقف الخدمة عن السودان نفس اسرائيل وايران واليمن واعتذر منهم بطريقة جميلة»): `SD` and +249 joined `NOT_SERVED`, by the number and by the shop’s location. The apology is warm, gives no reason and names no other country. Asked about the three Sudanese accounts that already worked, the user chose to keep them: an owner of a working account in an unserved country is served as usual (`closedCountry` in `run.ts`), a waiting account there is left alone, and no new account is opened
+
+## Ninth step, 2026-11-30: the team talks to the agent
+- The team chat is now a conversation: whatever is not an answer to a quoted customer notice, a quoted registration notice or an account request is read by `team-chat.ts`, and the agent always answers
+- It sets an account's activity, a new one included, steers a waiting account and decides an account request. Details in `AGENT_TEAM_CONVERSATION_20261130.md`

@@ -126,6 +126,32 @@ export async function primaryMessageText(chatId: string, idMessage: string): Pro
   return typeof text === "string" ? text.slice(0, 8000) : null;
 }
 
+export type PrimaryHistoryLine = { mine: boolean; text: string; quoted: string | null; at: number; id: string };
+
+/**
+ * The last messages of one chat on the primary number, oldest first: what the number sent (`mine`) and
+ * what the other side wrote, with the text a message quoted. An empty list when it cannot be read.
+ */
+export async function primaryChatHistory(chatId: string, count = 12): Promise<PrimaryHistoryLine[]> {
+  try {
+    const response = await fetch(endpoint("getChatHistory"), {
+      method: "POST", headers: { "content-type": "application/json" }, redirect: "error", cache: "no-store",
+      signal: AbortSignal.timeout(8_000), body: JSON.stringify({ chatId, count: Math.min(Math.max(count, 1), 40) }),
+    });
+    if (!response.ok) return [];
+    const rows = await response.json().catch(() => null);
+    if (!Array.isArray(rows)) return [];
+    type Row = { type?: unknown; idMessage?: unknown; timestamp?: unknown; textMessage?: unknown; caption?: unknown; extendedTextMessage?: { text?: unknown }; quotedMessage?: { textMessage?: unknown; caption?: unknown } };
+    const words = (...values: unknown[]) => { const found = values.find(value => typeof value === "string" && value.trim()); return typeof found === "string" ? found.slice(0, 4000) : ""; };
+    return (rows as Row[]).map(row => ({
+      mine: row.type === "outgoing", id: typeof row.idMessage === "string" ? row.idMessage : "", at: Number(row.timestamp) || 0,
+      text: words(row.textMessage, row.extendedTextMessage?.text, row.caption), quoted: words(row.quotedMessage?.textMessage, row.quotedMessage?.caption) || null,
+    })).filter(line => line.text).sort((a, b) => a.at - b.at);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * The chat a first message goes to. A Palestinian mobile may be registered on WhatsApp under +970 or
  * +972: the account's own +970 form is kept unless WhatsApp says it has no account there and has one

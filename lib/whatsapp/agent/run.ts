@@ -1,5 +1,6 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { accountPhone, customerOrigin, hasArabicDialect, isServedCountry } from "@/lib/whatsapp/agent/dialect";
@@ -11,6 +12,7 @@ import { applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type 
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 import { handleTeamSignupMessage, pendingSignups, setupOffer, signupContext, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
+import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
@@ -118,6 +120,47 @@ async function teamReplyTarget(quoted: string | null): Promise<string | "ambiguo
   return open.length === 1 ? open[0] : open.length > 1 ? "ambiguous" : null;
 }
 
+/** The team's words go to the customer from the primary number, and the agent steps back in that chat. */
+async function relayTeamAnswer(target: string, words: string, pauseHours: number) {
+  const sent = await sendFromPrimary(target, words);
+  if (!sent) return;
+  await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: sent === "unknown" ? null : sent, role: "team", kind: "text", body: words });
+  await pauseChat(target, pauseHours);
+  await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `✅ وصل ردك للعميل +${target.replace(/@c\.us$/, "")}`);
+}
+
+/** A webhook delivered twice must not make the agent act twice on the same team message. */
+const teamMessagesSeen = new Set<string>();
+
+/**
+ * The team talks to the agent (user's word of 2026-11-30: «خله يتكلم معي عادي على رقمي»). A voice note is
+ * heard first. The agent answers every message; words meant for the one customer whose question is open
+ * are relayed to that customer as before.
+ */
+async function teamTalk(providerId: string, message: NonNullable<ReturnType<typeof readMessage>>, quoted: string | null, pauseHours: number) {
+  if (teamMessagesSeen.has(providerId)) return;
+  if (teamMessagesSeen.size > 500) teamMessagesSeen.clear();
+  teamMessagesSeen.add(providerId);
+  const say = (line: string) => sendFromPrimary(BRANDA_TEAM_CHAT_ID, line).catch(() => null);
+  let words = message.kind === "text" ? message.body : "";
+  const spoken = message.kind === "audio";
+  if (spoken) {
+    const heard = message.file?.downloadUrl ? await transcribeMedia(message.file.downloadUrl, message.file.mimeType ?? "", "audio").catch(() => null) : null;
+    if (!heard?.trim()) { await say("ما قدرت أسمع الرسالة الصوتية، اكتبها لي"); return; }
+    words = heard.trim();
+  }
+  const result = await handleTeamConversation(words, quoted).catch(() => "failed" as const);
+  if (result === "done") return;
+  // The agent could not read the message at all: words written without a quote still reach the one waiting customer, as they did before.
+  if (spoken || (result === "failed" && quoted)) { await say(result === "relay" ? "الرسالة الصوتية ما أقدر أوصلها للعميل، اكتبها لي نص" : "ما قدرت أفهم رسالتك الحين، أرسلها مرة ثانية"); return; }
+  // Words for a customer that were written under some other quoted message: the customer is never guessed.
+  if (quoted) { await say("إذا رسالتك لعميل، رد باقتباس تنبيه العميل نفسه عشان توصله"); return; }
+  const target = await teamReplyTarget(null);
+  if (target === "ambiguous") await say("عندك أكثر من استفسار مفتوح، رد باقتباس تنبيه العميل عشان يوصل ردك له");
+  else if (target) await relayTeamAnswer(target, words, pauseHours);
+  else await say(result === "relay" ? "ما فيه استفسار عميل مفتوح الحين. إذا تبغى توصل رسالتك لعميل رد باقتباس تنبيهه" : "ما قدرت أفهم رسالتك الحين، أرسلها مرة ثانية");
+}
+
 /**
  * Records one webhook event. Returns the customer chat that may need an answer,
  * or null. Never sends anything while the agent switch is off.
@@ -142,25 +185,23 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
   const message = readMessage(event.messageData);
   if (!message) return null;
 
-  // The team answers a notice by quoting it: the answer goes to that customer from the primary number.
+  // The team's own chat: an answer to a quoted customer notice goes to that customer from the primary number,
+  // and everything else is the team talking to the agent.
   if (chatId === BRANDA_TEAM_CHAT_ID) {
-    if (!settings.enabled || message.kind !== "text" || !message.body) return null;
-    // An answer to a registration notice is an instruction about that waiting account, never a message for a customer.
-    if (await handleTeamSignupMessage(message.body, quotedId(event.messageData)).catch(() => false)) return null;
-    // Approvals, rejections and edits of account drafts never reach a customer.
-    if (await handleTeamDraftMessage(message.body, quotedId(event.messageData))) return null;
-    const target = await teamReplyTarget(quotedId(event.messageData));
-    if (target === "ambiguous") {
-      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك أكثر من استفسار مفتوح، رد باقتباس تنبيه العميل عشان يوصل ردك له");
-      return null;
-    }
-    if (!target) return null;
-    const sent = await sendFromPrimary(target, message.body);
-    if (sent) {
-      await db.from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: sent === "unknown" ? null : sent, role: "team", kind: "text", body: message.body });
-      await pauseChat(target, settings.pause_hours);
-      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `✅ وصل ردك للعميل +${target.replace(/@c\.us$/, "")}`);
-    }
+    if (!settings.enabled) return null;
+    const quoted = quotedId(event.messageData);
+    if (message.kind === "text" && message.body) {
+      // An answer to a registration notice is an instruction about that waiting account, never a message for a customer.
+      if (await handleTeamSignupMessage(message.body, quoted).catch(() => false)) return null;
+      // Approvals, rejections and edits of account drafts never reach a customer.
+      if (await handleTeamDraftMessage(message.body, quoted)) return null;
+      // A quoted customer notice is an answer for that customer, whatever its words are.
+      const target = quoted ? await teamReplyTarget(quoted) : null;
+      if (target && target !== "ambiguous") { await relayTeamAnswer(target, message.body, settings.pause_hours); return null; }
+    } else if (message.kind !== "audio") return null;
+    // Answered after the webhook returns, so the customers' messages behind this one are not held up.
+    const talk = () => teamTalk(providerId, message, quoted, settings.pause_hours).then(() => undefined, () => undefined);
+    try { after(talk); } catch { void talk(); }
     return null;
   }
   if (isOwnNumber(chatId)) return null;
@@ -506,7 +547,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     // The owner of a waiting account asked for something only the team changes, such as the brand's name:
     // the team reads it while the agent goes on with the owner, so the chat is not paused.
     if (waiting && decision.action !== "escalate" && decision.team_note.trim()) {
-      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [`ملاحظة من الوكيل على حساب «${waiting.name}»`, `الجوال: +${waiting.phone}`, decision.team_note.trim().slice(0, 1200)].join("\n")).catch(() => null);
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [`ملاحظة من الوكيل على حساب «${waiting.name}»`, `الجوال: +${waiting.phone}`, decision.team_note.trim().slice(0, 1200), "لو عندك تعليمات لهذا الحساب رد باقتباس هذي الملاحظة، مثل: تصنيفه كذا، أو فعّله الحين"].join("\n")).catch(() => null);
     }
     if (decision.opt_out && !teamMember) await stopOutreachFor(senderPhone);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);

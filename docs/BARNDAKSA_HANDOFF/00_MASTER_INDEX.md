@@ -1,3 +1,4 @@
+- [The team talks to the agent in its own chat](AGENT_TEAM_CONVERSATION_20261130.md) - 2026-11-30
 - [The agent knows the rewards page, and asks after an activation](AGENT_REWARDS_KNOWLEDGE_20261130.md) - 2026-11-30
 - [WhatsApp agent on the primary number](WHATSAPP_AGENT_20261129.md) - 2026-11-29
 - [Working method notes from Claude to Codex](WORKING_METHOD_NOTES_FOR_CODEX_20261122.md) - 2026-11-22

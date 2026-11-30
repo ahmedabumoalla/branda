@@ -29,6 +29,20 @@ const categoryLabel = (id: string | null) => BUSINESS_CATEGORIES.find(category =
 const isCategory = (value: unknown): value is typeof AVAILABLE_BUSINESS_CATEGORY_IDS[number] =>
   typeof value === "string" && (AVAILABLE_BUSINESS_CATEGORY_IDS as readonly string[]).includes(value);
 
+/**
+ * A new activity the team asked for by name (user's word of 2026-11-30): the request carries the category
+ * "other" with the name in `category_hint`, as an owner's own «غير ذلك» does. The administrator's account
+ * preparation only opens the listed categories, so the account is opened under a plain one and renamed at once;
+ * every category but cafes starts on the platform's default plan, so the plan is the same.
+ */
+const CUSTOM_CATEGORY_BASE = "car_washes" as const;
+export const customCategoryOf = (draft: Pick<DraftRow, "category" | "category_hint">) =>
+  draft.category === "other" ? (draft.category_hint ?? "").replace(/\s+/gu, " ").trim().slice(0, 80) : "";
+/** The category a request can be opened with: a listed one, or a new activity that has its name. */
+export const draftHasCategory = (draft: Pick<DraftRow, "category" | "category_hint">) => isCategory(draft.category) || Boolean(customCategoryOf(draft));
+export const draftCategoryLabel = (draft: Pick<DraftRow, "category" | "category_hint">) =>
+  customCategoryOf(draft) ? `${customCategoryOf(draft)} (تصنيف خاص جديد)` : categoryLabel(draft.category);
+
 let teamCache: { chats: Set<string>; at: number } | null = null;
 
 /**
@@ -60,12 +74,12 @@ export async function teamAdminId() {
 function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من الوكيل 🎉") {
   // The account's number is the draft's own: a team member's chat carries a brand's number.
   const origin = customerOrigin(`${draft.phone}@c.us`);
-  const label = categoryLabel(draft.category);
+  const label = draftCategoryLabel(draft);
   return [
     intro,
     `اسم البراند: ${draft.brand_name}`,
     draft.brand_name_en ? `بالإنجليزي: ${draft.brand_name_en}` : "",
-    label ? `التصنيف: ${label}` : `التصنيف: ما له تصنيف مناسب${draft.category_hint ? `، النشاط: ${draft.category_hint}` : ""}. تبي نضيف تصنيف جديد؟ أو اكتب التصنيف المناسب`,
+    label ? `التصنيف: ${label}` : `التصنيف: ما له تصنيف مناسب${draft.category_hint ? `، النشاط: ${draft.category_hint}` : ""}. اكتب أقرب تصنيف له، أو اكتب «أضفه تصنيف جديد» وأسميه بنشاطه`,
     `الرقم: +${draft.phone}`,
     `دولة الرقم: ${origin.countryName}`,
     `دولة اللوكيشن: ${regionName(draft.location_country) ?? "ما تحددت"}`,
@@ -74,7 +88,7 @@ function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من ا
     `اللوكيشن: ${draft.location || "ما أرسله"}`,
     draft.logo_path ? "اللوقو: نظفته وجهزته وهو بالصورة" : draft.logo_source_url ? "اللوقو: ما قدرت أنظفه آلياً، يحتاج تجهيز يدوي" : "اللوقو: ما أرسله",
     "",
-    label ? "رد «موافق» وأنشئ الحساب وأرسل له بيانات الدخول وتصميم الباركود، أو «رفض»، أو اكتب التعديل مثل: غيّر التصنيف لمطاعم" : "اكتب التصنيف المناسب أول، وبعدها رد «موافق»",
+    label ? "رد «موافق» وأنشئ الحساب وأرسل له بيانات الدخول وتصميم الباركود، أو «رفض»، أو اكتب التعديل مثل: غيّر التصنيف لمطاعم" : "حدد التصنيف أول، وبعدها رد «موافق»",
     "وتقدر توافق من لوحة الإدارة في «مراقبة العلامات»",
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
 }
@@ -147,7 +161,9 @@ const Edit = z.object({
   action: z.enum(["approve", "reject", "edit", "unclear"]),
   brand_name: z.string(),
   brand_name_en: z.string(),
-  category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "none"]),
+  category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "other", "none"]),
+  /** With "other": the new activity's name. */
+  custom_category: z.string(),
   customer_message: z.string(),
 });
 
@@ -174,11 +190,9 @@ export async function handleTeamDraftMessage(text: string, quoted: string | null
   if (quoted) {
     const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("notice_provider_id", quoted).maybeSingle();
     draft = data as DraftRow | null;
-    if (!draft) {
-      // A quoted customer notice is an answer for that customer, whatever its first word is.
-      const notice = await db.from("whatsapp_agent_messages").select("id").eq("provider_id", quoted).eq("role", "notice").maybeSingle();
-      if (notice.data) return false;
-    }
+    // What the team quoted is not an account request: a customer's notice is an answer for that customer, and
+    // anything else is the team talking to the agent. Its words never fall on the only open request.
+    if (!draft) return false;
   }
   if (!draft) {
     const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("status", "pending").order("created_at", { ascending: false }).limit(3);
@@ -206,13 +220,14 @@ export async function handleTeamDraftMessage(text: string, quoted: string | null
 
   const quick = text.trim();
   let decision: z.infer<typeof Edit> | null = null;
-  if (/^(موافق|اوافق|أوافق|اعتمد|اعتماد|تمام موافق)\s*$/.test(quick)) decision = { action: "approve", brand_name: "", brand_name_en: "", category: "none", customer_message: "" };
-  else if (/^(رفض|ارفض)\s*$/.test(quick)) decision = { action: "reject", brand_name: "", brand_name_en: "", category: "none", customer_message: "" };
+  if (/^(موافق|اوافق|أوافق|اعتمد|اعتماد|تمام موافق)\s*$/.test(quick)) decision = { action: "approve", brand_name: "", brand_name_en: "", category: "none", custom_category: "", customer_message: "" };
+  else if (/^(رفض|ارفض)\s*$/.test(quick)) decision = { action: "reject", brand_name: "", brand_name_en: "", category: "none", custom_category: "", customer_message: "" };
   else {
     decision = await structuredCall(Edit,
       `أنت تفسر رد مدير منصة برندة على طلب إنشاء حساب. التصنيفات المتاحة: ${BUSINESS_CATEGORIES.filter(category => isCategory(category.id)).map(category => `${category.id} = ${category.label}`).join("، ")}.
 approve إذا وافق، reject إذا رفض، edit إذا طلب تعديل الاسم أو الاسم الإنجليزي أو التصنيف، unclear إذا ما فهمت.
 املأ brand_name وbrand_name_en بالقيم الجديدة فقط عند تعديلها وإلا اتركها فاضية، وcategory بالتصنيف الجديد أو none.
+إذا طلب إضافة تصنيف جديد، أو كتب نشاط مو موجود في التصنيفات المتاحة: اختر edit مع category بقيمة other، واكتب اسم النشاط في custom_category كما كتبه بالضبط. وإذا ما كتب اسم، مثل «أضفه» أو «فعله»، اكتب فيه نشاط العميل المذكور في الطلب. وفي غير ذلك اترك custom_category فاضي.
 عند الرفض مع سبب، اكتب في customer_message رسالة واتساب قصيرة ولطيفة للعميل باللهجة السعودية بصيغة فريق برندة توضح المطلوب منه أو تعتذر، بدون نقطة في آخرها. وإلا اتركها فاضية`,
       `الطلب: ${draftCaption(draft)}\n\nرد المدير: ${quick}`).catch(() => null);
   }
@@ -225,6 +240,10 @@ approve إذا وافق، reject إذا رفض، edit إذا طلب تعديل �
     if (decision.brand_name.trim().length >= 2) patch.brand_name = decision.brand_name.trim().slice(0, 120);
     if (decision.brand_name_en.trim()) patch.brand_name_en = decision.brand_name_en.trim().slice(0, 120);
     if (isCategory(decision.category)) patch.category = decision.category;
+    if (decision.category === "other") {
+      const name = (decision.custom_category.trim() || draft.category_hint || "").replace(/\s+/gu, " ").trim().slice(0, 80);
+      if (name) { patch.category = "other"; patch.category_hint = name; }
+    }
     const updated = await db.from("whatsapp_agent_drafts").update(patch).eq("id", draft.id).eq("status", "pending").select("*").single();
     if (updated.data) draft = updated.data as DraftRow;
     if (decision.action === "edit") {
@@ -255,7 +274,7 @@ export async function approveDraft(id: string, adminId: string | null, via: "wha
   const draft = data as DraftRow | null;
   if (!draft || draft.status !== "pending") return "not_pending";
   const category = edits?.category && isCategory(edits.category) ? edits.category : draft.category;
-  if (!isCategory(category)) return "no_category";
+  if (!isCategory(category) && !customCategoryOf({ category, category_hint: draft.category_hint })) return "no_category";
   const patch = {
     status: "approved", category, decided_by: adminId, decided_via: via, decided_at: new Date().toISOString(), updated_at: new Date().toISOString(),
     ...(edits?.brandName && edits.brandName.trim().length >= 2 ? { brand_name: edits.brandName.trim().slice(0, 120) } : {}),
@@ -295,12 +314,14 @@ export async function processApprovedDrafts(limit = 1) {
   const results: string[] = [];
   for (const row of (data ?? []) as (DraftRow & { decided_by: string | null })[]) {
     const claimed = await db.from("whatsapp_agent_drafts").update({ status: "creating", updated_at: new Date().toISOString() }).eq("id", row.id).eq("status", "approved").select("id");
-    if (!claimed.data?.length || !row.decided_by || !isCategory(row.category)) continue;
+    const customCategory = customCategoryOf(row);
+    const openingCategory = isCategory(row.category) ? row.category : customCategory ? CUSTOM_CATEGORY_BASE : null;
+    if (!claimed.data?.length || !row.decided_by || !openingCategory) continue;
     let cafeId: string;
     try {
       cafeId = await createBrandAccountAs(row.decided_by, {
         requestId: row.id, brandName: row.brand_name, brandNameEn: row.brand_name_en ?? "", slug: "",
-        category: row.category, ownerName: row.owner_name && row.owner_name.length >= 2 ? row.owner_name : row.brand_name,
+        category: openingCategory, ownerName: row.owner_name && row.owner_name.length >= 2 ? row.owner_name : row.brand_name,
         phone: `+${row.phone}`, email: "", password: String(randomInt(10_000_000, 100_000_000)),
         ...(row.phone_country && isBrandPhoneCountry(row.phone_country) ? { phoneCountry: row.phone_country } : {}),
       });
@@ -310,6 +331,11 @@ export async function processApprovedDrafts(limit = 1) {
       continue;
     }
     await db.from("whatsapp_agent_drafts").update({ cafe_id: cafeId, updated_at: new Date().toISOString() }).eq("id", row.id);
+    // The new activity becomes the account's own category, the same way an owner's «غير ذلك» is stored.
+    const renamed = customCategory
+      ? await db.from("cafes").update({ business_category: "other", business_category_custom_name: customCategory }).eq("id", cafeId).select("id")
+      : null;
+    const categoryKept = !customCategory || Boolean(renamed && !renamed.error && renamed.data?.length);
 
     let logoBytes: Uint8Array | null = null;
     if (row.logo_path && row.palette) {
@@ -323,7 +349,7 @@ export async function processApprovedDrafts(limit = 1) {
     }
 
     // «رابط قوقل ماب للفرع» on the rewards page: filled from the location the owner sent, when it can be read.
-    await ensureBrandNearbyLocation({ id: cafeId, name: row.brand_name, slug: "", category: row.category }, row.phone).catch(() => false);
+    await ensureBrandNearbyLocation({ id: cafeId, name: row.brand_name, slug: "", category: openingCategory }, row.phone).catch(() => false);
 
     let welcome = "sent";
     try { await sendBrandOwnerWelcomeAs(row.decided_by, cafeId); }
@@ -359,7 +385,8 @@ export async function processApprovedDrafts(limit = 1) {
       welcome === "sent" ? "بيانات الدخول وصلت له" : `بيانات الدخول ما انرسلت: ${welcome}`,
       sheet === "sent" ? "وأرسلت له تصميم باركود الولاء جاهز للطباعة" : "تصميم الباركود ما انرسل، تابعه من لوحة الإدارة",
       ownerTold ? "وسألت صاحبه إذا يحتاج نضبط الحساب معه" : "وما قدرت أسأل صاحبه إذا يحتاج نضبط الحساب معه",
-    ].join("\n")).catch(() => null);
+      customCategory ? (categoryKept ? `وتصنيفه الخاص «${customCategory}» انحفظ` : `بس تصنيفه الخاص «${customCategory}» ما انحفظ، قل لي أضبطه`) : "",
+    ].filter(Boolean).join("\n")).catch(() => null);
     results.push("created");
   }
   return results;

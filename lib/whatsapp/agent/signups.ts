@@ -20,6 +20,8 @@ export type PendingSignup = {
   attempts: number; lastSentAt: string | null; teamNote: string | null; urgent: boolean; hold: boolean; gaveUpAt: string | null;
   /** The user asked for this account to be activated without waiting for its owner's answer. */
   activateFirst: boolean;
+  /** The activity as the team reads it: the category's name, or what the owner wrote under «غير ذلك». */
+  activity: string;
 };
 
 const HOUR = 3_600_000;
@@ -37,9 +39,16 @@ const str = (value: unknown) => (typeof value === "string" && value.trim() ? val
 /** Accounts that wait for activation, for one sign-in phone when given. Null when they cannot be read. */
 export async function pendingSignups(phone?: string): Promise<PendingSignup[] | null> {
   try {
-    const { data, error } = await createAdminClient().rpc("agent_pending_signups", { p_phone: phone ?? null });
+    const db = createAdminClient();
+    const { data, error } = await db.rpc("agent_pending_signups", { p_phone: phone ?? null });
     if (error || !Array.isArray(data)) return null;
-    return (data as Record<string, unknown>[]).filter(row => row && typeof row.cafeId === "string" && typeof row.phone === "string" && typeof row.createdAt === "string").map(row => ({
+    const rows = (data as Record<string, unknown>[]).filter(row => row && typeof row.cafeId === "string" && typeof row.phone === "string" && typeof row.createdAt === "string");
+    // An owner who chose «غير ذلك» wrote the activity in their own words: it is the activity, not "unknown".
+    const others = rows.filter(row => row.category === "other").map(row => String(row.cafeId));
+    const named = others.length ? (await db.from("cafes").select("id,business_category_custom_name").in("id", others)).data ?? [] : [];
+    const custom = new Map(named.map(row => [String(row.id), str(row.business_category_custom_name)]));
+    return rows.map(row => ({
+      activity: activityLabel(str(row.category), custom.get(String(row.cafeId)) ?? null),
       cafeId: String(row.cafeId), name: str(row.name) ?? "", nameEn: str(row.nameEn), slug: str(row.slug) ?? "", category: str(row.category),
       phone: String(row.phone), ownerName: str(row.ownerName), createdAt: String(row.createdAt),
       hasLogo: row.hasLogo === true, hasLocation: row.hasLocation === true,
@@ -53,12 +62,18 @@ export async function pendingSignups(phone?: string): Promise<PendingSignup[] | 
 
 const categoryLabel = (id: string | null) => BUSINESS_CATEGORIES.find(category => category.id === id)?.label ?? null;
 
+/** A brand's activity in words: the category's name, or the owner's own words under «غير ذلك». */
+export function activityLabel(category: string | null, customName: string | null): string {
+  if (category === "other") return customName ? `${customName} (تصنيف خاص)` : "غير ذلك";
+  return categoryLabel(category) ?? "غير محدد";
+}
+
 /** What the agent reads about a waiting account while it talks to its owner. */
 export function signupContext(signup: PendingSignup): string {
   return [
     "حساب ينتظر التفعيل (العميل سجله بنفسه من موقعنا وما يقدر يدخله قبل التفعيل، وأنت تأكده وتضبطه وتفعله له)",
     `العلامة المسجلة: ${signup.name}${signup.nameEn ? ` · بالإنجليزي: ${signup.nameEn}` : ""}`,
-    `النشاط المسجل: ${categoryLabel(signup.category) ?? "غير محدد"}`,
+    `النشاط المسجل: ${signup.activity}`,
     signup.ownerName ? `اسم صاحب الحساب المسجل: ${signup.ownerName}` : "",
     `اللوقو: ${signup.hasLogo ? "محفوظ في الحساب" : "ما انحفظ للحين"}`,
     `لوكيشن المحل: ${signup.hasLocation ? "مضبوط في الحساب" : "ما انضبط للحين"}`,
@@ -96,7 +111,7 @@ ${reminder
 - تكلم بصيغة الجمع باسم فريق برندة، ولا تستخدم اسم شخص من الفريق`,
     [
       `اسم المحل المسجل: ${signup.name}${signup.nameEn ? ` (${signup.nameEn})` : ""}`,
-      `النشاط المسجل: ${categoryLabel(signup.category) ?? "غير محدد"}`,
+      `النشاط المسجل: ${signup.activity}`,
       `اسم صاحب الحساب: ${signup.ownerName ?? "غير معروف"}`,
       `دولة الرقم: ${origin.countryName}`,
       `الناقص في حسابه: ${missing.join(" + ") || "لا شي"}`,
@@ -348,42 +363,55 @@ export async function handleTeamSignupMessage(text: string, quoted: string | nul
     return true;
   }
 
+  await say(await steerSignup(signup, order.intent, order.note));
+  return true;
+}
+
+/**
+ * What the team asked about one waiting account, carried out: the usual steps now ("proceed"), activation
+ * without waiting ("activate_now"), leaving the account alone ("hold"), or only keeping an instruction
+ * for the agent ("note"). Returns the line for the team. Used for an answer that quotes a registration
+ * notice and for the team's own conversation with the agent.
+ */
+export async function steerSignup(signup: PendingSignup, intent: "proceed" | "activate_now" | "hold" | "note", instruction: string): Promise<string> {
+  const db = createAdminClient();
   const at = new Date().toISOString();
-  const note = order.note.trim().slice(0, 1000);
+  const note = instruction.trim().slice(0, 1000);
   await db.from("whatsapp_agent_signups").upsert({ cafe_id: signup.cafeId, chat_id: `${signup.phone}@c.us` }, { onConflict: "cafe_id", ignoreDuplicates: true });
   const save = (patch: Record<string, unknown>) => db.from("whatsapp_agent_signups").update({ ...patch, ...(note ? { team_note: note } : {}), updated_at: at }).eq("cafe_id", signup.cafeId);
   const origin = customerOrigin(`${signup.phone}@c.us`);
 
-  if (order.intent === "hold") {
+  if (intent === "note") {
+    if (!note) return `اكتب لي التعليمات اللي تبغاها لحساب «${signup.name}»`;
+    const saved = await save({});
+    return saved.error ? "تعذر حفظ التعليمات الحين، جرب مرة ثانية" : `حفظت تعليماتك لحساب «${signup.name}» وبنمشي عليها معه`;
+  }
+
+  if (intent === "hold") {
     const saved = await save({ hold: true, urgent: false });
-    await say(saved.error ? "تعذر حفظ التعليمات الحين، جرب مرة ثانية" : `تمام، ما راح نراسل «${signup.name}» ولا نفعّل حسابه. تقدر تفعّله من لوحة الإدارة متى ما حبيت`);
-    return true;
+    return saved.error ? "تعذر حفظ التعليمات الحين، جرب مرة ثانية" : `تمام، ما راح نراسل «${signup.name}» ولا نفعّل حسابه. تقدر تفعّله من لوحة الإدارة متى ما حبيت`;
   }
 
   if (!origin.servable) {
     await save({ urgent: false });
-    await say(`رقم «${signup.name}» من دولة ما نفتح لها حسابات حالياً، فما راسلناه ولا فعّلناه`);
-    return true;
+    return `رقم «${signup.name}» من دولة ما نفتح لها حسابات حالياً، فما راسلناه ولا فعّلناه`;
   }
 
-  if (order.intent === "activate_now") {
+  if (intent === "activate_now") {
     await save({ hold: false, urgent: false });
     const told = await activateAndTell(signup);
-    if (told === "failed") { await say(`تعذر تفعيل حساب «${signup.name}» الحين، فعّله من لوحة الإدارة`); return true; }
-    await say(`✅ تفعّل حساب «${signup.name}»${told === "told" ? " وبلغنا صاحبه وسألناه إذا يحتاج نضبط الحساب معه" : "، بس تعذر إبلاغ صاحبه على الواتساب"}`);
-    return true;
+    if (told === "failed") return `تعذر تفعيل حساب «${signup.name}» الحين، فعّله من لوحة الإدارة`;
+    return `✅ تفعّل حساب «${signup.name}»${told === "told" ? " وبلغنا صاحبه وسألناه إذا يحتاج نضبط الحساب معه" : "، بس تعذر إبلاغ صاحبه على الواتساب"}`;
   }
 
   // proceed: the usual steps, starting now whatever the hour because the team asked.
   const saved = await save({ hold: false, urgent: signup.attempts === 0 });
-  if (saved.error) { await say("تعذر حفظ التعليمات الحين، جرب مرة ثانية"); return true; }
-  if (signup.attempts > 0) { await say(`وصلت تعليماتك ✅ سبق وراسلنا «${signup.name}» وننتظر رده، وبنمشي على تعليماتك معه`); return true; }
+  if (saved.error) return "تعذر حفظ التعليمات الحين، جرب مرة ثانية";
+  if (signup.attempts > 0) return `وصلت تعليماتك ✅ سبق وراسلنا «${signup.name}» وننتظر رده، وبنمشي على تعليماتك معه`;
   const result = await contactSignup({ ...signup, teamNote: note || signup.teamNote, hold: false }, false);
-  await say(
-    result === "sent" ? `تمام ✅ راسلنا «${signup.name}» الحين وطلبنا منه الناقص في حسابه، وأول ما يرد نضبط حسابه ونفعّله ونبلغك`
-      : result === "talking" ? `وصلت تعليماتك ✅ «${signup.name}» في محادثة معنا وبنكمل معه عليها`
-        : result === "send_failed" ? `وصلت تعليماتك، بس ما تأكدنا إن الرسالة وصلت لـ«${signup.name}»، راجع محادثته`
-          : `وصلت تعليماتك، وتعذر الإرسال لـ«${signup.name}» الحين، وبنحاول مرة ثانية بعد شوي`);
   if (result === "talking") await db.from("whatsapp_agent_signups").update({ urgent: false }).eq("cafe_id", signup.cafeId);
-  return true;
+  return result === "sent" ? `تمام ✅ راسلنا «${signup.name}» الحين وطلبنا منه الناقص في حسابه، وأول ما يرد نضبط حسابه ونفعّله ونبلغك`
+    : result === "talking" ? `وصلت تعليماتك ✅ «${signup.name}» في محادثة معنا وبنكمل معه عليها`
+      : result === "send_failed" ? `وصلت تعليماتك، بس ما تأكدنا إن الرسالة وصلت لـ«${signup.name}»، راجع محادثته`
+        : `وصلت تعليماتك، وتعذر الإرسال لـ«${signup.name}» الحين، وبنحاول مرة ثانية بعد شوي`;
 }
