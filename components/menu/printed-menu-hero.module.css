@@ -46,12 +46,12 @@
 }
 .cover[data-brand="bayt"] .scene { min-height: 100vh; min-height: max(100svh, 380px); }
 .cover[data-brand="bayt"] .scene::after {
-  background: radial-gradient(ellipse at center, #2b170c69 0%, transparent 48%),
-    linear-gradient(180deg, #261509e8 0%, #51301a62 23%, #24140b32 52%, #1d100b70 72%, #190f0cef 100%);
+  background: radial-gradient(ellipse at 50% 45%, #2b170c69 0%, transparent 48%),
+    linear-gradient(180deg, #56341cf2 0%, #67402391 26%, #24140b32 52%, #1d100b70 72%, #190f0cef 100%);
 }
 .centerMark {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: clamp(130px, min(48vw, 30svh), 275px);
+  position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%);
+  width: clamp(148px, min(56vw, 35svh), 320px);
   filter: drop-shadow(0 2px 8px #1a0d08a8);
 }
 .centerMark img { display: block; width: 100%; height: auto; }
