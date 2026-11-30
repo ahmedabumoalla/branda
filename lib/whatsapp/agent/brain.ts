@@ -35,6 +35,22 @@ const Setup = z.object({
   logo_image: z.number(),
   /** Activates a self-registered account that waits for activation. */
   activate_account: z.boolean(),
+  /** «نظام بطاقة الولاء»: moves the card between stamps and points. */
+  card_system: z.enum(["unchanged", "stamps", "points"]),
+  /** The points rate: this amount of money in the account's currency earns that many points. 0 leaves each as it is. */
+  points_rate_amount: z.number(),
+  points_rate_points: z.number(),
+  /** How points are redeemed: fixed rewards in stages, or a discount on the invoice. */
+  points_redemption: z.enum(["unchanged", "stages", "invoice_credit"]),
+  points_stages: z.array(z.object({ points: z.number(), reward: z.string() })),
+  /** Invoice credit: what one point is worth, and the fewest and most points in one redemption. 0 leaves each as it is. */
+  points_credit_value: z.number(),
+  points_credit_min: z.number(),
+  points_credit_max: z.number(),
+  /** «خصم أثناء جمع الأختام»: a percentage at one stamp before the final reward. */
+  cycle_discount_mode: z.enum(["unchanged", "set", "off"]),
+  cycle_discount_stamp: z.number(),
+  cycle_discount_percent: z.number(),
 });
 export type AgentSetup = z.infer<typeof Setup>;
 

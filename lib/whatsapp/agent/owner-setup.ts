@@ -110,6 +110,7 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
         lines.push(points.credit
           ? `استبدال النقاط: خصم من الفاتورة · قيمة النقطة عند الصرف ${points.credit.valueSar} بعملة الحساب · من ${points.credit.minPoints} إلى ${points.credit.maxPoints} نقطة في عملية الصرف`
           : `استبدال النقاط: مكافآت محددة · ${points.milestones.map(tier => `${tier.points} نقطة = ${tier.reward}`).join("، ") || "ما أضاف مراحل"}`);
+        lines.push(`إعدادات الأختام المحفوظة، ترجع كما هي لو رجعت البطاقة لنظام الأختام: ${Number(p.purchases_required)} ختم للمكافأة · اسم المكافأة: ${text(p.reward_name)}`);
       }
       if (p && points?.mode !== "points") {
         const kind = text(x?.reward_kind) || "custom";
@@ -197,7 +198,9 @@ async function applyLoyalty(db: Db, brand: OwnedBrand, phone: string, setup: Age
   if (!p) return [fail("برنامج الولاء غير مهيأ في الحساب، بنراجعه مع الفريق")];
   const x = experience.data as Row | null;
   // On a points card the stamps and their reward are not what the customer collects: nothing here is changed quietly.
-  if (p.points_mode === "points" && (stamps > 0 || reward || discount > 0 || shape)) return [fail("حسابك على نظام النقاط، وإعدادات الأختام والمكافأة ما تنطبق عليه. الفريق بيراجع طلبك معك")];
+  if (p.points_mode === "points" && (stamps > 0 || reward || discount > 0 || shape)) return [fail("حسابك على نظام النقاط، وإعدادات الأختام ومكافأتها ما تنطبق عليه إلا إذا رجعت البطاقة لنظام الأختام")];
+  // The final reward always comes after the discount's stamp, as on the rewards page.
+  if (stamps > 0 && typeof p.stamp_milestone_at === "number" && stamps <= p.stamp_milestone_at) return [fail(`عندك خصم عند الختم ${p.stamp_milestone_at}، وعدد الأختام للمكافأة لازم يكون أكبر منه. غيّر ختم الخصم أو وقفه أول`)];
   // A percentage discount needs a name on the card: the one the owner gave, else a plain one.
   const rewardName = reward || (discount > 0 ? `خصم ${discount}٪` : "");
 
@@ -403,6 +406,149 @@ async function applyPeriods(db: Db, brand: OwnedBrand, phone: string, setup: Age
   const saved = await db.rpc("agent_owner_save_nearby_schedule", { p_cafe: brand.id, p_phone: phone, p_enabled: true, p_periods: checked.data.periods, p_revision: revision });
   if (saved.error) return [rpcFailure(saved.error, "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق")];
   return [ok(`ضبطنا ${periods.length} ${periods.length === 1 ? "فترة" : "فترات"} لرسالة القرب بتوقيت السعودية`)];
+}
+
+const POINTS_FAILED = "ما قدرنا نحفظ نظام بطاقة الولاء، بنراجعه مع الفريق";
+const CYCLE_FAILED = "ما قدرنا نحفظ الخصم أثناء جمع الأختام، بنراجعه مع الفريق";
+const LOYALTY_DENIED = "خدمة الولاء غير متاحة لحسابك حالياً، الفريق بيساعدك فيها";
+
+/** An amount of money as the points settings accept it: 0.01 to 1,000,000 with two decimals at most. */
+const isPointsMoney = (value: number) => Number.isFinite(value) && value >= 0.01 && value <= 1_000_000 && Math.abs(Math.round(value * 100) - value * 100) < 1e-6;
+const isWholeBetween = (value: number, max: number) => Number.isInteger(value) && value >= 1 && value <= max;
+const plainAmount = (value: number) => String(Math.round(value * 100) / 100);
+
+function wantsCardSystem(setup: AgentSetup) {
+  return setup.card_system !== "unchanged" || setup.points_rate_amount !== 0 || setup.points_rate_points !== 0 || setup.points_redemption !== "unchanged"
+    || setup.points_stages.length > 0 || setup.points_credit_value !== 0 || setup.points_credit_min !== 0 || setup.points_credit_max !== 0;
+}
+
+/** The pages that show the card's system read it again after a change, as after a save from the dashboard. */
+function refreshLoyaltyPages() {
+  try { revalidatePath("/dashboard/loyalty"); revalidatePath("/loyalty/[slug]", "page"); revalidatePath("/cashier"); } catch { /* The pages read the program live; the cache is only a shortcut */ }
+}
+
+function loyaltySaveFailure(error: { message?: string; code?: string } | null, fallback: string): Result {
+  const message = text(error?.message);
+  if (message.includes("AGENT_NOT_OWNER")) return fail(NOT_OWNER);
+  // The dashboard changed the same settings between the read and the save: nothing was overwritten.
+  if (error?.code === "PT409" || error?.code === "40001" || /changed|reload/i.test(message)) return fail("تغيّرت إعدادات البطاقة من لوحة التحكم أثناء الحفظ، أرسل طلبك مرة ثانية");
+  if (error?.code === "42501") return fail(LOYALTY_DENIED);
+  return fail(fallback);
+}
+
+/**
+ * «نظام بطاقة الولاء» of the rewards page: stamps or points, the points rate and how points are redeemed.
+ * The same rules as the dashboard's own save (app/actions/coffee-points-program.ts), through the owner's own
+ * function. The program read here travels with the request, so a change made meanwhile is refused, never overwritten.
+ * A move from stamps to points needs its rate and its way of redemption in the same request: nothing is taken
+ * from defaults the owner never stated.
+ */
+async function applyCardSystem(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  const current = await db.from("cafe_loyalty_programs").select("points_mode,points_rate_sar,points_rate_quantity,points_milestones,points_credit").eq("cafe_id", brand.id).maybeSingle();
+  if (current.error) return [fail("ما قدرنا نقرأ نظام البطاقة الحالي، بنراجعه مع الفريق")];
+  const row = current.data as Row | null;
+  if (!row) return [fail("برنامج الولاء غير مهيأ في الحساب، بنراجعه مع الفريق")];
+  const wasPoints = row.points_mode === "points";
+  const savedCredit = row.points_credit && typeof row.points_credit === "object" && !Array.isArray(row.points_credit) ? row.points_credit as Row : null;
+  // Exactly what the owner's save compares with: the saved program, with its credit only when it has one.
+  const p_expected = { mode: row.points_mode, rateSar: Number(row.points_rate_sar), rateQuantity: Number(row.points_rate_quantity), milestones: row.points_milestones, ...(savedCredit ? { credit: savedCredit } : {}) };
+  const save = (mode: "stamps" | "points", rate: number, quantity: number, milestones: unknown, credit: unknown) => db.rpc("agent_owner_save_points_program", {
+    p_cafe: brand.id, p_phone: phone, p_mode: mode, p_rate_sar: rate, p_rate_quantity: quantity, p_milestones: milestones, p_credit: credit, p_expected,
+  });
+
+  const givesCredit = setup.points_credit_value !== 0 || setup.points_credit_min !== 0 || setup.points_credit_max !== 0;
+  const givesPoints = setup.points_rate_amount !== 0 || setup.points_rate_points !== 0 || setup.points_redemption !== "unchanged" || setup.points_stages.length > 0 || givesCredit;
+  if (setup.card_system === "stamps") {
+    if (givesPoints) return [fail("وصلنا طلب الرجوع لنظام الأختام ومعه إعدادات نقاط. وضح لنا أي نظام تبي للبطاقة")];
+    if (!wasPoints) return [ok("بطاقة الولاء على نظام الأختام من قبل")];
+    // Only the system changes: the points settings stay saved as they are, as the dashboard keeps them.
+    const back = await save("stamps", Number(row.points_rate_sar), Number(row.points_rate_quantity), row.points_milestones, savedCredit);
+    if (back.error) return [loyaltySaveFailure(back.error, POINTS_FAILED)];
+    refreshLoyaltyPages();
+    return [ok("رجعنا بطاقة الولاء لنظام الأختام")];
+  }
+  if (setup.card_system === "unchanged" && !wasPoints) return [fail("حسابك على نظام الأختام. عشان نضبط النقاط لازم تتحول البطاقة لنظام النقاط، أكد لنا التحويل")];
+
+  const rateAmount = setup.points_rate_amount, ratePoints = setup.points_rate_points;
+  if (rateAmount !== 0 && !isPointsMoney(rateAmount)) return [fail("مبلغ تسعيرة النقاط لازم يكون من 0.01 إلى 1,000,000 وبكسرين عشريين بالكثير")];
+  if (ratePoints !== 0 && !isWholeBetween(ratePoints, 1_000_000)) return [fail("عدد النقاط في التسعيرة لازم يكون رقم صحيح من 1 إلى 1,000,000")];
+  const redemption = setup.points_redemption !== "unchanged" ? setup.points_redemption : setup.points_stages.length ? "stages" : givesCredit ? "invoice_credit" : "unchanged";
+  if (!wasPoints) {
+    if (rateAmount === 0 || ratePoints === 0) return [fail("عشان نحول البطاقة لنظام النقاط نحتاج تسعيرة النقاط: كل كم من المبلغ يعطي كم نقطة")];
+    if (redemption === "unchanged") return [fail("عشان نحول البطاقة لنظام النقاط نحتاج طريقة استبدال النقاط: مكافآت محددة كل وحدة بنقاطها، أو خصم من الفاتورة")];
+  }
+  const rate = rateAmount !== 0 ? Math.round(rateAmount * 100) / 100 : Number(row.points_rate_sar);
+  const quantity = ratePoints !== 0 ? ratePoints : Number(row.points_rate_quantity);
+
+  let milestones: unknown = row.points_milestones;
+  let credit: Row | null = savedCredit;
+  let stages: { points: number; reward: string }[] = [];
+  if (redemption === "stages") {
+    if (!setup.points_stages.length) return [fail("أرسل لنا المكافآت المحددة: كل مكافأة بكم نقطة")];
+    if (setup.points_stages.length > 20) return [fail("مراحل المكافآت حدها 20 مرحلة")];
+    for (const stage of setup.points_stages) {
+      const reward = stage.reward.replace(/\s+/gu, " ").trim();
+      if (!isWholeBetween(stage.points, 1_000_000_000) || !reward || reward.length > 100) return [fail("كل مرحلة تحتاج عدد نقاط صحيح واسم مكافأة حتى 100 حرف، راجعها وأرسلها من جديد")];
+      stages.push({ points: stage.points, reward });
+    }
+    stages = stages.sort((a, b) => a.points - b.points);
+    if (stages.some((stage, index) => index > 0 && stage.points <= stages[index - 1].points)) return [fail("كل مرحلة من مراحل المكافآت لازم يكون لها عدد نقاط مختلف، من الأقل للأعلى")];
+    milestones = stages;
+    credit = null;
+  } else if (redemption === "invoice_credit") {
+    const value = setup.points_credit_value !== 0 ? setup.points_credit_value : Number(savedCredit?.valueSar ?? 0);
+    const least = setup.points_credit_min !== 0 ? setup.points_credit_min : Number(savedCredit?.minPoints ?? 0);
+    const most = setup.points_credit_max !== 0 ? setup.points_credit_max : Number(savedCredit?.maxPoints ?? 0);
+    if (!value || !least || !most) return [fail("خصم الفاتورة يحتاج ثلاث أرقام: قيمة النقطة عند الصرف، وأقل عدد نقاط في عملية الصرف، وأعلى عدد")];
+    if (!isPointsMoney(value)) return [fail("قيمة النقطة عند الصرف لازم تكون من 0.01 إلى 1,000,000 وبكسرين عشريين بالكثير")];
+    if (!isWholeBetween(least, 1_000_000_000) || !isWholeBetween(most, 1_000_000_000) || most < least) return [fail("أقل وأعلى عدد نقاط في عملية الصرف لازم تكون أرقام صحيحة، والأعلى ما يكون أقل من الأقل")];
+    credit = { valueSar: Math.round(value * 100) / 100, minPoints: least, maxPoints: most };
+  }
+  // The dashboard's own rule: a points card redeems through at least one stage or through invoice credit.
+  if (!credit && !(Array.isArray(milestones) && milestones.length)) return [fail("نظام النقاط يحتاج طريقة استبدال: مكافأة محددة وحدة على الأقل، أو خصم من الفاتورة")];
+
+  const saved = await save("points", rate, quantity, milestones, credit);
+  if (saved.error) return [loyaltySaveFailure(saved.error, POINTS_FAILED)];
+  refreshLoyaltyPages();
+  const done: Result[] = [];
+  if (!wasPoints) done.push(ok("حولنا بطاقة الولاء لنظام النقاط"));
+  if (!wasPoints || rateAmount !== 0 || ratePoints !== 0) done.push(ok(`ضبطنا تسعيرة النقاط: كل ${plainAmount(rate)} بعملة حسابك تعطي ${quantity} نقطة`));
+  if (redemption === "stages") done.push(ok(`ضبطنا مكافآت النقاط: ${stages.map(stage => `${stage.points} نقطة = ${stage.reward}`).join("، ")}`));
+  if (redemption === "invoice_credit" && credit) done.push(ok(`ضبطنا استبدال النقاط خصم من الفاتورة: قيمة النقطة عند الصرف ${plainAmount(Number(credit.valueSar))} بعملة حسابك، ومن ${Number(credit.minPoints)} إلى ${Number(credit.maxPoints)} نقطة في عملية الصرف`));
+  if (!done.length) done.push(ok("إعدادات النقاط مثل ما هي من قبل"));
+  return done;
+}
+
+/**
+ * «خصم أثناء جمع الأختام» of the rewards page, by the same rules as app/actions/stamp-milestone.ts: stamps only,
+ * a stamp before the final reward and a percentage from 1 to 100. `upcomingStamps` is a lower stamp count the
+ * same request is about to save, so the discount's stamp is checked against the count the card ends up with.
+ */
+async function applyCycleDiscount(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup, upcomingStamps = 0): Promise<Result[]> {
+  const current = await db.from("cafe_loyalty_programs").select("points_mode,purchases_required,stamp_milestone_at,stamp_milestone_percent").eq("cafe_id", brand.id).maybeSingle();
+  if (current.error) return [fail("ما قدرنا نقرأ إعدادات الخصم الحالية، بنراجعها مع الفريق")];
+  const row = current.data as Row | null;
+  if (!row) return [fail("برنامج الولاء غير مهيأ في الحساب، بنراجعه مع الفريق")];
+  const active = typeof row.stamp_milestone_at === "number" && typeof row.stamp_milestone_percent === "number";
+  if (setup.cycle_discount_mode === "off") {
+    if (!active) return [ok("الخصم أثناء جمع الأختام موقف من الأساس")];
+    const stopped = await db.rpc("agent_owner_set_stamp_milestone", { p_cafe: brand.id, p_phone: phone, p_stamp: null, p_percent: null });
+    if (stopped.error) return [loyaltySaveFailure(stopped.error, CYCLE_FAILED)];
+    refreshLoyaltyPages();
+    return [ok("وقفنا الخصم أثناء جمع الأختام")];
+  }
+  if (row.points_mode !== "stamps") return [fail("الخصم أثناء جمع الأختام يشتغل مع نظام الأختام بس، وحسابك على نظام النقاط")];
+  const required = Math.min(Number(row.purchases_required), upcomingStamps > 0 ? upcomingStamps : Number(row.purchases_required));
+  if (!(required >= 2)) return [fail("الخصم أثناء جمع الأختام يحتاج بطاقة من ختمين أو أكثر")];
+  const stamp = setup.cycle_discount_stamp !== 0 ? setup.cycle_discount_stamp : active ? Number(row.stamp_milestone_at) : 0;
+  const percent = setup.cycle_discount_percent !== 0 ? setup.cycle_discount_percent : active ? Number(row.stamp_milestone_percent) : 0;
+  if (!stamp || !percent) return [fail("الخصم أثناء جمع الأختام يحتاج رقمين: رقم الختم اللي يعطي الخصم، ونسبة الخصم")];
+  if (!Number.isInteger(stamp) || stamp < 1 || stamp > required - 1) return [fail(`رقم ختم الخصم لازم يكون من 1 إلى ${required - 1} لأن المكافأة النهائية عند الختم ${required}`)];
+  if (!Number.isInteger(percent) || percent < 1 || percent > 100) return [fail("نسبة الخصم لازم تكون رقم من 1 إلى 100")];
+  const saved = await db.rpc("agent_owner_set_stamp_milestone", { p_cafe: brand.id, p_phone: phone, p_stamp: stamp, p_percent: percent });
+  if (saved.error) return [loyaltySaveFailure(saved.error, CYCLE_FAILED)];
+  refreshLoyaltyPages();
+  return [ok(`ضبطنا خصم ${percent}٪ عند الختم ${stamp}، ياخذه العميل مرة وحدة في كل دورة أختام`)];
 }
 
 const INTERVAL_FAILED = "ما قدرنا نحفظ المدة بين الأختام، بنراجعها مع الفريق";
@@ -630,12 +776,25 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
   const wantsOffer = setup.front_offer_mode !== "unchanged";
   const wantsInterval = setup.stamp_interval_minutes !== 0;
+  const wantsCard = wantsCardSystem(setup);
+  const wantsCycle = setup.cycle_discount_mode !== "unchanged";
   // First, so the card, the stamp shape and the printable sheet all carry the logo.
   if (setup.logo_image > 0) await part(() => applyLogo(db, chatId, brand, setup.logo_image, phone, features.loyalty && !setup.activate_account ? outcome.files : null), LOGO_FAILED);
-  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval) && !features.loyalty) {
+  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval || wantsCard || wantsCycle) && !features.loyalty) {
     outcome.results.push(loyaltyOff);
   } else {
+    // The card's system first: stamp settings and the discount are then checked against the system it ends up on.
+    if (wantsCard) await part(() => applyCardSystem(db, brand, phone, setup), POINTS_FAILED);
+    // The final reward stays after the discount's stamp at every step: a discount that is turned off, or a
+    // stamp count that goes down, moves the discount before the stamps; otherwise the stamps go first.
+    let cycleFirst = false;
+    if (wantsCycle && wantsLoyalty && setup.stamps_required > 0) {
+      const now = await db.from("cafe_loyalty_programs").select("purchases_required").eq("cafe_id", brand.id).maybeSingle();
+      cycleFirst = setup.cycle_discount_mode === "off" || setup.stamps_required < Number((now.data as Row | null)?.purchases_required ?? 0);
+    }
+    if (wantsCycle && cycleFirst) await part(() => applyCycleDiscount(db, brand, phone, setup, setup.stamps_required), CYCLE_FAILED);
     if (wantsLoyalty) await part(() => applyLoyalty(db, brand, phone, setup), "ما قدرنا نحفظ إعدادات الولاء، بنراجعها مع الفريق");
+    if (wantsCycle && !cycleFirst) await part(() => applyCycleDiscount(db, brand, phone, setup), CYCLE_FAILED);
     if (wantsBranches) await part(() => applyBranches(db, brand, phone, setup), "ما قدرنا نحفظ الفروع، بنراجعها مع الفريق");
     if (wantsPeriods) await part(() => applyPeriods(db, brand, phone, setup), "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق");
     if (wantsInterval) await part(() => applyStampInterval(db, brand, phone, setup), INTERVAL_FAILED);
