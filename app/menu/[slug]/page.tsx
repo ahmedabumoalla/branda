@@ -72,7 +72,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const menu = await getStandaloneMenu(slug, showcase, branch);
   if (!menu) return { title: "المنيو غير متاح", robots: { index: false, follow: false } };
   if ((menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID) || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
-    const logo = menu.slug === HEKAYA_SLUG ? HEKAYA_LOGO : "/bayt-dimashqi/logo.webp";
+    const logo = menu.slug === HEKAYA_SLUG ? HEKAYA_LOGO : "/bayt-dimashqi/logo-clear-v1.webp";
     const title = `منيو ${menu.name}${menu.branch ? ` | ${menu.branch.name}` : ""}`;
     return { title, icons: { icon: logo }, openGraph: { title, images: [logo] },
       alternates: { canonical: `/menu/${menu.slug}${branch ? `?branch=${encodeURIComponent(branch)}` : ""}` },

@@ -115,7 +115,7 @@ export function SignatureMenu({ menu: source, brand, loyalty, printedContacts }:
   const sections = order === "original" ? [...categories.map(c => ({ ...c, items: visible.filter(p => p.categoryId === c.id) })), { id: "other", name: "اختيارات أخرى", items: visible.filter(p => !categories.some(c => c.id === p.categoryId)) }].filter(c => c.items.length) : [{ id: "sorted", name: "اختياراتك", items: visible }].filter(c => c.items.length);
   const selected = menu.products.find(p => p.id === selectedId);
   const browsing = selected && !visible.some(p => p.id === selected.id) ? menu.products : visible;
-  const lightLoyaltyLogo = ["arabi", "masala", "damascus", "hadiqa", "box"].includes(brand.key);
+  const lightLoyaltyLogo = ["bayt", "arabi", "masala", "damascus", "hadiqa", "box"].includes(brand.key);
   const hero = brand.key === "default" ? (failedHero === brand.hero ? DEFAULT_SIGNATURE_HERO : brand.hero) : signatureAsset(brand.hero);
   function browse(direction: number) { const index = browsing.findIndex(p => p.id === selectedId); setSelectedId(browsing[(index + direction + browsing.length) % browsing.length]?.id ?? null); }
   function focusSearch() { document.getElementById("signature-catalog")?.scrollIntoView({ behavior: reduce ? "instant" : "smooth" }); search.current?.focus({ preventScroll: true }); }

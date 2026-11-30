@@ -16,13 +16,15 @@ type Props = {
 };
 
 export function PrintedMenuHero({ menu, brand, loyalty, search, share }: Props) {
+  const fullCover = brand.key === "bayt";
+  const logo = <Image src={brand.logo} width={240} height={220} alt={brand.arabic} unoptimized loading="eager" />;
   return <section className={s.cover} data-brand={brand.key} id="signature-top" aria-labelledby="signature-title">
     <div className={s.identity}>
       <div className={s.utilities}>
         <MenuServices menu={menu} compact />
         <button type="button" onClick={search} aria-label="ابحث في المنيو"><Search /></button>
       </div>
-      <div className={s.mark}><Image src={brand.logo} width={150} height={145} alt={brand.arabic} unoptimized loading="eager" /></div>
+      {!fullCover && <div className={s.mark}>{logo}</div>}
       <button className={s.share} type="button" onClick={share} aria-label="شارك المنيو"><Share2 /></button>
     </div>
     <div className={s.scene}>
@@ -31,11 +33,12 @@ export function PrintedMenuHero({ menu, brand, loyalty, search, share }: Props) 
         <img src={signatureAsset(brand.hero)} width={1480} height={900} fetchPriority="high" loading="eager"
           alt={brand.key === "hekaya" ? "لاتيه وكريب بالشوكولاتة" : "مشاوي شامية على الفحم"} />
       </picture>
+      {fullCover && <div className={s.centerMark}>{logo}</div>}
       <div className={s.copy}>
         <h1 id="signature-title">{brand.headline} <em>{brand.emphasis}</em></h1>
         <div className={s.actions}>
           <a href="#signature-catalog">تصفح المنيو<ArrowDownLeft aria-hidden="true" /></a>
-          {loyalty && <Link href={`/loyalty/${encodeURIComponent(menu.slug)}?source=menu`} onClick={() => trackBrandEngagement(menu.slug, "menu_loyalty_click")}><WalletCards aria-hidden="true" />بطاقة الولاء</Link>}
+          {!fullCover && loyalty && <Link href={`/loyalty/${encodeURIComponent(menu.slug)}?source=menu`} onClick={() => trackBrandEngagement(menu.slug, "menu_loyalty_click")}><WalletCards aria-hidden="true" />بطاقة الولاء</Link>}
         </div>
       </div>
     </div>

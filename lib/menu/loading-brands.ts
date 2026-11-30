@@ -17,7 +17,7 @@ export type LoadingBrand = {
 // Loading identity only: never use this registry to select a brand's menu layout
 const brands: Record<string, LoadingBrand> = {
   [HEKAYA_SLUG]: { plain: true, name: "حكاية قهوة", logo: HEKAYA_LOGO, background: "#fff2e5", foreground: "#861439", accent: "#861439", greeting: "", detail: "" },
-  "brand-c15aff5a781d": { plain: true, name: "بيت الدمشقي", logo: "/bayt-dimashqi/logo.webp", background: "#fff6e7", foreground: "#35231a", accent: "#84371d", greeting: "", detail: "" },
+  "brand-c15aff5a781d": { plain: true, name: "بيت الدمشقي", logo: "/bayt-dimashqi/logo-clear-v1.webp", background: "#302016", foreground: "#fff6e7", accent: "#ebc48a", greeting: "", detail: "" },
   [ALARJWAN_SLUG]: { name: "حلويات الأرجوان", logo: ALARJWAN_REVERSE_LOGO, background: "#3a125c", foreground: "#ffffff", accent: "#e6d7ef", greeting: "حياك في حلويات الأرجوان", detail: "نجهّز لك المنيو" },
   "brand-0c1c249cb74b": { plain: true, name: "AWJ CAFE", logo: "/brand-assets/awj/logo.png", background: "#faf7f1", accent: "#b81d2c", foreground: "#30211f", greeting: "أهلًا بك في أوج", detail: "نجهّز لك المنيو" },
   "brand-7060952bf681": { plain: true, name: "أولاد العز", logo: "/brand-assets/awlad-al-izz/logo.jpeg", background: "#ffffff", accent: "#1609b8", foreground: "#08064e", greeting: "حياك عند أولاد العز", detail: "نجهّز لك الصفحة", salon: true },
