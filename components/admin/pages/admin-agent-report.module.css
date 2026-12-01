@@ -48,7 +48,7 @@
 .tags .bad { color: var(--alert); border-color: color-mix(in srgb, var(--alert) 40%, var(--line)); }
 .tags .now { color: var(--gold); border-color: color-mix(in srgb, var(--gold) 40%, var(--line)); }
 
-.teamGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.teamGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
 .card { display: grid; align-content: start; gap: 10px; min-width: 0; padding: 16px 18px; border-radius: 18px; border: 1px solid var(--line); background: var(--raised); }
 .card h4, .subhead { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
 .card h4 svg, .subhead svg { width: 17px; height: 17px; color: var(--gold); }
@@ -58,13 +58,19 @@
 .row { display: flex; flex-wrap: wrap; gap: 8px; }
 .row input { flex: 1 1 160px; }
 .linkBox { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--gold) 45%, var(--line)); background: #0f0c0a; }
-.linkBox bdi { flex: 1 1 200px; min-width: 0; font-size: 12px; color: var(--ink); overflow-wrap: anywhere; text-align: left; }
-.members { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 7px; }
-.members li { display: inline-flex; align-items: center; gap: 2px; padding: 0 0 0 14px; border-radius: 99px; border: 1px solid var(--line); font-size: 13px; }
-.members li.dim { padding: 3px 12px; border-style: dashed; }
-.members button { min-height: 44px; width: 44px; padding: 0; border-radius: 50%; background: transparent; color: var(--muted); }
-.members button:hover { color: var(--alert); }
-
+.linkBox input { flex: 1 1 180px; min-width: 0; font-size: 13px; text-align: left; }
+.field, .memberEdit label { display: grid; gap: 4px; min-width: 0; color: var(--muted); font-size: 13px; }
+.roster { display: grid; min-width: 0; gap: 12px; border: 0; padding: 0; margin: 0; }
+.memberEdit { display: grid; align-items: end; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; }
+.memberEdit button { min-width: 44px; padding: 8px; }
+.brandChoices { display: grid; align-content: start; gap: 4px; max-height: 18rem; overflow: auto; padding: 4px; }
+.check { display: flex; align-items: center; min-height: 44px; gap: 8px; overflow-wrap: anywhere; }
+.check bdi { display: block; }
+.report .check input { appearance: auto; width: 18px; min-height: 18px; flex: none; accent-color: var(--gold); }
+@media (max-width: 480px) {
+  .memberEdit { grid-template-columns: minmax(0, 1fr) auto; }
+  .memberEdit label:first-child { grid-column: 1 / -1; }
+}
 @media (max-width: 760px) {
   .block { padding: 18px 16px; border-radius: 20px; }
   .figure strong { font-size: 23px; }

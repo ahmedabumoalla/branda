@@ -1,6 +1,8 @@
 import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { requirePlatformAdmin } from "@/lib/data/cafes";
+import { getTeamAccessSettings, type TeamLoginMember } from "@/lib/team/access-server";
 
 const number = z.coerce.number().catch(0);
 const time = z.string().nullable().catch(null);
@@ -21,7 +23,16 @@ export type TeamContact = {
   id: string; cafeId: string; brandName: string; memberName: string; channel: string; result: string; note: string;
   appointmentAt: string | null; reminderSentAt: string | null; createdAt: string;
 };
-export type TeamSettings = { members: string[]; linkCreatedAt: string | null };
+export type TeamSettings = {
+  members: TeamLoginMember[];
+  hiddenCafeIds: string[];
+  linkUrl: string | null;
+  linkCreatedAt: string | null;
+};
+
+export function teamLinkUrl(path: string) {
+  return new URL(path, process.env.NEXT_PUBLIC_APP_URL || "https://barndaksa.com").href;
+}
 
 /** Every number of the agent's report, from the platform's own records. null until the database carries the report. */
 export async function readAgentReport(): Promise<AgentReport | null> {
@@ -47,17 +58,18 @@ export function contactView(row: Row, names: Map<string, string>): TeamContact {
 
 /** The team's latest contacts and the appointments still ahead, for the administrator's page. */
 export async function readTeamActivity(names: Map<string, string>): Promise<{ settings: TeamSettings; contacts: TeamContact[]; appointments: TeamContact[] } | null> {
+  await requirePlatformAdmin();
   try {
     const db = createAdminClient();
     const [settings, contacts, appointments] = await Promise.all([
-      db.from("whatsapp_agent_settings").select("team_members,team_link_created_at,team_link_hash").eq("id", true).maybeSingle(),
+      getTeamAccessSettings(),
       db.from("brand_follow_up_contacts").select("*").order("created_at", { ascending: false }).limit(40),
       db.from("brand_follow_up_contacts").select("*").gt("appointment_at", new Date().toISOString()).order("appointment_at", { ascending: true }).limit(40),
     ]);
-    if (settings.error || contacts.error || appointments.error) return null;
-    const row = settings.data as Row | null;
+    if (contacts.error || appointments.error) return null;
     return {
-      settings: { members: Array.isArray(row?.team_members) ? (row.team_members as unknown[]).map(text).filter(Boolean) : [], linkCreatedAt: row?.team_link_hash ? text(row.team_link_created_at) || null : null },
+      settings: { members: settings.members, hiddenCafeIds: settings.hiddenCafeIds, linkCreatedAt: settings.linkCreatedAt,
+        linkUrl: settings.linkPath ? teamLinkUrl(settings.linkPath) : null },
       contacts: ((contacts.data ?? []) as Row[]).map(item => contactView(item, names)),
       appointments: ((appointments.data ?? []) as Row[]).map(item => contactView(item, names)),
     };

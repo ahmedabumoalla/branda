@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, useTransition, type FormEvent } from "react";
-import { Activity, BadgeCheck, CalendarClock, Coins, Copy, Gauge, Link2, MessageCircle, PhoneCall, Send, Sparkles, UserPlus, Users, Wallet, X } from "lucide-react";
+import { useRef, useState, useTransition, type FormEvent } from "react";
+import { Activity, BadgeCheck, CalendarClock, Coins, Copy, Gauge, Link2, MessageCircle, PhoneCall, Send, Sparkles, Store, UserPlus, Users, Wallet, X } from "lucide-react";
 import type { MonitoredBrand } from "@/lib/data/admin-brand-monitor";
 import type { AgentReport, TeamContact, TeamSettings } from "@/lib/data/agent-report";
-import { closeTeamLinkAction, createTeamLinkAction, saveAgentCreditAction, saveTeamMembersAction } from "@/app/actions/admin-agent-drafts";
+import { createTeamLinkAction, saveAgentCreditAction, saveTeamHiddenBrandsAction, saveTeamMembersAction } from "@/app/actions/admin-agent-drafts";
 import { contactChannelLabel, contactResultLabel } from "@/lib/team/follow-up-options";
 import s from "./admin-agent-report.module.css";
 
@@ -124,38 +124,141 @@ function FollowUps({ report, brands }: { report: AgentReport; brands: MonitoredB
   </section>;
 }
 
-function TeamPanel({ team }: { team: Team }) {
-  const [members, setMembers] = useState(team.settings.members);
-  const [name, setName] = useState("");
-  const [link, setLink] = useState("");
-  const [hasLink, setHasLink] = useState(Boolean(team.settings.linkCreatedAt));
-  const [note, setNote] = useState("");
+function TeamLinkControls({ settings, notify }: { settings: TeamSettings; notify: (message: string) => void }) {
+  const [link, setLink] = useState(settings.linkUrl);
+  const [createdAt, setCreatedAt] = useState(settings.linkCreatedAt);
+  const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
-  const saveMembers = (next: string[]) => { setMembers(next); start(async () => setNote((await saveTeamMembersAction(next)).message)); };
-  function addMember(event: FormEvent) {
-    event.preventDefault();
-    const clean = name.replace(/\s+/g, " ").trim();
-    if (clean.length < 2 || members.includes(clean)) return;
-    setName(""); saveMembers([...members, clean]);
+  const field = useRef<HTMLInputElement>(null);
+
+  function generate() {
+    start(async () => {
+      try {
+        const result = await createTeamLinkAction(createdAt);
+        notify(result.message);
+        if (result.ok) {
+          setLink(result.url);
+          setCreatedAt(result.createdAt);
+          setConfirming(false);
+        }
+      } catch { notify("تعذر الاتصال حاول مجددًا"); }
+    });
   }
+  async function copy() {
+    if (!link) return;
+    try {
+      await navigator.clipboard.writeText(link);
+      notify("تم نسخ رابط الفريق");
+    } catch {
+      field.current?.focus();
+      field.current?.select();
+      notify("تم تحديد الرابط للنسخ اليدوي");
+    }
+  }
+  return <div className={s.card}>
+    <h4><Link2 aria-hidden="true" />رابط صفحة المتابعة</h4>
+    {link ? <div className={s.linkBox}>
+      <input ref={field} readOnly dir="ltr" value={link} aria-label="رابط الفريق الحالي" onFocus={event => event.target.select()} />
+      <button type="button" className={s.ghost} onClick={() => void copy()}><Copy aria-hidden="true" />نسخ الرابط</button>
+    </div> : createdAt ? <p className={s.dim}>الرابط السابق صالح وسيظهر هنا للنسخ بعد دخول عضو مسجّل من خلاله يمكنك أيضًا استبداله الآن</p>
+    : <p className={s.dim}>أنشئ رابطًا وشاركه مع الأعضاء المسجلين أدناه</p>}
+    {confirming ? <div>
+      <p className={s.dim}>سيتوقف الرابط الحالي عند الاستبدال وسيحتاج الفريق إلى الرابط الجديد</p>
+      <div className={s.row}>
+        <button type="button" disabled={pending} onClick={generate}>تأكيد استبدال الرابط</button>
+        <button type="button" disabled={pending} className={s.ghost} onClick={() => setConfirming(false)}>تراجع</button>
+      </div>
+    </div> : <div className={s.row}><button type="button" disabled={pending} className={createdAt ? s.ghost : undefined}
+      onClick={() => createdAt ? setConfirming(true) : generate()}>{createdAt ? "استبدال الرابط" : "إنشاء رابط الفريق"}</button></div>}
+  </div>;
+}
+
+function TeamRoster({ members, notify }: { members: TeamSettings["members"]; notify: (message: string) => void }) {
+  const nextKey = useRef(members.length);
+  const [rows, setRows] = useState(() => members.map((member, key) => ({ ...member, key })));
+  const [pending, start] = useTransition();
+  const values = rows.map(({ name, phone }) => ({ name: name.trim(), phone: phone.trim() }));
+  const dirty = JSON.stringify(values) !== JSON.stringify(members);
+  function edit(key: number, field: "name" | "phone", value: string) {
+    setRows(current => current.map(row => row.key === key ? { ...row, [field]: value } : row));
+  }
+  function save(event: FormEvent) {
+    event.preventDefault();
+    if (pending || !dirty) return;
+    start(async () => {
+      try { notify((await saveTeamMembersAction(values, members)).message); }
+      catch { notify("تعذر الاتصال حاول مجددًا"); }
+    });
+  }
+  return <form className={s.card} onSubmit={save}>
+    <h4><Users aria-hidden="true" />أعضاء الفريق</h4>
+    <p className={s.dim}>يدخل كل عضو باسمه ورقم جواله المسجّلين هنا</p>
+    <fieldset disabled={pending} className={s.roster}>
+      <legend className="sr-only">قائمة أعضاء الفريق</legend>
+      {rows.map(({ key, name, phone }) => <div className={s.memberEdit} key={key}>
+        <label>اسم العضو<input value={name} required minLength={2} maxLength={60} autoComplete="off" onChange={event => edit(key, "name", event.target.value)} /></label>
+        <label>رقم الجوال<input value={phone} type="tel" dir="ltr" maxLength={32} autoComplete="off"
+          required={!members.some(old => old.name === name && !old.phone)}
+          onChange={event => edit(key, "phone", event.target.value)} /></label>
+        <button type="button" className={s.ghost} aria-label={`إزالة ${name || "العضو"} من القائمة`} onClick={() => setRows(current => current.filter(row => row.key !== key))}><X aria-hidden="true" /></button>
+      </div>)}
+      {rows.some(row => !row.phone && members.some(old => old.name === row.name && !old.phone)) ? <p className={s.dim}>أضف رقم الجوال للأسماء المحفوظة سابقًا لتمكين أصحابها من الدخول</p> : null}
+      <div className={s.row}>
+        <button type="button" className={s.ghost} disabled={rows.length >= 40} onClick={() => {
+          const key = nextKey.current++;
+          setRows(current => [...current, { key, name: "", phone: "" }]);
+        }}><UserPlus aria-hidden="true" />إضافة عضو</button>
+        <button type="submit" disabled={!dirty}>حفظ الأعضاء</button>
+      </div>
+    </fieldset>
+  </form>;
+}
+
+function TeamVisibility({ brands, hiddenIds, notify }: { brands: MonitoredBrand[]; hiddenIds: string[]; notify: (message: string) => void }) {
+  const [selected, setSelected] = useState(() => new Set(hiddenIds));
+  const [query, setQuery] = useState("");
+  const [onlyHidden, setOnlyHidden] = useState(false);
+  const [limit, setLimit] = useState(20);
+  const [pending, start] = useTransition();
+  const term = query.trim().toLocaleLowerCase();
+  const matches = brands.filter(brand => (!onlyHidden || selected.has(brand.id))
+    && [brand.name, brand.slug].some(value => value?.toLocaleLowerCase().includes(term)));
+  const dirty = selected.size !== hiddenIds.length || hiddenIds.some(id => !selected.has(id));
+  function toggle(id: string) {
+    setSelected(previous => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+  return <div className={s.card}>
+    <h4><Store aria-hidden="true" />العلامات المخفية عن الفريق</h4>
+    <p className={s.dim}>حدّد العلامة لإخفائها من صفحة الفريق أو أزل التحديد لإظهارها</p>
+    <label className={s.field}>البحث عن علامة<input type="search" value={query} onChange={event => { setQuery(event.target.value); setLimit(20); }} /></label>
+    <label className={s.check}><input type="checkbox" checked={onlyHidden} onChange={event => { setOnlyHidden(event.target.checked); setLimit(20); }} />عرض المحددة فقط ({selected.size})</label>
+    <div className={s.brandChoices}>
+      {matches.slice(0, limit).map(brand => <label key={brand.id} className={s.check}><input type="checkbox"
+        checked={selected.has(brand.id)} disabled={pending} onChange={() => toggle(brand.id)} />
+        <span>{brand.name} <bdi className={s.dim}>{brand.slug}</bdi></span></label>)}
+      {!matches.length ? <p className={s.dim}>لا توجد علامات مطابقة</p> : null}
+      {matches.length > limit ? <button className={s.ghost} type="button" onClick={() => setLimit(limit + 20)}>عرض المزيد</button> : null}
+    </div>
+    <div className={s.row}><button type="button" disabled={pending || !dirty} onClick={() => start(async () => {
+      try { notify((await saveTeamHiddenBrandsAction([...selected], hiddenIds)).message); }
+      catch { notify("تعذر الاتصال حاول مجددًا"); }
+    })}>حفظ ظهور العلامات</button></div>
+  </div>;
+}
+
+function TeamPanel({ team, brands }: { team: Team; brands: MonitoredBrand[] }) {
+  const [note, setNote] = useState("");
   return <section className={s.block} aria-labelledby="agent-team">
     <h3 id="agent-team"><PhoneCall aria-hidden="true" />فريق التواصل</h3>
     <div className={s.teamGrid}>
-      <div className={s.card}>
-        <h4><Link2 aria-hidden="true" />رابط صفحة المتابعة</h4>
-        <p className={s.dim}>{hasLink ? `فيه رابط شغال من ${when(team.settings.linkCreatedAt)}. ما نحتفظ بالرابط نفسه، فإذا ضاع أنشئ رابطاً جديداً والقديم يتوقف` : "ما فيه رابط للحين. أنشئ رابطاً وأرسله لفريق التواصل، وكل من معه الرابط يدخل الصفحة بدون حساب"}</p>
-        <div className={s.row}>
-          <button type="button" disabled={pending} onClick={() => start(async () => { const result = await createTeamLinkAction(); setNote(result.message); if (result.ok) { setLink(result.url); setHasLink(true); } })}>{hasLink ? "رابط جديد يلغي القديم" : "أنشئ الرابط"}</button>
-          {hasLink ? <button type="button" className={s.ghost} disabled={pending} onClick={() => start(async () => { const result = await closeTeamLinkAction(); setNote(result.message); if (result.ok) { setLink(""); setHasLink(false); } })}>أغلق الرابط</button> : null}
-        </div>
-        {link ? <div className={s.linkBox}><bdi dir="ltr">{link}</bdi><button type="button" className={s.ghost} onClick={() => { void navigator.clipboard?.writeText(link).then(() => setNote("تم نسخ الرابط"), () => setNote("انسخه يدوياً من المربع")); }}><Copy aria-hidden="true" />نسخ</button></div> : null}
-      </div>
-      <div className={s.card}>
-        <h4><Users aria-hidden="true" />أعضاء الفريق</h4>
-        <p className={s.dim}>العضو يختار اسمه من هذي القائمة أول ما يفتح الصفحة، ويقدر يكتب اسمه لو ما لقاه</p>
-        <ul className={s.members}>{members.map(member => <li key={member}>{member}<button type="button" aria-label={`حذف ${member}`} disabled={pending} onClick={() => saveMembers(members.filter(item => item !== member))}><X aria-hidden="true" /></button></li>)}{!members.length ? <li className={s.dim}>ما أضفت أحد</li> : null}</ul>
-        <form className={s.row} onSubmit={addMember}><input value={name} onChange={event => setName(event.target.value)} placeholder="اسم العضو" maxLength={60} aria-label="اسم العضو" /><button type="submit" disabled={pending || name.trim().length < 2}>إضافة</button></form>
-      </div>
+      <TeamLinkControls key={team.settings.linkCreatedAt} settings={team.settings} notify={setNote} />
+      <TeamRoster key={JSON.stringify(team.settings.members)} members={team.settings.members} notify={setNote} />
+      <TeamVisibility key={team.settings.hiddenCafeIds.join(",")} brands={brands} hiddenIds={team.settings.hiddenCafeIds} notify={setNote} />
     </div>
     {note ? <p className={s.note} role="status">{note}</p> : null}
 
@@ -176,12 +279,13 @@ function TeamPanel({ team }: { team: Team }) {
 }
 
 export function AdminAgentReport({ report, team, brands }: { report: AgentReport | null; team: Team | null; brands: MonitoredBrand[] }) {
-  if (!report) return <p className={s.empty}>تقرير الوكيل يشتغل بعد تحديث قاعدة البيانات الخاص به</p>;
   return <div className={s.report}>
-    <Credit report={report} />
-    <Traffic report={report} />
-    <Accounts report={report} />
-    <FollowUps report={report} brands={brands} />
-    {team ? <TeamPanel team={team} /> : null}
+    {report ? <>
+      <Credit report={report} />
+      <Traffic report={report} />
+      <Accounts report={report} />
+      <FollowUps report={report} brands={brands} />
+    </> : <p className={s.empty}>تعذر تحميل تقرير الوكيل</p>}
+    {team ? <TeamPanel team={team} brands={brands} /> : <p className={s.empty}>تعذر تحميل إعدادات فريق التواصل حدّث الصفحة للمحاولة مجددًا</p>}
   </div>;
 }

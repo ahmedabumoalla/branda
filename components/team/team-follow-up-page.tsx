@@ -1,202 +1,260 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
-import { Bot, CalendarClock, Check, ChevronDown, MessageCircle, Phone, RefreshCw, Search, UserRound } from "lucide-react";
-import { loadTeamFollowUpAction, recordTeamContactAction } from "@/app/actions/team-follow-up";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
+import { Bot, CalendarClock, Check, ChevronDown, LogOut, MessageCircle, NotebookPen, Phone, RefreshCw, Search, UserRound, X } from "lucide-react";
+import { loadTeamFollowUpAction, loginTeamMemberAction, logoutTeamMemberAction, recordTeamContactAction } from "@/app/actions/team-follow-up";
 import type { TeamBrand, TeamFollowUpData } from "@/lib/data/team-follow-up";
 import type { TeamContact } from "@/lib/data/agent-report";
+import { normalizeInputDigits } from "@/lib/auth/input-digits";
 import { CONTACT_CHANNELS, CONTACT_RESULTS, contactChannelLabel, contactResultLabel } from "@/lib/team/follow-up-options";
 import s from "./team-follow-up-page.module.css";
 
-type View = "idle" | "contacted" | "agent" | "appointments";
-const MEMBER_KEY = "branda-team-member";
+type View = "priority" | "contacted" | "agent" | "appointments";
 
-// The member's name lives on their own device only. It is read as an outside store, so the first paint on the
-// device already knows it; the server never does (null).
-let rememberedMember = "";
-function readMember() {
-  try { return (localStorage.getItem(MEMBER_KEY) ?? rememberedMember).trim().slice(0, 60); } catch { return rememberedMember; }
+const arabic = "ar-SA-u-ca-gregory-nu-latn";
+const number = new Intl.NumberFormat(arabic);
+const date = new Intl.DateTimeFormat(arabic, { timeZone: "Asia/Riyadh", day: "numeric", month: "short", year: "numeric" });
+const dateTime = new Intl.DateTimeFormat(arabic, { timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric", hour: "numeric", minute: "2-digit" });
+function formatDate(value: string | null, format = date) {
+  const time = value ? Date.parse(value) : NaN;
+  return Number.isFinite(time) ? format.format(time) : "غير متاح";
 }
-function subscribeMember(listener: () => void) {
-  window.addEventListener(MEMBER_KEY, listener); window.addEventListener("storage", listener);
-  return () => { window.removeEventListener(MEMBER_KEY, listener); window.removeEventListener("storage", listener); };
-}
-function rememberMember(name: string) {
-  rememberedMember = name;
-  try { if (name) localStorage.setItem(MEMBER_KEY, name); else localStorage.removeItem(MEMBER_KEY); } catch { /* kept for this visit */ }
-  window.dispatchEvent(new Event(MEMBER_KEY));
+function phoneDigits(raw: string) {
+  const digits = normalizeInputDigits(raw).trim().replace(/[\s()-]/g, "").replace(/^(\+|00)/, "");
+  return /^[1-9]\d{6,14}$/.test(digits) ? digits : null;
 }
 
-function ago(value: string | null) {
-  if (!value) return "";
-  const minutes = Math.max(0, Math.round((Date.now() - Date.parse(value)) / 60_000));
-  if (minutes < 1) return "الآن";
-  if (minutes < 60) return `قبل ${minutes} دقيقة`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 24) return `قبل ${hours} ساعة`;
-  return `قبل ${Math.round(hours / 24)} يوم`;
-}
-function at(value: string | null) {
-  if (!value) return "";
-  return new Date(value).toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit" });
+export function TeamFollowUpLogin({ token }: { token: string }) {
+  const [error, setError] = useState("");
+  const [pending, start] = useTransition();
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending) return;
+    const values = new FormData(event.currentTarget);
+    setError("");
+    start(async () => {
+      try {
+        const result = await loginTeamMemberAction(token, String(values.get("name") ?? "").trim(), normalizeInputDigits(String(values.get("phone") ?? "")).trim());
+        if (result.ok) window.location.reload();
+        else setError(result.message);
+      } catch { setError("تعذر الاتصال حاول مجددًا"); }
+    });
+  }
+  return <main className={s.page} dir="rtl" lang="ar">
+    <section className={s.welcome}>
+      <span className={s.brandMark}>برندة</span>
+      <h1>دخول فريق المتابعة</h1>
+      <p>أدخل اسمك ورقم جوالك المسجلين لدى الإدارة</p>
+      <form onSubmit={submit} aria-busy={pending}>
+        <label className={s.field}><span>اسم عضو الفريق</span><input name="name" required autoComplete="name" maxLength={60} disabled={pending} /></label>
+        <label className={s.field}><span>رقم الجوال</span><input name="phone" required type="tel" inputMode="tel" dir="ltr" autoComplete="tel" maxLength={32} disabled={pending} /></label>
+        {error && <p role="alert" className={s.error}>{error}</p>}
+        <button className={s.primary} type="submit" disabled={pending}>{pending ? "جارٍ التحقق" : "دخول"}</button>
+      </form>
+    </section>
+  </main>;
 }
 
 function AgentLine({ brand }: { brand: TeamBrand }) {
   const a = brand.agent;
-  const text = a.optedOut ? "صاحبها طلب من الوكيل ما يراسله"
-    : a.attempts > 0 ? `الوكيل أرسل ${a.attempts} ${a.attempts === 1 ? "رسالة" : "رسائل"} آخرها ${ago(a.lastSentAt)} · ${a.replied ? "ورد عليه صاحبها" : "وما رد صاحبها"}`
-    : a.holdUntil ? `متابعة الوكيل مؤجلة لين ${at(a.holdUntil)}`
-    : a.switchedOn ? "متابعة الوكيل مفعّلة وما أرسل لها للحين" : "الوكيل ما يتابعها";
-  return <p className={`${s.agentLine} ${a.attempts > 0 || a.switchedOn ? s.agentOn : ""}`}><Bot aria-hidden="true" />{text}</p>;
+  const summary = a.optedOut ? "طلب المالك إيقاف رسائل الوكيل"
+    : a.attempts > 0 ? "رسائل الوكيل " + number.format(a.attempts) + " · " + (a.replied ? "رد المالك" : "لم يصل رد") + (a.lastSentAt ? " · " + formatDate(a.lastSentAt) : "")
+    : a.holdUntil ? "متابعة الوكيل مؤجلة حتى " + formatDate(a.holdUntil, dateTime)
+    : a.switchedOn ? "متابعة الوكيل مفعّلة ولم يرسل بعد" : "متابعة الوكيل متوقفة";
+  return <p className={s.agentLine}><Bot aria-hidden="true" />{summary}</p>;
 }
 
 function ContactList({ contacts }: { contacts: TeamContact[] }) {
-  const [open, setOpen] = useState(false);
   if (!contacts.length) return null;
-  const shown = open ? contacts : contacts.slice(0, 2);
-  return <div className={s.history}>
-    <ul>{shown.map(item => <li key={item.id}>
-      <div><strong>{item.memberName}</strong><span>{contactChannelLabel(item.channel)} · {ago(item.createdAt)}</span></div>
-      <p className={s.result}>{contactResultLabel(item.result)}</p>
-      {item.note ? <p>{item.note}</p> : null}
-      {item.appointmentAt ? <p className={s.appointment}><CalendarClock aria-hidden="true" />موعد {at(item.appointmentAt)}</p> : null}
+  return <details className={s.history}>
+    <summary>سجل التواصل ({number.format(contacts.length)})<ChevronDown aria-hidden="true" /></summary>
+    <ul>{contacts.map(item => <li key={item.id}>
+      <div><strong>{item.memberName}</strong><span>{formatDate(item.createdAt, dateTime)}</span></div>
+      <p className={s.result}>{contactChannelLabel(item.channel)} · {contactResultLabel(item.result)}</p>
+      {item.note && <p>{item.note}</p>}
+      {item.appointmentAt && <p className={s.appointment}><CalendarClock aria-hidden="true" />{formatDate(item.appointmentAt, dateTime)}</p>}
     </li>)}</ul>
-    {contacts.length > 2 ? <button type="button" className={s.more} onClick={() => setOpen(value => !value)}><ChevronDown aria-hidden="true" data-open={open} />{open ? "إخفاء" : `كل التواصل السابق (${contacts.length})`}</button> : null}
-  </div>;
+  </details>;
 }
 
-function ContactForm({ brand, member, token, onSaved, onCancel }: { brand: TeamBrand; member: string; token: string; onSaved: (contact: TeamContact) => void; onCancel: () => void }) {
+function ContactDialog({ brand, token, onSaved, onCancel }: { brand: TeamBrand; token: string; onSaved: (contact: TeamContact) => void; onCancel: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   const [channel, setChannel] = useState<string>("call");
-  const [result, setResult] = useState<string>("");
+  const [result, setResult] = useState("");
   const [note, setNote] = useState("");
   const [appointment, setAppointment] = useState("");
-  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [pending, start] = useTransition();
+
+  useEffect(() => {
+    const el = dialog.current;
+    el?.showModal();
+    return () => el?.close();
+  }, []);
+
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!result) { setMessage("اختر نتيجة التواصل"); return; }
-    // The device's own clock decides the moment; it is stored as one exact instant
-    const when = appointment ? new Date(appointment) : null;
-    if (when && Number.isNaN(when.getTime())) { setMessage("راجع تاريخ الموعد ووقته"); return; }
+    if (pending) return;
+    if (!result) { setError("اختر نتيجة التواصل"); return; }
+    const instant = appointment ? new Date(appointment + ":00+03:00") : null;
+    if (instant && (!Number.isFinite(instant.getTime()) || instant.getTime() <= Date.now())) { setError("اختر موعدًا قادمًا بتوقيت الرياض"); return; }
+    setError("");
     start(async () => {
-      const saved = await recordTeamContactAction(token, { cafeId: brand.id, memberName: member, channel, result, note, appointmentAt: when ? when.toISOString() : null });
-      if (saved.ok) onSaved(saved.contact); else setMessage(saved.message);
+      try {
+        const saved = await recordTeamContactAction(token, { cafeId: brand.id, channel, result, note, appointmentAt: instant?.toISOString() ?? null });
+        if (saved.ok) onSaved(saved.contact);
+        else setError(saved.message);
+      } catch { setError("تعذر حفظ التواصل تحقق من اتصالك"); }
     });
   }
-  return <form className={s.form} onSubmit={submit} aria-busy={pending}>
-    <fieldset disabled={pending}>
-      <legend>طريقة التواصل</legend>
-      <div className={s.options}>{CONTACT_CHANNELS.map(([id, label]) => <label key={id} className={channel === id ? s.picked : ""}><input type="radio" name={`channel-${brand.id}`} checked={channel === id} onChange={() => setChannel(id)} />{label}</label>)}</div>
-    </fieldset>
-    <fieldset disabled={pending}>
-      <legend>النتيجة</legend>
-      <div className={s.options}>{CONTACT_RESULTS.map(([id, label]) => <label key={id} className={result === id ? s.picked : ""}><input type="radio" name={`result-${brand.id}`} checked={result === id} onChange={() => { setResult(id); setMessage(""); }} />{label}</label>)}</div>
-    </fieldset>
-    <label className={s.field}><span>ملاحظة لباقي الفريق</span><textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} placeholder="إيش قال صاحب العلامة وإيش يحتاج" disabled={pending} /></label>
-    <label className={s.field}><span>موعد قادم إن وجد</span><input type="datetime-local" value={appointment} onChange={event => setAppointment(event.target.value)} disabled={pending} /><small>يوصل الإدارة تذكير على الواتساب قبل الموعد بساعتين</small></label>
-    {message ? <p className={s.error} role="alert">{message}</p> : null}
-    <div className={s.formActions}><button type="submit" className={s.primary} disabled={pending}><Check aria-hidden="true" />{pending ? "جاري الحفظ" : "حفظ التواصل"}</button><button type="button" className={s.plain} onClick={onCancel} disabled={pending}>إلغاء</button></div>
-  </form>;
+
+  return <dialog ref={dialog} aria-labelledby={titleId} className={s.dialog} onCancel={event => { event.preventDefault(); if (!pending) onCancel(); }}>
+    <header className={s.dialogHead}><div><h2 id={titleId}>تسجيل تواصل</h2><p>{brand.name}</p></div><button className={s.iconButton} type="button" aria-label="إغلاق" onClick={onCancel} disabled={pending}><X aria-hidden="true" /></button></header>
+    <form className={s.form} onSubmit={submit} aria-busy={pending}>
+      <fieldset disabled={pending}><legend>طريقة التواصل</legend><div className={s.options}>{CONTACT_CHANNELS.map(([id, label]) => <label key={id} className={channel === id ? s.picked : undefined}>
+        <input type="radio" name="channel" checked={channel === id} onChange={() => setChannel(id)} />{label}</label>)}</div></fieldset>
+      <label className={s.field}><span>نتيجة التواصل</span><select value={result} onChange={event => setResult(event.target.value)} required disabled={pending}>
+        <option value="">اختر النتيجة</option>{CONTACT_RESULTS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+      </select></label>
+      <label className={s.field}><span>ملاحظة للفريق</span><textarea rows={3} maxLength={1000} value={note} onChange={event => setNote(event.target.value)} disabled={pending} /></label>
+      <label className={s.field}><span>الموعد القادم إن وجد</span><input dir="ltr" type="datetime-local" value={appointment} onChange={event => setAppointment(event.target.value)} disabled={pending} /><small>بتوقيت الرياض</small></label>
+      {error && <p className={s.error} role="alert">{error}</p>}
+      <div className={s.formActions}><button type="submit" className={s.primary} disabled={pending}><Check aria-hidden="true" />{pending ? "جارٍ الحفظ" : "حفظ التواصل"}</button><button type="button" className={s.plain} onClick={onCancel} disabled={pending}>إلغاء</button></div>
+    </form>
+  </dialog>;
 }
 
-function BrandCard({ brand, member, token, clock, onSaved }: { brand: TeamBrand; member: string; token: string; clock: number; onSaved: (contact: TeamContact) => void }) {
-  const [open, setOpen] = useState(false);
-  const [saved, setSaved] = useState(false);
+function BrandCard({ brand, clock, onNote }: { brand: TeamBrand; clock: number; onNote: () => void }) {
+  const phone = phoneDigits(brand.ownerPhone);
   const latest = brand.contacts[0];
-  const recent = latest && clock - Date.parse(latest.createdAt) < 48 * 3_600_000;
-  return <article className={s.card}>
-    <header>
-      <div><h2>{brand.name}</h2><p>{brand.category}{brand.country ? ` · ${brand.country}` : ""}{brand.ownerName ? ` · ${brand.ownerName}` : ""}</p></div>
-      <span className={`${s.state} ${brand.health === "idle" ? s.stateIdle : ""}`}>{brand.health === "idle" && brand.idleDays !== null ? `خاملة من ${brand.idleDays} يوم` : brand.label}</span>
-    </header>
-    {brand.reasons.length ? <ul className={s.reasons}>{brand.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul> : null}
-    {recent ? <p className={s.warning}>تواصل معها {latest.memberName} {ago(latest.createdAt)} والنتيجة: {contactResultLabel(latest.result)}</p> : null}
+  const recentContact = latest && clock - Date.parse(latest.createdAt) < 48 * 3_600_000;
+  const days = brand.trialDaysRemaining;
+  const expiring = days !== null && days > 0 && days <= 7 && (brand.cards ?? 0) > 0;
+  return <article className={s.card} data-expiring={expiring || undefined}>
+    <header><div><h2>{brand.name}</h2><p>{[brand.ownerName, brand.country].filter(Boolean).join(" · ")}</p></div><span className={s.state}>{brand.label}</span></header>
+    <div className={s.priority}><strong>أولوية {brand.priorityLabel}</strong>{brand.priorityReason && <p>{brand.priorityReason}</p>}</div>
+    <dl className={s.metrics}>
+      <div><dt>بطاقات الولاء</dt><dd>{brand.cards === null ? "غير متاح" : number.format(brand.cards)}</dd></div>
+      <div data-expiring={expiring || undefined}><dt>المتبقي من التجربة</dt><dd>{days === null ? "لا توجد تجربة حالية" : days === 0 ? "انتهت" : number.format(days) + " يوم"}</dd></div>
+    </dl>
+    <dl className={s.facts}>
+      <div><dt>نوع النشاط</dt><dd>{brand.category}</dd></div><div><dt>عمر الحساب</dt><dd>{brand.ageDays === null ? "غير متاح" : number.format(brand.ageDays) + " يوم"}</dd></div>
+      <div><dt>تاريخ الإنشاء</dt><dd>{formatDate(brand.createdAt)}</dd></div><div><dt>تاريخ التفعيل</dt><dd>{formatDate(brand.activatedAt)}</dd></div>
+      <div><dt>آخر نشاط</dt><dd>{formatDate(brand.lastActivityAt, dateTime)}</dd></div>
+    </dl>
+    {brand.reasons.length > 0 && <ul className={s.reasons}>{brand.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+    {recentContact && <p className={s.warning}>تواصل {latest.memberName} مع العلامة في {formatDate(latest.createdAt, dateTime)} · {contactResultLabel(latest.result)}</p>}
     <AgentLine brand={brand} />
     <ContactList contacts={brand.contacts} />
-    {saved && !open ? <p className={s.done} role="status"><Check aria-hidden="true" />تم حفظ تواصلك</p> : null}
     <div className={s.actions}>
-      {brand.ownerPhone ? <a className={s.call} href={`tel:+${brand.ownerPhone}`}><Phone aria-hidden="true" />اتصال</a> : null}
-      {brand.ownerPhone ? <a className={s.whatsapp} href={`https://wa.me/${brand.ownerPhone}`} target="_blank" rel="noopener noreferrer"><MessageCircle aria-hidden="true" />واتساب</a> : null}
-      {!open ? <button type="button" className={s.primary} onClick={() => { setOpen(true); setSaved(false); }}>سجّل تواصل</button> : null}
+      {phone && <><a className={s.call} href={"tel:+" + phone} aria-label={"اتصال بصاحب " + brand.name}><Phone aria-hidden="true" />اتصال</a>
+        <a className={s.whatsapp} href={"https://wa.me/" + phone} target="_blank" rel="noopener noreferrer" aria-label={"مراسلة " + brand.name + " على واتساب"}><MessageCircle aria-hidden="true" />واتساب</a></>}
+      <button type="button" className={s.primary} aria-haspopup="dialog" onClick={onNote}><NotebookPen aria-hidden="true" />تسجيل تواصل</button>
     </div>
-    {brand.ownerPhone ? <p className={s.number}><bdi dir="ltr">+{brand.ownerPhone}</bdi></p> : <p className={s.number}>ما فيه رقم مسجل لصاحب العلامة</p>}
-    {open ? <ContactForm brand={brand} member={member} token={token} onCancel={() => setOpen(false)} onSaved={contact => { onSaved(contact); setOpen(false); setSaved(true); }} /> : null}
+    <p className={s.number}>{phone ? <bdi dir="ltr">+{phone}</bdi> : "رقم المالك غير متاح"}</p>
   </article>;
 }
 
 export function TeamFollowUpPage({ token, initial }: { token: string; initial: TeamFollowUpData }) {
   const [data, setData] = useState(initial);
-  const member = useSyncExternalStore(subscribeMember, readMember, () => null);
-  const [typed, setTyped] = useState("");
-  const [view, setView] = useState<View>("idle");
+  const [view, setView] = useState<View>("priority");
   const [query, setQuery] = useState("");
-  const [notice, setNotice] = useState("");
+  const [visibleCount, setVisibleCount] = useState(20);
+  const [editing, setEditing] = useState<TeamBrand | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState("");
   const [refreshing, refresh] = useTransition();
-
-  function choose(name: string) {
-    const clean = name.replace(/\s+/g, " ").trim().slice(0, 60);
-    if (clean.length >= 2) rememberMember(clean);
-  }
-  function reload() {
+  const [loggingOut, logout] = useTransition();
+  const [blocked, setBlocked] = useState(false);
+  const refreshId = useRef(0);
+  const reload = useCallback(() => {
+    const id = ++refreshId.current;
+    setError("");
     refresh(async () => {
-      const fresh = await loadTeamFollowUpAction(token);
-      if (fresh) { setData(fresh); setNotice(""); } else setNotice("الرابط ما عاد يعمل اطلب الرابط الجديد من الإدارة");
+      try {
+        const fresh = await loadTeamFollowUpAction(token);
+        if (id !== refreshId.current) return;
+        if (fresh) {
+          setData(fresh);
+          setBlocked(false);
+          setEditing(current => current ? fresh.brands.find(brand => brand.id === current.id) ?? null : null);
+          setSaved("");
+        } else {
+          setBlocked(true);
+          setEditing(null);
+          setSaved("");
+          window.location.reload();
+        }
+      } catch {
+        if (id !== refreshId.current) return;
+        setBlocked(true);
+        setEditing(null);
+        setSaved("");
+        setError("تعذر التحقق من صلاحية القائمة تحقق من اتصالك");
+      }
+    });
+  }, [refresh, token]);
+  useEffect(() => {
+    const onFocus = () => { if (document.visibilityState === "visible") reload(); };
+    const onShow = (event: PageTransitionEvent) => { if (event.persisted) { setBlocked(true); reload(); } };
+    window.addEventListener("focus", onFocus);
+    window.addEventListener("pageshow", onShow);
+    return () => { window.removeEventListener("focus", onFocus); window.removeEventListener("pageshow", onShow); };
+  }, [reload]);
+  function exit() {
+    setError("");
+    logout(async () => {
+      try { await logoutTeamMemberAction(token); window.location.reload(); }
+      catch { setError("تعذر تسجيل الخروج حاول مجددًا"); }
     });
   }
   function added(contact: TeamContact) {
     setData(current => ({
       ...current,
-      brands: current.brands.map(brand => brand.id === contact.cafeId ? { ...brand, contacts: [contact, ...brand.contacts] } : brand),
-      appointments: contact.appointmentAt ? [...current.appointments, contact].sort((a, b) => Date.parse(a.appointmentAt!) - Date.parse(b.appointmentAt!)) : current.appointments,
+      brands: current.brands.map(brand => brand.id === contact.cafeId ? { ...brand, contacts: [contact, ...brand.contacts.filter(item => item.id !== contact.id)] } : brand),
+      appointments: contact.appointmentAt ? [...current.appointments.filter(item => item.id !== contact.id), contact].sort((a, b) => Date.parse(a.appointmentAt!) - Date.parse(b.appointmentAt!)) : current.appointments,
     }));
+    setEditing(null);
+    setSaved("تم حفظ التواصل مع " + contact.brandName);
   }
+  const lists = useMemo(() => ({
+    priority: data.brands,
+    contacted: data.brands.filter(brand => brand.contacts.length > 0),
+    agent: data.brands.filter(brand => brand.agent.attempts > 0 || brand.agent.switchedOn),
+  }), [data.brands]);
+  const tabs: [View, string, number][] = [["priority", "أولوية التواصل", lists.priority.length], ["contacted", "تواصلنا معها", lists.contacted.length], ["agent", "يتابعها الوكيل", lists.agent.length], ["appointments", "المواعيد", data.appointments.length]];
+  const needle = normalizeInputDigits(query).trim().toLowerCase();
+  const matches = (value: string) => normalizeInputDigits(value).toLowerCase().includes(needle);
+  const list = view === "appointments" ? [] : lists[view].filter(brand => matches(brand.name) || matches(brand.ownerName) || matches(brand.ownerPhone));
+  const appointments = view === "appointments" ? data.appointments.filter(item => matches(item.brandName) || matches(item.memberName)) : [];
+  const noResults = needle ? "لا توجد نتائج مطابقة للبحث" : view === "appointments" ? "لا توجد مواعيد قادمة" : "لا توجد علامات في هذه القائمة";
 
-  const counts = useMemo(() => ({
-    idle: data.brands.filter(brand => brand.health === "idle" && !brand.contacts.length).length,
-    contacted: data.brands.filter(brand => brand.contacts.length).length,
-    agent: data.brands.filter(brand => brand.agent.attempts > 0 || brand.agent.switchedOn).length,
-    appointments: data.appointments.length,
-  }), [data]);
-  const list = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    return data.brands.filter(brand => (view === "idle" ? brand.health === "idle" && !brand.contacts.length : view === "contacted" ? brand.contacts.length > 0 : brand.agent.attempts > 0 || brand.agent.switchedOn)
-      && (!needle || brand.name.toLowerCase().includes(needle) || brand.ownerName.toLowerCase().includes(needle) || brand.ownerPhone.includes(needle)));
-  }, [data, view, query]);
-
-  if (member === null) return <main className={s.page} dir="rtl" aria-busy="true" />;
-  if (!member) return <main className={s.page} dir="rtl">
-    <section className={s.welcome}>
-      <span className={s.brandMark}>برندة</span>
-      <h1>متابعة العلامات</h1>
-      <p>اختر اسمك عشان يظهر لباقي الفريق مين تواصل مع كل علامة</p>
-      {data.members.length ? <div className={s.names}>{data.members.map(name => <button type="button" key={name} onClick={() => choose(name)}><UserRound aria-hidden="true" />{name}</button>)}</div> : null}
-      <form onSubmit={event => { event.preventDefault(); choose(typed); }}>
-        <label className={s.field}><span>{data.members.length ? "اسمك مو في القائمة؟ اكتبه" : "اكتب اسمك"}</span><input value={typed} onChange={event => setTyped(event.target.value)} maxLength={60} autoComplete="name" /></label>
-        <button type="submit" className={s.primary} disabled={typed.trim().length < 2}>دخول</button>
-      </form>
-    </section>
-  </main>;
-
-  const tabs: [View, string, number][] = [["idle", "تنتظر تواصل", counts.idle], ["contacted", "تواصلنا معها", counts.contacted], ["agent", "يتابعها الوكيل", counts.agent], ["appointments", "المواعيد", counts.appointments]];
-  return <main className={s.page} dir="rtl">
-    <header className={s.top}>
-      <div><span className={s.brandMark}>برندة</span><h1>متابعة العلامات</h1></div>
-      <div className={s.me}><button type="button" className={s.plain} onClick={() => { rememberMember(""); setTyped(""); }}><UserRound aria-hidden="true" />{member}</button><button type="button" className={s.plain} onClick={reload} disabled={refreshing} aria-label="تحديث القائمة"><RefreshCw aria-hidden="true" data-spin={refreshing} /></button></div>
+  if (blocked) return <main className={s.page} dir="rtl" lang="ar"><section className={s.welcome}>
+    <h1>متابعة العلامات</h1>
+    <p role={error ? "alert" : "status"}>{error || "جارٍ التحقق من صلاحية القائمة"}</p>
+    <button type="button" className={s.primary} onClick={reload} disabled={refreshing}>إعادة التحقق</button>
+  </section></main>;
+  return <main className={s.page} dir="rtl" lang="ar">
+    <header className={s.top}><div><span className={s.brandMark}>برندة</span><h1>متابعة العلامات</h1></div>
+      <div className={s.me}><span><UserRound aria-hidden="true" />{data.memberName}</span><button type="button" className={s.plain} onClick={exit} disabled={loggingOut}>{loggingOut ? "جارٍ الخروج" : "خروج"}<LogOut aria-hidden="true" /></button></div>
     </header>
-    {notice ? <p className={s.error} role="alert">{notice}</p> : null}
-    <nav className={s.tabs} aria-label="أقسام المتابعة">{tabs.map(([id, label, count]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => setView(id)}>{label}<b>{count}</b></button>)}</nav>
-
-    {view === "appointments" ? <section className={s.list}>
-      {data.appointments.length ? data.appointments.map(item => <article className={s.card} key={item.id}>
-        <header><div><h2>{item.brandName}</h2><p>{item.memberName} · {contactResultLabel(item.result)}</p></div><span className={s.state}><CalendarClock aria-hidden="true" />{at(item.appointmentAt)}</span></header>
-        {item.note ? <p className={s.noteText}>{item.note}</p> : null}
-      </article>) : <p className={s.empty}>ما فيه مواعيد قادمة</p>}
-    </section> : <>
-      <label className={s.search}><Search aria-hidden="true" /><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث باسم العلامة أو صاحبها أو الجوال" aria-label="بحث" /></label>
-      <section className={s.list}>
-        {list.map(brand => <BrandCard key={brand.id} brand={brand} member={member} token={token} clock={Date.parse(data.generatedAt)} onSaved={added} />)}
-        {!list.length ? <p className={s.empty}>{view === "idle" ? "ما فيه علامات خاملة تنتظر تواصل" : view === "contacted" ? "ما سجل أحد تواصلاً للحين" : "الوكيل ما يتابع أي علامة للحين"}</p> : null}
-      </section>
-    </>}
+    {error && <p className={s.error} role="alert">{error}</p>}
+    <nav className={s.tabs} aria-label="أقسام المتابعة">{tabs.map(([id, label, count]) => <button type="button" key={id} aria-pressed={view === id} onClick={() => { setView(id); setQuery(""); setVisibleCount(20); setSaved(""); }}>{label}<b>{number.format(count)}</b></button>)}</nav>
+    <div className={s.tools}>
+      <label className={s.search}><Search aria-hidden="true" /><input type="search" value={query} onChange={event => { setQuery(event.target.value); setVisibleCount(20); }} placeholder={view === "appointments" ? "ابحث باسم العلامة أو عضو الفريق" : "ابحث باسم العلامة أو المالك أو الجوال"} aria-label="بحث" /></label>
+      <button type="button" className={s.iconButton} onClick={reload} disabled={refreshing || editing !== null} aria-label="تحديث القائمة"><RefreshCw aria-hidden="true" data-spin={refreshing} /></button>
+    </div>
+    {saved && <p role="status" className={s.done}><Check aria-hidden="true" />{saved}</p>}
+    <section className={s.list} aria-label={tabs.find(([id]) => id === view)?.[1]} aria-busy={refreshing}>
+      {view === "appointments" ? appointments.map(item => <article className={s.card} key={item.id}>
+        <header><div><h2>{item.brandName}</h2><p>{item.memberName} · {contactResultLabel(item.result)}</p></div></header>
+        <p className={s.appointment}><CalendarClock aria-hidden="true" />{formatDate(item.appointmentAt, dateTime)} بتوقيت الرياض</p>
+        {item.note && <p className={s.noteText}>{item.note}</p>}
+      </article>) : list.slice(0, visibleCount).map(brand => <BrandCard key={brand.id} brand={brand} clock={Date.parse(data.generatedAt)} onNote={() => { setEditing(brand); setSaved(""); }} />)}
+      {!list.length && !appointments.length && <p className={s.empty}>{noResults}</p>}
+    </section>
+    {list.length > visibleCount && <button type="button" className={s.plain} onClick={() => setVisibleCount(count => count + 20)}>عرض المزيد من العلامات</button>}
+    {editing && <ContactDialog brand={editing} token={token} onCancel={() => setEditing(null)} onSaved={added} />}
   </main>;
 }

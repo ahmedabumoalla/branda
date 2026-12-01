@@ -5,8 +5,8 @@ import { z } from "zod";
 import { requirePlatformAdmin } from "@/lib/data/cafes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { approveDraft, rejectDraft } from "@/lib/whatsapp/agent/drafts";
-import { randomBytes } from "node:crypto";
-import { hashTeamToken } from "@/lib/data/team-follow-up";
+import { teamLinkUrl } from "@/lib/data/agent-report";
+import { replaceTeamHiddenBrands, replaceTeamMembers, rotateTeamLink, type TeamLoginMember } from "@/lib/team/access-server";
 
 const editsSchema = z.object({
   brandName: z.string().trim().min(2).max(120),
@@ -79,31 +79,48 @@ export async function saveAgentCreditAction(input: { amountUsd: number | null; f
   return error ? { ok: false as const, message: SAVE_FAILED } : { ok: true as const, message: parsed.data.amountUsd === null ? "حذفت الرصيد المسجل" : "حفظت الرصيد" };
 }
 
-/** A new link replaces the one before it at once. Only its hash is kept, so the link is shown this one time. */
-export async function createTeamLinkAction() {
-  await requirePlatformAdmin();
-  const token = randomBytes(32).toString("base64url");
-  const { error } = await createAdminClient().from("whatsapp_agent_settings")
-    .update({ team_link_hash: hashTeamToken(token), team_link_created_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", true);
-  revalidatePath("/admin/brand-monitoring");
-  if (error) return { ok: false as const, message: SAVE_FAILED, url: "" };
-  const origin = (process.env.NEXT_PUBLIC_APP_URL || "https://barndaksa.com").replace(/\/$/, "");
-  return { ok: true as const, message: "رابط جديد جاهز انسخه الآن لأنه ما يظهر مرة ثانية", url: `${origin}/team/follow-up/${token}` };
+const monitorPath = "/admin/brand-monitoring";
+const rosterSchema = z.array(z.object({
+  name: z.string().trim().min(2).max(60),
+  phone: z.string().trim().max(32),
+})).max(40);
+const brandsSchema = z.array(z.uuid());
+
+function teamSaveFailure() {
+  return { ok: false as const, message: "تعذر الحفظ راجع البيانات وحدّث الصفحة إذا عدّل مسؤول آخر الإعدادات" };
 }
 
-export async function closeTeamLinkAction() {
+export async function createTeamLinkAction(expectedCreatedAt: string | null) {
   await requirePlatformAdmin();
-  const { error } = await createAdminClient().from("whatsapp_agent_settings").update({ team_link_hash: null, team_link_created_at: null, updated_at: new Date().toISOString() }).eq("id", true);
-  revalidatePath("/admin/brand-monitoring");
-  return error ? { ok: false as const, message: SAVE_FAILED } : { ok: true as const, message: "أغلقت الرابط وما عاد يفتح لأحد" };
+  if (!z.iso.datetime({ offset: true }).nullable().safeParse(expectedCreatedAt).success) return teamSaveFailure();
+  try {
+    const link = await rotateTeamLink(expectedCreatedAt);
+    revalidatePath(monitorPath);
+    return { ok: true as const, url: teamLinkUrl(link.linkPath), createdAt: link.linkCreatedAt,
+      message: expectedCreatedAt ? "تم استبدال الرابط" : "رابط الفريق جاهز" };
+  } catch { return teamSaveFailure(); }
 }
 
-export async function saveTeamMembersAction(names: string[]) {
+export async function saveTeamMembersAction(members: TeamLoginMember[], expectedMembers: TeamLoginMember[]) {
   await requirePlatformAdmin();
-  const parsed = z.array(z.string().trim().min(2).max(60)).max(40).safeParse(names);
-  if (!parsed.success) return { ok: false as const, message: "اكتب أسماء من حرفين إلى ستين حرفاً" };
-  const members = [...new Set(parsed.data.map(name => name.replace(/\s+/g, " ")))];
-  const { error } = await createAdminClient().from("whatsapp_agent_settings").update({ team_members: members, updated_at: new Date().toISOString() }).eq("id", true);
-  revalidatePath("/admin/brand-monitoring");
-  return error ? { ok: false as const, message: SAVE_FAILED } : { ok: true as const, message: "حفظت أسماء الفريق" };
+  const next = rosterSchema.safeParse(members);
+  const original = rosterSchema.safeParse(expectedMembers);
+  if (!next.success || !original.success) return { ok: false as const, message: "راجع اسم كل عضو ورقم جواله" };
+  try {
+    await replaceTeamMembers(next.data, original.data);
+    revalidatePath(monitorPath);
+    return { ok: true as const, message: "حُفظ أعضاء الفريق" };
+  } catch { return teamSaveFailure(); }
+}
+
+export async function saveTeamHiddenBrandsAction(ids: string[], expectedIds: string[]) {
+  await requirePlatformAdmin();
+  const next = brandsSchema.safeParse(ids);
+  const original = brandsSchema.safeParse(expectedIds);
+  if (!next.success || !original.success) return { ok: false as const, message: "تعذر تحديد العلامات" };
+  try {
+    await replaceTeamHiddenBrands(next.data, original.data);
+    revalidatePath(monitorPath);
+    return { ok: true as const, message: "حُفظت العلامات المخفية عن الفريق" };
+  } catch { return teamSaveFailure(); }
 }
