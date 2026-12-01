@@ -26,7 +26,7 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
     if (ambiguous === 'timeout') throw Error('primary-secret URL');
     if (ambiguous === 'json') return new Response('bad json');
     if (ambiguous === 'ack') return Response.json({});
-    return backup || status === 200 ? Response.json({ idMessage: 'ack' }) : new Response('', { status });
+    return status === 200 ? Response.json({ idMessage: 'ack' }) : new Response('', { status });
   });
   let error;
   try { await api[method]({ phoneNormalized: '966500000001', phone: '966500000001', code: '123456', brandName: 'Example', password: 'fixture-only', startsTrial: false }); } catch (e) { error = e; }
@@ -34,7 +34,7 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
 }
 (async () => {
   let checks = 0;
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp', 'sendGreenApiOwnerWelcome']) {
+  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOwnerWelcome']) {
     const env = { ...base }; delete env.GREEN_API_ACCESS_SENDER;
     const x = await scenario({ method, env });
     assert.equal(x.error, undefined); assert.equal(x.sends.length, 1);
@@ -44,16 +44,16 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
     const down = await scenario({ method, env: { ...env, GREEN_API_ACCESS_SENDER: 'backup' }, backupState: 'notAuthorized' });
     assert.equal(down.error, undefined); assert.equal(down.sends.length, 1); assert.match(down.sends[0].url,/waInstance111/); checks++;
   }
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp', 'sendGreenApiOwnerWelcome']) {
+  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOwnerWelcome']) {
     const normal = await scenario({ method });
     assert.equal(normal.error, undefined); assert.equal(normal.sends.length, 1); assert.match(normal.sends[0].url, /waInstance111/); checks++;
     for (const state of ['notAuthorized', 'blocked', 'sleepMode', 'starting', 'yellowCard', 'suspended', 'timeout']) {
       const x = await scenario({ method, state });
-      assert.equal(x.error, undefined); assert.equal(x.sends.length, 1); assert.match(x.sends[0].url, /waInstance222/); checks++;
+      assert.ok(x.error); assert.equal(x.sends.length, 0); assert.ok(x.calls.every(call => !call.url.includes('waInstance222'))); checks++;
     }
   }
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp', 'sendGreenApiOwnerWelcome']) for (const status of [401, 403, 429, 466]) {
-    const x = await scenario({ method, status }); assert.equal(x.error, undefined); assert.equal(x.sends.length, 4);
+  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOwnerWelcome']) for (const status of [401, 403, 429, 466]) {
+    const x = await scenario({ method, status }); assert.ok(x.error); assert.equal(x.sends.length, 3); assert.ok(x.calls.every(call => call.url.includes('waInstance111')));
     assert.equal(new Set(x.sends.map(s=>s.body)).size,1,'same code and recipient'); checks++;
   }
   for (const status of [400, 408, 500, 502, 504]) {
@@ -70,9 +70,45 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
     const x = await scenario({ method: 'sendGreenApiOwnerWelcome', ...options });
     assert.ok(x.error); assert.equal(x.sends.length, 1, 'owner credentials must never be sent twice after submission'); checks++;
   }
-  const ownerBackup = await scenario({ method: 'sendGreenApiOwnerWelcome', state: 'notAuthorized' });
-  const ownerBody = JSON.parse(ownerBackup.sends[0].body);
-  assert.equal(ownerBody.chatId, '966500000001@c.us'); assert.ok(ownerBody.caption.includes('fixture-only')); checks++;
+  const cashier = 'sendGreenApiCashierOtp';
+  for (const state of ['authorized', 'blocked']) {
+    const result = await scenario({method: cashier, state});
+    assert.ifError(result.error);
+    assert.equal(result.sends.length, 1);
+    assert.ok(result.calls.every(call => call.url.includes('waInstance222')));
+    const body = JSON.parse(result.sends[0].body);
+    assert.equal(body.chatId, '966500000001@c.us');
+    assert.match(body.message, /123456/);
+    checks++;
+  }
+  for (const backupState of ['notAuthorized', 'blocked', 'yellowCard']) {
+    const result = await scenario({method: cashier, backupState});
+    assert.ok(result.error);
+    assert.equal(result.sends.length, 0);
+    assert.ok(result.calls.every(call => call.url.includes('waInstance222')));
+    checks++;
+  }
+  for (const options of [{status: 429}, {status: 500}, {status: 408}, {ambiguous: 'json'}, {ambiguous: 'timeout'}, {ambiguous: 'ack'}]) {
+    const result = await scenario({method: cashier, ...options});
+    assert.ok(result.error);
+    assert.equal(result.sends.length, 1);
+    assert.ok(result.calls.every(call => call.url.includes('waInstance222')));
+    checks++;
+  }
+  for (const overrides of [{GREEN_API_OTP_BACKUP_ID_INSTANCE: ''}, {GREEN_API_OTP_BACKUP_ID_INSTANCE: '111'}, {GREEN_API_OTP_BACKUP_API_URL: 'https://evil.example'}]) {
+    const result = await scenario({method: cashier, env: {...base, ...overrides}});
+    assert.ok(result.error);
+    assert.equal(result.calls.length, 0);
+    checks++;
+  }
+  const standbyOnly = await scenario({
+    method: cashier,
+    env: { ...base, GREEN_API_ID_INSTANCE: '', GREEN_API_API_TOKEN_INSTANCE: '', GREEN_API_API_URL: '' },
+  });
+  assert.ifError(standbyOnly.error);
+  assert.equal(standbyOnly.sends.length, 1);
+  assert.ok(standbyOnly.calls.every(call => call.url.includes('waInstance222')));
+  checks++;
   const legacy = await scenario({ env: Object.fromEntries(Object.entries(base).filter(([k]) => !k.includes('BACKUP'))) });
   assert.equal(legacy.error, undefined); assert.equal(legacy.calls.length, 2); checks++;
   for (const value of ['http://7700.api.greenapi.com', 'https://evil.example', 'https://api.greenapi.com/steal']) {
@@ -81,6 +117,10 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
   }
   const invalid = load('lib/whatsapp/green-api.ts', base, () => { throw Error('must not request'); });
   await assert.rejects(() => invalid.sendGreenApiSupabaseOtp({ phoneNormalized: 'bad', code: '123456' }), /OTP_INPUT_INVALID/); checks++;
+  for (const input of [{ phoneNormalized: 'bad', code: '123456' }, { phoneNormalized: '966500000001', code: 'not-a-code' }]) {
+    await assert.rejects(() => invalid.sendGreenApiCashierOtp(input), /OTP_INPUT_INVALID/);
+    checks++;
+  }
   const urls = [];
   const operational = load('lib/whatsapp/green-api.ts', base, async url => { urls.push(url); return Response.json(url.includes('getStateInstance') ? { stateInstance: 'authorized' } : { idMessage: 'ok' }); });
   await operational.sendGreenApiPagerMessage({ phone: '966500000001', message: 'test' });
@@ -90,7 +130,7 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
   assert.match(marketing, /value.idInstance === process.env.GREEN_API_OTP_BACKUP_ID_INSTANCE/);
   assert.ok(!fs.readFileSync('lib/whatsapp/green-api-platform-campaigns.ts', 'utf8').includes('OTP_BACKUP')); checks++;
   const incidentEnv = { ...base, GREEN_API_TEMPORARY_BACKUP_ONLY: 'true' };
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp', 'sendGreenApiPagerMessage']) {
+  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiPagerMessage']) {
     const x = await scenario({ method, env: incidentEnv });
     assert.equal(x.error, undefined); assert.equal(x.sends.length, 1);
     assert.ok(x.calls.every(c => c.url.includes('waInstance111'))); checks++;

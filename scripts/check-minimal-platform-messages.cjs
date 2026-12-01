@@ -45,12 +45,13 @@ const read = file => fs.readFileSync(file, 'utf8');
     assert.equal(messages.length, 6);
     checks++;
   }
-  // Self-signup now ends with a receipt. The activation transaction schedules owner tutorials.
+  // Public brand registration is a manual WhatsApp handoff.
   {
     const source = read('lib/auth/owner-onboarding.ts');
     assert.doesNotMatch(source, /sendGreenApiOwnerSignupWelcome|sendGreenApiOwnerCompanionGuide|queueOwnerCompanionGuides/);
     assert.doesNotMatch(source, /signInWithPassword|redirectTo: .*dashboard/);
-    assert.match(source, /deliverSignupTeamNotice\(proof\.id\)/);
+    assert.doesNotMatch(source, /deliverSignupTeamNotice|sendGreenApiOtp|createUser/);
+    assert.match(source, /manualOwnerRegistration/);
     checks++;
   }
   // The tutorials page: three videos that exist on disk, shown on the guide page, with a way out for accounts without loyalty

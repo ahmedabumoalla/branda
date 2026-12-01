@@ -10,6 +10,7 @@ const base = {
   GREEN_API_OTP_BACKUP_API_URL: 'https://7700.api.greenapi.com', GREEN_API_OTP_BACKUP_ID_INSTANCE: '222', GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE: 'backup-secret',
   GREEN_API_OTP_BACKUP_MEDIA_URL: 'https://7700.media.greenapi.com',
 };
+const standby = { apiUrl: base.GREEN_API_OTP_BACKUP_API_URL, idInstance: '222', apiTokenInstance: base.GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE };
 const paused = { ...base, BRANDA_ACCESS_MESSAGES_ONLY: 'true' };
 
 function load(file, env, fetcher, stubs = {}) {
@@ -133,7 +134,7 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     const x = api(paused);
     // A Palestinian mobile is first asked which WhatsApp form holds its account. That question is not a message
     const sends = () => x.posts().filter(post => !post.url.includes('/checkWhatsapp/'));
-    await x.module.sendGreenApiOtp({ phoneNormalized: recipient, code: '123456', brandName: 'Example' });
+    await x.module.sendGreenApiCashierOtp({ phoneNormalized: recipient, code: '123456', brandName: 'Example' });
     assert.equal(sends().length, 1);
     assert.equal(x.posts().length, /^970/.test(recipient) ? 2 : 1, 'only a Palestinian mobile is asked for its WhatsApp form');
     assert.equal(sends()[0].body.chatId, recipient+'@c.us'); checks++;
@@ -149,35 +150,40 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     const palestinian = '970591234567';
     const sentTo = async whatsapp => {
       const x = api(paused, { whatsapp });
-      await x.module.sendGreenApiOtp({ phoneNormalized: palestinian, code: '123456', brandName: 'Example' });
+      await x.module.sendGreenApiCashierOtp({ phoneNormalized: palestinian, code: '123456', brandName: 'Example' });
       return x.posts().at(-1).body.chatId;
     };
     assert.equal(await sentTo(digits => digits.startsWith('972')), '972591234567@c.us'); checks++;
     assert.equal(await sentTo(() => true), palestinian+'@c.us'); checks++;
     assert.equal(await sentTo(() => false), palestinian+'@c.us'); checks++;
     const saudi = api(paused, { whatsapp: () => { throw new Error('only a Palestinian mobile is asked'); } });
-    await saudi.module.sendGreenApiOtp({ phoneNormalized: phone, code: '123456', brandName: 'Example' });
+    await saudi.module.sendGreenApiCashierOtp({ phoneNormalized: phone, code: '123456', brandName: 'Example' });
     assert.equal(saudi.posts().length, 1); checks++;
   }
 
-  // Verification codes still go out, from the primary and from the standby when the primary is restricted
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp']) {
+  const code = { phoneNormalized: phone, code: '123456', brandName: 'Example' };
+  for (const primary of ['authorized','blocked']) {
+    const cashier = api(paused, { primary });
+    await cashier.module.sendGreenApiCashierOtp(code);
+    assert.equal(cashier.posts().length, 1);
+    assert.ok(cashier.calls.every(call => call.url.includes('waInstance222')));
+    checks++;
+  }
+  {
     const x = api(paused);
-    await x.module[method]({ phoneNormalized: phone, code: '123456', brandName: 'Example' });
+    await x.module.sendGreenApiSupabaseOtp(code);
     assert.equal(x.posts().length, 1); assert.ok(x.posts()[0].url.includes('waInstance111')); checks++;
     const y = api(paused, { primary: 'blocked' });
-    await y.module[method]({ phoneNormalized: phone, code: '123456', brandName: 'Example' });
-    assert.equal(y.posts().length, 1); assert.ok(y.posts()[0].url.includes('waInstance222'), 'standby carries the code'); checks++;
+    await assert.rejects(() => y.module.sendGreenApiSupabaseOtp(code));
+    assert.equal(y.posts().length, 0); assert.ok(y.calls.every(call => !call.url.includes('waInstance222'))); checks++;
   }
-
-  // The login message an administrator sends to a brand owner still goes out, also through the standby
   {
     const x = api(paused);
     await x.module.sendGreenApiOwnerWelcome(trial);
     assert.equal(x.posts().length, 1); assert.ok(x.posts()[0].url.includes('/sendMessage/')); assert.equal(x.posts()[0].body.urlFile, undefined); checks++;
     const y = api(paused, { primary: 'blocked' });
-    await y.module.sendGreenApiOwnerWelcome(trial);
-    assert.equal(y.posts().length, 1); assert.ok(y.posts()[0].url.includes('waInstance222')); checks++;
+    await assert.rejects(() => y.module.sendGreenApiOwnerWelcome(trial));
+    assert.equal(y.posts().length, 0); assert.ok(y.calls.every(call => !call.url.includes('waInstance222'))); checks++;
   }
   // The owner tutorials only use the primary sender, and since 2026-12-01 they are one message: the link leaves with
   // the first of an owner's three jobs, and the cashier and customer jobs send nothing at all
@@ -236,9 +242,11 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   // Customer messages through an explicit sender: Branda's two numbers refuse, a brand-owned sender still sends
   {
     const x = api(paused);
-    const { primary, backup } = x.module.getGreenApiCustomerPlatformSenders();
+    const { primary } = x.module.getGreenApiCustomerPlatformSenders();
+    const backup = standby;
     assert.equal(x.module.isGreenApiPlatformSender(primary), true); assert.equal(x.module.isGreenApiPlatformSender(backup), true);
-    for (const sender of [primary, backup]) await assert.rejects(() => x.module.sendGreenApiCustomerMessage(sender, { phone, message: 'invoice' }), /MESSAGING_TEMPORARILY_PAUSED/);
+    for (const sender of [primary, backup]) await assert.rejects(() => x.module.sendGreenApiCustomerMessage(sender, { phone, message: 'invoice' }));
+    await assert.rejects(() => x.module.sendGreenApiCustomerMessage(backup, {phone, message: 'generic code'}, 10000, 'otp'));
     assert.equal(x.calls.length, 0); checks++;
     assert.equal((await x.module.sendGreenApiCustomerMessage(primary, { phone, message: 'code 123456' }, 10_000, 'otp')).status, 'queued');
     assert.equal(x.posts().length, 1); checks++;
@@ -253,7 +261,7 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     const x = api(paused);
     const green = x.module;
     const documents = load('lib/whatsapp/company-document.ts', paused, async () => { throw Error('Unexpected network'); }, {
-      './green-api': green, './customer-routing': { selectBrandCustomerSender: async () => green.getGreenApiCustomerPlatformSenders().backup },
+      './green-api': green, './customer-routing': { selectBrandCustomerSender: async () => standby },
       './brand-connection-types': { supportsPrivateWhatsApp: id => id === 'private-brand' },
     });
     assert.equal(await documents.selectCompanyDocumentSender('ordinary-brand'), null);

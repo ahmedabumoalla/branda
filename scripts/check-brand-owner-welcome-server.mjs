@@ -60,7 +60,7 @@ try {
   }
   for(const [result,expected] of [[{ok:false,status:400},'REJECTED'],[{ok:false,status:503},'UNCERTAIN'],[{ok:true,json:async()=>({})},'UNCERTAIN'],[new Error('network'),'UNCERTAIN']]){outcomes=[result];const count=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input),new RegExp('OWNER_WELCOME_'+expected));assert.equal(posts.length,count+1);checks++;}
   Object.assign(process.env,{GREEN_API_OTP_BACKUP_API_URL:'https://api.green-api.com',GREEN_API_OTP_BACKUP_ID_INSTANCE:'987654',GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE:'fixture-backup'});
-  outcomes=[{ok:false,status:401},{ok:false,status:401},{ok:false,status:401}];const before=posts.length;await api.sendGreenApiOwnerWelcome(input);assert.equal(posts.length,before+4);assert(posts.at(-1).url.includes('/waInstance987654/'));assert.deepEqual(posts.at(-1).payload,posts.at(-2).payload);checks++;
+  outcomes=[{ok:false,status:401},{ok:false,status:401},{ok:false,status:401}];const before=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input), /OWNER_WELCOME_REJECTED/);assert.equal(posts.length,before+3);assert(posts.slice(before).every(p=>p.url.includes('/waInstance123456/')));checks++;
   outcomes=[new Error('unknown')];const single=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input),/UNCERTAIN/);assert.equal(posts.length,single+1);checks++;
   // User's word of 2026-12-01: the three tutorials are one text message with one link to the tutorials page. It leaves
   // with the first of an owner's three jobs; the cashier and customer jobs send nothing.

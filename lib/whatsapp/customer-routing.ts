@@ -33,16 +33,15 @@ export async function selectBrandCustomerSender(cafeId: string): Promise<GreenAp
   if (cafeId === MERAM_CAFE_ID) return selectVerifiedBrandWhatsAppSender(cafeId);
   if (cafeId === LOCO_CAFE_ID) return selectLocoCustomerSender(cafeId);
   if (!supportsPrivateWhatsApp(cafeId)) return null;
-  const { primary, backup } = getGreenApiCustomerPlatformSenders();
+  const { primary } = getGreenApiCustomerPlatformSenders();
   const linked = isGreenApiBackupOnly() ? null : await selectBrandLoyaltySender(cafeId);
   if (linked) return linked;
   if (primary && await isGreenApiCustomerSenderReady(primary)) return primary;
-  if (backup && await isGreenApiCustomerSenderReady(backup)) return backup;
   return null;
 }
 
 /** Customer verification codes of a brand with a private connection: the brand's own number, then Branda's
- * notifications number, then the primary and first standby as before. Documents keep selectBrandCustomerSender */
+ * notifications number, then the primary. Documents keep selectBrandCustomerSender */
 export async function selectBrandOtpSender(cafeId: string): Promise<GreenApiCustomerSender | null> {
   if (cafeId === MERAM_CAFE_ID) {
     const sender = await selectVerifiedBrandWhatsAppSender(cafeId);
@@ -75,8 +74,7 @@ export async function selectLocoCustomerSender(cafeId: string): Promise<GreenApi
   if (cafeId !== LOCO_CAFE_ID) return null;
   const linked = isGreenApiBackupOnly() ? null : await selectLocoLoyaltySender(cafeId);
   if (linked) return linked;
-  const { primary, backup } = getGreenApiCustomerPlatformSenders();
+  const { primary } = getGreenApiCustomerPlatformSenders();
   if (primary && await isGreenApiCustomerSenderReady(primary)) return primary;
-  if (backup && await isGreenApiCustomerSenderReady(backup)) return backup;
   return null;
 }

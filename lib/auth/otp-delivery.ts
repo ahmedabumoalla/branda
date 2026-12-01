@@ -5,7 +5,7 @@ import { createCipheriv, createDecipheriv, hkdfSync, randomBytes } from "node:cr
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getSupabaseServiceRoleKey } from "@/lib/barndaksa/env";
-import { greenApiProviderInstanceKey, sendGreenApiCustomerMessage, sendGreenApiSupabaseOtp } from "@/lib/whatsapp/green-api";
+import { greenApiProviderInstanceKey, sendGreenApiCashierOtp, sendGreenApiCustomerMessage, sendGreenApiSupabaseOtp } from "@/lib/whatsapp/green-api";
 import { isBrandCustomerOtp, selectBrandOtpSender } from "@/lib/whatsapp/customer-routing";
 
 const payloadSchema = z.object({
@@ -77,6 +77,10 @@ export async function deliverQueuedOtp(id?: string) {
         message: `رمز التحقق في ${job.cafe_id === MERAM_CAFE_ID ? "ميرام" : "برندة"}: ${payload.code}\nصالح لمدة 5 دقائق\nلا تشارك الرمز مع أي شخص\nإذا لم تطلبه فتجاهل الرسالة`,
       }, 25_000, "otp");
       status = outcome.status === "queued" ? "sent" : outcome.status === "rejected" ? "failed" : "unknown";
+    } else if (job.purpose === "finance_cashier_login" && job.cafe_id) {
+      status = "unknown";
+      await sendGreenApiCashierOtp({ phoneNormalized: payload.phoneNormalized, code: payload.code });
+      status = "sent";
     } else {
       status = "unknown";
       await sendGreenApiSupabaseOtp({ phoneNormalized: payload.phoneNormalized, code: payload.code }, { timeoutMs: 25_000 });

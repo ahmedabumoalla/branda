@@ -14,6 +14,7 @@ const id = '16b4c203-44a2-4a18-98c5-c63403800a01', lease = '16b4c203-44a2-4a18-9
 let key = 'isolated-service-test-key', jobs = [], calls = [], sends = [], unavailable = false, admitted = true, sendError = false, releaseSend;
 const loco = '321fd305-1883-48df-ab69-829cf7d1bc48';
 const meram = '98fd33d5-522d-46e7-adeb-34b04a665f4f';
+const cashierSends = [];
 let selectedSender = { idInstance: 'isolated-brand' }, routedSends = [], routedStatus = 'queued', selections = 0;
 const admin = { rpc: async (name, args) => {
   calls.push({ name, args });
@@ -45,6 +46,7 @@ const delivery = load('lib/auth/otp-delivery.ts', {
   '@/lib/whatsapp/green-api': {
     greenApiProviderInstanceKey: () => 'isolated-provider',
     sendGreenApiCustomerMessage: async (sender,input,timeoutMs) => { routedSends.push({sender,input,timeoutMs}); return { status: routedStatus }; },
+    sendGreenApiCashierOtp: async payload => { cashierSends.push(payload); },
     sendGreenApiSupabaseOtp: async (payload, options) => {
       sends.push({ payload, options });
       if (sendError) throw new Error('private-provider-secret');
@@ -153,18 +155,29 @@ function request(signed = true, raw = JSON.stringify({ user: { phone: '+96650000
         await delivery.deliverQueuedOtp();
         assert.equal(routedSends.length,count+(selectedSender?1:0));assert.equal(sends.length,before);
         assert.equal(calls.at(-1).args.p_status,state==='queued'?'sent':state==='unknown'?'unknown':'failed');
+        assert.equal(cashierSends.length, 0);
         if(selectedSender){assert.equal(routedSends.at(-1).sender,selectedSender);assert.match(routedSends.at(-1).input.message,/ميرام/);}
       }
     }
     selectedSender={idInstance:'isolated-brand'};routedStatus='queued';
   });
-  await test('staff, other tenants and historical jobs preserve the existing transport', async () => {
+  await test('the claimed finance cashier login uses the dedicated cashier transport', async () => {
+    const before = sends.length;
+    jobs = [{id, payload:delivery.sealOtpDelivery({phoneNormalized:'966500000001',code:'123456'}), lease_token:lease, cafe_id:loco, purpose:'finance_cashier_login'}];
+    await delivery.deliverQueuedOtp();
+    assert.equal(calls.at(-1).args.p_status, 'sent');
+    assert.equal(cashierSends.length, 1);
+    assert.equal(cashierSends[0].code, '123456');
+    assert.equal(sends.length, before);
+  });
+  await test('other tenants, generic OTP and historical jobs keep their existing transport', async () => {
     const before = selections;
-    for (const [cafe_id,purpose] of [[loco,'finance_cashier_login'],['16b4c203-44a2-4a18-98c5-c63403800a99','customer_login'],[null,null]]) {
+    for (const [cafe_id,purpose] of [[loco,'owner_login'],[null,'finance_cashier_login'],['16b4c203-44a2-4a18-98c5-c63403800a99','customer_login'],[null,null]]) {
       jobs = [{id,payload:delivery.sealOtpDelivery({phoneNormalized:'966500000001',code:'123456'}),lease_token:lease,cafe_id,purpose}];
       const legacy = sends.length; await delivery.deliverQueuedOtp(); assert.equal(sends.length,legacy+1);
     }
     assert.equal(selections,before);
+    assert.equal(cashierSends.length, 1);
   });
   await test('offline LOCO sends nothing and uncertain selected POST never enters legacy fallback', async () => {
     const legacy = sends.length, routed = routedSends.length;

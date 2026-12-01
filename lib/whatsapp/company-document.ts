@@ -2,7 +2,7 @@ import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import "server-only";
 import { selectBrandCustomerSender } from "./customer-routing";
 import { supportsPrivateWhatsApp } from "./brand-connection-types";
-import { isGreenApiBackupOnly, isGreenApiPlatformSender, isPlatformAccessOnly, getGreenApiCustomerPlatformSenders, isGreenApiCustomerSenderReady, type GreenApiCustomerSender } from "./green-api";
+import { isCashierStandby, isGreenApiBackupOnly, isGreenApiPlatformSender, isPlatformAccessOnly, getGreenApiCustomerPlatformSenders, isGreenApiCustomerSenderReady, type GreenApiCustomerSender } from "./green-api";
 
 export async function selectCompanyDocumentSender(cafeId: string) {
   if (isGreenApiBackupOnly()) return null;
@@ -12,15 +12,14 @@ export async function selectCompanyDocumentSender(cafeId: string) {
     return sender && isPlatformAccessOnly() && isGreenApiPlatformSender(sender) ? null : sender;
   }
   if (isPlatformAccessOnly()) return null;
-  const { primary, backup } = getGreenApiCustomerPlatformSenders();
+  const { primary } = getGreenApiCustomerPlatformSenders();
   if (primary && await isGreenApiCustomerSenderReady(primary)) return primary;
-  if (backup && await isGreenApiCustomerSenderReady(backup)) return backup;
   return null;
 }
 
 /** One submission only, including when the provider acknowledgement is uncertain */
 export async function sendCompanyDocument(sender: GreenApiCustomerSender, input: { phone: string; pdf: Uint8Array; draftId: string }) {
-  if (isGreenApiBackupOnly() || (isPlatformAccessOnly() && isGreenApiPlatformSender(sender))) throw new Error("MESSAGING_TEMPORARILY_PAUSED");
+  if (isCashierStandby(sender) || isGreenApiBackupOnly() || (isPlatformAccessOnly() && isGreenApiPlatformSender(sender))) throw new Error("MESSAGING_TEMPORARILY_PAUSED");
   if (!canonicalBrandMobile.test(input.phone) || !/^[a-f0-9-]{36}$/i.test(input.draftId)
     || !input.pdf.length || input.pdf.length > 8_000_000 || new TextDecoder().decode(input.pdf.slice(0, 5)) !== "%PDF-") throw new Error("INVALID_COMPANY_DOCUMENT");
   const { primary } = getGreenApiCustomerPlatformSenders();

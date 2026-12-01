@@ -80,8 +80,7 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
 
   await require('./check-scheduled-card-links.cjs')();
   checks++;
-  // Verification codes (user decision 2026-11-22): the notifications number first, Branda's primary and first
-  // standby only when it is not connected or refuses, and never the same code twice
+  // Generic verification codes use notifications, then the primary on a definite refusal.
   const env = {
     GREEN_API_API_URL: 'https://1100.api.greenapi.com', GREEN_API_ID_INSTANCE: '111', GREEN_API_API_TOKEN_INSTANCE: 'primary-secret',
     GREEN_API_OTP_BACKUP_API_URL: 'https://7700.api.greenapi.com', GREEN_API_OTP_BACKUP_ID_INSTANCE: '222', GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE: 'backup-secret',
@@ -115,10 +114,11 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
   }
   const code = { phoneNormalized: '966500000001', code: '123456', brandName: 'Example' };
   const palestinian = green({ settings: env });
-  assert.deepEqual(await palestinian.module.sendGreenApiOtp({ ...code, phoneNormalized: '970591234567' }), { providerMessageId: 'ack-333' });
+  assert.deepEqual(await palestinian.module.sendGreenApiSupabaseOtp({ ...code, phoneNormalized: '970591234567' }), { providerMessageId: 'ack-333' });
   // The state read, the question which WhatsApp form holds a Palestinian mobile's account, then one send
   assert.deepEqual(palestinian.calls, ['GET 333', 'POST 333', 'POST 333']); checks++;
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOtp']) {
+  {
+    const method = 'sendGreenApiSupabaseOtp';
     for (const settings of [env, { ...env, BRANDA_ACCESS_MESSAGES_ONLY: 'true' }]) {
       const x = green({ settings });
       assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-333' });
@@ -130,12 +130,12 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
       assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
       assert.deepEqual(x.posts(), ['POST 111']); checks++;
     }
-    // No notifications number at all: the earlier behaviour, primary then first standby
+    // Only the primary can take over when the notifications number is unavailable
     {
       const x = green({ notifySender: null });
       await x.module[method](code); assert.deepEqual(x.posts(), ['POST 111']);
       const y = green({ notifySender: null, primary: 'blocked' });
-      assert.deepEqual(await y.module[method](code), { providerMessageId: 'ack-222' }); assert.deepEqual(y.posts(), ['POST 222']); checks++;
+      await assert.rejects(() => y.module[method](code)); assert.deepEqual(y.posts(), []); assert.ok(y.calls.every(call => !call.endsWith(' 222'))); checks++;
     }
     // A sender whose settings fail validation is refused before any request, so the code still goes out
     {

@@ -236,5 +236,17 @@ try {
   check(clips.map(row=>row.guide).join(',')==="cashier,customer,setup" && clips.every(row=>row.phone===heldPhone),"exactly three tutorial jobs for this owner");
   const first = await v("SELECT public.claim_owner_guide_with_activation()");
   check(first.guide==="setup" && first.activation===true && first.phone===heldPhone,"activation message accompanies the first video");
+  const stalePhone = "966555667788";
+  const manualDraft = {...draft, email: null, slug: "manual-signup", planChoice: "loyalty"};
+  check((await begin(902, stalePhone, manualDraft, "3".repeat(64))).ok, "start a pre-cutover owner challenge");
+  await q("SELECT public.mark_owner_onboarding_sent($1,$2,true)", [id(902), proof]);
+  check((await verify(902)).ok, "verify the old challenge before cutover");
+  await db.exec(await readFile("supabase/migrations/20261201191657_manual_brand_registration.sql", "utf8"));
+  await assert.rejects(() => begin(904, "966555667799", manualDraft, "4".repeat(64)), /manual_brand_registration_required/); checks++;
+  await assert.rejects(() => create(903, 902, null, stalePhone), /manual_brand_registration_required/); checks++;
+  check(await v("SELECT consumed_by IS NULL FROM owner_onboarding_private.challenges WHERE id=$1", [id(902)]), "stale proof cannot provision an owner");
+  check(await v("SELECT NOT EXISTS(SELECT FROM auth.users WHERE id=$1)", [id(903)]), "stale Auth creation rolls back");
+  await q("INSERT INTO auth.sessions VALUES($1)", [heldOwner]);
+  check(await v("SELECT count(*)=2 FROM auth.sessions WHERE user_id=$1", [heldOwner]), "existing active owner can still start sessions");
   console.log(`PASS owner onboarding SQL: ${checks} real PostgreSQL checks; no provider or production mutation.`);
 } finally { await db.close(); }

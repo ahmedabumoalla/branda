@@ -21,7 +21,7 @@ const mocks={
  '@/lib/auth/owner-phone':load('lib/auth/owner-phone.ts',{'server-only':{},'@/lib/auth/input-digits':load('lib/auth/input-digits.ts',{})}),
  '@/lib/data/cashier':{cashierSessionCookie:'barndaksa_cashier_session'},
  '@/lib/whatsapp/customer-routing':{selectBrandOtpSender:async id=>{assert.equal(id,meram);return privateSender;}},
- '@/lib/whatsapp/green-api':{isGreenApiConfigured:()=>configured,sendGreenApiOtp:async input=>{if(sendFail)throw Error('provider secret');sent.push(input);},
+ '@/lib/whatsapp/green-api':{sendGreenApiCashierOtp:async input=>{if(!configured || sendFail)throw Error('provider secret');sent.push(input);},
    sendGreenApiCustomerMessage:async(sender,input,timeout,purpose)=>{privateSends.push({sender,input,timeout,purpose});return {status:privateStatus};}},
  '@/lib/supabase/admin':{createAdminClient:()=>({rpc:async(name,args)=>{calls.push({name,args});return {error:name===rpcFail?{message:'private sql error'}:null,data:name==='begin_staff_otp'?{ok:allow,brandName,cafeId}:name==='mark_staff_otp_sent'?mark:{ok:verified,token:'a'.repeat(48),expiresAt:sessionExpiry ?? new Date(Date.now()+28800000).toISOString()}};}})},
 };

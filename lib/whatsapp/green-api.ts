@@ -41,14 +41,13 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
   ].join("\n");
   if (message.length > 1024) throw new Error("OWNER_WELCOME_REJECTED");
   const primary = await requireDeliveryConfig("owner_handoff");
-  const backup = backupOtpSender(primary);
   const send = async (target: OtpSender) => fetch(otpEndpoint(target, "sendMessage"), {
     method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
     signal: AbortSignal.timeout(30_000),
     body: JSON.stringify({ chatId: `${await whatsappChatPhone(target, input.phone)}@c.us`, message, linkPreview: false }),
   });
   let response: Response;
-  try { response = await submitPlatformMessage(validateOtpSender(primary), backup, send, OWNER_LOGIN_PACING); }
+  try { response = await submitPrimaryMessage(validateOtpSender(primary), send, 60_000); }
   catch (error) { throw new Error(error instanceof Error && error.message === "PLATFORM_SENDERS_UNAVAILABLE" ? "OWNER_WELCOME_REJECTED" : "OWNER_WELCOME_UNCERTAIN"); }
   return ownerMessageAcknowledgement(response);
 }
@@ -176,10 +175,9 @@ export function isGreenApiFinanceReceiptConfigured() {
   try { financeReceiptMediaOrigin(); return true; } catch { return false; }
 }
 
-function financeReceiptMediaOrigin(senderId = process.env.GREEN_API_ID_INSTANCE?.trim()) {
+function financeReceiptMediaOrigin() {
   // Use the instance's mediaUrl. A generic host can time out for dedicated instances.
-  const configured = (senderId === process.env.GREEN_API_OTP_BACKUP_ID_INSTANCE?.trim()
-    ? process.env.GREEN_API_OTP_BACKUP_MEDIA_URL : process.env.GREEN_API_MEDIA_URL)?.trim();
+  const configured = process.env.GREEN_API_MEDIA_URL?.trim();
   if (!configured) throw new Error("GREEN_API_MEDIA_CONFIGURATION_MISSING");
   const url = new URL(configured);
   if (url.protocol !== "https:" || url.username || url.password || url.port || url.pathname !== "/" || url.search || url.hash || !/(^|\.)(green-api\.com|greenapi\.com)$/.test(url.hostname)) throw new Error("INVALID_GREEN_MEDIA_HOST");
@@ -191,7 +189,7 @@ export async function sendGreenApiFinanceReceipt(input: { phone: string; message
   const { apiUrl, idInstance, apiTokenInstance } = await selectOperationalDeliveryConfig(cafeId);
   const mediaOrigin = cafeId === MERAM_CAFE_ID
     ? apiUrl.replace(/\bapi(?=\.green-?api\.com$)/, "media")
-    : financeReceiptMediaOrigin(idInstance);
+    : financeReceiptMediaOrigin();
   const body = new FormData();
   const fileName = `invoice-${input.invoiceNumber}.pdf`;
   body.set("chatId", `${input.phone}@c.us`);
@@ -334,7 +332,7 @@ function requireGreenApiConfig() {
   const idInstance = process.env.GREEN_API_ID_INSTANCE?.trim();
   const apiTokenInstance = process.env.GREEN_API_API_TOKEN_INSTANCE?.trim();
 
-  if (!apiUrl || !idInstance || !apiTokenInstance) {
+  if (!apiUrl || !idInstance || !apiTokenInstance || isCashierStandby({ idInstance })) {
     throw new Error("GREEN_API_CONFIGURATION_MISSING");
   }
 
@@ -356,13 +354,18 @@ export function greenApiProviderInstanceKey() {
   return `green_api:${idInstance}`;
 }
 
-export async function sendGreenApiOtp(input: {
+export async function sendGreenApiCashierOtp(input: {
   phoneNormalized: string;
-  brandName: string;
+  brandName?: string;
   code: string;
 }): Promise<{ providerMessageId: string }> {
-  return sendVerificationCode(input.phoneNormalized, input.code,
-    `رمز التحقق لعلامة ${input.brandName}: ${input.code}\nصالح لمدة 5 دقائق\nلا تشارك الرمز مع أي شخص\nإذا لم تطلبه فتجاهل الرسالة`, greenApiTimeoutMs());
+  if (!supportedMobile.test(input.phoneNormalized) || !/^\d{6}$/.test(input.code)) throw new Error("OTP_INPUT_INVALID");
+  const sender = cashierStandbySender();
+  if (!sender || !await probeSenderReady(sender)) throw new Error("OTP_SENDERS_UNAVAILABLE");
+  const message = `رمز دخول الكاشير${input.brandName ? ` لعلامة ${input.brandName}` : ""}: ${input.code}\nلا تشارك الرمز مع أي شخص`;
+  const result = await postCustomerText(sender, { phone: await whatsappChatPhone(sender, input.phoneNormalized), message }, greenApiTimeoutMs());
+  if (result.status === "queued" && result.providerMessageId) return { providerMessageId: result.providerMessageId };
+  throw new Error(result.status === "rejected" ? "OTP_SEND_REJECTED" : "OTP_SEND_OUTCOME_UNKNOWN");
 }
 
 export async function sendGreenApiSupabaseOtp(input: {
@@ -380,8 +383,8 @@ export type GreenApiCustomerSender = OtpSender;
 
 export function getGreenApiCustomerPlatformSenders() {
   let primary: OtpSender | null = null;
-  try { primary = validateOtpSender(requireGreenApiConfig()); } catch { /* Standby cannot bypass a missing primary configuration. */ }
-  return { primary, backup: primary ? backupOtpSender(primary) : null };
+  try { primary = validateOtpSender(requireGreenApiConfig()); } catch { /* Primary configuration is unavailable. */ }
+  return { primary };
 }
 
 export async function isGreenApiCustomerSenderReady(sender: GreenApiCustomerSender) {
@@ -406,6 +409,7 @@ export async function postScheduledCardLink(sender: GreenApiCustomerSender, inpu
 export async function sendGreenApiCustomerMessage(sender: GreenApiCustomerSender, input: { phone: string; message: string }, timeoutMs = 10_000, kind: "otp" | "other" = "other"): Promise<{ status: "queued" | "rejected" | "unknown"; providerMessageId?: string }> {
   const validPhone = supportedMobile.test(input.phone);
   if (!validPhone || !input.message.trim() || input.message.length > 2000) throw new Error("INVALID_CUSTOMER_MESSAGE");
+  if (isCashierStandby(sender)) throw new Error("MESSAGING_TEMPORARILY_PAUSED");
   if (isGreenApiBackupOnly() && kind === "other") throw new Error("MESSAGING_TEMPORARILY_PAUSED");
   // A sender the brand connected itself keeps working; only Branda's own numbers are held to access messages
   if (isPlatformAccessOnly() && kind === "other" && isGreenApiPlatformSender(sender)) throw new Error("MESSAGING_TEMPORARILY_PAUSED");
@@ -448,8 +452,7 @@ export async function sendBrandPasswordAttempt(input: {
         sender = requireGreenApiConfig();
         break;
       case "standby":
-        sender = backupOtpSender({ idInstance: process.env.GREEN_API_ID_INSTANCE?.trim() ?? "" });
-        break;
+        return { status: "rejected" };
       default:
         return { status: "rejected" };
     }
@@ -480,14 +483,17 @@ function validateOtpSender(sender: OtpSender): OtpSender {
   return { ...sender, apiUrl: url.origin };
 }
 
-function backupOtpSender(primary: Pick<OtpSender, "idInstance">): OtpSender | null {
+export function isCashierStandby(sender: Pick<OtpSender, "idInstance">) {
+  return sender.idInstance === process.env.GREEN_API_OTP_BACKUP_ID_INSTANCE?.trim();
+}
+
+function cashierStandbySender(): OtpSender | null {
   const apiUrl = process.env.GREEN_API_OTP_BACKUP_API_URL?.trim();
   const idInstance = process.env.GREEN_API_OTP_BACKUP_ID_INSTANCE?.trim();
   const apiTokenInstance = process.env.GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE?.trim();
   if (!apiUrl && !idInstance && !apiTokenInstance) return null;
-  // A bad optional backup must not disable a healthy primary sender.
   try {
-    if (!apiUrl || !idInstance || !apiTokenInstance || idInstance === primary.idInstance) return null;
+    if (!apiUrl || !idInstance || !apiTokenInstance || idInstance === process.env.GREEN_API_ID_INSTANCE?.trim()) return null;
     return validateOtpSender({ apiUrl, idInstance, apiTokenInstance });
   } catch { return null; }
 }
@@ -497,9 +503,6 @@ function otpEndpoint(sender: OtpSender, method: "getStateInstance" | "sendMessag
 }
 
 const PRIMARY_RETRY_DELAY_MS = 30_000;
-/** User decision of 2026-11-23 for the login message an administrator sends: the
- * primary is tried three times, one minute apart, and the first standby sends only after the third refusal */
-const OWNER_LOGIN_PACING = { delayMs: 60_000, waitBeforeStandby: false };
 /** The claims behind these sends hold a four-minute lease, so no request starts later than this */
 const PLATFORM_SEND_BUDGET_MS = 200_000;
 const waitForPrimaryRetry = (delayMs = PRIMARY_RETRY_DELAY_MS) => new Promise<void>(resolve => setTimeout(resolve, delayMs));
@@ -536,7 +539,7 @@ async function whatsappChatPhone(sender: OtpSender, phone: string) {
 }
 
 async function otpSenderReady(sender: OtpSender) {
-  // Three primary attempts, thirty seconds apart, then the fourth slot may use standby.
+  // Non-primary senders are checked once.
   const attempts = sender.idInstance === process.env.GREEN_API_ID_INSTANCE?.trim() ? 3 : 1;
   for (let attempt = 0; attempt < attempts; attempt++) {
     if (await probeSenderReady(sender)) return true;
@@ -545,30 +548,25 @@ async function otpSenderReady(sender: OtpSender) {
   return false;
 }
 
-async function submitPlatformMessage(primary: OtpSender, backup: OtpSender | null, send: (sender: OtpSender) => Promise<Response>, pacing = { delayMs: PRIMARY_RETRY_DELAY_MS, waitBeforeStandby: true }) {
+async function submitPrimaryMessage(sender: OtpSender, send: (sender: OtpSender) => Promise<Response>, delayMs = PRIMARY_RETRY_DELAY_MS) {
   const startedAt = Date.now();
-  for (let attempt = 0; attempt < (backup ? 4 : 3); attempt++) {
-    if (attempt && (attempt < 3 || pacing.waitBeforeStandby)) await waitForPrimaryRetry(pacing.delayMs);
-    const sender = attempt < 3 ? primary : backup!;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await waitForPrimaryRetry(delayMs);
     if (!await probeSenderReady(sender)) continue;
     // Past the budget nothing is sent: the claim's lease may have passed to another worker
     if (Date.now() - startedAt > PLATFORM_SEND_BUDGET_MS) break;
     // Transport errors and ambiguous acknowledgements are not permission to duplicate a message.
     const response = await send(sender);
-    if (response.ok || ![401, 403, 429, 466].includes(response.status) || attempt === (backup ? 3 : 2)) return response;
+    if (response.ok || ![401, 403, 429, 466].includes(response.status) || attempt === 2) return response;
   }
   throw new Error("PLATFORM_SENDERS_UNAVAILABLE");
 }
 
-/** OTP entry points and owner welcome can use the backup; campaigns cannot. OTP queue admission remains bound
- * to the primary logical provider; failover happens inside the already-claimed job.
- * Never repeat a POST after timeout/5xx/malformed acknowledgement: it may be queued.
- */
+/** Customer Auth jobs use the notifications number or the primary. Never retry an uncertain submission. */
 async function sendVerificationCode(phone: string, code: string, message: string, timeoutMs: number) {
   if (!supportedMobile.test(phone) || !/^\d{6}$/.test(code)) throw new Error("OTP_INPUT_INVALID");
   // Verification codes leave from the notifications number first (user decision 2026-11-22). Its state is read
-  // right before sending because the provider queues messages for a disconnected number. Branda's primary and
-  // first standby carry a code only when that number is not connected or refuses, so sign-in never depends on one number
+  // right before sending because the provider queues messages for a disconnected number.
   const notify = await selectNotificationSender();
   if (notify && await probeSenderReady(notify)) {
     let outcome: Awaited<ReturnType<typeof sendGreenApiCustomerMessage>> | null = null;
@@ -580,10 +578,9 @@ async function sendVerificationCode(phone: string, code: string, message: string
     if (outcome && outcome.status !== "rejected") throw new Error("OTP_SEND_OUTCOME_UNKNOWN");
   }
   const primary = validateOtpSender(await requireDeliveryConfig("otp"));
-  const backup = backupOtpSender(primary);
   let response: Response;
   try {
-    response = await submitPlatformMessage(primary, backup, async sender => fetch(otpEndpoint(sender, "sendMessage"), {
+    response = await submitPrimaryMessage(primary, async sender => fetch(otpEndpoint(sender, "sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" },
       cache: "no-store", redirect: "error",
       signal: AbortSignal.timeout(Math.max(1000, Math.min(25_000, timeoutMs))),
@@ -624,8 +621,6 @@ async function requireDeliveryConfig(kind: "otp" | "owner_handoff" | "pager" | "
   if (kind === "otp" || kind === "owner_handoff") return configured;
   const primary = validateOtpSender(configured);
   if (await otpSenderReady(primary)) return primary;
-  const backup = backupOtpSender(primary);
-  if (backup && await otpSenderReady(backup)) return backup;
   throw new Error("PLATFORM_SENDERS_UNAVAILABLE");
 }
 
@@ -646,7 +641,7 @@ export async function selectOperationalDeliveryConfig(cafeId?: string, kind: "ot
   return validateOtpSender(sender);
 }
 
-/** Explicitly authorized renewal notices also use standby during the primary restriction. */
+/** Renewal notices use the primary when platform policy allows them. */
 export async function sendGreenApiSubscriptionReminder(input: { phone: string; message: string }, authorize: () => Promise<boolean>): Promise<{ status: "queued" | "rejected" | "unknown" | "not_sent" | "skipped"; providerMessageId?: string }> {
   if (!supportedMobile.test(input.phone) || !input.message || input.message.length > 2000) throw new Error("INVALID_SUBSCRIPTION_REMINDER");
   let sender: OtpSender;

@@ -44,7 +44,7 @@ function context(options = {}) {
   let checks=0;
   const passwordInput = { phone:'970599000001', password:'fixture-password-only' };
   const notifications = { apiUrl:'https://api.greenapi.com', idInstance:'333', apiTokenInstance:'fixture-notifications' };
-  for (const [lane, instance] of [['notifications','333'], ['primary','111'], ['standby','222']]) {
+  for (const [lane, instance] of [['notifications','333'], ['primary','111']]) {
     const test = context({ notifications, env:{ BRANDA_ACCESS_MESSAGES_ONLY:'true' } });
     const result = await test.api.sendBrandPasswordAttempt({ ...passwordInput, lane });
     assert.deepEqual(result, {status:'accepted', providerMessageId:'fixture-ack'});
@@ -67,7 +67,7 @@ function context(options = {}) {
     checks++;
   }
   for (const [options, input] of [
-    [{}, {lane:'notifications'}], [{primary:'notAuthorized'}, {lane:'primary'}],
+    [{}, {lane:'standby'}], [{}, {lane:'notifications'}], [{primary:'notAuthorized'}, {lane:'primary'}],
     [{env:{GREEN_API_OTP_BACKUP_ID_INSTANCE:'111'}}, {lane:'standby'}],
     [{env:{GREEN_API_TEMPORARY_BACKUP_ONLY:'true'}}, {lane:'primary'}],
     [{}, {lane:'primary',phone:'invalid'}], [{}, {lane:'primary',authorize:async()=>false}],
@@ -93,13 +93,9 @@ function context(options = {}) {
   }
   for (const options of [{readinessTimeout:true},{primary:'notAuthorized'}]) {
     const c=context(options);
-    await c.api.sendGreenApiPagerMessage({phone:'966500000001',message:'fixture'});
-    assert.equal(c.calls.filter(call=>call.url.includes('getStateInstance')&&call.url.includes('waInstance111')).length,3);
-    assert.match(c.calls[3].url,/waInstance222.*getStateInstance/);
-    assert.equal(c.sends().length,1);
-    assert.match(c.sends()[0].url,/waInstance222/);
-    assert.deepEqual(c.delays,[30_000,30_000,30_000]);
-    assert.equal(c.sends()[0].at,90_000);
+    await assert.rejects(() => c.api.sendGreenApiPagerMessage({phone:'966500000001',message:'fixture'}));
+    assert.ok(c.calls.every(call => call.url.includes('waInstance111')));
+    assert.equal(c.sends().length,0);
     checks++;
   }
   {
@@ -112,35 +108,49 @@ function context(options = {}) {
   }
   for(const method of ['sendGreenApiPagerMessage','sendGreenApiFinanceShiftAlert','sendGreenApiLoyaltyWelcome']) {
     for(const primary of ['authorized','notAuthorized','blocked','sleepMode']) {
-      const c=context({primary});await c.api[method]({phone:'966500000001',message:'unchanged'});
-      assert.equal(c.sends().length,1);assert.ok(c.sends()[0].url.includes(primary==='authorized'?'waInstance111':'waInstance222'));
+      const c=context({primary});
+      if(primary !== 'authorized') {
+        await assert.rejects(() => c.api[method]({phone:'966500000001',message:'unchanged'}));
+        assert.ok(c.calls.every(call => call.url.includes('waInstance111')));
+        assert.equal(c.sends().length,0);
+        checks++;
+        continue;
+      }
+      await c.api[method]({phone:'966500000001',message:'unchanged'});
+      assert.equal(c.sends().length,1);assert.ok(c.sends()[0].url.includes('waInstance111'));
       assert.deepEqual(JSON.parse(c.sends()[0].body),{chatId:'966500000001@c.us',linkPreview:false,message:'unchanged'});checks++;
     }
     const c=context({primary:'notAuthorized',backup:'notAuthorized'});
     await assert.rejects(()=>c.api[method]({phone:'966500000001',message:'unchanged'}));assert.equal(c.sends().length,0);checks++;
   }
   let c=context({primary:'notAuthorized'});
-  assert.equal(await c.api.isGreenApiLoyaltyWelcomeReady(),true);checks++;
-  await c.api.sendGreenApiFinanceReceipt({phone:'966500000001',message:'receipt',invoiceNumber:1,pdf:new TextEncoder().encode('%PDF-fixture')});
-  assert.match(c.sends()[0].url,/^https:\/\/7700.media.greenapi.com\/waInstance222/);assert.equal(c.sends()[0].body.get('caption'),'receipt');checks++;
-  c=context({primary:'notAuthorized',env:{GREEN_API_OTP_BACKUP_MEDIA_URL:undefined}});
-  await assert.rejects(()=>c.api.sendGreenApiFinanceReceipt({phone:'966500000001',message:'receipt',invoiceNumber:1,pdf:new TextEncoder().encode('%PDF-fixture')}),/MEDIA_CONFIGURATION_MISSING/);assert.equal(c.sends().length,0);checks++;
-  for(const options of [{primary:'notAuthorized'},{readinessTimeout:true},{}]) {
-    c=context(options);await c.campaign.sendBrandaCampaignMessage({phone:'966500000001',body:'unchanged'});
-    assert.equal(c.sends().length,1);assert.ok(c.sends()[0].url.includes(Object.keys(options).length?'waInstance222':'waInstance111'));checks++;
+  assert.equal(await c.api.isGreenApiLoyaltyWelcomeReady(),false);checks++;
+  const receipt={phone:'966500000001',message:'receipt',invoiceNumber:1,pdf:new TextEncoder().encode('%PDF-fixture')};
+  await assert.rejects(() => c.api.sendGreenApiFinanceReceipt(receipt));
+  assert.equal(c.sends().length,0);assert.ok(c.calls.every(call=>!call.url.includes('waInstance222')));checks++;
+  c=context({});
+  await c.api.sendGreenApiFinanceReceipt(receipt);
+  assert.match(c.sends()[0].url,/^https:\/\/1100.media.greenapi.com\/waInstance111/);
+  assert.equal(c.sends()[0].body.get('caption'),'receipt');checks++;
+  for(const options of [{primary:'notAuthorized'},{readinessTimeout:true}]) {
+    c=context(options);
+    await assert.rejects(() => c.campaign.sendBrandaCampaignMessage({phone:'966500000001',body:'unchanged'}));
+    assert.equal(c.sends().length,0);assert.ok(c.calls.every(call=>!call.url.includes('waInstance222')));checks++;
   }
+  c=context({});await c.campaign.sendBrandaCampaignMessage({phone:'966500000001',body:'unchanged'});
+  assert.equal(c.sends().length,1);assert.match(c.sends()[0].url,/waInstance111/);checks++;
   for(const options of [{timeout:true},{status:500},{status:408}]) {
     c=context(options);await assert.rejects(()=>c.campaign.sendBrandaCampaignMessage({phone:'966500000001',body:'unchanged'}),e=>e.uncertain===true);assert.equal(c.sends().length,1);checks++;
   }
   c=context({primary:'notAuthorized',backup:'notAuthorized'});await assert.rejects(()=>c.campaign.sendBrandaCampaignMessage({phone:'966500000001',body:'unchanged'}));assert.equal(c.sends().length,0);checks++;
-  c=context({primary:'notAuthorized'});await c.api.sendGreenApiPagerMessage({phone:'966500000001',message:'first'});c.recover();await c.api.sendGreenApiPagerMessage({phone:'966500000001',message:'second'});
-  assert.match(c.sends()[0].url,/waInstance222/);assert.match(c.sends()[1].url,/waInstance111/);checks++;
-  c=context({primary:'notAuthorized'});const result=await c.api.sendGreenApiSubscriptionReminder({phone:'966500000001',message:'renewal'},async()=>{assert.match(c.calls.at(-1).url,/getStateInstance/);return false;});assert.equal(result.status,'skipped');assert.equal(c.sends().length,0);checks++;
+  c=context({primary:'notAuthorized'});await assert.rejects(()=>c.api.sendGreenApiPagerMessage({phone:'966500000001',message:'first'}));c.recover();await c.api.sendGreenApiPagerMessage({phone:'966500000001',message:'second'});
+  assert.equal(c.sends().length,1);assert.match(c.sends()[0].url,/waInstance111/);checks++;
+  c=context({});const result=await c.api.sendGreenApiSubscriptionReminder({phone:'966500000001',message:'renewal'},async()=>{assert.match(c.calls.at(-1).url,/getStateInstance/);return false;});assert.equal(result.status,'skipped');assert.equal(c.sends().length,0);checks++;
   for(const method of ['sendGreenApiSupabaseOtp','sendGreenApiOwnerWelcome']) {
     for(const primaryStatus of [401,403,429,466]) {
-      c=context({primaryStatus});await c.api[method]({phone:'966500000001',phoneNormalized:'966500000001',code:'123456',brandName:'Fixture',password:'fixture-only',startsTrial:false});
-      assert.deepEqual(c.sends().map(s=>s.url.includes('waInstance111')?'primary':'backup'),['primary','primary','primary','backup']);
-      assert.deepEqual(c.sends().map(s=>s.at),method==='sendGreenApiOwnerWelcome'?[0,60_000,120_000,120_000]:[0,30_000,60_000,90_000]);
+      c=context({primaryStatus});await assert.rejects(()=>c.api[method]({phone:'966500000001',phoneNormalized:'966500000001',code:'123456',brandName:'Fixture',password:'fixture-only',startsTrial:false}));
+      assert.deepEqual(c.sends().map(s=>s.url.includes('waInstance111')?'primary':'backup'),['primary','primary','primary']);
+      assert.deepEqual(c.sends().map(s=>s.at),method==='sendGreenApiOwnerWelcome'?[0,60_000,120_000]:[0,30_000,60_000]);
       assert.equal(new Set(c.sends().map(s=>s.body)).size,1);checks++;
     }
     c=context({env:{GREEN_API_ACCESS_SENDER:'backup'}});await c.api[method]({phone:'966500000001',phoneNormalized:'966500000001',code:'123456',brandName:'Fixture',password:'fixture-only',startsTrial:false});
@@ -150,19 +160,16 @@ function context(options = {}) {
       assert.equal(c.sends().length,1);assert.deepEqual(c.delays,[]);checks++;
     }
   }
-  // User decision 2026-11-23: the administrator's owner login is tried on the primary three times, one minute apart, and the standby sends only after the third failure
   for(const options of [{primary:'notAuthorized'},{readinessTimeout:true}]) {
-    c=context(options);await c.api.sendGreenApiOwnerWelcome({phone:'966500000001',brandName:'Fixture',password:'fixture-only',startsTrial:false});
-    const reads=c.calls.filter(call=>call.url.includes('getStateInstance'));
-    assert.deepEqual(reads.map(call=>[call.url.includes('waInstance111')?'primary':'backup',call.at]),[['primary',0],['primary',60_000],['primary',120_000],['backup',120_000]]);
-    assert.deepEqual(c.delays,[60_000,60_000]);assert.equal(c.sends().length,1);assert.match(c.sends()[0].url,/waInstance222/);assert.equal(c.sends()[0].at,120_000);checks++;
+    c=context(options);
+    await assert.rejects(()=>c.api.sendGreenApiOwnerWelcome({phone:'966500000001',brandName:'Fixture',password:'fixture-only',startsTrial:false}));
+    assert.equal(c.sends().length,0);
+    assert.ok(c.calls.every(call=>call.url.includes('waInstance111')));
+    assert.deepEqual(c.delays,[60_000,60_000]);checks++;
   }
   c=context({});await c.api.sendGreenApiOwnerWelcome({phone:'966500000001',brandName:'Fixture',password:'fixture-only',startsTrial:false});
   assert.equal(c.sends().length,1);assert.match(c.sends()[0].url,/waInstance111/);assert.equal(c.sends()[0].at,0);assert.ok(c.calls.every(call=>!call.url.includes('waInstance222')),'a healthy primary sends at once and the standby is never asked');checks++;
   c=context({primary:'notAuthorized',backup:'notAuthorized'});await assert.rejects(()=>c.api.sendGreenApiOwnerWelcome({phone:'966500000001',brandName:'Fixture',password:'fixture-only',startsTrial:false}),/OWNER_WELCOME_REJECTED/);assert.equal(c.sends().length,0);checks++;
-  // The verification code keeps its thirty seconds, so sign-in never waits three minutes
-  c=context({primary:'notAuthorized'});await c.api.sendGreenApiSupabaseOtp({phoneNormalized:'966500000001',code:'123456'});
-  assert.deepEqual(c.delays,[30_000,30_000,30_000]);assert.match(c.sends()[0].url,/waInstance222/);assert.equal(c.sends()[0].at,90_000);checks++;
   // Past the time budget nothing more is sent, so a claim whose lease moved on is never answered twice
   { const realNow=Date.now;let clock=0;Date.now=()=>(clock+=120_000);
     try { c=context({primaryStatus:403});await assert.rejects(()=>c.api.sendGreenApiOwnerWelcome({phone:'966500000001',brandName:'Fixture',password:'fixture-only',startsTrial:false}),/OWNER_WELCOME_REJECTED/);assert.equal(c.sends().length,1);assert.match(c.sends()[0].url,/waInstance111/);checks++; }

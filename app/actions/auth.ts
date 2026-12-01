@@ -1,6 +1,6 @@
 "use server";
 
-import { completeOwnerOnboarding, requestOwnerOnboarding, verifyOwnerOnboarding, resolveOwnerMapPreview, type OwnerOnboardingInput } from "@/lib/auth/owner-onboarding";
+import { manualOwnerRegistration } from "@/lib/auth/owner-onboarding";
 
 import { requireStorefrontEnabled } from "@/lib/platform/storefront-availability";
 import { getPublicCafeFeatureCodesBySlug } from "@/lib/data/feature-entitlements";
@@ -305,20 +305,20 @@ export async function loginUnifiedAction(email: string, password: string) {
   redirect(result.redirectTo);
 }
 
-export async function requestOwnerRegistrationOtpAction(input: OwnerOnboardingInput) {
-  return requestOwnerOnboarding(input);
+export async function requestOwnerRegistrationOtpAction() {
+  return manualOwnerRegistration();
 }
 
-export async function resolveOwnerRegistrationMapAction(input: string) {
-  return resolveOwnerMapPreview(input);
+export async function resolveOwnerRegistrationMapAction() {
+  return null;
 }
 
-export async function verifyOwnerRegistrationOtpAction(code: string) {
-  return verifyOwnerOnboarding(code);
+export async function verifyOwnerRegistrationOtpAction() {
+  return manualOwnerRegistration();
 }
 
-export async function registerCafeOwnerAction(input: { password: string; confirmPassword: string }) {
-  return completeOwnerOnboarding(input);
+export async function registerCafeOwnerAction() {
+  return manualOwnerRegistration();
 }
 
 export async function requestPasswordResetAction(

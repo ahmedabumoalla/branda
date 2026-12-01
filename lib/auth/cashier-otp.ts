@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getSupabaseServiceRoleKey } from "@/lib/barndaksa/env";
 import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { isGreenApiConfigured, sendGreenApiCustomerMessage, sendGreenApiOtp } from "@/lib/whatsapp/green-api";
+import { sendGreenApiCustomerMessage, sendGreenApiCashierOtp } from "@/lib/whatsapp/green-api";
 import { selectBrandOtpSender } from "@/lib/whatsapp/customer-routing";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { cashierSessionCookie } from "@/lib/data/cashier";
@@ -37,7 +37,6 @@ export async function requestCashierOtp(phone: string): Promise<CashierOtpResult
     });
     if (started.error) return unavailable();
     if (!started.data?.ok) return { ok: false, message: "انتظر قليلًا قبل طلب رمز آخر أو حاول لاحقًا إذا بلغت حد المحاولات", retryAfterSeconds: 60 };
-    if (started.data.cafeId !== MERAM_CAFE_ID && !isGreenApiConfigured()) return unavailable();
     // Unknown and legacy numbers receive the same response without a message or login access.
     if (started.data.brandName) {
       const cafeId = z.uuid().parse(started.data.cafeId);
@@ -50,7 +49,7 @@ export async function requestCashierOtp(phone: string): Promise<CashierOtpResult
         }, 25_000, "otp");
         if (result.status !== "queued") return unavailable();
       } else {
-        await sendGreenApiOtp({ phoneNormalized: parsed.data!, brandName: String(started.data.brandName), code });
+        await sendGreenApiCashierOtp({ phoneNormalized: parsed.data!, brandName: String(started.data.brandName), code });
       }
       const marked = await admin.rpc("mark_staff_otp_sent", { p_id: id, p_session_hash: sessionHash });
       if (marked.error || marked.data !== true) return unavailable();

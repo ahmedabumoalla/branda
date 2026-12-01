@@ -61,7 +61,7 @@ async function scenario({ states = {}, linked = { ...config('333'), expectedPhon
     assert.equal(x.calls.filter(c=>c.method==='POST').length,1);
     assert.ok(x.calls.every(c=>c.instance==='333'),'never switch sender after a brand POST'); checks++;
   }
-  for (const [options, expected] of [[{},'333'], [{states:{333:'notAuthorized'}},'111'], [{linked:null},'111'], [{getterError:true},'111'], [{states:{333:'timeout',111:'notAuthorized'}},'222'], [{states:{333:'notAuthorized',111:'notAuthorized',222:'notAuthorized'}},null]]) {
+  for (const [options, expected] of [[{},'333'], [{states:{333:'notAuthorized'}},'111'], [{linked:null},'111'], [{getterError:true},'111'], [{states:{333:'timeout',111:'notAuthorized'}},null], [{states:{333:'notAuthorized',111:'notAuthorized',222:'notAuthorized'}},null]]) {
     const x = await scenario(options); assert.equal(x.selected?.idInstance ?? null, expected); assert.equal(x.calls.filter(c=>c.method==='POST').length, expected ? 1 : 0); checks++;
   }
   for (const fault of ['timeout','json','ack',408,500,502,400,401,403,429,466]) {
@@ -93,8 +93,8 @@ async function scenario({ states = {}, linked = { ...config('333'), expectedPhon
   for(const purpose of ['finance_cashier_login','owner_login','cashier_login',null,undefined]) { assert.equal(normal.router.isLocoCustomerOtp(loco,purpose),false); checks++; }
   for(const purpose of ['customer_signup','customer_login']) { assert.equal(normal.router.isLocoCustomerOtp(loco,purpose),true); assert.equal(normal.router.isLocoCustomerOtp('other',purpose),false); checks++; }
   assert.equal(normal.router.isLocoCustomerOtp(null,'customer_login'),false); checks++;
-  for (const [options, expected] of [[{},'333'],[{linked:null},'111'],[{states:{333:'notAuthorized'}},'111'],[{states:{333:'timeout'}},'111'],[{accountPhone:'966522222222'},'111'],[{getterError:true},'111'],[{states:{111:'notAuthorized'}},'333'],[{linked:null,states:{111:'notAuthorized'}},'222']]) {
-    const x=await scenario({...options,brand:true,tenant:wahed});assert.equal(x.selected?.idInstance,expected);assert.deepEqual(x.gets,[wahed]);assert.equal(x.calls.filter(c=>c.method==='POST').length,1);checks++;
+  for (const [options, expected] of [[{},'333'],[{linked:null},'111'],[{states:{333:'notAuthorized'}},'111'],[{states:{333:'timeout'}},'111'],[{accountPhone:'966522222222'},'111'],[{getterError:true},'111'],[{states:{111:'notAuthorized'}},'333'],[{linked:null,states:{111:'notAuthorized'}},undefined]]) {
+    const x=await scenario({...options,brand:true,tenant:wahed});assert.equal(x.selected?.idInstance,expected);assert.deepEqual(x.gets,[wahed]);assert.equal(x.calls.filter(c=>c.method==='POST').length,expected ? 1 : 0);checks++;
   }
   for(const fault of ['timeout','json','ack',400,403,429,500]) {
     const x=await scenario({brand:true,tenant:wahed,fault});assert.equal(x.selected.idInstance,'333');assert.equal(x.calls.filter(c=>c.method==='POST').length,1);assert.ok(x.calls.every(c=>c.instance==='333'),'Wahed private POST cannot trigger platform fallback');checks++;
