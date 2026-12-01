@@ -80,17 +80,31 @@ export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: Owne
   return ownerMessageAcknowledgement(response);
 }
 
-/** Branda team phone that receives internal notices from the primary number. */
+/** Branda team phone that receives internal notices. */
 export const BRANDA_TEAM_CHAT_ID = "966508424401@c.us";
 
-// Verified signup and WhatsApp link events share the same fixed internal recipient.
+/**
+ * Verified signup and WhatsApp link events share the same fixed internal recipient. They leave from the primary
+ * number. User's word of 2026-12-01, with the primary number restricted («رقم الاشعارات ابغاه يرسل لي على رقمي اذا
+ * فيه براند حاب يتفعل جديد نفس الرقم الاساسي»): while the primary number is not linked or refuses, the same notice
+ * leaves from the notifications number, to the team's phone only. "pending" means no number took the message, so
+ * the queue's next try cannot repeat one that left.
+ */
 export async function sendTeamNoticeFromPrimary(message: string): Promise<"sent" | "pending" | "uncertain"> {
-  if (isGreenApiBackupOnly()) return "pending";
-  let primary: OtpSender;
-  try { primary = validateOtpSender(requireGreenApiConfig()); } catch { return "pending"; }
-  if (!await probeSenderReady(primary)) return "pending";
+  let primary: OtpSender | null = null;
+  if (!isGreenApiBackupOnly()) { try { primary = validateOtpSender(requireGreenApiConfig()); } catch { primary = null; } }
+  const first = primary ? await postTeamNotice(primary, message) : "pending";
+  if (first !== "pending") return first;
+  let notify: OtpSender | null = null;
+  try { const found = await selectNotificationSender(); notify = found ? validateOtpSender(found) : null; } catch { notify = null; }
+  return notify ? postTeamNotice(notify, message) : "pending";
+}
+
+/** One attempt on one number. "pending" only when that number is not linked or refused before taking the message. */
+async function postTeamNotice(sender: OtpSender, message: string): Promise<"sent" | "pending" | "uncertain"> {
+  if (!await probeSenderReady(sender)) return "pending";
   try {
-    const response = await fetch(otpEndpoint(primary, "sendMessage"), {
+    const response = await fetch(otpEndpoint(sender, "sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" }, redirect: "error",
       cache: "no-store", signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({ chatId: BRANDA_TEAM_CHAT_ID, message, linkPreview: false }),

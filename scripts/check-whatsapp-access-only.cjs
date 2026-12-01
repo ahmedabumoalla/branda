@@ -25,15 +25,17 @@ function load(file, env, fetcher, stubs = {}) {
   return exports;
 }
 
-function api(env, { primary = 'authorized', backup = 'authorized', whatsapp } = {}) {
+// `notify` stands for the notifications number's instance (333 in the cases below) and `notifyState` for its link
+function api(env, { primary = 'authorized', backup = 'authorized', whatsapp, notify, notifyState = 'authorized' } = {}) {
   const calls = [];
+  const stubs = notify === undefined ? {} : { '@/lib/whatsapp/notification-sender': { selectNotificationSender: async () => notify } };
   const module = load('lib/whatsapp/green-api.ts', env, async (url, init = {}) => {
     calls.push({ url, method: init.method ?? 'GET', body: init.body ? JSON.parse(init.body) : null });
-    if (url.includes('getStateInstance')) return Response.json({ stateInstance: url.includes('waInstance222') ? backup : url.includes('waInstance111') ? primary : 'authorized' });
+    if (url.includes('getStateInstance')) return Response.json({ stateInstance: url.includes('waInstance222') ? backup : url.includes('waInstance111') ? primary : notifyState });
     // Which WhatsApp form holds a Palestinian mobile's account: answered only where a case sets it
     if (whatsapp && url.includes('/checkWhatsapp/')) return Response.json({ existsWhatsapp: whatsapp(String(JSON.parse(init.body).phoneNumber)) });
     return Response.json({ idMessage: 'ack' });
-  });
+  }, stubs);
   return { module, calls, posts: () => calls.filter(call => call.method === 'POST') };
 }
 
@@ -72,6 +74,35 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     assert.equal(service.posts().length, accepted ? 1 : 0);
     assert(service.calls.every(call => call.url.includes('waInstance111')));
     if (accepted) assert.equal(service.posts()[0].body.chatId, '966508424401@c.us');
+    checks++;
+  }
+  // User's word of 2026-12-01, with the primary number restricted: the team's notice leaves from the notifications
+  // number while the primary number cannot send, to the team's phone only. The first standby never carries it.
+  {
+    const notify = { apiUrl: 'https://3300.api.greenapi.com', idInstance: '333', apiTokenInstance: 'notify-secret' };
+    const down = api(paused, { primary: 'notAuthorized', notify });
+    assert.equal(await down.module.sendSignupNoticeFromPrimary('Internal signup fixture'), 'sent');
+    assert.equal(down.posts().length, 1);
+    assert.ok(down.posts()[0].url.includes('waInstance333/sendMessage'));
+    assert.equal(down.posts()[0].body.chatId, '966508424401@c.us');
+    assert.ok(down.calls.every(call => !call.url.includes('waInstance222')), 'the first standby is not asked');
+    checks++;
+    const up = api(paused, { notify });
+    assert.equal(await up.module.sendSignupNoticeFromPrimary('Internal signup fixture'), 'sent');
+    assert.ok(up.calls.every(call => call.url.includes('waInstance111')), 'a linked primary number sends the notice itself');
+    checks++;
+    const both = api(paused, { primary: 'notAuthorized', notify, notifyState: 'notAuthorized' });
+    assert.equal(await both.module.sendSignupNoticeFromPrimary('Internal signup fixture'), 'pending');
+    assert.equal(both.posts().length, 0, 'nothing is queued on a number that is not linked');
+    checks++;
+    const stopped = api({ ...paused, GREEN_API_TEMPORARY_BACKUP_ONLY: 'true' }, { notify });
+    assert.equal(await stopped.module.sendSignupNoticeFromPrimary('Internal signup fixture'), 'sent');
+    assert.equal(stopped.posts().length, 1);
+    assert.ok(stopped.calls.every(call => call.url.includes('waInstance333')), 'a primary number that is switched off is not asked');
+    checks++;
+    const missing = api(paused, { primary: 'notAuthorized', notify: null });
+    assert.equal(await missing.module.sendSignupNoticeFromPrimary('Internal signup fixture'), 'pending');
+    assert.equal(missing.posts().length, 0);
     checks++;
   }
   {

@@ -5,7 +5,7 @@ import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { accountPhone, customerOrigin, hasArabicDialect, type CustomerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
-import { canStartChats, primaryChatFor, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { canStartChats, primaryChatFor, primaryChatHistory, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 /**
  * Accounts their owners registered on the site and that wait for activation. The agent knows them and helps
@@ -242,13 +242,52 @@ export async function activateSignup(cafeId: string, phone: string): Promise<"ac
 
 const NOTICE_HEAD = /^(تسجيل ذاتي جديد ينتظر تفعيل الحساب|حساب ينتظر التفعيل)/;
 const Order = z.object({ intent: z.enum(["proceed", "activate_now", "hold", "unclear"]), note: z.string() });
+/**
+ * A bare yes from the team. User's word of 2026-12-01: «اقول له موافق ويفعل الحساب». Under a registration notice
+ * it activates that account, with no model call and no message to its owner. A yes that quotes the notice may
+ * be any short agreement; one that quotes nothing must be a word of approval or activation, because «تمام»
+ * alone is also how a person only acknowledges a message.
+ */
+const APPROVAL_WORD = /^(موافق|اوافق|أوافق|اعتمد|اعتمده|فعّ?ل|فعّ?له|فعّ?ل الحساب|فعّ?له الحين|موافق فعّ?له)[\s.!،✅👍]*$/u;
+const BARE_APPROVAL = /^(موافق|اوافق|أوافق|تمام|اوكي|أوكي|اوك|أوك|ok|okay|اعتمد|اعتمده|فعّ?ل|فعّ?له|فعّ?ل الحساب|فعّ?له الحين|موافق فعّ?له)[\s.!،✅👍]*$/iu;
+const noticePhone = (notice: string) => accountPhone(notice.match(/الجوال:\s*\+?([\d\s]{8,20})/)?.[1] ?? "");
 
 /**
- * The team answered a registration notice by quoting it: an instruction for the agent about that
- * account, never a message for the customer. Returns true when the message was about a waiting account.
+ * A bare yes written without quoting anything. It belongs to a registration notice only when that notice is
+ * the last thing our number sent in the team chat, so a yes to an account request or to a question of the
+ * agent is never taken for it. Several notices in a row for accounts that still wait: the team is asked to
+ * quote the one it means, and no account is activated on a guess. Returns true when the message was handled.
+ */
+async function approveLastNotice(text: string): Promise<boolean> {
+  if (!APPROVAL_WORD.test(text.trim())) return false;
+  const ours = (await primaryChatHistory(BRANDA_TEAM_CHAT_ID, 12)).filter(line => line.mine);
+  const trailing: string[] = [];
+  for (let index = ours.length - 1; index >= 0 && NOTICE_HEAD.test(ours[index].text.trim()); index--) trailing.push(ours[index].text.trim());
+  if (!trailing.length) return false;
+  const phones = [...new Set(trailing.map(noticePhone).filter((phone): phone is string => Boolean(phone)))];
+  const waiting: PendingSignup[] = [];
+  for (const phone of phones) {
+    const list = await pendingSignups(phone);
+    if (!list) return false;
+    if (list[0]) waiting.push(list[0]);
+  }
+  if (!waiting.length) return false;
+  const say = (message: string) => sendFromPrimary(BRANDA_TEAM_CHAT_ID, message).catch(() => null);
+  if (waiting.length > 1) {
+    await say(`عندك ${waiting.length} حسابات تنتظر التفعيل: ${waiting.map(signup => `«${signup.name}»`).join("، ")}\nرد «موافق» باقتباس تنبيه الحساب اللي تقصده`);
+    return true;
+  }
+  await say(await steerSignup(waiting[0], "activate_now", ""));
+  return true;
+}
+
+/**
+ * The team answered a registration notice: an instruction for the agent about that account, never a message
+ * for the customer. By quoting the notice, or with a bare yes right after it. Returns true when the message
+ * was about a waiting account.
  */
 export async function handleTeamSignupMessage(text: string, quoted: string | null): Promise<boolean> {
-  if (!quoted) return false;
+  if (!quoted) return approveLastNotice(text);
   const db = createAdminClient();
   // A quoted customer notice or relayed answer belongs to that customer's conversation.
   const known = await db.from("whatsapp_agent_messages").select("id").eq("provider_id", quoted).limit(1);
@@ -258,7 +297,7 @@ export async function handleTeamSignupMessage(text: string, quoted: string | nul
   if (draft.error || draft.data?.length) return false;
   const quotedText = (await primaryMessageText(BRANDA_TEAM_CHAT_ID, quoted).catch(() => null))?.trim();
   if (!quotedText || !NOTICE_HEAD.test(quotedText)) return false;
-  const phone = accountPhone(quotedText.match(/الجوال:\s*\+?([\d\s]{8,20})/)?.[1] ?? "");
+  const phone = noticePhone(quotedText);
   if (!phone) return false;
   const list = await pendingSignups(phone);
   if (!list) return false;
@@ -266,16 +305,18 @@ export async function handleTeamSignupMessage(text: string, quoted: string | nul
   const signup = list[0];
   if (!signup) { await say("هذا الحساب ما عاد ينتظر التفعيل ✅"); return true; }
 
+  if (BARE_APPROVAL.test(text.trim())) { await say(await steerSignup(signup, "activate_now", "")); return true; }
+
   const order = await structuredCall(Order,
-    `أنت تفسر رد مدير منصة برندة على تنبيه حساب سجله صاحبه من الموقع وينتظر التفعيل. الوكيل في العادة يراسل صاحب الحساب على الواتساب، يطلب اللوقو واللوكيشن، يضبط الحساب ثم يفعله
-- proceed: المدير يبي الوكيل يتواصل مع العميل ويكمل الخطوات المعتادة، حتى لو ختم كلامه بطلب التفعيل بعد الضبط، أو أعطى تعليمات إضافية للوكيل، أو رد بموافقة قصيرة مثل «موافق» أو «تمام» بدون تفاصيل
-- activate_now: المدير يبي الحساب يتفعل فوراً الحين بدون انتظار رد العميل ولا بياناته
+    `أنت تفسر رد مدير منصة برندة على تنبيه حساب سجله صاحبه من الموقع وينتظر التفعيل. المدير هو اللي يقرر التفعيل، والوكيل ما يراسل صاحب الحساب إلا إذا المدير طلب ذلك صراحة
+- activate_now: المدير موافق على الحساب أو يبي الحساب يتفعل: رد بموافقة مثل «موافق» أو «تمام» أو «اعتمده»، أو طلب التفعيل مثل «فعّله»، حتى لو أضاف تعليمات للوكيل
+- proceed: المدير طلب صراحة إن الوكيل يتواصل مع صاحب الحساب أو يجهز الحساب معه قبل التفعيل، مثل «تواصل معه» أو «كلمه واضبط حسابه»
 - hold: المدير يبي الوكيل ما يراسل هذا العميل وما يفعل حسابه، مثل حساب وهمي أو مكرر أو الفريق بيتولاه بنفسه
 - unclear: ما فهمت المطلوب
-اكتب في note تعليمات المدير للوكيل بصياغة قصيرة وواضحة كما قالها بدون إضافة من عندك. اتركها فاضية إذا ما فيه تعليمات غير الخطوات المعتادة`,
+اكتب في note تعليمات المدير للوكيل بصياغة قصيرة وواضحة كما قالها بدون إضافة من عندك. اتركها فاضية إذا ما فيه تعليمات غير الموافقة أو التفعيل`,
     `التنبيه: ${quotedText.slice(0, 1200)}\n\nرد المدير: ${text.slice(0, 1500)}`).catch(() => null);
   if (!order || order.intent === "unclear") {
-    await say(`ما فهمت المطلوب لحساب «${signup.name}». اكتب مثلاً: تواصل معه، أو فعّله الحين، أو لا تفعّله`);
+    await say(`ما فهمت المطلوب لحساب «${signup.name}». اكتب مثلاً: موافق، أو تواصل معه، أو لا تفعّله`);
     return true;
   }
 

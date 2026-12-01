@@ -581,8 +581,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     } else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     // The owner of a waiting account asked for something only the team changes, such as the brand's name:
     // the team reads it while the agent goes on with the owner, so the chat is not paused.
-    // The owner of a waiting account confirmed and asked for activation. The team decides: quoting this notice with
-    // «فعّله الحين» activates. Said once for an account, however many times the owner asks.
+    // The owner of a waiting account confirmed and asked for activation. The team decides: «موافق» right after this
+    // notice, or quoting it, activates. Said once for an account, however many times the owner asks.
     if (waiting && !teamMember && !waiting.hold && decision.action === "setup" && decision.setup.activate_account
       && !recent.some(row => row.kind === "setup_result" && (row.body ?? "").includes(ACTIVATION_ASKED))) {
       const place = decision.location_country.trim().toUpperCase();
@@ -591,11 +591,11 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
         `الجوال: +${waiting.phone}`,
         `النشاط: ${waiting.activity}`,
         place && !isServedCountry(place) ? `⚠️ لوكيشن المحل في ${regionName(place) ?? place}، ومن الدول اللي ما نفتح لها حسابات` : "",
-        "رد باقتباس هذي الرسالة: فعّله الحين",
+        "رد «موافق» وأفعّله",
       ].filter(Boolean).join("\n")).catch(() => null);
     }
     if (waiting && decision.action !== "escalate" && decision.team_note.trim()) {
-      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [`ملاحظة من الوكيل على حساب «${waiting.name}»`, `الجوال: +${waiting.phone}`, decision.team_note.trim().slice(0, 1200), "لو عندك تعليمات لهذا الحساب رد باقتباس هذي الملاحظة، مثل: تصنيفه كذا، أو فعّله الحين"].join("\n")).catch(() => null);
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [`ملاحظة من الوكيل على حساب «${waiting.name}»`, `الجوال: +${waiting.phone}`, decision.team_note.trim().slice(0, 1200), "لو عندك تعليمات لهذا الحساب رد باقتباس هذي الملاحظة، مثل: تصنيفه كذا، أو موافق"].join("\n")).catch(() => null);
     }
     if (decision.opt_out && !teamMember) await stopOutreachFor(senderPhone);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);

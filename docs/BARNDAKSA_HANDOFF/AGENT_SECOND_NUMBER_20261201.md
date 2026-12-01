@@ -37,3 +37,13 @@ Nine conversations with the real model, nothing sent: a rating digit and a thank
 ## Tutorials as one link
 
 Shown that 87 tutorial clips had left the primary number that day, the user chose one link: «خلها رابط واحد». An owner now gets one text message with a link to the public page `/guides`, which plays the three tutorials, in place of three video messages. It leaves with the first of the owner’s three queued jobs and the other two send nothing (`sendGreenApiOwnerCompanionGuide`). The queue in the database is unchanged.
+
+## The team’s notices and «موافق»
+
+Later the same day the user wrote: «رقم الاشعارات ابغاه يرسل لي على رقمي اذا فيه براند حاب يتفعل جديد نفس الرقم الاساسي اقول له موافق ويفعل الحساب … ولو هذا الرقم ارسل له تفاصيل براند يفعله نفس الاساسي … نفس اللي يسويه الرقم الاساسي بالظبط بس ما يبدا محادثات جديدة مع ارقام ملاك براندات او عملاء».
+
+- The registration notice «تسجيل ذاتي جديد ينتظر تفعيل الحساب» and the WhatsApp link notice were sent by the primary number alone and waited as `pending` while it was down. `sendTeamNoticeFromPrimary` now falls back to the notifications number, to the team phone only. `pending` still means no number took the message, so the retry of `/api/owner-signup/notices` cannot repeat one that left
+- «موافق» activates. Quoting the notice, any short agreement activates that account. Without a quote, a word of approval or activation (`APPROVAL_WORD`) activates only when a registration notice is the last thing our number sent in the team chat; after an account request the same word still approves that request, and after an answer of the agent it goes to the conversation. «تمام» without a quote is not taken as approval: the conversation asks. Two notices in a row whose accounts both wait: the team is asked to quote one
+- Activation stays silent toward the owner unless the owner is already talking to us. Contacting an owner needs the explicit word («تواصل معه») and leaves from the primary number only; while it is down the team is told so and nothing is sent
+- A team member’s own chat (an active platform administrator, by the phone on the profile) is served on the number it writes to, so brand details sent to the notifications number become an account request for the team’s approval as on the primary number. The owner’s sign-in message after approval is the administrator’s handoff and keeps its own senders: the primary number three times, then the first standby
+- `scripts/check-agent-team-approval.cjs` runs the real handler on a made-up team chat: 33 cases, nothing sent
