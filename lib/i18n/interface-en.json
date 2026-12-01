@@ -2293,6 +2293,7 @@
 "تعذر الإرسال":"Couldn't send",
 "لم يتأكد الإرسال":"Send not confirmed",
 "البطاقة محفوظة في المحفظة":"Card saved in the wallet",
+"اكتمل حد اليوم لرسائل البطاقة":"Today's card message limit is reached",
 "تعذر تحديث السجل تحقق من الاتصال وحاول مجددًا":"Couldn't refresh the log. Check your connection and try again",
 "أعيدت جدولة {0} عملية للمزامنة ستظهر نتيجة تسجيل الأختام بعد المعالجة":"{0} operations rescheduled for sync. The stamp recording result appears after processing",
 "لا توجد عمليات فاشلة قابلة للمزامنة حاليًا":"No failed operations can be synced right now",

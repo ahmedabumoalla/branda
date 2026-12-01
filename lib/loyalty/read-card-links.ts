@@ -28,7 +28,7 @@ export function rewardNoticeMessage(job: CardLinkJob) {
   return [ `مبروك، استحقيت مكافأة من ${name}`, reward ? `مكافأتك: ${reward}` : "مكافأتك جاهزة في بطاقة الولاء", "حمّل بطاقتك من الرابط واعرضها للكاشير عند الاستلام", link, serviceRatingQuestion ].join("\n\n");
 }
 export async function dispatchStampCardLinks(limit = 2) {
-  const result = { processed: 0, queued: 0, rejected: 0, unknown: 0, skipped: 0, deferred: 0 };
+  const result = { processed: 0, queued: 0, rejected: 0, unknown: 0, skipped: 0, deferred: 0, limited: 0 };
   if (process.env.BRANDA_PLATFORM_CARD_LINKS !== "on") return result;
   const admin = createAdminClient();
   for (let index = 0; index < Math.min(5, Math.max(1, limit)); index++) {
@@ -36,7 +36,7 @@ export async function dispatchStampCardLinks(limit = 2) {
     if (error) throw new Error("stamp_card_link_claim_unavailable");
     if (!data) break;
     const job = data as CardLinkJob;
-    const finish = async (status: keyof Omit<typeof result, "processed">, providerMessageId?: string) => {
+    const finish = async (status: "queued" | "rejected" | "unknown" | "skipped" | "deferred", providerMessageId?: string) => {
       const { data: saved, error: saveError } = await admin.rpc("finish_stamp_card_link_v2", { p_id: job.id, p_token: job.claimToken, p_status: status, p_provider_message_id: providerMessageId ?? null });
       if (saveError || !saved) throw new Error("stamp_card_link_result_unavailable");
       result.processed++;
@@ -55,6 +55,8 @@ export async function dispatchStampCardLinks(limit = 2) {
     const message = fawasel ? fawaselRewardNotice : job.rewardEarned && process.env.BRANDA_REWARD_NOTICES === "on"
       ? rewardNoticeMessage(job) : stampCardLinkMessage(job, { rating: true, cardId: job.cardId });
     const outcome = await dispatchScheduledCardLink(admin, source, job.id, job.claimToken, { phone: job.phone, message }, job.cafeId);
+    // The brand's daily limit: the permit closed the job as limited and spent no send slot, so the next job is tried
+    if (outcome.limited) { result.processed++; result.limited++; continue; }
     await finish(outcome.status, outcome.providerMessageId);
     if (outcome.status !== "skipped") break;
   }

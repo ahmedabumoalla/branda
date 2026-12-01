@@ -31,7 +31,7 @@ async function verify() {
       postScheduledCardLink: async (sender, input) => { sent.push({sender, input}); if (failPost) throw Error("timeout"); if (refused) return {status:"rejected"}; return {status: "queued", providerMessageId: "fixture"}; } },
   }, Clock);
   const admin = { rpc: async (name, args) => {
-    if (name === "claim_stamp_card_link_v5") { const data = job; job = null; return { data }; }
+    if (name === "claim_stamp_card_link_v5") { const data = Array.isArray(job) ? job.shift() ?? null : job; if (!Array.isArray(job)) job = null; return { data }; }
     if (name === "finish_stamp_card_link_v2") { finished.push(args); return { data: true }; }
     if (name === "card_links_require_private_sender") return policyError ? {error: true} : {data: linkedBrands.has(args.p_cafe)};
     assert.equal(name, "reserve_scheduled_card_link");
@@ -39,7 +39,7 @@ async function verify() {
     lanes.push(args.p_lane);
     assert.equal(args.p_token, "lease");
     if (crossBoundary) instant = crossBoundary;
-    return { data: reservation };
+    return { data: typeof reservation === "function" ? reservation(args) : reservation };
   }};
   const dispatch = () => routing.dispatchScheduledCardLink(admin, "hospital", "job", "lease", { phone: "fixture", message: "fixture" }, "brand");
   for (const [utc, lane] of [["20:59:59", "notifications"], ["21:00:00", "primary"], ["08:59:59", "primary"], ["09:00:00", "notifications"]]) {
@@ -54,6 +54,10 @@ async function verify() {
   instant = "2026-11-29T08:59:59Z"; crossBoundary = "2026-11-29T09:00:00Z";
   assert.equal((await dispatch()).status, "deferred"); crossBoundary = null;
   for (const [permit, status] of [["skip", "skipped"], ["wait", "deferred"]]) { reservation = permit; assert.equal((await dispatch()).status, status); }
+  assert.equal(sent.length, 4);
+  // A brand at its daily limit on Branda's numbers: the permit closed the job, nothing is posted
+  reservation = "limit";
+  { const outcome = await dispatch(); assert.equal(outcome.status, "skipped"); assert.equal(outcome.limited, true); }
   assert.equal(sent.length, 4);
   reservation = "ready";
   const worker = load("lib/loyalty/read-card-links.ts", {
@@ -134,6 +138,31 @@ async function verify() {
     assert.equal(finished.at(-1).p_status, "queued");
     assert.equal(sent.at(-1).input.message, routing.fawaselRewardNotice);
     assert.doesNotMatch(sent.at(-1).input.message, /https?:/);
+  }
+
+  // User's word of 2026-12-01: a daily limit for each brand on Branda's numbers. The worker records nothing for a
+  // limited job, because the permit already closed it, and goes on to the next brand's job in the same run
+  {
+    const before = { sent: sent.length, finished: finished.length };
+    wallet = false; cancelled = false; lastRewardSource = undefined;
+    job = [{ ...base, id: "over-limit" }, { ...base, id: "next" }];
+    reservation = args => args.p_id === "over-limit" ? "limit" : "ready";
+    const outcome = await worker.dispatchStampCardLinks(3);
+    assert.equal(outcome.limited, 1); assert.equal(outcome.queued, 1); assert.equal(outcome.processed, 2);
+    assert.equal(finished.length, before.finished + 1); assert.equal(finished.at(-1).p_id, "next");
+    assert.equal(sent.length, before.sent + 1);
+    reservation = "ready"; job = null;
+  }
+  // The permit itself: the limit is read from the schedule row, counted for the brand's own queue on Branda's
+  // numbers only, and a limited job is closed without spending the shared send slot
+  {
+    const sql = fs.readFileSync("supabase/migrations/20261201020000_card_link_brand_daily_limit.sql", "utf8").replace(/\r\n/g, "\n");
+    assert.match(sql, /ADD COLUMN brand_daily_limit integer NOT NULL DEFAULT \d+ CHECK/);
+    assert.match(sql, /THEN RETURN 'wait';\n\s+ELSIF p_source IN \('stamp','fawasel_reward','fawasel_reward_google_checked'\)\n\s+AND loyalty_read_private\.card_links_sent_today\(owner_id\)>=gate\.brand_daily_limit THEN/);
+    assert.match(sql, /SET status='limited'[^;]+WHERE id=p_id AND claim_token=p_token AND status='dispatching';/);
+    assert.match(sql, /RETURN 'limit';/);
+    const limitBranch = sql.slice(sql.indexOf("gate.brand_daily_limit THEN"), sql.indexOf("RETURN 'limit';"));
+    assert.doesNotMatch(limitBranch, /next_send_at/, "a limited job spends no send slot");
   }
 
 }

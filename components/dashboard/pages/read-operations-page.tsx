@@ -21,7 +21,7 @@ const statusOrder: ReadStatus[] = ["pending", "processing", "succeeded", "failed
 const invitationLabels: Record<string, string> = {
   queued: "قُبل طلب الإرسال", pending: "بانتظار الإرسال", processing: "جاري الإرسال", dispatching: "جاري الإرسال", expired: "انتهت مهلة الإرسال",
   sent: "تم الإرسال", delivered: "تم التسليم", failed: "تعذر الإرسال", rejected: "تعذر الإرسال",
-  unknown: "لم يتأكد الإرسال", skipped: "البطاقة محفوظة في المحفظة",
+  unknown: "لم يتأكد الإرسال", skipped: "البطاقة محفوظة في المحفظة", limited: "اكتمل حد اليوم لرسائل البطاقة",
 };
 const dateFormat = new Intl.DateTimeFormat("ar-SA", { dateStyle: "short", timeStyle: "short", timeZone: "Asia/Riyadh" });
 const amountFormat = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
@@ -149,7 +149,7 @@ export function ReadOperationsPage({ initialData, initialError = "" }: { initial
               </> : <p>{item.errorMessage || (item.status === "succeeded" ? "تم حفظ الختم في بطاقة العميل" : item.status === "duplicate" ? "لم يُسجل ختم إضافي لهذه القراءة" : item.status === "pending" || item.status === "processing" ? "لم يتأكد تسجيل الختم بعد" : "راجع بيانات العملية قبل المحاولة مجددًا")}</p>}
                 {item.status === "failed" && <small>{item.retryable ? "قابلة لإعادة المزامنة" : "لا تعاد تلقائيًا وتحتاج مراجعة"}</small>}
                 {item.cardCreated && <small>أُنشئت بطاقة ولاء جديدة</small>}
-                {item.invitationStatus && <small>رابط البطاقة: {invitationLabels[item.invitationStatus] ?? "قيد التحقق"}{["failed", "rejected", "unknown", "expired"].includes(item.invitationStatus) ? " ولا يؤثر ذلك على نتيجة الختم" : ""}</small>}
+                {item.invitationStatus && <small>رابط البطاقة: {invitationLabels[item.invitationStatus] ?? "قيد التحقق"}{["failed", "rejected", "unknown", "expired", "limited"].includes(item.invitationStatus) ? " ولا يؤثر ذلك على نتيجة الختم" : ""}</small>}
                 {(item.rewardIssued || (item.availableRewards ?? 0) > 0) && <span className={styles.reward}>{item.rewardIssued ? "صدرت مكافأة مع هذه العملية" : `مكافآت متاحة عند المعالجة: ${item.availableRewards}`}</span>}</td>
               <td className={styles.attempts}>{item.attempts ?? "—"}</td>
             </tr>)}</tbody>
