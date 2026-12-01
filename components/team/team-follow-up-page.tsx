@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition, type FormEvent } from "react";
-import { Bot, CalendarClock, Check, ChevronDown, LogOut, MessageCircle, NotebookPen, Phone, RefreshCw, Search, UserRound, X } from "lucide-react";
+import { Bot, CalendarClock, Check, ChevronDown, ChevronLeft, CircleDashed, Flag, LogOut, MessageCircle, NotebookPen, Phone, RefreshCw, Search, UserRound, X } from "lucide-react";
 import { loadTeamFollowUpAction, loginTeamMemberAction, logoutTeamMemberAction, recordTeamContactAction } from "@/app/actions/team-follow-up";
 import type { TeamBrand, TeamFollowUpData } from "@/lib/data/team-follow-up";
 import type { TeamContact } from "@/lib/data/agent-report";
@@ -77,8 +77,22 @@ function ContactList({ contacts }: { contacts: TeamContact[] }) {
   </details>;
 }
 
-function ContactDialog({ brand, token, onSaved, onCancel }: { brand: TeamBrand; token: string; onSaved: (contact: TeamContact) => void; onCancel: () => void }) {
+function useTeamDialog() {
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const trigger = document.activeElement;
+    const el = dialog.current;
+    el?.showModal();
+    return () => {
+      el?.close();
+      if (trigger instanceof HTMLElement && trigger.isConnected) trigger.focus({ preventScroll: true });
+    };
+  }, []);
+  return dialog;
+}
+
+function ContactDialog({ brand, token, onSaved, onCancel }: { brand: TeamBrand; token: string; onSaved: (contact: TeamContact) => void; onCancel: () => void }) {
+  const dialog = useTeamDialog();
   const titleId = useId();
   const [channel, setChannel] = useState<string>("call");
   const [result, setResult] = useState("");
@@ -86,12 +100,6 @@ function ContactDialog({ brand, token, onSaved, onCancel }: { brand: TeamBrand; 
   const [appointment, setAppointment] = useState("");
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
-
-  useEffect(() => {
-    const el = dialog.current;
-    el?.showModal();
-    return () => el?.close();
-  }, []);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -125,35 +133,65 @@ function ContactDialog({ brand, token, onSaved, onCancel }: { brand: TeamBrand; 
   </dialog>;
 }
 
-function BrandCard({ brand, clock, onNote }: { brand: TeamBrand; clock: number; onNote: () => void }) {
+function ContactStatus({ brand }: { brand: TeamBrand }) {
+  if (brand.contacts.length) return <span className={s.contactStatus} data-contact="team"><Check aria-hidden="true" />تواصل الفريق</span>;
+  if (brand.agent.attempts > 0) return <span className={s.contactStatus} data-contact="agent"><Bot aria-hidden="true" />تواصل الوكيل فقط</span>;
+  return <span className={s.contactStatus}><CircleDashed aria-hidden="true" />لم يُسجّل تواصل</span>;
+}
+
+function Priority({ brand }: { brand: TeamBrand }) {
+  return <span className={s.priorityTag} data-level={brand.priorityLabel}><Flag aria-hidden="true" />أولوية {brand.priorityLabel}</span>;
+}
+
+function BrandRow({ brand, onOpen }: { brand: TeamBrand; onOpen: () => void }) {
+  return <button type="button" className={s.brandRow} aria-haspopup="dialog" onClick={onOpen}>
+    <span className={s.rowText}><strong><bdi>{brand.name}</bdi></strong>
+      <span className={s.rowMeta}><Priority brand={brand} /><ContactStatus brand={brand} /></span>
+    </span>
+    <ChevronLeft className={s.rowArrow} aria-hidden="true" />
+  </button>;
+}
+
+function BrandDetails({ brand, onNote, onClose, saved }: { brand: TeamBrand; onNote: () => void; onClose: () => void; saved: string }) {
+  const dialog = useTeamDialog();
+  const title = useId();
   const phone = phoneDigits(brand.ownerPhone);
   const latest = brand.contacts[0];
-  const recentContact = latest && clock - Date.parse(latest.createdAt) < 48 * 3_600_000;
   const days = brand.trialDaysRemaining;
   const expiring = days !== null && days > 0 && days <= 7 && (brand.cards ?? 0) > 0;
-  return <article className={s.card} data-expiring={expiring || undefined}>
-    <header><div><h2>{brand.name}</h2><p>{[brand.ownerName, brand.country].filter(Boolean).join(" · ")}</p></div><span className={s.state}>{brand.label}</span></header>
-    <div className={s.priority}><strong>أولوية {brand.priorityLabel}</strong>{brand.priorityReason && <p>{brand.priorityReason}</p>}</div>
+  return <dialog ref={dialog} aria-labelledby={title} className={`${s.dialog} ${s.detailDialog}`} onCancel={event => { event.preventDefault(); onClose(); }}>
+    <header className={s.detailHead}><h2 id={title}><bdi>{brand.name}</bdi></h2><button type="button" className={s.iconButton} onClick={onClose} aria-label="إغلاق تفاصيل العلامة"><X aria-hidden="true" /></button></header>
+    <div className={s.detailBody}>
+    <section className={s.detailSection}><h3>أولوية المتابعة</h3>
+    <div className={s.rowMeta}><Priority brand={brand} /><span className={s.state}>{brand.label}</span></div>
+    {brand.priorityReason && <p className={s.reasonText}>{brand.priorityReason}</p>}
     <dl className={s.metrics}>
       <div><dt>بطاقات الولاء</dt><dd>{brand.cards === null ? "غير متاح" : number.format(brand.cards)}</dd></div>
       <div data-expiring={expiring || undefined}><dt>المتبقي من التجربة</dt><dd>{days === null ? "لا توجد تجربة حالية" : days === 0 ? "انتهت" : number.format(days) + " يوم"}</dd></div>
     </dl>
+    </section>
+    <section className={s.detailSection}><h3>بيانات الحساب</h3>
     <dl className={s.facts}>
+      <div><dt>اسم المالك</dt><dd>{brand.ownerName || "غير متاح"}</dd></div><div><dt>الدولة</dt><dd>{brand.country || "غير متاح"}</dd></div>
       <div><dt>نوع النشاط</dt><dd>{brand.category}</dd></div><div><dt>عمر الحساب</dt><dd>{brand.ageDays === null ? "غير متاح" : number.format(brand.ageDays) + " يوم"}</dd></div>
       <div><dt>تاريخ الإنشاء</dt><dd>{formatDate(brand.createdAt)}</dd></div><div><dt>تاريخ التفعيل</dt><dd>{formatDate(brand.activatedAt)}</dd></div>
       <div><dt>آخر نشاط</dt><dd>{formatDate(brand.lastActivityAt, dateTime)}</dd></div>
     </dl>
     {brand.reasons.length > 0 && <ul className={s.reasons}>{brand.reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
-    {recentContact && <p className={s.warning}>تواصل {latest.memberName} مع العلامة في {formatDate(latest.createdAt, dateTime)} · {contactResultLabel(latest.result)}</p>}
+    </section>
+    <section className={s.detailSection}><h3>متابعة التواصل</h3>
+    <ContactStatus brand={brand} />
+    {latest && <p className={s.warning}>آخر تواصل للفريق · {latest.memberName} · {formatDate(latest.createdAt, dateTime)} · {contactResultLabel(latest.result)}</p>}
     <AgentLine brand={brand} />
     <ContactList contacts={brand.contacts} />
-    <div className={s.actions}>
+    {saved && <p role="status" className={s.done}><Check aria-hidden="true" />{saved}</p>}
+    </section></div>
+    <footer className={s.detailFooter}><p className={s.number}>رقم المالك · {phone ? <bdi dir="ltr">+{phone}</bdi> : "غير متاح"}</p><div className={s.actions}>
       {phone && <><a className={s.call} href={"tel:+" + phone} aria-label={"اتصال بصاحب " + brand.name}><Phone aria-hidden="true" />اتصال</a>
         <a className={s.whatsapp} href={"https://wa.me/" + phone} target="_blank" rel="noopener noreferrer" aria-label={"مراسلة " + brand.name + " على واتساب"}><MessageCircle aria-hidden="true" />واتساب</a></>}
       <button type="button" className={s.primary} aria-haspopup="dialog" onClick={onNote}><NotebookPen aria-hidden="true" />تسجيل تواصل</button>
-    </div>
-    <p className={s.number}>{phone ? <bdi dir="ltr">+{phone}</bdi> : "رقم المالك غير متاح"}</p>
-  </article>;
+    </div></footer>
+  </dialog>;
 }
 
 export function TeamFollowUpPage({ token, initial }: { token: string; initial: TeamFollowUpData }) {
@@ -162,6 +200,8 @@ export function TeamFollowUpPage({ token, initial }: { token: string; initial: T
   const [query, setQuery] = useState("");
   const [visibleCount, setVisibleCount] = useState(20);
   const [editing, setEditing] = useState<TeamBrand | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const selected = data.brands.find(brand => brand.id === selectedId);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const [refreshing, refresh] = useTransition();
@@ -177,11 +217,13 @@ export function TeamFollowUpPage({ token, initial }: { token: string; initial: T
         if (id !== refreshId.current) return;
         if (fresh) {
           setData(fresh);
+          setSelectedId(current => fresh.brands.some(brand => brand.id === current) ? current : null);
           setBlocked(false);
           setEditing(current => current ? fresh.brands.find(brand => brand.id === current.id) ?? null : null);
           setSaved("");
         } else {
           setBlocked(true);
+          setSelectedId(null);
           setEditing(null);
           setSaved("");
           window.location.reload();
@@ -189,6 +231,7 @@ export function TeamFollowUpPage({ token, initial }: { token: string; initial: T
       } catch {
         if (id !== refreshId.current) return;
         setBlocked(true);
+        setSelectedId(null);
         setEditing(null);
         setSaved("");
         setError("تعذر التحقق من صلاحية القائمة تحقق من اتصالك");
@@ -245,16 +288,17 @@ export function TeamFollowUpPage({ token, initial }: { token: string; initial: T
       <label className={s.search}><Search aria-hidden="true" /><input type="search" value={query} onChange={event => { setQuery(event.target.value); setVisibleCount(20); }} placeholder={view === "appointments" ? "ابحث باسم العلامة أو عضو الفريق" : "ابحث باسم العلامة أو المالك أو الجوال"} aria-label="بحث" /></label>
       <button type="button" className={s.iconButton} onClick={reload} disabled={refreshing || editing !== null} aria-label="تحديث القائمة"><RefreshCw aria-hidden="true" data-spin={refreshing} /></button>
     </div>
-    {saved && <p role="status" className={s.done}><Check aria-hidden="true" />{saved}</p>}
+    {saved && !selected && <p role="status" className={s.done}><Check aria-hidden="true" />{saved}</p>}
     <section className={s.list} aria-label={tabs.find(([id]) => id === view)?.[1]} aria-busy={refreshing}>
       {view === "appointments" ? appointments.map(item => <article className={s.card} key={item.id}>
         <header><div><h2>{item.brandName}</h2><p>{item.memberName} · {contactResultLabel(item.result)}</p></div></header>
         <p className={s.appointment}><CalendarClock aria-hidden="true" />{formatDate(item.appointmentAt, dateTime)} بتوقيت الرياض</p>
         {item.note && <p className={s.noteText}>{item.note}</p>}
-      </article>) : list.slice(0, visibleCount).map(brand => <BrandCard key={brand.id} brand={brand} clock={Date.parse(data.generatedAt)} onNote={() => { setEditing(brand); setSaved(""); }} />)}
+      </article>) : list.slice(0, visibleCount).map(brand => <BrandRow key={brand.id} brand={brand} onOpen={() => { setSelectedId(brand.id); setSaved(""); }} />)}
       {!list.length && !appointments.length && <p className={s.empty}>{noResults}</p>}
     </section>
     {list.length > visibleCount && <button type="button" className={s.plain} onClick={() => setVisibleCount(count => count + 20)}>عرض المزيد من العلامات</button>}
+    {selected && <BrandDetails brand={selected} onClose={() => setSelectedId(null)} onNote={() => { setEditing(selected); setSaved(""); }} saved={saved} />}
     {editing && <ContactDialog brand={editing} token={token} onCancel={() => setEditing(null)} onSaved={added} />}
   </main>;
 }
