@@ -30,7 +30,7 @@ const A = '966500000021', B = '966500000022';
 function world({ sent = [], waiting = [], quotedText = null, known = false, model = null, ownerTalking = false }) {
   const state = { said: [], activated: [], model: 0, waiting: [...waiting] };
   const rows = table => table === 'whatsapp_agent_messages' && known ? [{ id: 1 }]
-    : table === 'whatsapp_agent_chats' && ownerTalking ? [{ chat_id: A + '@c.us', last_in_at: '2026-12-01T07:00:00.000Z', paused_until: null }] : [];
+    : table === 'whatsapp_agent_chats' && ownerTalking ? [{ chat_id: A + '@c.us', last_in_at: '2026-12-01T07:00:00.000Z', paused_until: null, line: ownerTalking === 'notifications' ? 'notifications' : 'primary' }] : [];
   const query = table => {
     const q = {
       select: () => q, eq: () => q, in: () => q, is: () => q, gt: () => q, limit: () => q, order: () => q, update: () => q,
@@ -58,13 +58,14 @@ function world({ sent = [], waiting = [], quotedText = null, known = false, mode
     '@/lib/whatsapp/agent/primary': {
       // The primary number is not linked: the agent may answer, and may not start a chat
       canStartChats: async () => false,
+      lineOfChat: async () => ownerTalking === 'notifications' ? 'notifications' : 'primary',
       primaryChatFor: async phone => phone + '@c.us',
       primaryChatHistory: async () => sent.map((text, index) => ({ mine: !text.startsWith('المدير: '), text: text.replace(/^المدير: /, ''), quoted: null, at: index, id: 'm' + index })),
       primaryMessageText: async () => quotedText,
       sendFromPrimary: async (chatId, message, line) => { state.said.push({ chatId, message, line }); return 'sent-' + state.said.length; },
     },
   });
-  return { state, handle: (text, quoted = null) => module.handleTeamSignupMessage(text, quoted) };
+  return { state, handle: (text, quoted = null) => module.handleTeamSignupMessage(text, quoted), tell: module.tellActivatedOwner };
 }
 
 (async () => {
@@ -99,6 +100,25 @@ function world({ sent = [], waiting = [], quotedText = null, known = false, mode
     assert.equal(toOwner[0].chatId, A + '@c.us');
     assert.equal(toOwner[0].line, undefined, 'the answer leaves on the number the owner wrote to');
     assert.match(toOwner[0].message, /تم تفعيل حسابك/); checks++;
+  }
+  // An owner who is talking to us on the notifications number gets no activation message from it (user's word
+  // of 2026-12-01): the account is activated and only the team is told
+  for (const [word, quoted, quotedText] of [['موافق', null, null], ['تمام', 'quoted-notice-id-0001', notice('كوفي الندى', A)]]) {
+    const x = world({ sent: quoted ? [] : [notice('كوفي الندى', A)], quotedText, waiting: [account('كوفي الندى', A)], ownerTalking: 'notifications' });
+    assert.equal(await x.handle(word, quoted), true);
+    assert.deepEqual(x.state.activated, [A]);
+    assert.ok(toTeamOnly(x.state), 'the notifications number sends the owner no activation message');
+    assert.equal(x.state.said.length, 1);
+    assert.match(x.state.said[0].message, /تفعّل حساب «كوفي الندى» بدون ما نراسل صاحبه/); checks++;
+  }
+  // The rule is held where the message is written too, whoever calls it
+  {
+    const x = world({ ownerTalking: 'notifications' });
+    assert.equal(await x.tell(A, 'own_password', A + '@c.us'), false);
+    assert.equal(x.state.said.length, 0);
+    const y = world({ ownerTalking: true });
+    assert.equal(await y.tell(A, 'own_password', A + '@c.us'), true);
+    assert.equal(y.state.said.length, 1); checks++;
   }
   // A yes belongs to the last thing our number sent: after an account request or an answer of the agent it is not ours
   for (const last of [draft, '✅ تفعّل حساب «ركن الشاورما» بدون ما نراسل صاحبه', 'تبغاني أضيفه كتصنيف جديد؟']) {

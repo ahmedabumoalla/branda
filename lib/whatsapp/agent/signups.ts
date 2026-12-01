@@ -5,7 +5,7 @@ import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { accountPhone, customerOrigin, hasArabicDialect, type CustomerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
-import { canStartChats, primaryChatFor, primaryChatHistory, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { canStartChats, lineOfChat, primaryChatFor, primaryChatHistory, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 /**
  * Accounts their owners registered on the site and that wait for activation. The agent knows them and helps
@@ -186,12 +186,16 @@ export function setupOffer(arabic: boolean): string {
  * to come from the team ("coming"). With `replyIn` the owner is already talking to us and is answered in
  * that chat, on the number they wrote to. Without it the agent would be starting a chat: that leaves from
  * the primary number only, and not at all while it is not linked.
+ * User's word of 2026-12-01 («رقم الاشعارات لا يرسل رسائل التفعيل للعملاء يعني البراند اللي ينشئ حسابه بنفسه
+ * لا يرسل له رسائل تفعيل»): an owner who registered on the site gets no activation message from the
+ * notifications number, also when that is the number they are writing to.
  */
 export async function tellActivatedOwner(phone: string, signIn: "own_password" | "sent" | "coming" = "own_password", replyIn?: string): Promise<boolean> {
   const db = createAdminClient();
   const origin = customerOrigin(`${phone}@c.us`);
   if (!origin.servable) return false;
   if (!replyIn && !await canStartChats()) return false;
+  if (replyIn && signIn === "own_password" && await lineOfChat(replyIn) === "notifications") return false;
   const arabic = hasArabicDialect(origin.country);
   const welcome = (arabic
     ? ["تم تفعيل حسابك في برندة 🎉", signIn === "own_password" ? `تقدر تدخل الحين من ${LOGIN} برقم جوالك وكلمة المرور اللي اخترتها وقت التسجيل` : signIn === "sent" ? `وصلتك بيانات الدخول في رسالة مستقلة، وتدخل من ${LOGIN}` : "بيانات الدخول بتوصلك من الفريق قريب", setupOffer(true)]
@@ -210,14 +214,16 @@ export async function tellActivatedOwner(phone: string, signIn: "own_password" |
  * Activates a waiting account on the team's word. User's word of 2026-12-01: the agent does not message
  * owners who registered on the site, so the owner is told only when they are already talking to us (they
  * wrote after registering): then it is an answer in their own chat. Otherwise the activation is silent.
+ * Later the same day: it is silent as well when the owner is talking to us on the notifications number,
+ * which sends no activation message. Such an owner is answered when they write again.
  */
 async function activateAndTell(signup: PendingSignup): Promise<"told" | "silent" | "untold" | "failed"> {
   const result = await activateSignup(signup.cafeId, signup.phone);
   if (result !== "activated" && result !== "active") return "failed";
-  const { data: chats } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at").in("chat_id", chatForms(signup.phone));
+  const { data: chats } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at,line").in("chat_id", chatForms(signup.phone));
   const talking = (chats ?? []).filter(chat => chat.last_in_at && Date.parse(chat.last_in_at) > Date.parse(signup.createdAt))
     .sort((a, b) => Date.parse(String(b.last_in_at)) - Date.parse(String(a.last_in_at)))[0];
-  if (!talking) return "silent";
+  if (!talking || talking.line === "notifications") return "silent";
   return await tellActivatedOwner(signup.phone, "own_password", String(talking.chat_id)) ? "told" : "untold";
 }
 

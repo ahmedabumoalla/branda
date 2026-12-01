@@ -47,3 +47,11 @@ Later the same day the user wrote: «رقم الاشعارات ابغاه يرس
 - Activation stays silent toward the owner unless the owner is already talking to us. Contacting an owner needs the explicit word («تواصل معه») and leaves from the primary number only; while it is down the team is told so and nothing is sent
 - A team member’s own chat (an active platform administrator, by the phone on the profile) is served on the number it writes to, so brand details sent to the notifications number become an account request for the team’s approval as on the primary number. The owner’s sign-in message after approval is the administrator’s handoff and keeps its own senders: the primary number three times, then the first standby
 - `scripts/check-agent-team-approval.cjs` runs the real handler on a made-up team chat: 33 cases, nothing sent
+
+## No activation message from the notifications number
+
+The same evening the user wrote: «رقم الاشعارات لا يرسل رسائل التفعيل للعملاء يعني البراند اللي ينشئ حسابه بنفسه لا يرسل له رسائل تفعيل».
+
+- An owner who registered on the site gets no «تم تفعيل حسابك» from the notifications number, also when they are already writing to it. `activateAndTell` returns silent for a chat on that number and `tellActivatedOwner` refuses the message there
+- The team’s line after «موافق» says the account was activated without a message to its owner
+- The owner is answered as usual when they write again. The primary number keeps its earlier behaviour: an owner already writing to it is told in that chat
