@@ -24,6 +24,43 @@ export function findMapLink(text: string | null | undefined): string | null {
   }
 }
 
+const POS_TO_IJ = [[0, 1, 3, 2], [0, 2, 3, 1], [3, 2, 0, 1], [3, 1, 0, 2]];
+const POS_TO_ORIENTATION = [1, 0, 0, 3];
+
+/**
+ * A link shared from the Google Maps app often names the place and carries no coordinates at all, only the
+ * place's id: `ftid=0x3e5f59e3226631db:0xce4bcae653bdc520` (found on 2026-12-02, when the agent could not save a
+ * branch from such a link and handed the customer to the team). The first half of that id is the S2 cell the
+ * place sits in, at the finest level, so it decodes to the place's own position within some tens of metres.
+ * Checked against known places before use.
+ */
+export function placeIdCoordinates(url: string): { lat: number; lng: number } | null {
+  let text = url;
+  try { text = decodeURIComponent(url); } catch { /* keep the encoded form */ }
+  const match = text.match(/(?:[?&]ftid=|!1s)0x([0-9a-f]{12,16}):0x[0-9a-f]{1,16}/i);
+  if (!match) return null;
+  // The 64-bit id is read as two 32-bit halves, so no big integers are needed.
+  const hex = match[1].padStart(16, "0");
+  const high = parseInt(hex.slice(0, 8), 16), low = parseInt(hex.slice(8), 16);
+  const bit = (n: number) => (n >= 32 ? (high >>> (n - 32)) & 1 : (low >>> n) & 1);
+  const face = high >>> 29;
+  if ((high === 0 && low === 0) || face > 5) return null;
+  let i = 0, j = 0, orientation = face & 1;
+  for (let level = 1; level <= 30; level++) {
+    const at = 2 * (30 - level) + 1;
+    const position = bit(at + 1) * 2 + bit(at);
+    const ij = POS_TO_IJ[orientation][position];
+    i = i * 2 + (ij >> 1); j = j * 2 + (ij & 1);
+    orientation ^= POS_TO_ORIENTATION[position];
+  }
+  const project = (s: number) => (s >= 0.5 ? (4 * s * s - 1) / 3 : (1 - 4 * (1 - s) * (1 - s)) / 3);
+  const u = project((i + 0.5) / 2 ** 30), v = project((j + 0.5) / 2 ** 30);
+  const [x, y, z] = [[1, u, v], [-u, 1, v], [-u, -v, 1], [-1, -v, -u], [v, -1, -u], [v, u, -1]][face];
+  const lat = Math.atan2(z, Math.hypot(x, y)) * 180 / Math.PI, lng = Math.atan2(y, x) * 180 / Math.PI;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng) || (Math.abs(lat) < 1e-6 && Math.abs(lng) < 1e-6)) return null;
+  return { lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)) };
+}
+
 function coordinates(url: string): { lat: number; lng: number } | null {
   const patterns = [
     /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
@@ -36,7 +73,8 @@ function coordinates(url: string): { lat: number; lng: number } | null {
     const lat = Number(match[1]), lng = Number(match[2]);
     if (Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180 && !(lat === 0 && lng === 0)) return { lat, lng };
   }
-  return null;
+  // No coordinates written in the address: the place's own id still says where it is.
+  return placeIdCoordinates(url);
 }
 
 function readable(url: string) {

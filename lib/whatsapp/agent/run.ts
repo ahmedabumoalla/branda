@@ -13,6 +13,7 @@ import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
+import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
@@ -135,13 +136,42 @@ async function teamReplyTarget(quoted: string | null): Promise<string | "ambiguo
   return open.length === 1 ? open[0] : open.length > 1 ? "ambiguous" : null;
 }
 
-/** The team's words go to the customer from the primary number, and the agent steps back in that chat. */
+const teamAnswerDeps = (kind = "text", shown?: string): TeamAnswerDeps => ({
+  send: (target, text) => sendFromPrimary(target, text),
+  record: (target, providerId, text) => createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: providerId, role: "team", kind, body: shown ?? text }),
+  pause: (target, hours) => pauseChat(target, hours),
+  resume: target => createAdminClient().from("whatsapp_agent_chats").update({ paused_until: null, updated_at: new Date().toISOString() }).eq("chat_id", target),
+  say: line => sendFromPrimary(BRANDA_TEAM_CHAT_ID, line).catch(() => null),
+});
+
+/**
+ * The team's words go to the customer from the primary number. User's word of 2026-12-02: the answer's last
+ * words decide what the agent does next, «كمل» to go on with the customer and «اسكت» to stay silent for the
+ * pause; without either it goes on. The team is told every time (`deliverTeamAnswer`).
+ */
 async function relayTeamAnswer(target: string, words: string, pauseHours: number) {
-  const sent = await sendFromPrimary(target, words);
-  if (!sent) return;
-  await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: sent === "unknown" ? null : sent, role: "team", kind: "text", body: words });
-  await pauseChat(target, pauseHours);
-  await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `✅ وصل ردك للعميل +${target.replace(/@c\.us$/, "")}`);
+  await deliverTeamAnswer(teamAnswerDeps(), target, words, pauseHours);
+}
+
+/** A photo, a video or a file the team sends as its answer to a quoted notice reaches the customer with its caption. */
+async function relayTeamFile(target: string, message: NonNullable<ReturnType<typeof readMessage>>, pauseHours: number) {
+  const file = message.file;
+  if (!file?.downloadUrl) return;
+  const mime = file.mimeType ?? "";
+  const extension = /png/.test(mime) ? "png" : /pdf/.test(mime) ? "pdf" : /webp/.test(mime) ? "webp" : /video|mp4/.test(mime) ? "mp4" : "jpg";
+  const name = clip(file.fileName, 120) || `file.${extension}`;
+  const shown = clip(message.body, 4000) || "[ملف]";
+  await deliverTeamAnswer({
+    ...teamAnswerDeps(message.kind, readTeamOrder(shown).text || shown),
+    send: (chat, text) => sendFileFromPrimary(chat, file.downloadUrl!, name, text.trim()).catch(() => null),
+  }, target, clip(file.caption, 2000), pauseHours, true);
+}
+
+/** The customer of the newest notice of the last six hours: who a bare «كمل» or «اسكت» is about when no question is open. */
+async function lastNoticeChat(): Promise<string | null> {
+  const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
+  const { data } = await createAdminClient().from("whatsapp_agent_messages").select("chat_id").eq("role", "notice").in("kind", ["escalate", "failure"]).gte("created_at", since).order("created_at", { ascending: false }).limit(1);
+  return data?.[0]?.chat_id ?? null;
 }
 
 /** A webhook delivered twice must not make the agent act twice on the same team message. */
@@ -213,7 +243,24 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
       // A quoted customer notice is an answer for that customer, whatever its words are.
       const target = quoted ? await teamReplyTarget(quoted) : null;
       if (target && target !== "ambiguous") { await relayTeamAnswer(target, message.body, settings.pause_hours); return null; }
-    } else if (message.kind !== "audio") return null;
+      // «كمل» or «اسكت» alone, without a quote, is an order about the customer the team is dealing with now.
+      const bare = readTeamOrder(message.body);
+      if (!quoted && bare.order && !bare.text) {
+        const open = await teamReplyTarget(null);
+        if (open === "ambiguous") { await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك أكثر من استفسار مفتوح، رد باقتباس تنبيه العميل اللي تقصده").catch(() => null); return null; }
+        const about = open ?? await lastNoticeChat();
+        if (about) { await relayTeamAnswer(about, message.body, settings.pause_hours); return null; }
+      }
+    } else if (message.kind !== "audio") {
+      // The team is never left without an answer (user's word of 2026-12-02): a photo or a file that answers a
+      // quoted customer notice reaches that customer, and anything else is said plainly.
+      if (teamMessagesSeen.has(providerId)) return null;
+      teamMessagesSeen.add(providerId);
+      const target = quoted && message.file?.downloadUrl ? await teamReplyTarget(quoted) : null;
+      if (target && target !== "ambiguous") await relayTeamFile(target, message, settings.pause_hours);
+      else await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "وصلتني رسالتك لكن ما أقدر أقراها بهالشكل، اكتبها لي نص أو صوت\nولو هي لعميل رد بها باقتباس تنبيهه وأوصلها له").catch(() => null);
+      return null;
+    }
     // Answered after the webhook returns, so the customers' messages behind this one are not held up.
     const talk = () => teamTalk(providerId, message, quoted, settings.pause_hours).then(() => undefined, () => undefined);
     // The work runs after this request ended: it carries the number the team wrote on, so the answer goes there.
@@ -321,6 +368,7 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
     "",
     "اكتب ردك هنا ويوصل للعميل من الرقم الأساسي. لو عندك أكثر من استفسار مفتوح رد باقتباس التنبيه",
+    "واكتب في آخر ردك «كمل» فيكمل الوكيل مع العميل، أو «اسكت» فيسكت عنه ساعة",
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
   const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
   if (sent && sent !== "unknown") {
@@ -576,7 +624,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       if (account.servable && isServedCountry(decision.location_country)) {
         const drafted = await createDraftFromLead(chatId, decision, chat.customer_name ?? null, brandPhone).catch(() => "save_failed");
         if (drafted === "existing_account") await notifyTeam(chatId, "escalate", `العميل طلب الشهر المجاني لكن رقمه مرتبط بحساب موجود في برندة. ${decision.team_note.trim()}`, lastCustomer);
-        else if (!["draft", "already_open", "not_served"].includes(drafted)) await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
+        else if (!["draft", "already_open", "logo_updated", "not_served"].includes(drafted)) await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
       }
     } else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     // The owner of a waiting account asked for something only the team changes, such as the brand's name:

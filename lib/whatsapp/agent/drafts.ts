@@ -1,5 +1,6 @@
 import "server-only";
 import { randomInt, randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { z } from "zod/v4";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { prepareLoyaltyLogo } from "@/lib/cafe/prepare-loyalty-logo";
@@ -118,8 +119,9 @@ export async function createDraftFromLead(chatId: string, decision: AgentDecisio
   const locationCountry = /^[A-Z]{2}$/.test(stated) ? stated : null;
   // The number and the shop's location must both be in served countries.
   if (!origin.servable || !isServedCountry(locationCountry)) return "not_served";
-  const { data: open } = await db.from("whatsapp_agent_drafts").select("id").eq("chat_id", chatId).in("status", ["pending", "approved", "creating"]).maybeSingle();
-  if (open) return "already_open";
+  const { data: open } = await db.from("whatsapp_agent_drafts").select("*").eq("chat_id", chatId).in("status", ["pending", "approved", "creating"]).maybeSingle();
+  // A request that still waits for the team takes a newer logo the customer sent, and the team sees it again.
+  if (open) return (open as DraftRow).status === "pending" && await refreshDraftLogo(open as DraftRow).catch(() => false) ? "logo_updated" : "already_open";
   const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", origin.phone).limit(1);
   if (owned?.length) return "existing_account";
 
@@ -157,8 +159,49 @@ export async function createDraftFromLead(chatId: string, decision: AgentDecisio
   return "draft";
 }
 
+/** The newest photo the customer sent after the request was made becomes the request's logo. False when there is none. */
+async function refreshDraftLogo(draft: DraftRow): Promise<boolean> {
+  const db = createAdminClient();
+  const { data: images } = await db.from("whatsapp_agent_messages").select("media_url,media_mime,created_at")
+    .eq("chat_id", draft.chat_id).eq("role", "customer").in("kind", ["image", "document"]).not("media_url", "is", null)
+    .gt("created_at", draft.created_at).order("created_at", { ascending: false }).limit(5);
+  const source = (images ?? []).find(row => /^image\//.test(row.media_mime ?? ""))?.media_url ?? null;
+  if (!source || source === draft.logo_source_url) return false;
+  let logoPath: string | null = null;
+  let palette: Palette | null = null;
+  try {
+    const prepared = await prepareLoyaltyLogo(await downloadPrimaryMedia(source, 10 * 1024 * 1024));
+    const path = `agent-drafts/${draft.id}-${Date.now()}.webp`;
+    const upload = await db.storage.from(BUCKET).upload(path, Buffer.from(prepared.dataUrl.replace(/^data:image\/webp;base64,/, ""), "base64"), { contentType: "image/webp", upsert: false });
+    if (!upload.error) { logoPath = path; palette = prepared.palette; }
+  } catch { /* A complex logo stays with its original photo for manual preparation */ }
+  const updated = await db.from("whatsapp_agent_drafts").update({ logo_source_url: source, logo_path: logoPath, palette, updated_at: new Date().toISOString() })
+    .eq("id", draft.id).eq("status", "pending").select("*").single();
+  if (!updated.data) return false;
+  await announceDraft(updated.data as DraftRow, "العميل أرسل لوقو جديد للطلب 🖼️");
+  return true;
+}
+
+/**
+ * The team says the prepared logo came out wrong (cut badly, a part missing, colours changed): the request goes
+ * back to the photo exactly as the customer sent it, without the automatic clean-up, and the colours it had are
+ * kept. False when the request has no photo to go back to.
+ */
+async function restoreOriginalLogo(draft: DraftRow): Promise<DraftRow | null> {
+  if (!draft.logo_source_url) return null;
+  const db = createAdminClient();
+  const bytes = await sharp(await downloadPrimaryMedia(draft.logo_source_url, 10 * 1024 * 1024), { pages: 1 }).rotate()
+    .resize(640, 640, { fit: "inside", withoutEnlargement: true }).webp({ quality: 92 }).toBuffer();
+  const path = `agent-drafts/${draft.id}-original-${Date.now()}.webp`;
+  const upload = await db.storage.from(BUCKET).upload(path, bytes, { contentType: "image/webp", upsert: false });
+  if (upload.error) return null;
+  const palette = draft.palette ?? { primary: "#1f2937", secondary: "#1f2937", text: "#ffffff" };
+  const updated = await db.from("whatsapp_agent_drafts").update({ logo_path: path, palette, updated_at: new Date().toISOString() }).eq("id", draft.id).eq("status", "pending").select("*").single();
+  return (updated.data as DraftRow | null) ?? null;
+}
+
 const Edit = z.object({
-  action: z.enum(["approve", "reject", "edit", "unclear"]),
+  action: z.enum(["approve", "reject", "edit", "ask_customer", "original_logo", "unclear"]),
   brand_name: z.string(),
   brand_name_en: z.string(),
   category: z.enum([...AVAILABLE_BUSINESS_CATEGORY_IDS, "other", "none"]),
@@ -200,7 +243,9 @@ export async function handleTeamDraftMessage(text: string, quoted: string | null
     // Without a quote only an unmistakable command counts, so an answer meant for a customer is never swallowed.
     const command = text.trim();
     const looksLikeDraftCommand = /^(موافق|اوافق|أوافق|اعتمد|اعتماد|رفض|ارفض)(\s|$)/.test(command)
-      || (/^(غير|غيّر|عدل|عدّل|خل|خلي|التصنيف|الاسم|سمه|سمّه)(\s|$)/.test(command) && /(التصنيف|الاسم|سمه|سمّه|بالانجليزي|بالإنجليزي)/.test(command));
+      || (/^(غير|غيّر|عدل|عدّل|خل|خلي|التصنيف|الاسم|سمه|سمّه)(\s|$)/.test(command) && /(التصنيف|الاسم|سمه|سمّه|بالانجليزي|بالإنجليزي)/.test(command))
+      // The request's logo: send it back to the customer, or put the original photo back
+      || (/^(ارجع|رجع|رجّع|اطلب|عدل|عدّل|غير|غيّر|خل|خله)(\s|$)/.test(command) && /(لوقو|لوجو|اللوغو|لوغو|شعار)/.test(command));
     if (!looksLikeDraftCommand || !pending.length) return false;
     if (pending.length > 1) {
       await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "عندك أكثر من طلب حساب مفتوح، رد باقتباس الطلب اللي تقصده");
@@ -226,13 +271,39 @@ export async function handleTeamDraftMessage(text: string, quoted: string | null
     decision = await structuredCall(Edit,
       `أنت تفسر رد مدير منصة برندة على طلب إنشاء حساب. التصنيفات المتاحة: ${BUSINESS_CATEGORIES.filter(category => isCategory(category.id)).map(category => `${category.id} = ${category.label}`).join("، ")}.
 approve إذا وافق، reject إذا رفض، edit إذا طلب تعديل الاسم أو الاسم الإنجليزي أو التصنيف، unclear إذا ما فهمت.
+ask_customer إذا طلب الرجوع للعميل قبل الموافقة، مثل «ارجع للعميل واطلب لوقو أوضح» أو لوقو بجودة أعلى أو بخلفية شفافة أو أي شي ناقص يطلبه من العميل: اكتب في customer_message رسالة واتساب قصيرة ولطيفة للعميل بصيغة فريق برندة توضح المطلوب منه بالضبط وليش، بلهجة بيضاء مفهومة وبدون نقطة في آخرها. الطلب يبقى مفتوح.
+original_logo إذا قال إن اللوقو بعد التجهيز فيه مشكلة ويطلب منك أنت تعديله، مثل «عدل اللوقو» أو إنه مو مفرّغ صح أو انقص منه جزء أو ألوانه تغيرت أو خلفيته راحت: النظام يرجّع اللوقو لصورته الأصلية كما أرسلها العميل. وإذا قال صراحة ارجع للعميل فاختر ask_customer.
 املأ brand_name وbrand_name_en بالقيم الجديدة فقط عند تعديلها وإلا اتركها فاضية، وcategory بالتصنيف الجديد أو none.
 إذا طلب إضافة تصنيف جديد، أو كتب نشاط مو موجود في التصنيفات المتاحة: اختر edit مع category بقيمة other، واكتب اسم النشاط في custom_category كما كتبه بالضبط. وإذا ما كتب اسم، مثل «أضفه» أو «فعله»، اكتب فيه نشاط العميل المذكور في الطلب. وفي غير ذلك اترك custom_category فاضي.
 عند الرفض مع سبب، اكتب في customer_message رسالة واتساب قصيرة ولطيفة للعميل باللهجة السعودية بصيغة فريق برندة توضح المطلوب منه أو تعتذر، بدون نقطة في آخرها. وإلا اتركها فاضية`,
       `الطلب: ${draftCaption(draft)}\n\nرد المدير: ${quick}`).catch(() => null);
   }
   if (!decision || decision.action === "unclear") {
-    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "ما فهمت الرد على الطلب، اكتب «موافق» أو «رفض» أو التعديل مثل: غيّر التصنيف لمطاعم");
+    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "ما فهمت الرد على الطلب، اكتب «موافق» أو «رفض» أو التعديل مثل: غيّر التصنيف لمطاعم\nولو اللوقو ما عجبك اكتب «ارجع للعميل واطلب لوقو أوضح» أو «عدل اللوقو»");
+    return true;
+  }
+  // User's word of 2026-12-02: the team sends a request back to its customer, here for a clearer logo, and the
+  // agent says what it did. The request stays open and takes the new logo when the customer sends it.
+  if (decision.action === "ask_customer") {
+    const note = decision.customer_message.trim() || "ممكن ترسل لنا لوقو المحل بصورة أوضح وبجودة أعلى؟ عشان يطلع على بطاقتك بأفضل شكل";
+    const sent = await sendFromPrimary(draft.chat_id, note);
+    if (!sent) {
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `ما قدرت أوصل للعميل الحين، جرب مرة ثانية. طلب «${draft.brand_name}» باقي مفتوح`);
+      return true;
+    }
+    await db.from("whatsapp_agent_messages").insert({ chat_id: draft.chat_id, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: note });
+    // The agent takes the customer's answer itself: a pause left in that chat would hide it.
+    await db.from("whatsapp_agent_chats").update({ paused_until: null, updated_at: new Date().toISOString() }).eq("chat_id", draft.chat_id);
+    await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `رجعت لصاحب «${draft.brand_name}» وكتبت له:\n«${note}»\nأول ما يرسل اللوقو الجديد أحدث الطلب وأرسله لك من جديد`);
+    return true;
+  }
+  if (decision.action === "original_logo") {
+    const restored = await restoreOriginalLogo(draft).catch(() => null);
+    if (!restored) {
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, draft.logo_source_url ? "ما قدرت أرجّع اللوقو لصورته الأصلية. اكتب «ارجع للعميل واطلب لوقو أوضح» وأطلبه منه" : "هذا الطلب ما معه صورة لوقو أرجع لها. اكتب «ارجع للعميل واطلب اللوقو» وأطلبه منه");
+      return true;
+    }
+    await announceDraft(restored, "رجّعت اللوقو لصورته الأصلية بدون تفريغ ✏️\nلو باقي ما يعجبك اكتب «ارجع للعميل واطلب لوقو أوضح»");
     return true;
   }
   if (decision.action === "edit" || (decision.action === "approve" && (decision.brand_name || decision.category !== "none"))) {
