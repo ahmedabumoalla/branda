@@ -26,6 +26,20 @@ export const OWNER_GUIDES_LINK = "https://barndaksa.com/guides";
 /** Recorded for the two jobs that send nothing, where a provider's message id would be. */
 export const OWNER_GUIDE_IN_LINK = "included-in-guides-link";
 
+/**
+ * User's word of 2026-12-02 («أوقف الثلاثة كلها»), after the primary number was logged out a second time, four
+ * minutes after it was linked again, when one card link and three of these messages had left to people who had
+ * not written: the tutorials message does not leave at all. The setup job sends nothing as well and is recorded
+ * with this marker, so the queue empties and nothing flushes when a number is linked again. Owners find the
+ * tutorials in their dashboard and on the public page, and the agent gives the link to an owner who writes.
+ * Do not bring the message back without the user's word: it leaves only when `next.config.ts` declares
+ * `BRANDA_OWNER_GUIDES_MESSAGE: "on"`.
+ */
+export const OWNER_GUIDE_NOT_SENT = "not-sent-tutorials-stopped";
+export function ownerGuidesMessageStopped(): boolean {
+  return process.env.BRANDA_OWNER_GUIDES_MESSAGE?.trim() !== "on";
+}
+
 const ARABIC_CALLING_CODES = ["966", "971", "973", "965", "968", "974", "967", "962", "970", "961", "963", "964", "20", "249", "218", "216", "213", "212", "222", "252", "253", "269"];
 
 /** The one message: the activation line when the account was just activated, the link, and an invitation to reply. */

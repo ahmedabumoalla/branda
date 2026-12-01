@@ -12,6 +12,8 @@ const base = {
 };
 const standby = { apiUrl: base.GREEN_API_OTP_BACKUP_API_URL, idInstance: '222', apiTokenInstance: base.GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE };
 const paused = { ...base, BRANDA_ACCESS_MESSAGES_ONLY: 'true' };
+// The owner tutorials message is stopped since 2026-12-02. The cases that describe the message itself declare it on
+const guidesOn = { ...paused, BRANDA_OWNER_GUIDES_MESSAGE: 'on' };
 
 function load(file, env, fetcher, stubs = {}) {
   const exports = {};
@@ -107,7 +109,7 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     checks++;
   }
   {
-    const service = api(paused);
+    const service = api(guidesOn);
     await service.module.sendGreenApiOwnerCompanionGuide(phone, 'setup', true);
     // User's word of 2026-12-01: one text message with one link to the tutorials page, never a video file
     assert.ok(service.posts()[0].url.includes('waInstance111/sendMessage'));
@@ -116,11 +118,11 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     assert.equal(service.posts()[0].body.urlFile, undefined);
     assert.equal(service.posts()[0].body.chatId, phone+'@c.us');
     checks++;
-    const plain = api(paused);
+    const plain = api(guidesOn);
     await plain.module.sendGreenApiOwnerCompanionGuide(phone, 'setup');
     assert.doesNotMatch(plain.posts()[0].body.message, /تم تفعيل حسابك/, 'an account an administrator handed over is not told it was activated');
     assert.match(plain.posts()[0].body.message, /https:\/\/barndaksa\.com\/guides/);
-    const abroad = api(paused);
+    const abroad = api(guidesOn);
     await abroad.module.sendGreenApiOwnerCompanionGuide('905301234567', 'setup', true);
     assert.match(abroad.posts()[0].body.message, /Your Branda account is now active/, 'a number outside the Arab countries reads English');
     checks++;
@@ -131,7 +133,7 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   const countries = load('lib/auth/arab-phone-rules.ts', paused, () => { throw new Error('Unexpected network'); }).default;
   for (const country of countries) {
     const recipient = country.callingCode + country.example;
-    const x = api(paused);
+    const x = api(guidesOn);
     // A Palestinian mobile is first asked which WhatsApp form holds its account. That question is not a message
     const sends = () => x.posts().filter(post => !post.url.includes('/checkWhatsapp/'));
     await x.module.sendGreenApiCashierOtp({ phoneNormalized: recipient, code: '123456', brandName: 'Example' });
@@ -187,11 +189,21 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   }
   // The owner tutorials only use the primary sender, and since 2026-12-01 they are one message: the link leaves with
   // the first of an owner's three jobs, and the cashier and customer jobs send nothing at all
+  // User's word of 2026-12-02 («أوقف الثلاثة كلها»): the tutorials message is stopped. Unless next.config.ts
+  // declares it on, the setup job sends nothing either, asks nothing of the provider and has its own marker
   {
     const x = api(paused);
+    const result = await x.module.sendGreenApiOwnerCompanionGuide(phone, 'setup', true);
+    assert.equal(result.providerMessageId, 'not-sent-tutorials-stopped');
+    assert.equal(x.calls.length, 0, 'nothing is asked of the provider while the tutorials message is stopped');
+    assert.doesNotMatch(fs.readFileSync('next.config.ts', 'utf8'), /BRANDA_OWNER_GUIDES_MESSAGE/, 'the tutorials message comes back only on the user\'s word');
+    checks++;
+  }
+  {
+    const x = api(guidesOn);
     await x.module.sendGreenApiOwnerCompanionGuide(phone, 'setup');
     assert.equal(x.posts().length, 1); assert.ok(x.posts()[0].url.includes('waInstance111/sendMessage'));
-    const blocked = api(paused, { primary: 'blocked' });
+    const blocked = api(guidesOn, { primary: 'blocked' });
     await assert.rejects(() => blocked.module.sendGreenApiOwnerCompanionGuide(phone, 'setup'), /OWNER_GUIDE_PRIMARY_UNAVAILABLE/);
     assert.equal(blocked.posts().length, 0); checks++;
   }
@@ -283,5 +295,5 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   const config = fs.readFileSync('next.config.ts', 'utf8');
   const state = /env: \{ BRANDA_ACCESS_MESSAGES_ONLY: "(true|false)"[,} ]/.exec(config)?.[1];
   assert.ok(state, 'The incident switch must stay declared in next.config.ts as "true" or "false"');
-  console.log(`WhatsApp access-only switch: ${checks} checks passed; switch in next.config.ts is ${state === 'true' ? 'ON (codes, administrator owner login signup team notices and activated owner tutorials leave Branda numbers)' : 'OFF (normal sending)'}`);
+  console.log(`WhatsApp access-only switch: ${checks} checks passed; switch in next.config.ts is ${state === 'true' ? 'ON (codes, administrator owner login and signup team notices leave Branda numbers; the owner tutorials message is stopped)' : 'OFF (normal sending)'}`);
 })().catch(error => { console.error(error); process.exit(1); });

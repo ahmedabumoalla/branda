@@ -62,6 +62,14 @@ try {
   Object.assign(process.env,{GREEN_API_OTP_BACKUP_API_URL:'https://api.green-api.com',GREEN_API_OTP_BACKUP_ID_INSTANCE:'987654',GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE:'fixture-backup'});
   outcomes=[{ok:false,status:401},{ok:false,status:401},{ok:false,status:401}];const before=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input), /OWNER_WELCOME_REJECTED/);assert.equal(posts.length,before+3);assert(posts.slice(before).every(p=>p.url.includes('/waInstance123456/')));checks++;
   outcomes=[new Error('unknown')];const single=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input),/UNCERTAIN/);assert.equal(posts.length,single+1);checks++;
+  // User's word of 2026-12-02: the tutorials message is stopped unless next.config.ts declares it on
+  {
+    const before=posts.length;
+    const result=await api.sendGreenApiOwnerCompanionGuide(input.phone,'setup',true);
+    assert.equal(posts.length,before,'nothing leaves while the tutorials message is stopped');
+    assert.equal(result.providerMessageId,'not-sent-tutorials-stopped');checks++;
+  }
+  process.env.BRANDA_OWNER_GUIDES_MESSAGE='on';
   // User's word of 2026-12-01: the three tutorials are one text message with one link to the tutorials page. It leaves
   // with the first of an owner's three jobs; the cashier and customer jobs send nothing.
   {

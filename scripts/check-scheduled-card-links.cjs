@@ -177,6 +177,14 @@ async function verify() {
     const page = fs.readFileSync("components/dashboard/pages/read-operations-page.tsx", "utf8");
     assert.match(page, /limited: "اكتمل حد رسائل البطاقة"/);
   }
+  // User's word of 2026-12-02 («أوقف الثلاثة كلها»): a number's total may be zero, and at zero Branda's numbers send
+  // no card message at all. The value itself lives in the database and changes only on the user's word
+  {
+    const sql = fs.readFileSync("supabase/migrations/20261202010000_card_link_numbers_stopped.sql", "utf8").replace(/\r\n/g, "\n");
+    assert.match(sql, /ADD CONSTRAINT card_link_schedule_number_daily_limit_check CHECK \(number_daily_limit BETWEEN 0 AND 1000\)/);
+    assert.match(sql, /UPDATE loyalty_read_private\.card_link_schedule SET number_daily_limit=0 WHERE singleton;/);
+    assert.doesNotMatch(sql, /reserve_scheduled_card_link|brand_daily_limit/, "the permit and the limit for each brand are not touched");
+  }
 
 }
 module.exports = verify;

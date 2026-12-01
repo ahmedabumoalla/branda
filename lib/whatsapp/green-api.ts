@@ -1,7 +1,7 @@
 import "server-only";
 import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import { cashierGuideFilename, cashierGuideUrl } from "@/lib/cashier/guide";
-import { OWNER_GUIDE_IN_LINK, ownerCompanionGuides, ownerGuidesMessage, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
+import { OWNER_GUIDE_IN_LINK, OWNER_GUIDE_NOT_SENT, ownerCompanionGuides, ownerGuidesMessage, ownerGuidesMessageStopped, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
 import { selectNotificationSender } from "@/lib/whatsapp/notification-sender";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 
@@ -56,11 +56,14 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
  * Called by the owner tutorials worker, from the primary instance only. User's word of 2026-12-01: one text
  * message with one link to the tutorials page takes the place of the three video messages. It leaves with the
  * first job of an owner's three; the cashier and customer jobs send nothing and are recorded as part of the link.
+ * Since the user's word of 2026-12-02 the message itself is stopped (`ownerGuidesMessageStopped`): the setup job
+ * sends nothing either and nothing is asked of the provider.
  */
 export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: OwnerCompanionGuide, activation = false) {
   if (!supportedMobile.test(phone)) throw new Error("INVALID_OWNER_RECIPIENT");
   if (!Object.hasOwn(ownerCompanionGuides, guide)) throw new Error("OWNER_WELCOME_REJECTED");
   if (guide !== "setup") return { providerMessageId: OWNER_GUIDE_IN_LINK };
+  if (ownerGuidesMessageStopped()) return { providerMessageId: OWNER_GUIDE_NOT_SENT };
   const message = ownerGuidesMessage(phone, activation);
   if (isGreenApiBackupOnly()) throw new Error("OWNER_GUIDE_PRIMARY_UNAVAILABLE");
   let primary: OtpSender;
