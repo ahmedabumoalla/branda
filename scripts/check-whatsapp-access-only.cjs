@@ -77,8 +77,20 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   {
     const service = api(paused);
     await service.module.sendGreenApiOwnerCompanionGuide(phone, 'setup', true);
-    assert.match(service.posts()[0].body.caption, /تم تفعيل حسابك/);
+    // User's word of 2026-12-01: one text message with one link to the tutorials page, never a video file
+    assert.ok(service.posts()[0].url.includes('waInstance111/sendMessage'));
+    assert.match(service.posts()[0].body.message, /تم تفعيل حسابك/);
+    assert.match(service.posts()[0].body.message, /https:\/\/barndaksa\.com\/guides/);
+    assert.equal(service.posts()[0].body.urlFile, undefined);
     assert.equal(service.posts()[0].body.chatId, phone+'@c.us');
+    checks++;
+    const plain = api(paused);
+    await plain.module.sendGreenApiOwnerCompanionGuide(phone, 'setup');
+    assert.doesNotMatch(plain.posts()[0].body.message, /تم تفعيل حسابك/, 'an account an administrator handed over is not told it was activated');
+    assert.match(plain.posts()[0].body.message, /https:\/\/barndaksa\.com\/guides/);
+    const abroad = api(paused);
+    await abroad.module.sendGreenApiOwnerCompanionGuide('905301234567', 'setup', true);
+    assert.match(abroad.posts()[0].body.message, /Your Branda account is now active/, 'a number outside the Arab countries reads English');
     checks++;
   }
 
@@ -96,7 +108,8 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     assert.equal(sends()[0].body.chatId, recipient+'@c.us'); checks++;
     await x.module.sendGreenApiOwnerCompanionGuide(recipient, 'setup');
     assert.equal(sends()[1].body.chatId, recipient+'@c.us');
-    assert.ok(sends()[1].url.includes('waInstance111/sendFileByUrl')); checks++;
+    assert.ok(sends()[1].url.includes('waInstance111/sendMessage'));
+    assert.match(sends()[1].body.message, /شرح حسابك في ثلاثة مقاطع قصيرة/, 'every Arab country reads the Arabic message'); checks++;
   }
 
   // A Palestinian mobile holds its WhatsApp account under +970 or +972: the code goes to the form that has it,
@@ -135,14 +148,24 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     await y.module.sendGreenApiOwnerWelcome(trial);
     assert.equal(y.posts().length, 1); assert.ok(y.posts()[0].url.includes('waInstance222')); checks++;
   }
-  // Verified self-registration tutorials only use the primary sender
-  for (const guide of ['setup', 'cashier', 'customer']) {
+  // The owner tutorials only use the primary sender, and since 2026-12-01 they are one message: the link leaves with
+  // the first of an owner's three jobs, and the cashier and customer jobs send nothing at all
+  {
     const x = api(paused);
-    await x.module.sendGreenApiOwnerCompanionGuide(phone, guide);
-    assert.equal(x.posts().length, 1); assert.ok(x.posts()[0].url.includes('waInstance111/sendFileByUrl'));
+    await x.module.sendGreenApiOwnerCompanionGuide(phone, 'setup');
+    assert.equal(x.posts().length, 1); assert.ok(x.posts()[0].url.includes('waInstance111/sendMessage'));
     const blocked = api(paused, { primary: 'blocked' });
-    await assert.rejects(() => blocked.module.sendGreenApiOwnerCompanionGuide(phone, guide), /OWNER_GUIDE_PRIMARY_UNAVAILABLE/);
+    await assert.rejects(() => blocked.module.sendGreenApiOwnerCompanionGuide(phone, 'setup'), /OWNER_GUIDE_PRIMARY_UNAVAILABLE/);
     assert.equal(blocked.posts().length, 0); checks++;
+  }
+  for (const guide of ['cashier', 'customer']) {
+    const x = api(paused);
+    const result = await x.module.sendGreenApiOwnerCompanionGuide(phone, guide);
+    assert.equal(result.providerMessageId, 'included-in-guides-link');
+    assert.equal(x.calls.length, 0, 'nothing is asked of the provider for a tutorial that is part of the link');
+    const blocked = api(paused, { primary: 'blocked' });
+    assert.equal((await blocked.module.sendGreenApiOwnerCompanionGuide(phone, guide)).providerMessageId, 'included-in-guides-link');
+    assert.equal(blocked.calls.length, 0); checks++;
   }
   {
     const x = api(paused);

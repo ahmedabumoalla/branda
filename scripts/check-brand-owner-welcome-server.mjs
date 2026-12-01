@@ -62,22 +62,27 @@ try {
   Object.assign(process.env,{GREEN_API_OTP_BACKUP_API_URL:'https://api.green-api.com',GREEN_API_OTP_BACKUP_ID_INSTANCE:'987654',GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE:'fixture-backup'});
   outcomes=[{ok:false,status:401},{ok:false,status:401},{ok:false,status:401}];const before=posts.length;await api.sendGreenApiOwnerWelcome(input);assert.equal(posts.length,before+4);assert(posts.at(-1).url.includes('/waInstance987654/'));assert.deepEqual(posts.at(-1).payload,posts.at(-2).payload);checks++;
   outcomes=[new Error('unknown')];const single=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input),/UNCERTAIN/);assert.equal(posts.length,single+1);checks++;
-  const files = {
-    setup: 'owner-loyalty-setup-20261118.mp4',
-    cashier: 'cashier-loyalty-20261118.mp4',
-    customer: 'customer-loyalty-card-20261119.mp4',
-  };
-  for(const [guide,filename] of Object.entries(files)){
+  // User's word of 2026-12-01: the three tutorials are one text message with one link to the tutorials page. It leaves
+  // with the first of an owner's three jobs; the cashier and customer jobs send nothing.
+  {
     const before=posts.length;
-    await api.sendGreenApiOwnerCompanionGuide(input.phone,guide);
+    await api.sendGreenApiOwnerCompanionGuide(input.phone,'setup');
     const {url,payload}=posts.at(-1);
     assert.equal(posts.length,before+1);
-    assert.ok(url.includes('waInstance123456/sendFileByUrl/'));
+    assert.ok(url.includes('waInstance123456/sendMessage/'));
     assert.equal(payload.chatId,input.phone+'@c.us');
-    assert.equal(payload.urlFile,'https://barndaksa.com/guides/'+filename);
-    assert(payload.caption.length<=1024);
-    assert(!payload.caption.includes(input.password));
-    assert.equal(payload.message,undefined);checks++;
+    assert.ok(payload.message.includes('https://barndaksa.com/guides'));
+    assert.equal((payload.message.match(/https?:\/\//g)||[]).length,1,'one link only');
+    assert(payload.message.length<=1024);
+    assert(!payload.message.includes(input.password));
+    assert.equal(payload.urlFile,undefined);
+    assert.equal(payload.caption,undefined);checks++;
+  }
+  for(const guide of ['cashier','customer']){
+    const before=posts.length;
+    const result=await api.sendGreenApiOwnerCompanionGuide(input.phone,guide);
+    assert.equal(posts.length,before,'nothing leaves for a tutorial that is part of the link');
+    assert.equal(result.providerMessageId,'included-in-guides-link');checks++;
   }
   for(const [outcome,expected] of [[{ok:false,status:401},'OWNER_GUIDE_PRIMARY_UNAVAILABLE'],[{ok:false,status:400},'OWNER_WELCOME_REJECTED'],[new Error('timeout'),'OWNER_WELCOME_UNCERTAIN']]){
     outcomes=[outcome];const before=posts.length;

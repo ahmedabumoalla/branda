@@ -33,3 +33,7 @@ Nothing has to be changed: its webhook and settings are intact, chats that write
 ## Proof
 
 Nine conversations with the real model, nothing sent: a rating digit and a thank-you (no reply), a shop's customer asking about a reward, a stranger asking about a code, a prospect and an owner on the notifications number, an unclear greeting, and a waiting owner who confirms (the account is passed to the team, not activated) and asks again (no second notice). The migration was rehearsed under ROLLBACK, applied and recorded. Not yet seen on a live message on the notifications number.
+
+## Tutorials as one link
+
+Shown that 87 tutorial clips had left the primary number that day, the user chose one link: «خلها رابط واحد». An owner now gets one text message with a link to the public page `/guides`, which plays the three tutorials, in place of three video messages. It leaves with the first of the owner’s three queued jobs and the other two send nothing (`sendGreenApiOwnerCompanionGuide`). The queue in the database is unchanged.

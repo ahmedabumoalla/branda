@@ -77,6 +77,8 @@ These are the names the user uses. Use the same names with the user and in the h
 
 Owner tutorial update, 2026-11-26. The owner who completes verified self-registration receives the setup, cashier and customer card videos from Branda's primary number only. This supersedes the earlier self-registration and admin video rules above. The administrator's handoff sends login details as text and retains its existing retry and standby settings. The notifications number and first standby do not send these videos.
 
+Owner tutorials as one link, user’s word of 2026-12-01 («خلها رابط واحد») after the primary number was restricted: the three tutorials no longer leave as three video messages. One text message with one link to the public page `/guides` leaves from the primary number with the first of an owner’s three queued jobs, and the cashier and customer jobs send nothing (`sendGreenApiOwnerCompanionGuide`, `ownerGuidesMessage` in `lib/whatsapp/owner-guide.ts`). Do not bring the video messages back without the user’s word.
+
 ## Deployment size
 
 - Permanent user instruction 2026-11-22: Preserve Claude's deployment guard, both build hooks, its GitHub workflow and its enforced limits in all future changes. Never remove, disable or bypass the guard.

@@ -1,7 +1,7 @@
 import "server-only";
 import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import { cashierGuideFilename, cashierGuideUrl } from "@/lib/cashier/guide";
-import { ownerCompanionGuides, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
+import { OWNER_GUIDE_IN_LINK, ownerCompanionGuides, ownerGuidesMessage, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
 import { selectNotificationSender } from "@/lib/whatsapp/notification-sender";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 
@@ -53,12 +53,16 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
   return ownerMessageAcknowledgement(response);
 }
 
-/** Called by the verified self-signup worker. Only the primary instance may receive this media. */
+/**
+ * Called by the owner tutorials worker, from the primary instance only. User's word of 2026-12-01: one text
+ * message with one link to the tutorials page takes the place of the three video messages. It leaves with the
+ * first job of an owner's three; the cashier and customer jobs send nothing and are recorded as part of the link.
+ */
 export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: OwnerCompanionGuide, activation = false) {
   if (!supportedMobile.test(phone)) throw new Error("INVALID_OWNER_RECIPIENT");
   if (!Object.hasOwn(ownerCompanionGuides, guide)) throw new Error("OWNER_WELCOME_REJECTED");
-  const clip = ownerCompanionGuides[guide];
-  const caption = activation && guide === "setup" ? "تم تفعيل حسابك في برندة ويمكنك الآن تسجيل الدخول\n" + clip.caption : clip.caption;
+  if (guide !== "setup") return { providerMessageId: OWNER_GUIDE_IN_LINK };
+  const message = ownerGuidesMessage(phone, activation);
   if (isGreenApiBackupOnly()) throw new Error("OWNER_GUIDE_PRIMARY_UNAVAILABLE");
   let primary: OtpSender;
   try { primary = validateOtpSender(requireGreenApiConfig()); }
@@ -66,10 +70,10 @@ export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: Owne
   if (!await probeSenderReady(primary)) throw new Error("OWNER_GUIDE_PRIMARY_UNAVAILABLE");
   let response: Response;
   try {
-    response = await fetch(otpEndpoint(primary, "sendFileByUrl"), {
+    response = await fetch(otpEndpoint(primary, "sendMessage"), {
       method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
-      signal: AbortSignal.timeout(30_000),
-      body: JSON.stringify({ chatId: `${phone}@c.us`, urlFile: clip.url, fileName: clip.filename, caption }),
+      signal: AbortSignal.timeout(15_000),
+      body: JSON.stringify({ chatId: `${phone}@c.us`, message, linkPreview: false }),
     });
   } catch { throw new Error("OWNER_WELCOME_UNCERTAIN"); }
   if ([401, 403, 429, 466].includes(response.status)) throw new Error("OWNER_GUIDE_PRIMARY_UNAVAILABLE");

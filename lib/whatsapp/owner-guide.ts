@@ -16,3 +16,30 @@ export const ownerCompanionGuides = {
   },
 } as const;
 export type OwnerCompanionGuide = keyof typeof ownerCompanionGuides;
+
+/**
+ * User's word of 2026-12-01, after the primary number was restricted: an owner no longer receives the three
+ * tutorials as three video messages. One text message carries one link to the page that plays all three,
+ * and it leaves with the first of the three queued jobs; the other two send nothing.
+ */
+export const OWNER_GUIDES_LINK = "https://barndaksa.com/guides";
+/** Recorded for the two jobs that send nothing, where a provider's message id would be. */
+export const OWNER_GUIDE_IN_LINK = "included-in-guides-link";
+
+const ARABIC_CALLING_CODES = ["966", "971", "973", "965", "968", "974", "967", "962", "970", "961", "963", "964", "20", "249", "218", "216", "213", "212", "222", "252", "253", "269"];
+
+/** The one message: the activation line when the account was just activated, the link, and an invitation to reply. */
+export function ownerGuidesMessage(phone: string, activation: boolean): string {
+  const arabic = ARABIC_CALLING_CODES.some(code => phone.startsWith(code));
+  return (arabic ? [
+    activation ? "تم تفعيل حسابك في برندة ويمكنك الآن تسجيل الدخول" : "",
+    "شرح حسابك في ثلاثة مقاطع قصيرة: تجهيز الحساب وعمل الكاشير وبطاقة العميل",
+    OWNER_GUIDES_LINK,
+    "إذا احتجت مساعدة في أي خطوة رد علينا هنا",
+  ] : [
+    activation ? "Your Branda account is now active and you can sign in" : "",
+    "Three short videos on your account: setting it up, the cashier and the customer card",
+    OWNER_GUIDES_LINK,
+    "Reply here if you need help with any step",
+  ]).filter(Boolean).join("\n");
+}
