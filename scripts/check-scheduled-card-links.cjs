@@ -164,6 +164,19 @@ async function verify() {
     const limitBranch = sql.slice(sql.indexOf("gate.brand_daily_limit THEN"), sql.indexOf("RETURN 'limit';"));
     assert.doesNotMatch(limitBranch, /next_send_at/, "a limited job spends no send slot");
   }
+  // The same permit holds a total for each of Branda's two numbers: its half of the day and any one hour. A limit
+  // for each brand alone does not bound what one number sends
+  {
+    const sql = fs.readFileSync("supabase/migrations/20261201030000_card_link_number_limits.sql", "utf8").replace(/\r\n/g, "\n");
+    assert.match(sql, /ADD COLUMN number_daily_limit integer NOT NULL DEFAULT \d+ CHECK/);
+    assert.match(sql, /ADD COLUMN number_hourly_limit integer NOT NULL DEFAULT \d+ CHECK/);
+    assert.match(sql, /AND NOT public\.card_links_require_private_sender\(j\.cafe_id\)/, "only messages from Branda's own numbers are counted");
+    assert.match(sql, /card_links_sent_today\(owner_id\)>=gate\.brand_daily_limit\n\s+OR loyalty_read_private\.platform_card_links_sent\(/, "the brand limit stays and the number totals join it");
+    assert.match(sql, /CASE WHEN p_lane='notifications' THEN interval '12 hours' ELSE interval '0' END\)>=gate\.number_daily_limit/);
+    assert.match(sql, /platform_card_links_sent\(dispatch_time-interval '1 hour'\)>=gate\.number_hourly_limit\) THEN/);
+    const page = fs.readFileSync("components/dashboard/pages/read-operations-page.tsx", "utf8");
+    assert.match(page, /limited: "اكتمل حد رسائل البطاقة"/);
+  }
 
 }
 module.exports = verify;

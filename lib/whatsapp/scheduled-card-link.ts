@@ -11,7 +11,7 @@ export function cardLinkSenderAt(time: Date) {
   return Number(riyadhHour.format(time)) < 12 ? "primary" : "notifications";
 }
 
-/** `limited`: the brand reached today's limit on Branda's numbers and the database already closed the job. */
+/** `limited`: the brand or the sending number reached its limit on Branda's numbers and the database already closed the job. */
 type Outcome = { status: "queued" | "unknown" | "rejected" | "deferred" | "skipped"; providerMessageId?: string; limited?: true };
 export async function cardLinksRequirePrivateSender(admin: ReturnType<typeof createAdminClient>, cafeId: string) {
   if (cafeId === LOCO_CAFE_ID) return true;
@@ -50,8 +50,10 @@ export async function dispatchScheduledCardLink(admin: ReturnType<typeof createA
   if (error) throw new Error("card_link_reservation_unavailable");
   if (data === "skip") return { status: "skipped" };
   // User's word of 2026-12-01: every brand has a daily limit on the card messages that leave from Branda's own
-  // numbers, so one busy brand cannot get the number restricted. The permit counts and decides (migration
-  // 20261201020000); a brand that sends from its own linked number is not counted and not limited.
+  // numbers, so one busy brand cannot get the number restricted. Each of the two numbers also has a total for its
+  // half of the day and for any one hour, because a limit for each brand does not bound the number's own total.
+  // The permit counts and decides (migrations 20261201020000 and 20261201030000); a brand that sends from its
+  // own linked number is not counted and not limited.
   if (data === "limit") return { status: "skipped", limited: true };
   if (data !== "ready" || performance.now() - started >= 4000 || (!privateOnly && cardLinkSenderAt(new Date()) !== lane)) return { status: "deferred" };
   try { return await postScheduledCardLink(sender, input, rewardOnly); }
