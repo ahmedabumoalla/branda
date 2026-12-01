@@ -713,6 +713,8 @@ async function applyLogo(db: Db, chatId: string, brand: OwnedBrand, position: nu
 
 const ACTIVATION_FAILED = "ما قدرنا نفعّل الحساب الحين، فريق برندة بيفعّله لك";
 const ACTIVATED = "فعّلنا الحساب وصار صاحبه يقدر يدخله";
+/** The owner asked for activation: user's word of 2026-12-01, only the team activates a self-registered account. */
+export const ACTIVATION_ASKED = "طلب تفعيل الحساب وصل لفريق برندة وبيتفعل قريب";
 
 /**
  * Activates the owner's self-registered account. The account must still be waiting, the team must not
@@ -755,9 +757,10 @@ async function applyActivation(db: Db, brand: OwnedBrand, phone: string, loyalty
 /**
  * Applies what the owner asked for. Each part stands alone: one failing never stops the others,
  * and every line is written for the owner to read. `locationCountry` is the country the agent read
- * from the shop's location, checked before an account is activated.
+ * from the shop's location, checked before an account is activated. `byTeam` is true when a member of Branda's
+ * team asked, working on the brand's number: only then is a waiting account activated here.
  */
-export async function applyOwnerSetup(chatId: string, phone: string, brands: OwnedBrand[], setup: AgentSetup, locationCountry = ""): Promise<SetupOutcome> {
+export async function applyOwnerSetup(chatId: string, phone: string, brands: OwnedBrand[], setup: AgentSetup, locationCountry = "", byTeam = false): Promise<SetupOutcome> {
   const outcome: SetupOutcome = { results: [], files: [] };
   if (!brands.length) { outcome.results.push(fail(NOT_OWNER)); return outcome; }
   const brand = pickBrand(brands, setup.brand);
@@ -811,7 +814,9 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   }
 
   // Last, so the owner signs in to an account that is already set up.
-  if (setup.activate_account) await part(() => applyActivation(db, brand, phone, features.loyalty, locationCountry, outcome.files), ACTIVATION_FAILED);
+  // `byTeam`: a team member works on the brand's number and their word activates. An owner's own request waits for the team.
+  if (setup.activate_account && byTeam) await part(() => applyActivation(db, brand, phone, features.loyalty, locationCountry, outcome.files), ACTIVATION_FAILED);
+  else if (setup.activate_account) outcome.results.push(ok(ACTIVATION_ASKED));
   outcome.activated = outcome.results.some(result => result.ok && result.line === ACTIVATED);
 
   if (!outcome.results.length) outcome.results.push(fail("ما وصلنا شي واضح نضبطه، وضح لنا المطلوب"));

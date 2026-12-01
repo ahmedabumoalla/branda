@@ -96,3 +96,8 @@ Written by Claude for Codex. The user asked for it, tested it from their own pho
 ## Ninth step, 2026-11-30: the team talks to the agent
 - The team chat is now a conversation: whatever is not an answer to a quoted customer notice, a quoted registration notice or an account request is read by `team-chat.ts`, and the agent always answers
 - It sets an account's activity, a new one included, steers a waiting account and decides an account request. Details in `AGENT_TEAM_CONVERSATION_20261130.md`
+
+## Tenth step, 2026-12-01: the notifications number and new limits
+- The primary number was restricted on the evening of 2026-11-30. The agent now answers on the notifications number too, starts chats from the primary number only, follows up at most ten idle brands a day, and no longer messages owners who registered on the site: their accounts are activated on the team’s word
+- This replaces the seventh step’s contact and activation by the agent, and the post-activation question now reaches a self-registered owner only when they are already talking to us
+- Details in `AGENT_SECOND_NUMBER_20261201.md`

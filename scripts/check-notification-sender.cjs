@@ -204,7 +204,8 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
       else if (/\.tsx?$/.test(entry.name) && /whatsapp\/notification-sender"/.test(fs.readFileSync(file, 'utf8'))) users.push(file);
     });
     ['app', 'lib', 'components'].forEach(walk);
-    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/employee-addition.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
+    // The agent answers on the notifications number since the user’s word of 2026-12-01 (replies only: it starts no chat from it).
+    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/agent/primary.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/employee-addition.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
     checks++;
   }
 

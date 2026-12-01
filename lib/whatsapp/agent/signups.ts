@@ -1,17 +1,19 @@
 import "server-only";
 import { z } from "zod/v4";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { BRANDA_TEAM_CHAT_ID, isGreenApiBackupOnly } from "@/lib/whatsapp/green-api";
+import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { accountPhone, customerOrigin, hasArabicDialect, type CustomerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
-import { primaryChatFor, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { canStartChats, primaryChatFor, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 /**
- * Accounts their owners registered on the site and that wait for activation. User's word of 2026-11-30:
- * the agent knows them, contacts their owners, confirms and sets the accounts up, and activates them.
- * Everything reads through the service-role functions of migration 20261130100000; before that
- * migration is applied every function here answers "nothing" and the agent works as it did.
+ * Accounts their owners registered on the site and that wait for activation. The agent knows them and helps
+ * an owner who writes to it. User's word of 2026-12-01, after the primary number was restricted: the agent
+ * does not message these owners on its own any more, and an account is activated only when the team says so
+ * (by quoting its notice, or in the team's conversation with the agent). This replaces the word of
+ * 2026-11-30 under which the agent contacted every new registration and activated it itself.
+ * Everything reads through the service-role functions of migration 20261130100000.
  */
 
 export type PendingSignup = {
@@ -24,14 +26,6 @@ export type PendingSignup = {
   activity: string;
 };
 
-const HOUR = 3_600_000;
-/** One reminder a day later, then the team is told and the agent stays silent. */
-const REMINDER_AFTER = 24 * HOUR;
-const MAX_ATTEMPTS = 2;
-/** Older registrations are left to the team unless it asks for them. */
-const MAX_AGE = 14 * 24 * HOUR;
-const MIN_GAP = 3 * 60_000;
-const HOURLY = 6;
 const LOGIN = "https://barndaksa.com/login";
 
 const str = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
@@ -71,14 +65,13 @@ export function activityLabel(category: string | null, customName: string | null
 /** What the agent reads about a waiting account while it talks to its owner. */
 export function signupContext(signup: PendingSignup): string {
   return [
-    "حساب ينتظر التفعيل (العميل سجله بنفسه من موقعنا وما يقدر يدخله قبل التفعيل، وأنت تأكده وتضبطه وتفعله له)",
+    "حساب ينتظر التفعيل (العميل سجله بنفسه من موقعنا وما يقدر يدخله قبل التفعيل. أنت تأكد بياناته وتضبطه له، والتفعيل يسويه فريق برندة)",
     `العلامة المسجلة: ${signup.name}${signup.nameEn ? ` · بالإنجليزي: ${signup.nameEn}` : ""}`,
     `النشاط المسجل: ${signup.activity}`,
     signup.ownerName ? `اسم صاحب الحساب المسجل: ${signup.ownerName}` : "",
     `اللوقو: ${signup.hasLogo ? "محفوظ في الحساب" : "ما انحفظ للحين"}`,
     `لوكيشن المحل: ${signup.hasLocation ? "مضبوط في الحساب" : "ما انضبط للحين"}`,
     signup.hold ? "فريق برندة طلب عدم تفعيل هذا الحساب: لا تختر activate_account أبداً، وقل للعميل إن الفريق بيتواصل معه، واختر escalate" : "",
-    signup.activateFirst && !signup.hold ? "فريق برندة طلب تفعيل هذا الحساب بدون انتظار: اختر setup مع activate_account في ردك هذا حتى لو ما أكد بياناته، واختم ردك بسؤاله إذا يحتاج نضبط الحساب معه" : "",
     signup.teamNote ? `تعليمات فريق برندة لهذا الحساب: ${signup.teamNote}` : "",
   ].filter(Boolean).join("\n");
 }
@@ -136,10 +129,6 @@ ${reminder
   ].join("\n");
 }
 
-function riyadhHour(now = new Date()) {
-  return Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "2-digit", hour12: false }).format(now));
-}
-
 /** Both WhatsApp forms a sign-in phone may talk from: a Palestinian mobile also under +972. */
 function chatForms(phone: string): string[] {
   const palestinian = phone.match(/^970(5[69]\d{7})$/);
@@ -148,10 +137,13 @@ function chatForms(phone: string): string[] {
 
 type ContactResult = "sent" | "restricted" | "not_served" | "talking" | "claim_failed" | "send_failed";
 
-/** Sends the agent's own message to the owner of one waiting account. Counted before sending: an uncertain send is never repeated. */
+/**
+ * Sends the agent's own message to the owner of one waiting account, only when the team asked for that owner.
+ * From the primary number, and not at all while it is not linked. Counted before sending: an uncertain send is never repeated.
+ */
 async function contactSignup(signup: PendingSignup, reminder: boolean): Promise<ContactResult> {
   const db = createAdminClient();
-  if (isGreenApiBackupOnly()) return "restricted";
+  if (!await canStartChats()) return "restricted";
   const origin = customerOrigin(`${signup.phone}@c.us`);
   if (!origin.servable) return "not_served";
   // The owner already wrote after registering, or the team is in the chat: the conversation is live and needs no opener.
@@ -168,15 +160,13 @@ async function contactSignup(signup: PendingSignup, reminder: boolean): Promise<
   const chatId = await primaryChatFor(signup.phone);
   const message = await composeSignupMessage(signup, origin, reminder);
   await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: at }, { onConflict: "chat_id" });
-  const sent = await sendFromPrimary(chatId, message).catch(() => null);
+  const sent = await sendFromPrimary(chatId, message, "primary").catch(() => null);
   if (!sent) return "send_failed";
   await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "signup", body: message });
   await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
   await db.from("whatsapp_agent_signups").update({ chat_id: chatId }).eq("cafe_id", signup.cafeId);
   return "sent";
 }
-
-const tellTeam = (lines: string[]) => sendFromPrimary(BRANDA_TEAM_CHAT_ID, lines.filter(Boolean).join("\n")).catch(() => null);
 
 /**
  * User's word of 2026-11-30: after an account is activated, whether the agent opened it or its owner
@@ -190,23 +180,26 @@ export function setupOffer(arabic: boolean): string {
 }
 
 /**
- * The word to the owner of an account that was just activated, in their own chat: where to sign in, and
- * the question whether to set the account up together. An owner who registered chose the password
- * ("own_password"); an account the team opened gets its sign-in details in a message of its own, which
- * either went out ("sent") or is still to come from the team ("coming").
+ * The word to the owner of an account that was just activated: where to sign in, and the question whether to
+ * set the account up together. An owner who registered chose the password ("own_password"); an account the
+ * team opened gets its sign-in details in a message of its own, which either went out ("sent") or is still
+ * to come from the team ("coming"). With `replyIn` the owner is already talking to us and is answered in
+ * that chat, on the number they wrote to. Without it the agent would be starting a chat: that leaves from
+ * the primary number only, and not at all while it is not linked.
  */
-export async function tellActivatedOwner(phone: string, signIn: "own_password" | "sent" | "coming" = "own_password"): Promise<boolean> {
+export async function tellActivatedOwner(phone: string, signIn: "own_password" | "sent" | "coming" = "own_password", replyIn?: string): Promise<boolean> {
   const db = createAdminClient();
   const origin = customerOrigin(`${phone}@c.us`);
-  if (!origin.servable || isGreenApiBackupOnly()) return false;
+  if (!origin.servable) return false;
+  if (!replyIn && !await canStartChats()) return false;
   const arabic = hasArabicDialect(origin.country);
   const welcome = (arabic
     ? ["تم تفعيل حسابك في برندة 🎉", signIn === "own_password" ? `تقدر تدخل الحين من ${LOGIN} برقم جوالك وكلمة المرور اللي اخترتها وقت التسجيل` : signIn === "sent" ? `وصلتك بيانات الدخول في رسالة مستقلة، وتدخل من ${LOGIN}` : "بيانات الدخول بتوصلك من الفريق قريب", setupOffer(true)]
     : ["Your Branda account is now active 🎉", signIn === "own_password" ? `You can sign in at ${LOGIN} with your mobile number and the password you chose when you registered` : signIn === "sent" ? `Your sign-in details reached you in a separate message, and you sign in at ${LOGIN}` : "Your sign-in details will reach you from the team shortly", setupOffer(false)]).join("\n");
   const at = new Date().toISOString();
-  const chatId = await primaryChatFor(phone);
-  await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: at }, { onConflict: "chat_id" });
-  const sent = await sendFromPrimary(chatId, welcome).catch(() => null);
+  const chatId = replyIn ?? await primaryChatFor(phone);
+  if (!replyIn) await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: at }, { onConflict: "chat_id" });
+  const sent = await (replyIn ? sendFromPrimary(chatId, welcome) : sendFromPrimary(chatId, welcome, "primary")).catch(() => null);
   if (!sent) return false;
   await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "signup", body: welcome });
   await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
@@ -214,104 +207,27 @@ export async function tellActivatedOwner(phone: string, signIn: "own_password" |
 }
 
 /**
- * Activates a waiting account without waiting for its owner's answer, then tells the owner where to
- * sign in and asks whether to set the account up together. Only when the user or the team asked for it.
+ * Activates a waiting account on the team's word. User's word of 2026-12-01: the agent does not message
+ * owners who registered on the site, so the owner is told only when they are already talking to us (they
+ * wrote after registering): then it is an answer in their own chat. Otherwise the activation is silent.
  */
-async function activateAndTell(signup: PendingSignup): Promise<"told" | "untold" | "failed"> {
+async function activateAndTell(signup: PendingSignup): Promise<"told" | "silent" | "untold" | "failed"> {
   const result = await activateSignup(signup.cafeId, signup.phone);
   if (result !== "activated" && result !== "active") return "failed";
-  return await tellActivatedOwner(signup.phone) ? "told" : "untold";
+  const { data: chats } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at").in("chat_id", chatForms(signup.phone));
+  const talking = (chats ?? []).filter(chat => chat.last_in_at && Date.parse(chat.last_in_at) > Date.parse(signup.createdAt))
+    .sort((a, b) => Date.parse(String(b.last_in_at)) - Date.parse(String(a.last_in_at)))[0];
+  if (!talking) return "silent";
+  return await tellActivatedOwner(signup.phone, "own_password", String(talking.chat_id)) ? "told" : "untold";
 }
 
 /**
- * Every minute, one step at most: the first message to an owner who registered, one reminder a day
- * later, or the word to the team that an owner never answered. User's word of 2026-11-30: owners are
- * messaged in the morning and working hours, so everything waits for Riyadh daytime unless the team
- * asked for an owner by quoting the notice. Spaced out and capped per hour.
+ * The minute job's step for waiting accounts. User's word of 2026-12-01: the agent sends these owners nothing
+ * on its own, no first message, no reminder and no activation, so the step does nothing. A waiting account
+ * moves only when its owner writes to us or when the team says what to do with it (`steerSignup`).
  */
 export async function runSignupContact(): Promise<string> {
-  const db = createAdminClient();
-  // Before the migration this read fails and the flow stays off.
-  const { data: settings } = await db.from("whatsapp_agent_settings").select("enabled,only_chats,signup_activation").eq("id", true).maybeSingle();
-  if (!settings?.enabled || settings.signup_activation !== true) return "off";
-  // While the agent answers only its trial chats, an owner's reply would get no answer: nobody is messaged first.
-  if (Array.isArray(settings.only_chats) && settings.only_chats.length) return "trial";
-  const pending = await pendingSignups();
-  if (!pending) return "unavailable";
-  if (!pending.length) return "none";
-  const now = Date.now();
-  const hour = riyadhHour();
-  const daytime = hour >= 10 && hour < 21;
-
-  if (daytime) {
-    for (const row of pending) {
-      if (row.hold || row.gaveUpAt || row.attempts < MAX_ATTEMPTS || !row.lastSentAt || now - Date.parse(row.lastSentAt) < REMINDER_AFTER) continue;
-      const { data: chats } = await db.from("whatsapp_agent_chats").select("last_in_at").in("chat_id", chatForms(row.phone));
-      const answered = (chats ?? []).some(chat => chat.last_in_at && Date.parse(chat.last_in_at) > Date.parse(row.createdAt));
-      const marked = await db.from("whatsapp_agent_signups").update({ gave_up_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("cafe_id", row.cafeId).is("gave_up_at", null).select("cafe_id");
-      if (answered || marked.error || !marked.data?.length) continue;
-      await tellTeam([
-        `حساب ينتظر التفعيل: «${row.name}» ما رد على رسالتين منا`,
-        `الجوال: +${row.phone}`,
-        "الحساب باقي غير مفعّل وما راح نراسله مرة ثانية",
-        "رد باقتباس هذي الرسالة بتعليماتك، مثل: فعّله الحين",
-      ]);
-      return "gave_up";
-    }
-  }
-
-  const { data: recent } = await db.from("whatsapp_agent_signups").select("last_sent_at").gte("last_sent_at", new Date(now - HOUR).toISOString());
-  const times = (recent ?? []).map(row => Date.parse(String(row.last_sent_at)));
-  const paced = times.length >= HOURLY || times.some(time => now - time < MIN_GAP);
-  const candidates = pending.filter(row => {
-    if (row.hold) return false;
-    const age = now - Date.parse(row.createdAt);
-    if (row.attempts === 0) return row.urgent || (daytime && age <= MAX_AGE);
-    if (row.attempts < MAX_ATTEMPTS) return daytime && Boolean(row.lastSentAt) && now - Date.parse(row.lastSentAt!) >= REMINDER_AFTER;
-    return false;
-  // What the team asked for first, then the newest registration: its owner is the one still waiting by the phone.
-  }).sort((a, b) => Number(b.urgent) - Number(a.urgent) || a.attempts - b.attempts || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-
-  for (const row of candidates.slice(0, 12)) {
-    if (paced && !row.urgent) return "spacing";
-    if (row.activateFirst && row.attempts === 0) {
-      // The user asked for this account to be activated without waiting: activate, tell the owner, ask whether to set it up together.
-      const origin = customerOrigin(`${row.phone}@c.us`);
-      if (!origin.servable) continue;
-      if (isGreenApiBackupOnly()) return "restricted";
-      const at = new Date().toISOString();
-      const claimed = await db.from("whatsapp_agent_signups").update({ attempts: 1, last_sent_at: at, urgent: false, updated_at: at })
-        .eq("cafe_id", row.cafeId).eq("attempts", 0).select("cafe_id");
-      if (claimed.error || !claimed.data?.length) return "claim_failed";
-      const told = await activateAndTell(row);
-      if (told === "failed") {
-        // Never tried twice on its own, and no reminder follows a message that was never sent.
-        await db.from("whatsapp_agent_signups").update({ attempts: MAX_ATTEMPTS, gave_up_at: at, updated_at: at }).eq("cafe_id", row.cafeId);
-        await tellTeam([`حساب ينتظر التفعيل: تعذر تفعيل «${row.name}» آلياً`, `الجوال: +${row.phone}`, "فعّله من لوحة الإدارة"]);
-        return "activate_failed";
-      }
-      await tellTeam([
-        `✅ تفعّل حساب «${row.name}»`,
-        `الجوال: +${row.phone}`,
-        told === "untold" ? "بس تعذر إبلاغ صاحبه على الواتساب" : "بلغنا صاحبه وسألناه إذا يحتاج نضبط الحساب معه",
-      ]);
-      return "activated";
-    }
-    const result = await contactSignup(row, row.attempts > 0);
-    // A live conversation or an unserved country is skipped without a message; the next account gets its turn.
-    if (result === "talking" || result === "not_served") continue;
-    if (result === "sent" && row.attempts === 0) {
-      const need = missingParts(row, true);
-      await tellTeam([
-        `حساب ينتظر التفعيل: راسلنا «${row.name}»`,
-        `الجوال: +${row.phone}`,
-        need.length ? "طلبنا منه اللوقو واللوكيشن وتأكيد بياناته، وأول ما يرد نضبط حسابه ونفعله" : "طلبنا منه تأكيد بياناته، وأول ما يرد نفعّل حسابه",
-        "لو عندك تعليمات له رد باقتباس هذي الرسالة",
-      ]);
-    }
-    return result;
-  }
-  return "none";
+  return "by_order";
 }
 
 /** Activates one waiting account through the service-role function. The owner's sign-in phone is checked there. */
@@ -401,7 +317,8 @@ export async function steerSignup(signup: PendingSignup, intent: "proceed" | "ac
     await save({ hold: false, urgent: false });
     const told = await activateAndTell(signup);
     if (told === "failed") return `تعذر تفعيل حساب «${signup.name}» الحين، فعّله من لوحة الإدارة`;
-    return `✅ تفعّل حساب «${signup.name}»${told === "told" ? " وبلغنا صاحبه وسألناه إذا يحتاج نضبط الحساب معه" : "، بس تعذر إبلاغ صاحبه على الواتساب"}`;
+    return `✅ تفعّل حساب «${signup.name}»${told === "told" ? " وبلغنا صاحبه في محادثته معنا وسألناه إذا يحتاج نضبط الحساب معه"
+      : told === "untold" ? "، وصاحبه يكلمنا بس تعذر إبلاغه على الواتساب" : " بدون ما نراسل صاحبه"}`;
   }
 
   // proceed: the usual steps, starting now whatever the hour because the team asked.
@@ -409,9 +326,10 @@ export async function steerSignup(signup: PendingSignup, intent: "proceed" | "ac
   if (saved.error) return "تعذر حفظ التعليمات الحين، جرب مرة ثانية";
   if (signup.attempts > 0) return `وصلت تعليماتك ✅ سبق وراسلنا «${signup.name}» وننتظر رده، وبنمشي على تعليماتك معه`;
   const result = await contactSignup({ ...signup, teamNote: note || signup.teamNote, hold: false }, false);
-  if (result === "talking") await db.from("whatsapp_agent_signups").update({ urgent: false }).eq("cafe_id", signup.cafeId);
-  return result === "sent" ? `تمام ✅ راسلنا «${signup.name}» الحين وطلبنا منه الناقص في حسابه، وأول ما يرد نضبط حسابه ونفعّله ونبلغك`
+  if (result !== "sent") await db.from("whatsapp_agent_signups").update({ urgent: false }).eq("cafe_id", signup.cafeId);
+  return result === "sent" ? `تمام ✅ راسلنا «${signup.name}» الحين وطلبنا منه الناقص في حسابه، وأول ما يرد نضبط حسابه ونبلغك عشان تفعّله`
     : result === "talking" ? `وصلت تعليماتك ✅ «${signup.name}» في محادثة معنا وبنكمل معه عليها`
-      : result === "send_failed" ? `وصلت تعليماتك، بس ما تأكدنا إن الرسالة وصلت لـ«${signup.name}»، راجع محادثته`
-        : `وصلت تعليماتك، وتعذر الإرسال لـ«${signup.name}» الحين، وبنحاول مرة ثانية بعد شوي`;
+      : result === "restricted" ? `ما راسلنا «${signup.name}»: الرقم الأساسي مو مربوط الحين، والوكيل ما يبدأ محادثة إلا منه. قل لي مرة ثانية لما يرجع`
+        : result === "send_failed" ? `وصلت تعليماتك، بس ما تأكدنا إن الرسالة وصلت لـ«${signup.name}»، راجع محادثته`
+          : `وصلت تعليماتك، وتعذر الإرسال لـ«${signup.name}» الحين. قل لي مرة ثانية بعد شوي`;
 }

@@ -3,33 +3,45 @@ import { randomUUID } from "node:crypto";
 import { after } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
-import { accountPhone, customerOrigin, hasArabicDialect, isServedCountry } from "@/lib/whatsapp/agent/dialect";
+import { accountPhone, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
-import { downloadPrimaryMedia, markPrimaryChatRead, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
-import { applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
+import { downloadPrimaryMedia, lineReady, markPrimaryChatRead, onLine, primaryChatHistory, rememberChatLine, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary, type AgentLine } from "@/lib/whatsapp/agent/primary";
+import { ACTIVATION_ASKED, applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
-import { handleTeamSignupMessage, pendingSignups, setupOffer, signupContext, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
+import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
 const DEBOUNCE_MS = 5_000;
 
-type Settings = { enabled: boolean; forward_url: string | null; forward_types: string[]; pause_hours: number; only_chats: string[] };
+type Settings = {
+  enabled: boolean; forward_url: string | null; forward_types: string[]; pause_hours: number; only_chats: string[];
+  /** The notifications number's instance and the token its webhook carries, set when the agent was put on that number. */
+  notifications_instance?: string | null; notifications_webhook_token?: string | null;
+};
 
 export async function agentSettings(): Promise<Settings | null> {
-  const { data, error } = await createAdminClient().from("whatsapp_agent_settings").select("enabled,forward_url,forward_types,pause_hours,only_chats").eq("id", true).maybeSingle();
-  if (error) throw new Error("AGENT_SETTINGS_UNAVAILABLE");
-  return data as Settings | null;
+  const db = createAdminClient();
+  const base = "enabled,forward_url,forward_types,pause_hours,only_chats";
+  const wide = await db.from("whatsapp_agent_settings").select(`${base},notifications_instance,notifications_webhook_token`).eq("id", true).maybeSingle();
+  if (!wide.error) return wide.data as unknown as Settings | null;
+  // Before migration 20261201010000 the two columns do not exist: the agent works on the primary number alone, as it did.
+  const narrow = await db.from("whatsapp_agent_settings").select(base).eq("id", true).maybeSingle();
+  if (narrow.error) throw new Error("AGENT_SETTINGS_UNAVAILABLE");
+  return narrow.data as unknown as Settings | null;
 }
 
-/** Numbers that belong to Branda itself never get an automatic reply. */
+/** Numbers that belong to Branda itself never get an automatic reply: the team's, the notifications number and the primary number. */
 function isOwnNumber(chatId: string) {
-  return chatId === BRANDA_TEAM_CHAT_ID || ["966558891694@c.us"].includes(chatId);
+  return chatId === BRANDA_TEAM_CHAT_ID || ["966558891694@c.us", "966508333556@c.us"].includes(chatId);
 }
+
+/** Replies an hour on the notifications number, which also carries verification codes: fewer than on the primary. */
+const NOTIFICATIONS_HOURLY = 60;
 
 type FileData = { downloadUrl?: string; caption?: string; mimeType?: string; fileName?: string };
 type MessageData = {
@@ -81,14 +93,17 @@ function quotedId(data: MessageData | undefined) {
   return clip(data?.quotedMessage?.stanzaId || data?.extendedTextMessageData?.stanzaId, 200) || null;
 }
 
-async function ensureChat(chatId: string, name?: string) {
+/** Saves the chat with the number its message arrived on, so it is answered on that number. */
+async function ensureChat(chatId: string, name?: string, line?: AgentLine) {
   const origin = customerOrigin(chatId);
   const customerName = clip(name, 120);
-  const { error } = await createAdminClient().from("whatsapp_agent_chats").upsert(
-    { chat_id: chatId, country: origin.country, ...(customerName ? { customer_name: customerName } : {}), updated_at: new Date().toISOString() },
-    { onConflict: "chat_id" },
-  );
-  if (error) throw new Error("AGENT_CHAT_SAVE_FAILED");
+  const db = createAdminClient();
+  const row: Record<string, unknown> = { chat_id: chatId, country: origin.country, ...(customerName ? { customer_name: customerName } : {}), updated_at: new Date().toISOString() };
+  let saved = await db.from("whatsapp_agent_chats").upsert(line ? { ...row, line } : row, { onConflict: "chat_id" });
+  // Before migration 20261201010000 the column is not there yet: the chat is saved as it was.
+  if (saved.error && line) saved = await db.from("whatsapp_agent_chats").upsert(row, { onConflict: "chat_id" });
+  if (saved.error) throw new Error("AGENT_CHAT_SAVE_FAILED");
+  if (line) rememberChatLine(chatId, line);
 }
 
 async function pauseChat(chatId: string, hours: number, escalated = false) {
@@ -165,7 +180,7 @@ async function teamTalk(providerId: string, message: NonNullable<ReturnType<type
  * Records one webhook event. Returns the customer chat that may need an answer,
  * or null. Never sends anything while the agent switch is off.
  */
-export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings): Promise<string | null> {
+export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings, line: AgentLine = "primary"): Promise<string | null> {
   const db = createAdminClient();
   const chatId = clip(event.senderData?.chatId, 40);
   const providerId = clip(event.idMessage, 200);
@@ -175,7 +190,7 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
   if (event.typeWebhook === "outgoingMessageReceived") {
     if (isOwnNumber(chatId)) return null;
     const message = readMessage(event.messageData);
-    await ensureChat(chatId);
+    await ensureChat(chatId, undefined, line);
     await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body: message?.body || null }, { onConflict: "provider_id", ignoreDuplicates: true });
     await pauseChat(chatId, settings.pause_hours);
     return null;
@@ -201,12 +216,13 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     } else if (message.kind !== "audio") return null;
     // Answered after the webhook returns, so the customers' messages behind this one are not held up.
     const talk = () => teamTalk(providerId, message, quoted, settings.pause_hours).then(() => undefined, () => undefined);
-    try { after(talk); } catch { void talk(); }
+    // The work runs after this request ended: it carries the number the team wrote on, so the answer goes there.
+    try { after(() => onLine(line, talk)); } catch { void onLine(line, talk); }
     return null;
   }
   if (isOwnNumber(chatId)) return null;
 
-  await ensureChat(chatId, event.senderData?.senderName || event.senderData?.chatName);
+  await ensureChat(chatId, event.senderData?.senderName || event.senderData?.chatName, line);
   const at = new Date((Number(event.timestamp) || Date.now() / 1000) * 1000).toISOString();
   const insert = await db.from("whatsapp_agent_messages").upsert({
     chat_id: chatId, provider_id: providerId, role: "customer", kind: message.kind, body: message.body || null,
@@ -350,9 +366,14 @@ const NUMBER_HOURLY = 200;
  * restricted, so a chat that passes a human pace stops, and the whole number slows
  * down before it looks like bulk sending.
  */
-async function sendingPace(chatId: string): Promise<"ok" | "loop" | "busy_number"> {
+async function sendingPace(chatId: string, line: AgentLine): Promise<"ok" | "loop" | "busy_number"> {
   const db = createAdminClient();
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
+  if (line === "notifications") {
+    const onNumber = await db.from("whatsapp_agent_messages").select("id, whatsapp_agent_chats!inner(line)", { count: "exact", head: true })
+      .eq("role", "agent").eq("whatsapp_agent_chats.line", "notifications").gte("created_at", hourAgo);
+    if ((onNumber.count ?? 0) >= NOTIFICATIONS_HOURLY) return "busy_number";
+  }
   const [chatCount, numberCount] = await Promise.all([
     db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).eq("chat_id", chatId).eq("role", "agent").eq("kind", "text").gte("created_at", hourAgo),
     db.from("whatsapp_agent_messages").select("id", { count: "exact", head: true }).in("role", ["agent", "notice"]).gte("created_at", hourAgo),
@@ -373,6 +394,11 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
 
   const { data: chat } = await db.from("whatsapp_agent_chats").select("*").eq("chat_id", chatId).maybeSingle();
   if (!chat) return "missing";
+  // The number this chat is answered on: where its last message arrived.
+  const line: AgentLine = (chat as { line?: unknown }).line === "notifications" ? "notifications" : "primary";
+  rememberChatLine(chatId, line);
+  // A number that is not linked cannot answer: nothing is asked of the model for an answer that could not leave.
+  if (!await lineReady(line)) return "line_down";
   if (chat.paused_until && new Date(chat.paused_until) > new Date()) return "paused";
   if (chat.last_in_at && Date.now() - new Date(chat.last_in_at).getTime() < DEBOUNCE_MS - 1_000) return "typing";
 
@@ -432,6 +458,13 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     // What Branda wrote before the customer's first message is not part of the turns the model reads, so it is told here.
     const firstCustomer = recent.findIndex(row => row.role === "customer");
     const opening = recent.slice(0, Math.max(firstCustomer, 0)).filter(row => row.body && row.kind !== "setup_result").map(row => row.body).join("\n").slice(0, 1500);
+    // On the notifications number a first message is often an answer to an automatic notice. What the number
+    // sent this person before is read from the provider, with any code in it hidden.
+    let earlierNotices = "";
+    if (line === "notifications" && isNew && !teamMember) {
+      const before = await primaryChatHistory(chatId, 8).catch(() => []);
+      earlierNotices = before.filter(item => item.mine).slice(-3).map(item => item.text.replace(/\d{4,8}/g, "••••").replace(/\s+/g, " ").slice(0, 220)).join("\n");
+    }
     const context = [
       "# بيانات المحادثة",
       ...(teamMember ? [
@@ -459,6 +492,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       chat.customer_name ? `اسم ${teamMember ? "عضو الفريق" : "العميل"} في واتساب: ${chat.customer_name}` : "",
       isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
       opening ? `رسائل أرسلناها له قبل أول رد منه، وهو يرد عليها الحين:\n${opening}` : "",
+      line === "notifications" && !teamMember ? "العميل يراسل رقم برندة للإشعارات، مو الرقم الأساسي: طبق قسم «رقم برندة للإشعارات»" : "",
+      earlierNotices ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
       teamMember && !statedPhone ? "" : await accountLines(originPhone),
       waiting ? signupContext(waiting) : "",
       brands.length ? await ownerSetupContext(brands, chatId).catch(() => "") : "",
@@ -466,7 +501,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     ].filter(Boolean).join("\n");
 
     const lastCustomer = history.filter(item => item.fresh).map(item => item.body ?? "").join("\n").trim();
-    const pace = await sendingPace(chatId);
+    const pace = await sendingPace(chatId, line);
     if (pace === "busy_number") return "throttled";
     if (pace === "loop") {
       await pauseChat(chatId, 24, true);
@@ -499,7 +534,9 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
           : `طلب ضبط حساب من رقم ليس رقم دخول صاحب حساب. ${decision.team_note.trim()}`, lastCustomer);
         reply = teamMember ? "ما لقينا حساب فعّال على رقم البراند هذا، إذا الحساب لسا ما تفعّل ننتظر تفعيله أول" : "وصل طلبك للفريق وبيتواصلون معك قريب";
       } else {
-        const outcome = await applyOwnerSetup(chatId, actingPhone, actingBrands, decision.setup, decision.location_country)
+        // User's word of 2026-12-01: a self-registered account is activated only when the team says so. An owner's
+        // own request is passed to the team; a team member working on the brand's number is the team's word.
+        const outcome = await applyOwnerSetup(chatId, actingPhone, actingBrands, decision.setup, decision.location_country, teamMember)
           .catch((): SetupOutcome => ({ results: [{ ok: false, line: "تعذر تنفيذ الطلب الحين" }], files: [] }));
         const done = outcome.results.filter(result => result.ok);
         const failed = outcome.results.filter(result => !result.ok);
@@ -510,17 +547,15 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
           reply = [
             ...(done.length ? ["اللي انضبط:", ...done.map(result => `✅ ${result.line}`), ""] : []),
             "واللي ما اكتمل:", ...failed.map(result => `▫️ ${result.line}`),
-            // The model's own closing question went with its reply: the owner is still asked.
-            ...(outcome.activated && !teamMember ? ["", setupOffer(hasArabicDialect(sender.country))] : []),
           ].join("\n");
           await notifyTeam(chatId, "escalate", `الوكيل ما قدر يكمل ضبط الحساب لصاحبه: ${failed.map(result => result.line).join("، ")}`, lastCustomer);
         }
-        // A team member activated a brand's account from their own chat: the owner is told and asked in theirs.
+        // A team member activated a brand's account from their own chat. User's word of 2026-12-01: the agent does
+        // not message owners who registered on the site, so the team member tells the owner.
         if (outcome.activated && teamMember) {
-          const told = await tellActivatedOwner(actingPhone).catch(() => false);
-          const line = told ? "بلغنا صاحب الحساب على رقمه وسألناه إذا يحتاج نضبط الحساب معه" : "ما قدرنا نبلغ صاحب الحساب على رقمه، بلغه أنت واسأله إذا يحتاج نضبط الحساب معه";
-          reply = [reply, line].filter(Boolean).join("\n");
-          executed = [executed, line].filter(Boolean).join("، ");
+          const said = "الحساب تفعّل، وما راسلنا صاحبه";
+          reply = [reply, said].filter(Boolean).join("\n");
+          executed = [executed, said].filter(Boolean).join("، ");
         }
       }
     }
@@ -546,6 +581,19 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     } else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     // The owner of a waiting account asked for something only the team changes, such as the brand's name:
     // the team reads it while the agent goes on with the owner, so the chat is not paused.
+    // The owner of a waiting account confirmed and asked for activation. The team decides: quoting this notice with
+    // «فعّله الحين» activates. Said once for an account, however many times the owner asks.
+    if (waiting && !teamMember && !waiting.hold && decision.action === "setup" && decision.setup.activate_account
+      && !recent.some(row => row.kind === "setup_result" && (row.body ?? "").includes(ACTIVATION_ASKED))) {
+      const place = decision.location_country.trim().toUpperCase();
+      await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [
+        `حساب ينتظر التفعيل: «${waiting.name}» أكد بياناته وجاهز للتفعيل`,
+        `الجوال: +${waiting.phone}`,
+        `النشاط: ${waiting.activity}`,
+        place && !isServedCountry(place) ? `⚠️ لوكيشن المحل في ${regionName(place) ?? place}، ومن الدول اللي ما نفتح لها حسابات` : "",
+        "رد باقتباس هذي الرسالة: فعّله الحين",
+      ].filter(Boolean).join("\n")).catch(() => null);
+    }
     if (waiting && decision.action !== "escalate" && decision.team_note.trim()) {
       await sendFromPrimary(BRANDA_TEAM_CHAT_ID, [`ملاحظة من الوكيل على حساب «${waiting.name}»`, `الجوال: +${waiting.phone}`, decision.team_note.trim().slice(0, 1200), "لو عندك تعليمات لهذا الحساب رد باقتباس هذي الملاحظة، مثل: تصنيفه كذا، أو فعّله الحين"].join("\n")).catch(() => null);
     }

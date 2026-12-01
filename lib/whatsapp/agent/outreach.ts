@@ -4,13 +4,22 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { assessBrand, isTestBrand, type BrandMonitorRow } from "@/lib/admin/brand-health";
 import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
-import { sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { canStartChats, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 
 const HOUR = 3_600_000;
 /** User's word of 2026-11-29: help idle brands gently. At most one reminder a week later, then silence. */
 const MAX_ATTEMPTS = 2;
 const REMINDER_AFTER = 7 * 24 * HOUR;
 const MIN_GAP = 10 * 60_000;
+/** User's word of 2026-12-01, after the primary number was restricted: at most ten idle brands a day, never more. */
+const DAILY = 10;
+
+/** The start of today in Riyadh, which keeps one offset all year. */
+function riyadhDayStart(now = Date.now()) {
+  const shifted = new Date(now + 3 * HOUR);
+  shifted.setUTCHours(0, 0, 0, 0);
+  return new Date(shifted.getTime() - 3 * HOUR).toISOString();
+}
 
 /** The owner asked not to be contacted: never follow up any of their brands again. */
 export async function stopOutreachFor(phone: string) {
@@ -60,6 +69,11 @@ export async function runOutreach() {
   const hour = riyadhHour();
   if (hour < 10 || hour >= 21) return "night";
   if (!process.env.ANTHROPIC_API_KEY?.trim()) return "no_key";
+  // A follow-up starts a chat: from the primary number only, and nothing is counted while it is not linked.
+  if (!await canStartChats()) return "restricted";
+  const today = await db.from("whatsapp_agent_outreach").select("cafe_id", { count: "exact", head: true }).gte("last_sent_at", riyadhDayStart());
+  if (today.error) return "count_unavailable";
+  if ((today.count ?? 0) >= DAILY) return "daily_cap";
 
   const { data: recent } = await db.from("whatsapp_agent_outreach").select("last_sent_at").gte("last_sent_at", new Date(Date.now() - HOUR).toISOString());
   const sentTimes = (recent ?? []).map(row => Date.parse(String(row.last_sent_at)));
@@ -99,7 +113,7 @@ export async function runOutreach() {
     const claimed = await db.from("whatsapp_agent_outreach").upsert({ cafe_id: row.id, chat_id: chatId, attempts: row.outreachAttempts + 1, last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "cafe_id" });
     if (claimed.error) return "claim_failed";
     await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: new Date().toISOString() }, { onConflict: "chat_id" });
-    const sent = await sendFromPrimary(chatId, message).catch(() => null);
+    const sent = await sendFromPrimary(chatId, message, "primary").catch(() => null);
     if (!sent) return "send_failed";
     await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "outreach", body: message });
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);

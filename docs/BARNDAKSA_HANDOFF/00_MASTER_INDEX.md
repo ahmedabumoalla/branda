@@ -1,3 +1,4 @@
+- [The agent on the notifications number, and what it may start](AGENT_SECOND_NUMBER_20261201.md) - 2026-12-01
 - [The team talks to the agent in its own chat](AGENT_TEAM_CONVERSATION_20261130.md) - 2026-11-30
 - [The agent knows the rewards page, and asks after an activation](AGENT_REWARDS_KNOWLEDGE_20261130.md) - 2026-11-30
 - [WhatsApp agent on the primary number](WHATSAPP_AGENT_20261129.md) - 2026-11-29
