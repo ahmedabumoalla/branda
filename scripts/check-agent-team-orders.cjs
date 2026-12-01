@@ -146,5 +146,21 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     assert.ok(knowledge.includes('${rewardsKnowledge()}')); checks++;
   }
 
+  // User's word of 2026-12-02: a customer whose activity is not in our list never hears that we do not serve it.
+  // The agent takes the activity and the brand's name, logo and location, and the team decides
+  {
+    const knowledge = fs.readFileSync('lib/whatsapp/agent/knowledge.ts', 'utf8');
+    assert.match(knowledge, /# نشاط خارج القائمة\r?\n/);
+    assert.match(knowledge, /لا تقل للعميل إن نشاطه مو من الأنشطة اللي نخدمها/);
+    assert.match(knowledge, /اختر lead واكتب نشاطه بكلماته في category_hint/);
+    assert.doesNotMatch(knowledge, /وادعه يبدأ الشهر المجاني ويجربها بنفسه، والفريق يحدد معه السعر/, 'the old wording that named the activity as outside our list is gone');
+    assert.match(knowledge, /غير موجود في قائمة الأنشطة أعلاه: لا تعطي سعر/, 'no price for an activity outside the list: the user\'s own rule stays');
+    const drafts = fs.readFileSync('lib/whatsapp/agent/drafts.ts', 'utf8');
+    assert.match(drafts, /نشاط جديد مو مسجل عندنا/);
+    assert.match(drafts, /تبغى أنشئ له حساب؟ رد «موافق» وأنشئه بتصنيف جديد باسم نشاطه/, 'the team is asked whether to open the account');
+    assert.match(drafts, /draft = await nameNewActivity\(draft\);\s+const result = await approveDraft/, 'a yes needs no category first');
+    assert.match(fs.readFileSync('lib/whatsapp/agent/team-chat.ts', 'utf8'), /const ready = await nameNewActivity\(draft\);/); checks++;
+  }
+
   console.log(`Agent team orders, map place ids and request logos: ${checks} checks passed; nothing sent`);
 })().catch(error => { console.error(error); process.exit(1); });

@@ -8,7 +8,7 @@ import { structuredCall } from "@/lib/whatsapp/agent/brain";
 import { primaryChatHistory, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { ownedBrands } from "@/lib/whatsapp/agent/owner-setup";
 import { activityLabel, pendingSignups, steerSignup, type PendingSignup } from "@/lib/whatsapp/agent/signups";
-import { approveDraft, draftCategoryLabel, draftHasCategory, rejectDraft, teamAdminId, type DraftRow } from "@/lib/whatsapp/agent/drafts";
+import { approveDraft, draftCategoryLabel, draftHasCategory, nameNewActivity, rejectDraft, teamAdminId, type DraftRow } from "@/lib/whatsapp/agent/drafts";
 
 /**
  * The team talks to the agent in its own chat. User's word of 2026-11-30: «خله يتكلم معي عادي على رقمي»,
@@ -198,7 +198,8 @@ async function decideRequest(decision: TeamDecision, drafts: DraftRow[], approve
   const admin = await teamAdminId();
   if (!admin) return "ما لقيت حساب مدير مرتبط برقمك، سوّها من لوحة الإدارة";
   if (!approve) return await rejectDraft(draft.id, admin) ? `رفضت طلب حساب «${draft.brand_name}»` : "هذا الطلب ما عاد مفتوح";
-  if (!draftHasCategory(draft)) return `طلب «${draft.brand_name}» ما له تصنيف للحين. اكتب لي تصنيفه أول، أو اكتب «أضفه تصنيف جديد»`;
+  const ready = await nameNewActivity(draft);
+  if (!draftHasCategory(ready)) return `طلب «${draft.brand_name}» ما له تصنيف للحين. اكتب لي تصنيفه أول، أو اكتب «أضفه تصنيف جديد»`;
   const result = await approveDraft(draft.id, admin, "whatsapp");
   return result === "approved" ? `تم ✅ جاري إنشاء حساب «${draft.brand_name}» وإرسال بيانات الدخول، وبيوصلك تأكيد` : result === "no_category" ? `حدد تصنيف «${draft.brand_name}» أول` : "تعذر اعتماد الطلب، جرب من لوحة الإدارة";
 }

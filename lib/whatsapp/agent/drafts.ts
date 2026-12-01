@@ -80,7 +80,7 @@ function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من ا
     intro,
     `اسم البراند: ${draft.brand_name}`,
     draft.brand_name_en ? `بالإنجليزي: ${draft.brand_name_en}` : "",
-    label ? `التصنيف: ${label}` : `التصنيف: ما له تصنيف مناسب${draft.category_hint ? `، النشاط: ${draft.category_hint}` : ""}. اكتب أقرب تصنيف له، أو اكتب «أضفه تصنيف جديد» وأسميه بنشاطه`,
+    label ? `التصنيف: ${label}` : `نشاط جديد مو مسجل عندنا${draft.category_hint ? `: ${draft.category_hint}` : ""}`,
     `الرقم: +${draft.phone}`,
     `دولة الرقم: ${origin.countryName}`,
     `دولة اللوكيشن: ${regionName(draft.location_country) ?? "ما تحددت"}`,
@@ -89,7 +89,7 @@ function draftCaption(draft: DraftRow, intro = "طلب حساب جديد من ا
     `اللوكيشن: ${draft.location || "ما أرسله"}`,
     draft.logo_path ? "اللوقو: نظفته وجهزته وهو بالصورة" : draft.logo_source_url ? "اللوقو: ما قدرت أنظفه آلياً، يحتاج تجهيز يدوي" : "اللوقو: ما أرسله",
     "",
-    label ? "رد «موافق» وأنشئ الحساب وأرسل له بيانات الدخول وتصميم الباركود، أو «رفض»، أو اكتب التعديل مثل: غيّر التصنيف لمطاعم" : "حدد التصنيف أول، وبعدها رد «موافق»",
+    label ? "رد «موافق» وأنشئ الحساب وأرسل له بيانات الدخول وتصميم الباركود، أو «رفض»، أو اكتب التعديل مثل: غيّر التصنيف لمطاعم" : draft.category_hint ? "تبغى أنشئ له حساب؟ رد «موافق» وأنشئه بتصنيف جديد باسم نشاطه وأرسل له بيانات الدخول وتصميم الباركود، أو اكتب أقرب تصنيف له، أو «رفض»" : "حدد التصنيف أول، وبعدها رد «موافق»",
     "وتقدر توافق من لوحة الإدارة في «مراقبة العلامات»",
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
 }
@@ -332,10 +332,24 @@ original_logo إذا قال إن اللوقو بعد التجهيز فيه مش�
     await sendFromPrimary(BRANDA_TEAM_CHAT_ID, note ? "رفضت الطلب وأرسلت للعميل رسالة بالسبب" : "رفضت الطلب");
     return true;
   }
+  // The team's yes on an activity that is new to us opens the account under that activity's own name.
+  draft = await nameNewActivity(draft);
   const result = await approveDraft(draft.id, await teamAdminId(), "whatsapp");
   if (result !== "approved") await sendFromPrimary(BRANDA_TEAM_CHAT_ID, result === "no_category" ? "حدد التصنيف أول، مثل: التصنيف مطاعم" : result === "no_admin" ? "ما لقيت حساب مدير مرتبط برقمك، وافق من لوحة الإدارة" : "تعذر اعتماد الطلب");
   else await sendFromPrimary(BRANDA_TEAM_CHAT_ID, "تم ✅ جاري إنشاء الحساب وإرسال بيانات الدخول، وبيوصلك تأكيد");
   return true;
+}
+
+/**
+ * User's word of 2026-12-02: a customer whose activity is not in our list is never told so; the request comes to
+ * the team with the activity in the customer's words and the team decides. A yes then needs no category first:
+ * the activity's own name becomes the account's category, the way «أضفه تصنيف جديد» does.
+ */
+export async function nameNewActivity(draft: DraftRow): Promise<DraftRow> {
+  if (draftHasCategory(draft) || !(draft.category_hint ?? "").trim()) return draft;
+  const named = await createAdminClient().from("whatsapp_agent_drafts").update({ category: "other", updated_at: new Date().toISOString() })
+    .eq("id", draft.id).eq("status", "pending").select("*").single();
+  return (named.data as DraftRow | null) ?? draft;
 }
 
 export async function approveDraft(id: string, adminId: string | null, via: "whatsapp" | "admin", edits?: { brandName?: string; brandNameEn?: string; category?: string }) {
