@@ -3,6 +3,7 @@ import { hasManagedSalonBookings } from "@/lib/salon/degrees";
 import "server-only";
 import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { signatureBrand } from "@/lib/menu/signature-brands";
+import { karamDishPhoto, KARAM_SLUG } from "@/lib/menu/karam-photos";
 import { usesDefaultSignatureMenu } from "@/lib/menu/default-signature";
 import { resolveBranchMenuSource } from "@/lib/menu/branch-source";
 
@@ -127,6 +128,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
     (async () => {
       const currentPath = identity?.logo_storage_path || settings?.logo_storage_path;
       if (cafe.id === AWJ_ID && currentPath === `${AWJ_ID}/identity/awj-71c6e27bfced7184.png`) return `${AWJ_ASSETS}/logo.png`;
+      if (slug === KARAM_SLUG) return "/menu-art/karam/logo.webp";
       const variant = standaloneLogoVariant(cafe.id, settings?.logo_storage_path || settings?.logo_url);
       if (variant) return variant;
       let url = safeMediaUrl(identity?.logo_url) || safeMediaUrl(settings?.logo_url);
@@ -148,6 +150,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   ]);
   const resolve = (path?: string, url?: string | null) => (path ? signed.get(path) : null) || safeMediaUrl(url);
   const products: StandaloneMenuProduct[] = mapped.map((product) => {
+    const karamPhoto = karamDishPhoto(slug, product.id);
     const images = [
       { url: resolve(product.imageAssetId, product.imageDataUrl), alt: product.name },
       ...product.imageGallery!.map((item) => ({ url: resolve(item.imageAssetId, item.imageDataUrl), alt: item.alt || product.name })),
@@ -167,7 +170,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
       preparationTimeMinutes: product.preparationTimeMinutes, ingredients: product.ingredients,
       available: isCommerceBusinessCategory(cafe.business_category) ? giftProductAvailable(product) : product.available, promo: product.promo,
       primaryMediaType: product.media?.some((item) => item.primary) ? primaryMediaType(product) : undefined,
-      images: images.filter((item, index) => images.findIndex((other) => other.url === item.url) === index), videos,
+      images: karamPhoto ? [{ url: karamPhoto, alt: product.name }] : images.filter((item, index) => images.findIndex((other) => other.url === item.url) === index), videos,
     };
   });
   const publishedIds = new Set(products.map((product) => product.id));

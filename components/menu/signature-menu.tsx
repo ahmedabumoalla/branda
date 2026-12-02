@@ -23,6 +23,7 @@ import s from "./signature-menu.module.css";
 type Loyalty = { purchasesRequired: number; rewardName: string };
 
 function photoDisclosure(brand: SignatureBrand, product: StandaloneMenuProduct) {
+  if (brand.key === "karam" && product.images[0]?.url.startsWith("/menu-art/karam/")) return "صورة توضيحية";
   if ((brand.key === "hekaya" || brand.key === "bayt") && product.images[0]?.alt.startsWith("صورة توضيحية —")) return "صورة توضيحية";
   return ["hadiqa", "damascus", "et1", "dabab"].includes(brand.key) && product.description?.includes("صورة توضيحية") && product.images.length > 0 ? "صورة توضيحية" : undefined;
 }

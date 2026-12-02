@@ -51,6 +51,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<Record<
 
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const { slug } = await params;
+  if (slug === "brand-c2ff1a434dc9") return { themeColor: "#201512", width: "device-width", initialScale: 1 };
   if (slug === HEKAYA_SLUG) return { themeColor: "#fff2e5", width: "device-width", initialScale: 1 };
   if (slug === BAYT_SLUG) return { themeColor: "#fff6e7", width: "device-width", initialScale: 1 };
   if (slug === "brand-10620d3a586c") return { themeColor: "#0b1c35", width: "device-width", initialScale: 1 };

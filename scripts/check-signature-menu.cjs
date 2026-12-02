@@ -8,13 +8,24 @@ const root = path.resolve(__dirname, '..');
 let checks = 0;
 function check(condition, message) { assert(condition, message); checks++; }
 function equal(actual, expected, message) { assert.deepEqual(actual, expected, message); checks++; }
+const moduleCaches = new WeakMap();
 function load(file, mocks = {}) {
+  if (!moduleCaches.has(mocks)) moduleCaches.set(mocks, new Map());
+  const cache = moduleCaches.get(mocks);
+  if (cache.has(file)) return cache.get(file);
   const source = ts.transpileModule(fs.readFileSync(path.join(root, file), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   const exports = {};
+  cache.set(file, exports);
   new Function('require', 'exports', source)(name => {
     if (Object.hasOwn(mocks, name)) return mocks[name];
     if (name.endsWith('.css')) return { __esModule: true, default: new Proxy({}, { get: (_, key) => String(key) }) };
-    if (name.startsWith('@/')) return load(name.slice(2) + '.ts', mocks);
+    if (name === 'server-only') return {};
+    if (name.startsWith('@/') || name.startsWith('.')) {
+      const relative = name.startsWith('@/') ? name.slice(2) : path.join(path.dirname(file), name);
+      if (relative.endsWith('.json')) return require(path.join(root, relative));
+      const source = ['.ts', '.tsx', '/index.ts'].map(ext => relative + ext).find(candidate => fs.existsSync(path.join(root, candidate)));
+      if (source) return load(source, mocks);
+    }
     return require(name);
   }, exports);
   return exports;
@@ -94,7 +105,7 @@ async function main() {
   check(!replacedRender.includes('--hulm-photo-scale'), 'Actual replacement card is not accidentally zoomed');
 
   await checkDefaultPresentation();
-  equal(Object.keys(signatureBrands).length, 15, 'Fifteen bespoke brand identities are registered alongside the automatic new-account default');
+  equal(Object.keys(signatureBrands).length, 16, 'Sixteen bespoke brand identities are registered alongside the automatic new-account default');
   const dabab = signatureBrand('brand-8ad185ee82e3');
   equal(dabab.key, 'dabab', 'Dabab selects its own confirmed account');
   equal(signatureAsset(dabab.hero, true), '/menu-art/dabab/dabab-hero-mobile-v2.webp', 'Dabab has its own refreshed mobile drinks hero');
@@ -557,9 +568,10 @@ async function checkRouteIsolation() {
   equal(branchView.props.brand.variant, 'hospital', 'Route chooses the server-validated branch rather than trusting the raw requested branch');
   equal(branchView.key, `${slug}:validated-hospital`, 'Validated branch ID keys the menu so changing branches resets catalog filters');
   extraMenu = { branch: { id: 'validated-bar', name: 'بار ضباب', slug: 'bar' } };
-  branchTree = await route.default({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ branch: 'hospital' }) });
+  await assert.rejects(route.default({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ branch: 'hospital' }) }), /REDIRECT:\/menu\/mind-hospital/);
+  branchTree = await route.default({ params: Promise.resolve({ slug }), searchParams: Promise.resolve({ branch: 'bar' }) });
   branchView = nodes(branchTree).find(n => n.type === Signature && n.props.menu);
-  equal(branchView.props.brand.variant, undefined, 'An unvalidated hospital query cannot change the approved bar design');
+  equal(branchView.props.brand.variant, undefined, 'Validated bar branch keeps the approved bar design');
   equal(branchView.key, `${slug}:validated-bar`, 'Bar route has its own stable state boundary');
   extraMenu = {};
   slug = 'rast'; let tree = await route.default({ params: Promise.resolve({ slug }) }); check(nodes(tree).some(n => n.type === Bistro), 'Legacy RAST route retains original presentation');
@@ -595,13 +607,13 @@ async function checkMediaCacheBoundary() {
       const signed = [], queries = [], identityMedia = [];
       const identityOwner = test === 'foreign-identity' ? 'another-tenant' : cafeId;
       const tables = {
-        cafes: [{ id: cafeId, slug, name: 'Brand', status: test === 'paused-brand' ? 'paused' : 'active', business_category: 'cafes_coffee', created_at: '2026-11-04T00:00:00Z', deleted_at: null }],
+        cafes: [{ id: cafeId, slug, phone_country: 'SA', name: 'Brand', status: test === 'paused-brand' ? 'paused' : 'active', business_category: 'cafes_coffee', created_at: '2026-11-04T00:00:00Z', deleted_at: null }],
         cafe_custom_identity: test.endsWith('-identity') || test === 'background-error' ? [{ cafe_id: cafeId, palette: { primary: '#123456', background: 'url(https://evil.test)' }, logo_storage_path: `${identityOwner}/logo.webp`, background_storage_path: `${identityOwner}/hero.webp` }] : [],
         branches: [], cafe_settings: [{ cafe_id: cafeId, logo_url: null }],
         menu_categories: [{ id: 'category', cafe_id: cafeId, visible: test !== 'hidden-category', deleted_at: null, name: 'Food' }],
         menu_products: [{ ...fixture, available: test !== 'unavailable', image_storage_path: test === 'foreign-image' ? 'other-tenant/private.webp' : imagePath }],
       };
-      const client = { from(table) { queries.push(table); let rows = [...tables[table]]; const q = { select() { return q; }, eq(key, value) { rows = rows.filter(r => r[key] === value); return q; }, is(key, value) { rows = rows.filter(r => (r[key] ?? null) === value); return q; }, not(key, _op, value) { rows = rows.filter(r => (r[key] ?? null) !== value); return q; }, order() { return q; }, range(start, end) { rows = rows.slice(start, end + 1); return q; }, maybeSingle() { return Promise.resolve({ data: rows[0] ?? null, error: null }); }, then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject); } }; return q; } };
+      const client = { from(table) { queries.push(table); let rows = [...tables[table]]; const q = { select() { return q; }, eq(key, value) { rows = rows.filter(r => r[key] === value); return q; }, is(key, value) { rows = rows.filter(r => (r[key] ?? null) === value); return q; }, not(key, _op, value) { rows = rows.filter(r => (r[key] ?? null) !== value); return q; }, order() { return q; }, range(start, end) { rows = rows.slice(start, end + 1); return q; }, single() { return this.maybeSingle(); }, maybeSingle() { return Promise.resolve({ data: rows[0] ?? null, error: null }); }, then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject); } }; return q; } };
       client.storage = { from(bucket) { return { async createSignedUrl(path) { identityMedia.push({bucket,path}); return test === 'background-error' ? {data:null,error:{message:'Missing object'}} : {data:{signedUrl:'https://test.example/'+path},error:null}; } }; } };
       const read = load('lib/data/standalone-menu.ts', {
         'server-only': {}, react: { cache: fn => fn }, 'next/cache': { unstable_cache: fn => fn },
@@ -638,13 +650,13 @@ async function checkHospitalPriceRangeBoundary() {
     const branchSlug = scenario === 'coffee' ? 'coffee' : 'hospital';
     const fields = [];
     const tables = {
-      cafes: [{ id: 'hospital-tenant', slug, name: 'Hospital brand', status: 'active', business_category: 'cafes_coffee', deleted_at: null }],
+      cafes: [{ id: 'hospital-tenant', slug, phone_country: 'SA', name: 'Hospital brand', status: 'active', business_category: 'cafes_coffee', deleted_at: null }],
       branches: [{ id: 'hospital-branch', cafe_id: 'hospital-tenant', menu_slug: branchSlug, name: 'Hospital branch', active: true, is_primary: true, deleted_at: null }],
       cafe_settings: [],
       menu_categories: [{ id: 'hospital-category', cafe_id: 'hospital-tenant', branch_id: 'hospital-branch', name: 'Coffee', visible: true, deleted_at: null }],
       menu_products: [{ id: 'range-product', cafe_id: 'hospital-tenant', branch_id: 'hospital-branch', category_id: 'hospital-category', name: 'Americano', description: '', price: scenario === 'owner-price' ? 12 : 9, price_options: scenario === 'owner-options' ? [11, 15] : [], commerce_details: { menuPriceRange: { min: 9, max: 14 }, privateImportData: 'never-public' }, ingredients: [], image_gallery: [], gallery_storage_paths: [], media: [], available: true, deleted_at: null }],
     };
-    const client = { from(table) { let rows = [...(tables[table] ?? [])]; const q = { select(columns) { fields.push([table, columns]); return q; }, eq(key, value) { rows = rows.filter(r => r[key] === value); return q; }, is(key, value) { rows = rows.filter(r => (r[key] ?? null) === value); return q; }, not(key, _op, value) { rows = rows.filter(r => (r[key] ?? null) !== value); return q; }, order() { return q; }, range(start, end) { rows = rows.slice(start, end + 1); return q; }, maybeSingle() { return Promise.resolve({ data: rows[0] ?? null, error: null }); }, then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject); } }; return q; } };
+    const client = { from(table) { let rows = [...(tables[table] ?? [])]; const q = { select(columns) { fields.push([table, columns]); return q; }, eq(key, value) { rows = rows.filter(r => r[key] === value); return q; }, is(key, value) { rows = rows.filter(r => (r[key] ?? null) === value); return q; }, not(key, _op, value) { rows = rows.filter(r => (r[key] ?? null) !== value); return q; }, order() { return q; }, range(start, end) { rows = rows.slice(start, end + 1); return q; }, single() { return this.maybeSingle(); }, maybeSingle() { return Promise.resolve({ data: rows[0] ?? null, error: null }); }, then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject); } }; return q; } };
     const read = load('lib/data/standalone-menu.ts', {
       'server-only': {}, react: { cache: fn => fn }, 'next/cache': { unstable_cache: fn => fn },
       '@/lib/supabase/admin': { createAdminClient: () => client },
