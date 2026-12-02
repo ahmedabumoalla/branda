@@ -1,0 +1,28 @@
+.bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 12px;
+  padding-inline: max(16px, calc((100vw - 1200px) / 2));
+  background: #faf9f6;
+  color: #302b26;
+  border-bottom: 1px solid #302b261a;
+  font: 600 14px/1.45 system-ui, sans-serif;
+}
+.bar button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 5px 4px;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+.bar button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+.bar button:disabled { cursor: progress; }
+.bar span { font-size: 12px; font-weight: 400; }
+.bar span:empty { display: none; }
+@media print { .bar { display: none; } }
