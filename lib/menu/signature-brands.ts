@@ -1,5 +1,6 @@
 /** Explicit identities: the legacy `rast` slug belongs to a different venue */
 export const signatureBrands = {
+  "brand-a8d0bcc4c29a": { key: "salam", name: "عصائر السلام", arabic: "عصائر السلام", logo: "salam-logo", hero: "salam-hero", headline: "عصائر", emphasis: "السلام", note: "قصب وفاكهة وسوبيا بالكوباية أو بالقزازة", signature: "EL SALAM JUICES", catalog: "اختار عصيرك", loyalty: "مكافآت عصائر السلام", headerNote: "عصائر بالكوباية والقزازة", welcome: "أهلًا بك في عصائر السلام" },
   "brand-c2ff1a434dc9": { key: "karam", name: "شواية الكرم البخاري", arabic: "شواية الكرم البخاري", logo: "karam-logo", hero: "karam-hero", headline: "دجاج على الجمر", emphasis: "ورز بخاري", note: "من الشواية والمشاوي إلى الإيدامات والمقبلات", signature: "AL KARAM · BUKHARI", catalog: "من مطبخ الكرم", loyalty: "مكافآت الكرم", headerNote: "منذ ١٤٣٠ هـ", welcome: "حيّاكم في شواية الكرم" },
   "brand-8ad185ee82e3": { key: "dabab", name: "DABAB", arabic: "ضباب", logo: "dabab-logo", hero: "dabab-hero", headline: "ضباب", emphasis: "بطعم مختلف", note: "نكهات منعشة واختيارات تحلّي وقتك", signature: "COFFEE & BAKERY & MORE", catalog: "اختر نكهة لحظتك", loyalty: "كل زيارة تقرّب لحظتك الحلوة", welcome: "لحظة ونجهّز لك نكهات ضباب", headerNote: "رشفة على ذوقك", locationUrl: "https://maps.app.goo.gl/zC8ws49ka6KNMzY86?g_st=ac" },
   "brand-01a9154f01bc": { key: "et1", name: "ET1", arabic: "إي تي ون", logo: "et1-logo", hero: "et1-hero", headline: "قهوة ومذاق", emphasis: "على ذوقك", note: "فطور وقهوة وأطباق تكمّل جلستك", signature: "COFFEE AND RESTAURANT", catalog: "كل وقت وله اختياره", loyalty: "لك في كل زيارة مكافأة أقرب", welcome: "نجهّز لك فنجان ولقمة على ذوقك", headerNote: "قهوة ومطعم" },
@@ -53,6 +54,8 @@ export function signatureBrand(slug: string, branchSlug?: string): SignatureBran
 }
 
 export function signatureAsset(name: string, mobile = false) {
+  if (name === "salam-logo") return "/menu-art/salam/logo.webp";
+  if (name === "salam-hero") return mobile ? "/menu-art/salam/hero-mobile.webp" : "/menu-art/salam/hero.webp";
   if (name === "karam-logo") return "/menu-art/karam/logo.webp";
   if (name === "karam-hero") return mobile ? "/menu-art/karam/hero-mobile.webp" : "/menu-art/karam/hero.webp";
   if (name === "hekaya-hero" || name === "bayt-hero") return `/menu-art/${name.split("-")[0]}/hero${mobile ? "-mobile" : ""}-v1.webp`;

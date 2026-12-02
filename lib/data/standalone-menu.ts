@@ -3,6 +3,7 @@ import { hasManagedSalonBookings } from "@/lib/salon/degrees";
 import "server-only";
 import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { signatureBrand } from "@/lib/menu/signature-brands";
+import { salamProductPhoto, SALAM_SLUG } from "@/lib/menu/salam-juice";
 import { karamDishPhoto, KARAM_SLUG } from "@/lib/menu/karam-photos";
 import { usesDefaultSignatureMenu } from "@/lib/menu/default-signature";
 import { resolveBranchMenuSource } from "@/lib/menu/branch-source";
@@ -136,6 +137,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
       if (logoPath && isOwnedMenuAsset(logoPath, cafe.id)) {
         url = (await cachedShowcaseLogo(String(cafe.id), logoPath, Math.floor(Date.now() / SHOWCASE_LOGO_WINDOW_MS))) || url;
       }
+      if (slug === SALAM_SLUG) return url || "/menu-art/salam/logo.webp";
       return url || (defaultPresentation ? null : "/brand/barndaksa-logo-brown.png");
     })(),
     (async () => {
@@ -150,6 +152,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   ]);
   const resolve = (path?: string, url?: string | null) => (path ? signed.get(path) : null) || safeMediaUrl(url);
   const products: StandaloneMenuProduct[] = mapped.map((product) => {
+    const salamPhoto = salamProductPhoto(slug, product.id);
     const karamPhoto = karamDishPhoto(slug, product.id);
     const images = [
       { url: resolve(product.imageAssetId, product.imageDataUrl), alt: product.name },
@@ -170,7 +173,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
       preparationTimeMinutes: product.preparationTimeMinutes, ingredients: product.ingredients,
       available: isCommerceBusinessCategory(cafe.business_category) ? giftProductAvailable(product) : product.available, promo: product.promo,
       primaryMediaType: product.media?.some((item) => item.primary) ? primaryMediaType(product) : undefined,
-      images: karamPhoto ? [{ url: karamPhoto, alt: product.name }] : images.filter((item, index) => images.findIndex((other) => other.url === item.url) === index), videos,
+      images: salamPhoto ? [{ url: salamPhoto, alt: `صورة توضيحية — ${product.name}` }] : karamPhoto ? [{ url: karamPhoto, alt: product.name }] : images.filter((item, index) => images.findIndex((other) => other.url === item.url) === index), videos,
     };
   });
   const publishedIds = new Set(products.map((product) => product.id));

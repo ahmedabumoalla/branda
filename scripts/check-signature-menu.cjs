@@ -105,7 +105,7 @@ async function main() {
   check(!replacedRender.includes('--hulm-photo-scale'), 'Actual replacement card is not accidentally zoomed');
 
   await checkDefaultPresentation();
-  equal(Object.keys(signatureBrands).length, 16, 'Sixteen bespoke brand identities are registered alongside the automatic new-account default');
+  equal(Object.keys(signatureBrands).length, 17, 'Seventeen bespoke brand identities are registered alongside the automatic new-account default');
   const dabab = signatureBrand('brand-8ad185ee82e3');
   equal(dabab.key, 'dabab', 'Dabab selects its own confirmed account');
   equal(signatureAsset(dabab.hero, true), '/menu-art/dabab/dabab-hero-mobile-v2.webp', 'Dabab has its own refreshed mobile drinks hero');

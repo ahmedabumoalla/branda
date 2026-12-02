@@ -1,5 +1,6 @@
 import { jsPDF } from "jspdf";
 import { formatAccountAmount, menuCurrencyLabel } from "@/lib/currency/account-currency";
+import { SALAM_SLUG } from "@/lib/menu/salam-juice";
 import { AWJ_SLUG } from "@/lib/menu/awj";
 import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { productMinimumPrice } from "@/lib/commerce/storefront-cart";
@@ -89,6 +90,12 @@ function prices(p: StandaloneMenuProduct, menu: StandaloneMenu) {
   const awj = menu.slug === AWJ_SLUG;
   const promo = awj ? null : getPublishedOfferPromo(p, menu.highlights);
   const amount = (n: number) => formatAccountAmount(productFinalPrice(n, promo), code);
+  // El Salam publishes cup and bottle sizes in the item description.
+  if (menu.slug === SALAM_SLUG && !promo && !p.priceOptions?.length && !p.priceRange && p.priceMode !== "cashier") {
+    const sizes = p.description?.split("/").map(part => part.trim()) ?? [];
+    if (sizes.length > 1 && sizes.every(part => /^(?:صغير[ةه]?|وسط|كبير[ةه]?)\s+\d+(?:[.,]\d+)?$/.test(part))
+      && Number(sizes[0].split(/\s+/)[1].replace(",", ".")) === p.price) return sizes;
+  }
   if (isCommerceBusinessCategory(menu.businessCategory)) {
     if (p.commerceDetails?.quoteOnly) return ["السعر عند تأكيد الطلب"];
     const value = formatAccountAmount(productMinimumPrice(p), code);
