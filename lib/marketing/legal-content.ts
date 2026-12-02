@@ -5,13 +5,20 @@
  * receive it, how plans, trials and payment work. Where only the business can decide (refund terms, retention
  * periods, governing law, liability limits, a dedicated privacy contact, the operating entity) the text says the
  * neutral minimum and makes no promise. Change a statement here only together with the behaviour it describes.
+ *
+ * 2026-12-02, the user's decisions before applying to a payment gateway: the refund rule and automatic renewal
+ * for card payments. A gateway reviews these pages before it activates an account, so the statements about
+ * paying by card were written ahead of the card payment itself and say «عند الدفع بالبطاقة»: build the payment to
+ * match them, or change both together. Whether prices include VAT waits for the user's answer and was not touched.
  */
 export type LegalText = readonly [arabic: string, english: string];
 export type LegalSection = { id: string; title: LegalText; items: readonly LegalText[] };
-export type LegalDocument = { slug: "terms" | "privacy"; title: LegalText; intro: LegalText; updated: LegalText; sections: readonly LegalSection[] };
+export type LegalDocument = { slug: "terms" | "privacy" | "refund"; title: LegalText; intro: LegalText; updated: LegalText; sections: readonly LegalSection[] };
 
 /** Written out by hand: a formatted date can differ between the server and the browser. */
 export const legalUpdated: LegalText = ["29 نوفمبر 2026", "29 November 2026"];
+/** The terms and the refund policy, changed together on the user's decisions of 2026-12-02. */
+export const paymentTermsUpdated: LegalText = ["2 ديسمبر 2026", "2 December 2026"];
 
 export const termsDocument: LegalDocument = {
   slug: "terms",
@@ -20,7 +27,7 @@ export const termsDocument: LegalDocument = {
     "تنظم هذه الشروط استخدامك لمنصة برندة وخدماتها على barndaksa.com، وإنشاء حساب أو استخدام الخدمة يعني موافقتك عليها",
     "These terms govern your use of the Branda platform and its services at barndaksa.com. Creating an account or using the service means you accept them",
   ],
-  updated: legalUpdated,
+  updated: paymentTermsUpdated,
   sections: [
     { id: "service", title: ["الخدمة", "The service"], items: [
       ["برندة منصة برمجية تقدم للأنشطة التجارية أدوات مثل بطاقات الولاء والمنيو الإلكتروني وصفحة الكاشير والعروض وإدارة الفروع والعملاء", "Branda is a software platform that gives businesses tools such as loyalty cards, a digital menu, a cashier page, offers, and branch and customer management"],
@@ -36,7 +43,9 @@ export const termsDocument: LegalDocument = {
       ["الأسعار المعروضة في صفحة الباقات بالريال السعودي وشاملة ضريبة القيمة المضافة", "Prices on the plans page are in Saudi riyals and include VAT"],
       ["الاشتراك لمدة شهر أو ثلاثة أشهر ويُدفع مقدمًا عن المدة المختارة", "A subscription runs for one month or three months and is paid in advance for the chosen period"],
       ["تُحتسب قيمة الاشتراك حسب الباقة والمدة المعروضتين لك وقت طلب الاشتراك", "The subscription amount is calculated from the plan and period shown to you when you request it"],
-      ["ينتهي الاشتراك بنهاية مدته ولا يُخصم منك أي مبلغ تلقائيًا لتجديده، والتجديد يتم بطلب منك", "A subscription ends at the end of its period. Nothing is charged automatically to renew it, and renewal happens at your request"],
+      ["عند الدفع بالبطاقة عبر المنصة يتجدد الاشتراك تلقائيًا في نهاية كل مدة بالمبلغ نفسه ومن وسيلة الدفع نفسها، إلى أن توقف التجديد", "When you pay by card through the platform, the subscription renews automatically at the end of each period, for the same amount and from the same payment method, until you stop the renewal"],
+      ["يمكنك إيقاف التجديد التلقائي في أي وقت قبل موعد التجديد عبر قنوات التواصل الموضحة في المنصة، ويبقى اشتراكك ساريًا إلى نهاية مدته المدفوعة", "You may stop automatic renewal at any time before the renewal date through the contact channels shown on the platform. Your subscription stays active until the end of its paid period"],
+      ["عند الدفع بغير البطاقة ينتهي الاشتراك بنهاية مدته ولا يُخصم منك أي مبلغ تلقائيًا، والتجديد يتم بطلب منك", "When you pay by another method, the subscription ends at the end of its period. Nothing is charged automatically, and renewal happens at your request"],
       ["بعض الباقات لها حدود استخدام مثل عدد الفروع أو الطلبات الشهرية، وتظهر هذه الحدود في صفحة الباقات", "Some plans have usage limits, such as the number of branches or monthly orders. These limits are shown on the plans page"],
     ] },
     { id: "trial", title: ["التجربة المجانية", "Free trial"], items: [
@@ -46,7 +55,8 @@ export const termsDocument: LegalDocument = {
     ] },
     { id: "cancellation", title: ["الإلغاء والاسترجاع", "Cancellation and refunds"], items: [
       ["يمكنك التوقف عن استخدام الخدمة في أي وقت، وينتهي اشتراكك بنهاية مدته المدفوعة", "You may stop using the service at any time. Your subscription ends at the end of its paid period"],
-      ["طلبات الإلغاء أو الاسترجاع تُقدَّم عبر قنوات التواصل الموضحة في المنصة، وتُراجع بحسب حالتها ووفق الأنظمة المعمول بها", "Cancellation or refund requests are made through the contact channels shown on the platform and are reviewed case by case, in line with applicable regulations"],
+      ["لا يُسترجع مبلغ مدة الاشتراك التي بدأت، إلا إذا خُصم المبلغ أكثر من مرة عن المدة نفسها أو تعطلت الخدمة بسبب من طرفنا", "The amount of a subscription period that has begun is not refunded, unless it was charged more than once for the same period or the service was down because of us"],
+      ["يُقدَّم طلب الاسترجاع خلال 7 أيام من تاريخ الخصم، والتفاصيل في صفحة سياسة الاسترجاع والإلغاء", "A refund request is made within 7 days of the charge. The details are on the refund and cancellation policy page"],
     ] },
     { id: "content", title: ["محتوى علامتك", "Your content"], items: [
       ["تبقى ملكية محتوى علامتك لك، مثل الشعار والأصناف والأسعار والعروض، وأنت مسؤول عن صحته وعن حقك في استخدامه", "Your brand's content, such as its logo, products, prices and offers, remains yours. You are responsible for its accuracy and for your right to use it"],
@@ -75,6 +85,43 @@ export const termsDocument: LegalDocument = {
     ] },
     { id: "contact", title: ["التواصل", "Contact"], items: [
       ["للاستفسار عن هذه الشروط تواصل معنا عبر نموذج التواصل في الصفحة الرئيسية أو عبر واتساب برندة", "For questions about these terms, contact us through the form on the home page or on Branda's WhatsApp"],
+    ] },
+  ],
+};
+
+export const refundDocument: LegalDocument = {
+  slug: "refund",
+  title: ["سياسة الاسترجاع والإلغاء", "Refund and cancellation policy"],
+  intro: [
+    "توضح هذه السياسة متى يُسترجع مبلغ الاشتراك في منصة برندة، وكيف تطلب استرجاعه، وكيف توقف تجديد اشتراكك",
+    "This policy explains when a Branda subscription amount is refunded, how to ask for a refund, and how to stop your subscription from renewing",
+  ],
+  updated: paymentTermsUpdated,
+  sections: [
+    { id: "trial", title: ["التجربة المجانية أولًا", "The free trial comes first"], items: [
+      ["تبدأ العلامة بتجربة مجانية بالمدة الموضحة على باقتها، ولا تتطلب بطاقة دفع ولا أي التزام", "A brand starts with a free trial for the period shown on its plan. It needs no payment card and carries no commitment"],
+      ["تتاح لك الخدمة خلال التجربة لتجربها قبل أن تدفع، والاشتراك المدفوع يبدأ باختيارك أنت", "The service is open to you during the trial so that you can try it before you pay. A paid subscription starts only when you choose it"],
+    ] },
+    { id: "after-payment", title: ["بعد الدفع", "After payment"], items: [
+      ["برندة خدمة رقمية تُتاح لك كاملة فور تفعيل الاشتراك، ولذلك لا يُسترجع مبلغ مدة الاشتراك التي بدأت", "Branda is a digital service that is fully available to you as soon as the subscription is active, so the amount of a subscription period that has begun is not refunded"],
+    ] },
+    { id: "refunds", title: ["متى نعيد المبلغ", "When we refund"], items: [
+      ["إذا خُصم مبلغ الاشتراك منك أكثر من مرة عن المدة نفسها نعيد المبلغ الزائد كاملًا", "If the subscription amount was charged more than once for the same period, we refund the extra amount in full"],
+      ["إذا تعطلت الخدمة بسبب من طرفنا وتعذر عليك استخدامها نعيد مبلغ المدة المتأثرة", "If the service was down because of us and you could not use it, we refund the amount of the affected period"],
+      ["يُقدَّم طلب الاسترجاع خلال 7 أيام من تاريخ الخصم", "A refund request is made within 7 days of the charge"],
+    ] },
+    { id: "request", title: ["كيف تطلب الاسترجاع", "How to ask for a refund"], items: [
+      ["أرسل طلبك عبر قنوات التواصل الموضحة في آخر هذه الصفحة، واذكر رقم جوال الحساب وتاريخ الخصم ومبلغه", "Send your request through the contact channels at the end of this page, with the account's mobile number, the date of the charge and its amount"],
+      ["نراجع الطلب ونرد عليك، والمبلغ الذي يُقبل استرجاعه يعود إلى وسيلة الدفع نفسها التي خُصم منها", "We review the request and answer you. An accepted refund goes back to the same payment method it was charged from"],
+      ["تختلف مدة ظهور المبلغ في حسابك بحسب البنك مصدر البطاقة", "How long the amount takes to appear in your account depends on the bank that issued the card"],
+    ] },
+    { id: "cancel", title: ["إيقاف التجديد والإلغاء", "Stopping renewal and cancelling"], items: [
+      ["عند الدفع بالبطاقة يتجدد الاشتراك تلقائيًا في نهاية كل مدة إلى أن توقف التجديد", "When you pay by card, the subscription renews automatically at the end of each period until you stop the renewal"],
+      ["يمكنك إيقاف التجديد في أي وقت قبل موعده، ولا يُخصم منك أي مبلغ بعد إيقافه", "You may stop the renewal at any time before its date, and nothing is charged after you stop it"],
+      ["بعد الإيقاف يبقى اشتراكك ساريًا إلى نهاية مدته المدفوعة، ويمكنك الاشتراك من جديد في أي وقت", "After you stop it, your subscription stays active until the end of its paid period, and you may subscribe again at any time"],
+    ] },
+    { id: "contact", title: ["التواصل", "Contact"], items: [
+      ["لطلبات الاسترجاع وإيقاف التجديد تواصل معنا عبر نموذج التواصل في الصفحة الرئيسية أو عبر واتساب برندة", "For refund requests and to stop a renewal, contact us through the form on the home page or on Branda's WhatsApp"],
     ] },
   ],
 };
