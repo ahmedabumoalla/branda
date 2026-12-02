@@ -85,6 +85,7 @@ export const termsDocument: LegalDocument = {
     ] },
     { id: "contact", title: ["التواصل", "Contact"], items: [
       ["للاستفسار عن هذه الشروط تواصل معنا عبر نموذج التواصل في الصفحة الرئيسية أو عبر واتساب برندة", "For questions about these terms, contact us through the form on the home page or on Branda's WhatsApp"],
+      ["البريد الإلكتروني للدعم: support@barndaksa.com", "Support email: support@barndaksa.com"],
     ] },
   ],
 };
@@ -122,6 +123,7 @@ export const refundDocument: LegalDocument = {
     ] },
     { id: "contact", title: ["التواصل", "Contact"], items: [
       ["لطلبات الاسترجاع وإيقاف التجديد تواصل معنا عبر نموذج التواصل في الصفحة الرئيسية أو عبر واتساب برندة", "For refund requests and to stop a renewal, contact us through the form on the home page or on Branda's WhatsApp"],
+      ["البريد الإلكتروني للدعم: support@barndaksa.com", "Support email: support@barndaksa.com"],
     ] },
   ],
 };
