@@ -2,8 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { getStandaloneMenu } from "@/lib/data/standalone-menu";
 import { withAwladCatalogPreview } from "@/lib/data/awlad-preview";
-import { isAwladAlIzz, awladSectionMenu, AWLAD_BLUE } from "@/lib/menu/awlad-al-izz";
-import { MenuPdfDownload } from "@/components/menu/menu-pdf-download";
+import { isAwladAlIzz, AWLAD_BLUE } from "@/lib/menu/awlad-al-izz";
 import { AwladAlIzz } from "@/components/menu/awlad-al-izz";
 import { PublicPageAnalytics } from "@/components/analytics/public-page-analytics";
 import { MenuAutoRefresh } from "@/components/menu/menu-auto-refresh";
@@ -29,5 +28,5 @@ export default async function AwladSectionPage({ params, searchParams }: Props) 
   if (!savedMenu || !isAwladAlIzz(savedMenu.cafeId)) notFound();
   const { menu, preview } = withAwladCatalogPreview(savedMenu);
   const program = menu.loyaltyEnabled ? await getPublicLoyaltyProgramBySlug(menu.slug) : null;
-  return <>{!preview && <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} /></>}<MenuPdfDownload menu={awladSectionMenu(menu, section)} /><AwladAlIzz menu={menu} view={section} showLoyalty={Boolean(program?.enabled)} /></>;
+  return <>{!preview && <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} /></>}<AwladAlIzz menu={menu} view={section} showLoyalty={Boolean(program?.enabled)} /></>;
 }

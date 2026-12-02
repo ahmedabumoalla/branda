@@ -8,7 +8,6 @@ import { FrenchCornerMenu } from "@/components/menu/french-corner-menu";
 import { LocoMenu } from "@/components/menu/loco-menu";
 import { isLocoMenu } from "@/lib/menu/loco-brand";
 import { PublicPageAnalytics } from "@/components/analytics/public-page-analytics";
-import { MenuPdfDownload } from "@/components/menu/menu-pdf-download";
 import { MenuAutoRefresh } from "@/components/menu/menu-auto-refresh";
 import { isPublicHomeMenuSlug } from "@/lib/data/public-home-catalog";
 import { isMeramStore } from "@/lib/commerce/meram-profile";
@@ -110,7 +109,6 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   if (loyaltyBrand) redirect(`/loyalty/${loyaltyBrand.identity.slug}/qr`);
   const menu = await getStandaloneMenu(slug, showcase, branch);
   if (!menu) notFound();
-  const download = (catalog: typeof menu, brand?: Parameters<typeof MenuPdfDownload>[0]["brand"]) => <MenuPdfDownload menu={catalog} brand={brand} />;
   const hekaya = menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID;
   if (hekaya || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
     const [catalog, program] = await Promise.all([
@@ -123,26 +121,26 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
       loyalty={program?.enabled ? { purchasesRequired: program.purchasesRequired, rewardName: program.rewardName } : null}
       printedContacts={hekaya && !menu.branch ? hekayaMenuNotes : undefined} />;
     if (showcase) return <div inert>{content}</div>;
-    return <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{download(catalog, brand)}{content}</>;
+    return <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{content}</>;
   }
   if (menu.cafeId === AWJ_ID) {
     const catalog = awjPreview(menu);
     const program = menu.loyaltyEnabled ? await getPublicLoyaltyProgramBySlug(menu.slug) : null;
     const content = <AwjMenu menu={catalog} loyalty={Boolean(program?.enabled)} />;
     if (showcase) return <div inert>{content}</div>;
-    return <>{catalog === menu && <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} /></>}{download(catalog)}{content}</>;
+    return <>{catalog === menu && <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} /></>}{content}</>;
   }
   if (isAwladAlIzz(menu.cafeId)) {
     const catalog = withAwladCatalogPreview(menu);
     const program = menu.loyaltyEnabled ? await getPublicLoyaltyProgramBySlug(menu.slug) : null;
     const content = <AwladAlIzz menu={catalog.menu} showLoyalty={Boolean(program?.enabled)} />;
-    return showcase ? <div inert>{content}</div> : <>{!catalog.preview && <PublicPageAnalytics slug={menu.slug} kind="menu_view" />}{download(catalog.menu)}{content}</>;
+    return showcase ? <div inert>{content}</div> : <>{!catalog.preview && <PublicPageAnalytics slug={menu.slug} kind="menu_view" />}{content}</>;
   }
   if (isHospitalStore(menu.slug)) {
     const program = menu.loyaltyEnabled ? await getPublicLoyaltyProgramBySlug(menu.slug).catch(() => null) : null;
     const loyalty = program?.enabled ? { purchasesRequired: program.purchasesRequired, rewardName: program.rewardName } : null;
     const hospital = <HospitalMenu menu={menu} loyalty={loyalty} />;
-    return showcase ? <div inert>{hospital}</div> : <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{download(menu)}{hospital}</>;
+    return showcase ? <div inert>{hospital}</div> : <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{hospital}</>;
   }
   if (menu.businessCategory === "hair_salons") redirect(`/salon/${menu.slug}`);
   const fawasel = isFawaselStore(menu.slug);
@@ -163,19 +161,19 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
     const FlowerStore = velvet ? VelvetStore : MeramStore;
     const storefront = <FlowerStore menu={menu} settings={storeSettings} loyaltyEnabled={Boolean(program?.enabled)} initialTracking={trackingToken} />;
     if (showcase) return <div inert>{storefront}</div>;
-    return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{download(menu)}{storefront}</>;
+    return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{storefront}</>;
   }
   if (aldeem) {
     const storefront = <AldeemStore menu={menu} settings={storeSettings} loyalty={loyalty} />;
     if (showcase) return <div inert>{storefront}</div>;
-    return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{download(menu)}{storefront}</>;
+    return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{storefront}</>;
   }
   if (fawasel) {
     const storefront = <FawaselStore menu={menu} settings={storeSettings} loyalty={loyalty} />;
     if (showcase) return <div inert>{storefront}</div>;
-    return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{download(menu)}{storefront}</>;
+    return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{storefront}</>;
   }
   const presentation = menu.slug === WAHED_MASOUB_SLUG ? <WahedMasoubMenu key={`${menu.slug}:${menu.branch?.id ?? "primary"}`} menu={menu} loyalty={loyalty} /> : jamila ? <JamilaMenu menu={menu} loyalty={loyalty} /> : teaBakery ? <TeaBakeryMenu key={`${menu.slug}:${menu.branch?.id ?? "primary"}`} menu={menu} loyalty={loyalty} /> : signature ? <SignatureMenu key={`${menu.slug}:${menu.branch?.id ?? "primary"}`} menu={menu} brand={signature} loyalty={loyalty} /> : giftStore && menu.slug === "brand-871ec6e243c0" ? <TogetherStore menu={menu} loyalty={loyalty} settings={storeSettings} /> : isLocoMenu(menu.slug) ? <LocoMenu menu={menu} loyalty={loyalty} /> : menu.slug === "brand-10620d3a586c" ? <FrenchCornerMenu menu={menu} loyalty={loyalty} /> : <BistroMenu menu={menu} />;
   if (showcase) return <div inert>{presentation}</div>;
-  return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{download(menu, signature)}{presentation}</>;
+  return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{presentation}</>;
 }

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { InventoryCatalogTabs } from "@/components/erp/inventory/catalog-tabs";
 import catalogSkin from "@/components/erp/inventory/catalog-skin.module.css";
 import { prewarmMenuIngredients } from "@/components/erp/inventory/menu-ingredients-cache";
+import { MenuPdfDownload } from "@/components/menu/menu-pdf-download";
 import { useRouter } from "@/components/erp/navigation";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useTransition, type SyntheticEvent } from "react";
 import {
@@ -325,6 +326,7 @@ export function MenuPageClient({ awlad = false, localDraft = false, initialProdu
         action={
           <div className={styles.headerActions}>
             {awlad && <AwladSections selected={section} onSelect={next => { setSection(next); setQuery(""); setCategoryFilter("الكل"); setCategoriesOpen(false); }} />}
+            {cafeSlug && <MenuPdfDownload cafeSlug={cafeSlug} branchId={branchId} section={awlad ? section : undefined} />}
             {cafeSlug && <a href={`${awlad ? awladSectionHref(cafeSlug, section) : `/${isSalon ? "salon" : "menu"}/${encodeURIComponent(cafeSlug)}`}${branchSlug ? `?branch=${encodeURIComponent(branchSlug)}` : ""}`} target="_blank" rel="noopener noreferrer" className={styles.secondaryAction}>
               <ExternalLink className="h-5 w-5" aria-hidden="true" />
               {awlad && section === "laser" ? "فتح صفحة الليزر" : isGifts ? "فتح صفحة المتجر" : isSalon ? "فتح صفحة الصالون" : "فتح المنيو المستقل"}

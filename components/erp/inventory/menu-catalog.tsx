@@ -9,7 +9,7 @@ export async function InventoryMenuCatalog({ branchId, productId }: { branchId?:
   const { cafe } = await getBrandFinanceContext();
   if (isAldeemStockCatalog(cafe.slug)) {
     const snapshot = await readInventory({ catalog: true }, cafe.slug);
-    return <InventoryWorkspace snapshot={snapshot} module="items" mode="list" />;
+    return <InventoryWorkspace pdfBranchId={branchId} snapshot={snapshot} module="items" mode="list" />;
   }
   const { menu, branches, branch, servingCosts } = await readInventoryMenu(branchId);
   return <MenuPageClient

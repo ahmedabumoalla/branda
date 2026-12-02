@@ -81,7 +81,7 @@ export default async function DashboardMenuPage({ searchParams }: { searchParams
   }
 
   if (result.branch?.usesBrandMenu) {
-    return <BranchInheritedMenu branch={result.branch} products={result.menu.products} categories={result.menu.categories} mainMenuHref="/dashboard/menu?branch=main" />;
+    return <BranchInheritedMenu cafeSlug={result.menu.cafe.slug} branch={result.branch} products={result.menu.products} categories={result.menu.categories} mainMenuHref="/dashboard/menu?branch=main" />;
   }
 
   const selectorBranches = result.branches.some(branch => branch.brandMenuRoot)
