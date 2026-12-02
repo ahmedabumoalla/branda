@@ -9,7 +9,7 @@
  * 2026-12-02, the user's decisions before applying to a payment gateway: the refund rule and automatic renewal
  * for card payments. A gateway reviews these pages before it activates an account, so the statements about
  * paying by card were written ahead of the card payment itself and say «عند الدفع بالبطاقة»: build the payment to
- * match them, or change both together. Whether prices include VAT waits for the user's answer and was not touched.
+ * match them, or change both together. The provider is not registered for VAT (user, 2026-12-02), so no page calls Branda's prices VAT-inclusive: say so again only when a tax registration exists.
  */
 export type LegalText = readonly [arabic: string, english: string];
 
@@ -53,7 +53,7 @@ export const termsDocument: LegalDocument = {
       ["أنت مسؤول عن الموظفين الذين تضيفهم لحسابك وعن الصلاحيات التي تمنحها لهم", "You are responsible for the employees you add to your account and the permissions you give them"],
     ] },
     { id: "plans", title: ["الباقات والأسعار والدفع", "Plans, prices and payment"], items: [
-      ["الأسعار المعروضة في صفحة الباقات بالريال السعودي وشاملة ضريبة القيمة المضافة", "Prices on the plans page are in Saudi riyals and include VAT"],
+      ["الأسعار المعروضة في صفحة الباقات بالريال السعودي، وهي السعر النهائي الذي تدفعه", "Prices on the plans page are in Saudi riyals and are the final price you pay"],
       ["الاشتراك لمدة شهر أو ثلاثة أشهر ويُدفع مقدمًا عن المدة المختارة", "A subscription runs for one month or three months and is paid in advance for the chosen period"],
       ["تُحتسب قيمة الاشتراك حسب الباقة والمدة المعروضتين لك وقت طلب الاشتراك", "The subscription amount is calculated from the plan and period shown to you when you request it"],
       ["عند الدفع بالبطاقة عبر المنصة يتجدد الاشتراك تلقائيًا في نهاية كل مدة بالمبلغ نفسه ومن وسيلة الدفع نفسها، إلى أن توقف التجديد", "When you pay by card through the platform, the subscription renews automatically at the end of each period, for the same amount and from the same payment method, until you stop the renewal"],
