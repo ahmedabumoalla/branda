@@ -11,8 +11,6 @@ type Identity = { logo?: string | null; hero?: string | null; accent: string; pa
 type RGB = [number, number, number];
 const paperWhite: RGB = [255, 255, 255];
 const ink: RGB = [34, 31, 29];
-const margin = 13;
-const cardWidth = 89;
 const numbers = new Intl.NumberFormat("ar");
 
 function mix(a: RGB, b: RGB, weight: number): RGB {
@@ -115,108 +113,127 @@ export async function downloadMenuPdf(menu: StandaloneMenu, theme: Identity, pro
     groups.get(key)!.items.push(p);
   }
   const sections = [...groups.values()].filter(g => g.items.length);
+  const entries = sections.flatMap(group => group.items.map(product => ({ section: group.name, product })));
+  const perPage = entries.length <= 12 ? entries.length : Math.ceil(entries.length / 2);
+  const pageCount = Math.ceil(entries.length / perPage);
+  const columns = Math.min(perPage, Math.max(2, Math.ceil(Math.sqrt(perPage * 0.82))));
+  const gap = 3;
+  const margin = 9;
+  // Small menus fit A4. Very large catalogs grow as two zoomable sheets instead of losing items.
+  const width = Math.max(210, columns * 34 + (columns - 1) * gap + margin * 2);
+  const cardWidth = (width - 2 * margin - (columns - 1) * gap) / columns;
+  const photoHeight = Math.min(52, cardWidth * 0.54);
   const pdf = new jsPDF({ unit: "mm", format: "a4", compress: true, putOnlyUsedFonts: true });
   pdf.setLanguage("ar");
   pdf.setProperties({ title: `منيو ${menu.name}`, author: menu.name });
-  const firstPhoto = products.find(p => p.images.length)?.images[0]?.url;
-  const [, logo, cover] = await Promise.all([
-    embedFonts(pdf), imageData(theme.logo, 380, 190, "logo"),
-    imageData(theme.hero || firstPhoto, 1200, 760),
+  const [, logo, hero] = await Promise.all([
+    embedFonts(pdf), imageData(theme.logo, 380, 190, "logo"), imageData(theme.hero, 420, 240),
   ]);
   const accent = rgb(theme.accent);
-  const stock = mix(rgb(theme.paper), paperWhite, 0.83);
-  const dark = mix(accent, ink, 0.66);
-  const tint = mix(accent, paperWhite, 0.88);
-  const setFont = (size: number, bold = false) => pdf.setFont("Tajawal", bold ? "bold" : "normal").setFontSize(size);
+  const stock = mix(rgb(theme.paper), paperWhite, 0.85);
+  const dark = mix(accent, ink, 0.65);
+  const tint = mix(accent, paperWhite, 0.86);
+  const font = (size: number, bold = false) => pdf.setFont("Tajawal", bold ? "bold" : "normal").setFontSize(size);
   function label(value: string | string[], x: number, y: number, size: number, bold = false, color: RGB = ink) {
-    setFont(size, bold).setTextColor(...color).text(value, x, y, { align: "right", lineHeightFactor: 1.26 });
+    font(size, bold).setTextColor(...color).text(value, x, y, { align: "right", lineHeightFactor: 1.2 });
   }
-  function lines(value: string, width: number, size: number, bold = false): string[] {
-    setFont(size, bold);
-    return pdf.splitTextToSize(value, width);
+  function lines(text: string, size: number, bold = false, area = cardWidth - 4): string[] {
+    return font(size, bold).splitTextToSize(text, area);
   }
   function rect(x: number, y: number, w: number, h: number, fill: RGB) {
     pdf.setFillColor(...fill).rect(x, y, w, h, "F");
   }
-  const title = menu.name;
-  const branch = menu.branch?.name;
-  rect(0, 0, 210, 297, stock);
-  rect(0, 0, 210, 4, accent);
-  if (logo) pdf.addImage(logo, "PNG", 146, 11, 51, 25.5);
-  label("قائمة الأصناف", logo ? 58 : 197, 28, 14, true, dark);
-  if (cover) pdf.addImage(cover, "JPEG", 0, 45, 210, 133);
-  else { rect(0, 45, 210, 133, tint); if (logo) pdf.addImage(logo, "PNG", 65, 87, 80, 40); }
-  rect(184, 191, 13, 2, accent);
-  const titleLines = lines(title, 180, 32, true);
-  label(titleLines, 197, 212, 32, true, dark);
-  if (branch) label(branch, 197, Math.min(250, 218 + titleLines.length * 13), 16);
-  rect(margin, 259, 184, 0.45, tint);
-  label("الأصناف", 197, 271, 12);
-  label(numbers.format(products.length), 174, 272, 19, true, dark);
-  label("الأقسام", 132, 271, 12);
-  label(numbers.format(sections.length), 109, 272, 19, true, dark);
-  const currency = menu.currencyLabel || menuCurrencyLabel(menu.currencyCode);
+  const cards = entries.map(({ section, product }) => {
+    const name = lines(product.name, 11, true);
+    const category = lines(section, 8.5);
+    const rates = prices(product, menu).flatMap(rate => lines(rate, 9.5, true));
+    const details = entries.length <= 12 && product.description ? lines(product.description, 9).slice(0, 2) : [];
+    const image = product.images[0];
+    const illustrated = image?.alt.includes("صورة توضيحية") || image?.url.startsWith("/menu-art/karam/") || product.description?.includes("صورة توضيحية");
+    const height = photoHeight + 6 + category.length * 3.7 + name.length * 4.8 + details.length * 3.9 + rates.length * 4.1;
+    return { section, category, name, rates, details, image, illustrated, height };
+  });
+  const pages = Array.from({ length: pageCount }, (_, index) => {
+    const slice = cards.slice(index * perPage, (index + 1) * perPage);
+    return Array.from({ length: Math.ceil(slice.length / columns) }, (_, row) => {
+      const items = slice.slice(row * columns, (row + 1) * columns);
+      return { items, height: Math.max(...items.map(c => c.height)) };
+    });
+  });
+  const titleLines = lines(menu.name, 20, true, width - 110);
+  const headerHeight = Math.max(38, 17 + titleLines.length * 9);
+  const gridStart = headerHeight + 5;
+  const gridHeight = Math.max(...pages.map(rows => rows.reduce((sum, row) => sum + row.height + gap, 0)));
+  const sheetHeight = Math.ceil(Math.max(width * 297 / 210, gridStart + gridHeight + 14));
+  // The initial page is used only for font metrics. Both output pages share the measured dimensions.
+  pdf.addPage([width, sheetHeight], "portrait");
+  pdf.deletePage(1);
   const website = new URL("/menu/" + encodeURIComponent(menu.slug), "https://barndaksa.com");
   if (menu.branch) website.searchParams.set("branch", menu.branch.slug);
-  // A shared PDF should lead back to the permanent public menu, including its selected branch.
-  label("فتح المنيو الإلكتروني", 197, 285, 11, false, dark);
-  pdf.link(143, 277, 54, 13, { url: website.href });
-
+  const currency = menu.currencyLabel || menuCurrencyLabel(menu.currencyCode);
+  const bookmarks = new Set<string>();
   let missing = 0, completed = 0;
-  for (const group of sections) {
-    let y = 0;
-    const startPage = () => {
-      pdf.addPage();
-      rect(0, 0, 210, 297, stock);
-      rect(0, 0, 210, 3, accent);
-      label(title, 197, 17, 12, true, dark);
-      if (logo) pdf.addImage(logo, "PNG", 13, 7, 28, 14);
-      label(group.name, 197, 36, 24, true, dark);
-      label(`الأسعار · ${currency}`, 197, 46, 11);
-      rect(margin, 51, 184, 0.5, accent);
-      label([title, branch].filter(Boolean).join("  /  "), 197, 288, 10);
-      label(numbers.format(pdf.getNumberOfPages()), 23, 288, 12, true, dark);
-      y = 57;
-    };
-    startPage();
-    pdf.outline.add(null, group.name, { pageNumber: pdf.getNumberOfPages() });
-    for (let i = 0; i < group.items.length; i += 2) {
-      const row = group.items.slice(i, i + 2);
-      const cards = await Promise.all(row.map(async p => {
-        const src = p.images[0];
-        const image = await imageData(src?.url, 660, 402, "product");
-        if (src && !image) missing++;
-        const name = lines(p.name, cardWidth - 8, 16, true);
-        const details = p.description ? lines(p.description, cardWidth - 8, 11).slice(0, 2) : [];
-        const rates = prices(p, menu).flatMap(price => lines(price, cardWidth - 8, 12, true));
-        const illustrated = src?.alt.includes("صورة توضيحية") || src?.url.startsWith("/menu-art/karam/") || p.description?.includes("صورة توضيحية");
-        return { image, name, details, rates, illustrated };
-      }));
-      const heights = cards.map(c => 55 + c.name.length * 7.2 + c.details.length * 5 + c.rates.length * 5.5 + 13);
-      const height = Math.max(...heights);
-      if (y > 57 && y + height > 277) startPage();
-      cards.forEach((c, index) => {
-        const x = index === 0 ? 108 : margin, right = x + cardWidth - 4;
-        rect(x, y, cardWidth, height, paperWhite);
-        if (c.image) pdf.addImage(c.image, "JPEG", x, y, cardWidth, 54.2);
-        else {
-          rect(x, y, cardWidth, 54.2, tint);
-          if (logo) pdf.addImage(logo, "PNG", x + 26, y + 12, 37, 18.5);
-          else label(title, right, y + 24, 12, true, dark);
-        }
-        if (c.illustrated && c.image) { rect(x + 1, y + 47, 23, 6, paperWhite); label("صورة توضيحية", x + 23, y + 51.5, 8); }
-        let baseline = y + 62;
-        label(c.name, right, baseline, 16, true);
-        baseline += c.name.length * 7.2;
-        if (c.details.length) label(c.details, right, baseline, 11);
-        label(c.rates, right, baseline + c.details.length * 5 + 2, 12, true, dark);
-      });
-      completed += row.length;
+  for (const [pageIndex, rows] of pages.entries()) {
+    if (pageIndex) pdf.addPage([width, sheetHeight], "portrait");
+    rect(0, 0, width, sheetHeight, stock);
+    rect(0, 0, width, 2, accent);
+    const right = width - margin;
+    if (logo) pdf.addImage(logo, "PNG", right - 32, 6, 32, 16);
+    if (hero) pdf.addImage(hero, "JPEG", margin, 5, 35, 20);
+    label("قائمة الأصناف", logo ? right - 36 : right, 10, 10, false, dark);
+    label(titleLines, logo ? right - 36 : right, 20, 20, true, dark);
+    label([menu.branch?.name, "الأسعار · " + currency].filter(Boolean).join("   /   "), right, headerHeight - 4, 10);
+    label(`${pageIndex + 1} / ${pageCount}`, margin + 17, headerHeight - 4, 10, true);
+    rect(margin, headerHeight, width - 2 * margin, 0.5, accent);
+    let y = gridStart;
+    const extra = Math.min(6, Math.max(0, (sheetHeight - gridStart - 14 - gridHeight) / rows.length));
+    for (const row of rows) {
+      const rowHeight = row.height + extra;
+      // Limit simultaneous image decode even on large, wide sheets.
+      for (let start = 0; start < row.items.length; start += 4) {
+        const batch = row.items.slice(start, start + 4);
+        const photos = await Promise.all(batch.map(card => imageData(card.image?.url, 440, Math.round(440 * photoHeight / cardWidth), "product")));
+        batch.forEach((card, offset) => {
+          const col = start + offset;
+          const x = right - cardWidth - col * (cardWidth + gap);
+          const edge = x + cardWidth - 2;
+          const photo = photos[offset];
+          if (card.image && !photo) missing++;
+          if (!bookmarks.has(card.section)) {
+            pdf.outline.add(null, card.section, { pageNumber: pageIndex + 1 });
+            bookmarks.add(card.section);
+          }
+          rect(x, y, cardWidth, rowHeight, paperWhite);
+          if (photo) pdf.addImage(photo, "JPEG", x, y, cardWidth, photoHeight);
+          else {
+            rect(x, y, cardWidth, photoHeight, tint);
+            if (logo) pdf.addImage(logo, "PNG", x + cardWidth * 0.25, y + (photoHeight - cardWidth * 0.25) / 2, cardWidth * 0.5, cardWidth * 0.25);
+          }
+          if (photo && card.illustrated) {
+            rect(x + 1, y + photoHeight - 5, 19, 4.5, paperWhite);
+            label("صورة توضيحية", x + 19, y + photoHeight - 1.6, 7);
+          }
+          let baseline = y + photoHeight + 3.9;
+          label(card.category, edge, baseline, 8.5, false, dark);
+          baseline += card.category.length * 3.7 + 0.8;
+          label(card.name, edge, baseline, 11, true);
+          baseline += card.name.length * 4.8;
+          if (card.details.length) {
+            label(card.details, edge, baseline, 9);
+            baseline += card.details.length * 3.9;
+          }
+          label(card.rates, edge, baseline + 0.5, 9.5, true, dark);
+        });
+      }
+      completed += row.items.length;
       progress(`تجهيز ${numbers.format(completed)} من ${numbers.format(products.length)}`);
-      y += height + 5;
+      y += rowHeight + gap;
     }
+    rect(margin, sheetHeight - 11, width - 2 * margin, 0.35, tint);
+    label("فتح المنيو الإلكتروني", right, sheetHeight - 5, 10, true, dark);
+    pdf.link(right - 42, sheetHeight - 11, 42, 10, { url: website.href });
   }
-  const name = ["منيو", title, branch].filter(Boolean).join(" - ").replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").trim();
+  const name = ["منيو", menu.name, menu.branch?.name].filter(Boolean).join(" - ").replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").trim();
   pdf.save(name + ".pdf");
   return missing;
 }
