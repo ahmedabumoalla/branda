@@ -24,6 +24,8 @@ export const DHAM_MAX_STAMPS = 10;
 export const isDhamWallet = (slug: string) => slug === DHAM_WALLET_SLUG;
 
 type Slot = { x: number; y: number; width: number };
+/** All the cups need to know about a card: how many stamps it takes and how many are earned. */
+export type DhamProgress = { program: Pick<WalletMember["program"], "purchasesRequired">; card: Pick<WalletMember["card"], "stampsInCycle"> };
 
 /** Where each cup stands on the 375 by 144 banner, first stamp first. Right to left, as the card is read. */
 export function dhamCupSlots(required: number): Slot[] {
@@ -46,7 +48,7 @@ export function dhamCupSlots(required: number): Slot[] {
 }
 
 /** The cups alone on a clear background, to be laid over the scene. `word` is the DHAM word as a data URI. */
-export function dhamCupsSvg(member: WalletMember, word: string, scale: 1 | 2 | 3): string {
+export function dhamCupsSvg(member: DhamProgress, word: string, scale: 1 | 2 | 3): string {
   const required = Math.max(1, Math.min(DHAM_MAX_STAMPS, Math.trunc(member.program.purchasesRequired) || 1));
   const earned = Math.max(0, Math.min(required, Math.trunc(member.card.stampsInCycle) || 0));
   const cups = dhamCupSlots(required).map((slot, index) => {

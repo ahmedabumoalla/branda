@@ -45,6 +45,17 @@ const assets = fs.readFileSync('lib/wallet/dham-assets.ts', 'utf8');
 assert.doesNotMatch(assets, /readFile|public\//, 'no file under public is read: the pictures are data in the code');
 assert.match(fs.readFileSync('lib/wallet/apple.ts', 'utf8'), /isDhamWallet\(member\.cafeSlug\) \? DHAM_WALLET_TAGLINE : member\.cafeName/); checks++;
 
+// The card on the web is the wallet card: its colours, and its banner served for the stamps' counts alone
+{
+  const card = fs.readFileSync('components/rast-loyalty/rast-stamp-card.tsx', 'utf8');
+  assert.match(card, /const dham = isDhamWallet\(identity\.slug\) && goal <= DHAM_MAX_STAMPS;/);
+  assert.match(card, /\/banner\?required=\$\{goal\}&earned=\$\{collected\}&v=\$\{DHAM_WALLET_VERSION\}/);
+  const route = fs.readFileSync('app/api/wallet/brand/[slug]/banner/route.ts', 'utf8');
+  assert.match(route, /if \(!isDhamWallet\(slug\)\) return new Response\(null, \{ status: 404 \}\);/, 'no other brand has a banner here');
+  assert.doesNotMatch(route, /createAdminClient|supabase|cardCode|phone/i, 'the banner reads no customer data');
+  checks++;
+}
+
 // The card's body is the sky of its banner, set for this brand alone
 assert.deepEqual(design.DHAM_WALLET_COLORS, { background: '#f7a368', foreground: '#4a2413', accent: '#8a3f1b' });
 assert.match(fs.readFileSync('lib/wallet/payload.ts', 'utf8'), /if \(isDhamWallet\(member\.cafeSlug\)\) return DHAM_WALLET_COLORS;/); checks++;
