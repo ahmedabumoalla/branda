@@ -45,4 +45,8 @@ const assets = fs.readFileSync('lib/wallet/dham-assets.ts', 'utf8');
 assert.doesNotMatch(assets, /readFile|public\//, 'no file under public is read: the pictures are data in the code');
 assert.match(fs.readFileSync('lib/wallet/apple.ts', 'utf8'), /isDhamWallet\(member\.cafeSlug\) \? DHAM_WALLET_TAGLINE : member\.cafeName/); checks++;
 
+// The card's body is the sky of its banner, set for this brand alone
+assert.deepEqual(design.DHAM_WALLET_COLORS, { background: '#f7a368', foreground: '#4a2413', accent: '#8a3f1b' });
+assert.match(fs.readFileSync('lib/wallet/payload.ts', 'utf8'), /if \(isDhamWallet\(member\.cafeSlug\)\) return DHAM_WALLET_COLORS;/); checks++;
+
 console.log(`DHAM wallet card: ${checks} checks passed; nothing issued`);

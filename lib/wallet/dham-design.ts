@@ -10,7 +10,13 @@ import type { WalletMember } from "./types";
  * with its name, clear but switched off, and an earned stamp is the cup lit up. Never an empty outline.
  */
 export const DHAM_WALLET_SLUG = "brand-1d87fe69a6b2";
-export const DHAM_WALLET_VERSION = "dham-desert-20261202-v2";
+export const DHAM_WALLET_VERSION = "dham-desert-20261202-v3";
+/**
+ * The card's body is the sunset sky at the top edge of its banner, with the brown of the brand's logo for the
+ * writing (user's word of 2026-12-02: «خله برتقالي»). Set here because an account with an automatic logo takes
+ * its card colours from the logo's palette, which made this card brown.
+ */
+export const DHAM_WALLET_COLORS = { background: "#f7a368", foreground: "#4a2413", accent: "#8a3f1b" };
 /** The line beside the logo, as the brand writes it under its name. */
 export const DHAM_WALLET_TAGLINE = "COFFEE & MORE";
 /** Up to this many stamps the cups are drawn; a longer card falls back to the platform's own artwork. */

@@ -4,6 +4,7 @@ import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import type { WalletMember } from "./types";
 import { walletArtifactKey } from "./artifact-cache";
 import { isMqas77Wallet, MQAS77_WALLET_COLORS, MQAS77_WALLET_VERSION, MQAS77_WALLET_NAME } from "./mqas77-design";
+import { DHAM_WALLET_COLORS, isDhamWallet } from "./dham-design";
 import { normalizeWalletLocations, walletLocationText } from "./branch-locations";
 import { describePointsRewards, nextPointsReward } from "@/lib/loyalty/reward-path";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
@@ -25,6 +26,7 @@ export function googleObjectId(issuerId: string, member: { card: Pick<WalletMemb
 
 export function walletColors(member: WalletMember) {
   if ((isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo)) return MQAS77_WALLET_COLORS;
+  if (isDhamWallet(member.cafeSlug)) return DHAM_WALLET_COLORS;
   if (member.cafeSlug === "rast" && !member.program.autoLogo) return { background: "#3b1420", foreground: "#f8f2e8", accent: "#d8b67a" };
   const hex = (value: string | undefined, fallback: string) => /^#[\da-f]{6}$/i.test(value ?? "") ? value! : fallback;
   return { background: hex(member.program.cardBackground, "#4a281d"), foreground: hex(member.program.cardForeground, "#fcf8f3"), accent: hex(member.program.cardAccent, "#d9a33f") };
