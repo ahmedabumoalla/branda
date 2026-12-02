@@ -17,6 +17,7 @@ import {
   getOwnerSubscriptionRequests,
   getSubscriptionReferenceTime,
 } from "@/lib/data/subscription";
+import { getOwnerSubscriptionCard } from "@/lib/data/subscription-card";
 import { getEffectiveBrandFeatureAccess } from "@/lib/platform/feature-access";
 
 function ServiceUnavailable() {
@@ -28,7 +29,7 @@ function ServiceUnavailable() {
   );
 }
 
-export default async function SubscriptionPage() {
+export default async function SubscriptionPage({ searchParams }: { searchParams: Promise<{ card?: string | string[] }> }) {
   if (!isSupabaseConfigured()) return <ServiceUnavailable />;
 
   const cafe = await getOwnerCafeContext().catch(() => null);
@@ -36,7 +37,7 @@ export default async function SubscriptionPage() {
 
   let pageProps: ComponentProps<typeof SubscriptionPageClient>;
   try {
-    const [plans, serviceAccess, history, pending, currentSubscriptions, bankDetails, requests] = await Promise.all([
+    const [plans, serviceAccess, history, pending, currentSubscriptions, bankDetails, requests, cardPayment, query] = await Promise.all([
       getAvailablePlans(),
       getCafeServiceAccess(cafe.id),
       getOwnerSubscriptionHistory(),
@@ -44,6 +45,9 @@ export default async function SubscriptionPage() {
       getCurrentOwnerSubscriptions(),
       getBankTransferDetails(),
       getOwnerSubscriptionRequests(),
+      // Null unless card payment is switched on for this account: the page is then exactly the bank transfer page
+      getOwnerSubscriptionCard().catch(() => null),
+      searchParams,
     ]);
     const initialFeatureAccess = getEffectiveBrandFeatureAccess(serviceAccess.features, []);
 
@@ -59,6 +63,8 @@ export default async function SubscriptionPage() {
       initialRequests: requests,
       customerName: cafe.name,
       referenceTime: getSubscriptionReferenceTime(),
+      cardPayment,
+      cardReturn: cardPayment && typeof query.card === "string" ? query.card : undefined,
     };
   } catch (error) {
     console.error("[SubscriptionPage]", error);

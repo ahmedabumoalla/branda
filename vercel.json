@@ -62,6 +62,10 @@
     {
       "path": "/api/admin/marketing-campaigns/jobs",
       "schedule": "* * * * *"
+    },
+    {
+      "path": "/api/payments/moyasar/renewals",
+      "schedule": "*/5 * * * *"
     }
   ]
 }

@@ -101,6 +101,8 @@
 .requestSummary > span { font-size: 13px; }
 .requestStatus { margin-inline-start: auto; color: #795817; font-weight: 700; }
 .checkoutMain .requestId { font-size: 11px; color: var(--muted); margin: 10px 0 24px; overflow-wrap: anywhere; }
+.cardOption { display: flex; flex-direction: column; gap: 14px; margin-bottom: 22px; }
+.cardOption .cardDivider { margin-top: 8px; padding-top: 18px; border-top: 1px solid var(--line); font-size: 14px; font-weight: 700; color: var(--muted); }
 .receiptOptions { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
 .receiptOptions > div { display: flex; flex-direction: column; align-items: stretch; gap: 14px; }
 .receiptOptions > div + div { padding-inline-start: 20px; border-inline-start: 1px solid var(--line); }

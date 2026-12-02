@@ -37,6 +37,14 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Deploy through the correct GitHub branch/project and verify the exact production commit. A successful push alone is not a successful deployment.
 - Keep the current handoff short: published state, established product rules, actual pending work and next action. Never include secrets. Account changes do not authorize resetting data or rebuilding completed features.
 
+## Card payment (Moyasar)
+
+- Built 2026-12-03 and published switched off. It opens for customers only on the user's word. Read `docs/BARNDAKSA_HANDOFF/MOYASAR_CARD_PAYMENTS_20261203.md` before touching `lib/payments/`, `app/api/payments/moyasar/` or the `subscription_card_private` schema
+- Never set `ONLINE_PAYMENTS_ENABLED`: it opens the old Paymob webhook, which activates a subscription without checking the amount. Moyasar has its own switch, `MOYASAR_PAYMENTS`
+- A payment is believed only after the server has read it from Moyasar with the secret key. Never activate from a browser's report, a return address or a webhook body
+- The card functions and the saved card's token are for the service role only. With test keys card payment is offered only to the accounts named in `MOYASAR_PAYMENTS_CAFE_IDS`
+- Live keys are set by the user himself. Whoever changes `admin_approve_subscription_request` changes `approve_card_paid_subscription_request` with it
+
 ## Text Integrity Rules
 
 - Before any modification, read this file.

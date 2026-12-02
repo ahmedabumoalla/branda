@@ -13,6 +13,7 @@ import {
   getOwnerSubscriptionRequests,
   previewOwnerBankSubscription,
 } from "@/lib/data/subscription";
+import { getOwnerSubscriptionCard, removeOwnerSavedCard, setOwnerCardAutoRenew, settleOwnerCardRequest } from "@/lib/data/subscription-card";
 
 export async function fetchOwnerSubscriptionHistoryAction() {
   return getOwnerSubscriptionHistory();
@@ -52,6 +53,22 @@ export async function uploadSubscriptionReceiptAction(requestId: string, formDat
 
 export async function submitSubscriptionWhatsappAction(requestId: string) {
   return actionResult(() => submitOwnerBankReceipt(requestId), "تعذر إرسال الطلب للمراجعة حاول مجددًا");
+}
+
+export async function setCardAutoRenewAction(enabled: boolean) {
+  return actionResult(() => setOwnerCardAutoRenew(enabled), "تعذر تحديث التجديد التلقائي حاول مجددًا");
+}
+
+export async function removeSavedCardAction() {
+  return actionResult(() => removeOwnerSavedCard(), "تعذر حذف البطاقة حاول مجددًا");
+}
+
+// Looks at the gateway for a card payment of this request, then returns the requests and the card as they now stand
+export async function refreshCardPaymentAction(requestId: string) {
+  return actionResult(async () => {
+    const state = await settleOwnerCardRequest(requestId);
+    return { state, requests: await getOwnerSubscriptionRequests(), card: await getOwnerSubscriptionCard() };
+  }, "تعذر تحديث حالة الدفع حاول مجددًا");
 }
 
 export async function refreshSubscriptionRequestsAction() {

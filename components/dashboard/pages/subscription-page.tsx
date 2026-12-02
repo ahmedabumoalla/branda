@@ -10,7 +10,10 @@ import { getBrandNavigationFeatures, type EffectiveBrandFeatureAccess } from "@/
 import { calculateSubscriptionPricing, formatSubscriptionDuration, getPlanDurationOptions, getPlanMonthlyAmount, isPurchasablePlan } from "@/lib/platform/subscription-durations";
 import { subscriptionWhatsappUrl, type BankSubscriptionRequest, type BankTransferDetails, type CurrentSubscription } from "@/lib/platform/subscription-bank";
 import type { PendingSubscription, SubscriptionRecord } from "@/lib/platform/subscription";
-import { createBankSubscriptionRequestAction, previewBankSubscriptionAction, refreshSubscriptionRequestsAction, submitSubscriptionWhatsappAction, uploadSubscriptionReceiptAction } from "@/app/actions/subscription";
+import { createBankSubscriptionRequestAction, previewBankSubscriptionAction, refreshCardPaymentAction, refreshSubscriptionRequestsAction, submitSubscriptionWhatsappAction, uploadSubscriptionReceiptAction } from "@/app/actions/subscription";
+import { MoyasarCardPayment } from "@/components/dashboard/payments/moyasar-card-payment";
+import { SavedCardPanel } from "@/components/dashboard/payments/saved-card-panel";
+import { CARD_RETURN_MESSAGES, type SubscriptionCardState } from "@/lib/platform/subscription-card";
 import type { BankSubscriptionQuote } from "@/lib/data/subscription";
 import type { ActionResult } from "@/lib/platform/action-result";
 import styles from "./subscription-page.module.css";
@@ -21,6 +24,10 @@ type Props = {
   currentSubscription: CurrentSubscription | null; bankDetails: BankTransferDetails | null;
   currentSubscriptions?: CurrentSubscription[];
   initialRequests: BankSubscriptionRequest[]; customerName: string; referenceTime: number; configError?: string;
+  /** Present only when card payment is switched on for this account */
+  cardPayment?: SubscriptionCardState | null;
+  /** What the bank's return page reported in the address */
+  cardReturn?: string;
 };
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
 const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-SA", { calendar: "gregory", timeZone: "Asia/Riyadh" }) : "غير محدد";
@@ -37,14 +44,15 @@ function UpgradeSummary({ quote }: { quote: { upgradeCreditAmount?: number; upgr
   </section>;
 }
 
-export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, bankDetails, initialRequests, customerName, referenceTime, configError }: Props) {
+export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, bankDetails, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn }: Props) {
   const router = useRouter();
   const purchasablePlans = plans.filter(isPurchasablePlan);
   const [selectedId, setSelectedId] = useState(purchasablePlans.find(plan => plan.id === initialActivePlanId)?.id || purchasablePlans[0]?.id || "");
   const [months, setMonths] = useState(getPlanDurationOptions(plans.find(plan => plan.id === selectedId))[0]?.months ?? 1);
   const [requests, setRequests] = useState(initialRequests);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(cardReturn ? CARD_RETURN_MESSAGES[cardReturn] ?? null : null);
+  const [card, setCard] = useState<SubscriptionCardState | null>(cardPayment ?? null);
   const [receipt, setReceipt] = useState<File | null>(null);
   const [whatsappSent, setWhatsappSent] = useState(false);
   const [couponCode, setCouponCode] = useState("");
@@ -83,6 +91,24 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
     });
     return () => { cancelled = true; };
   }, [selectedId, months, quoteKey, openRequest, configError]);
+  useEffect(() => {
+    // Back from the bank with a paid subscription: the dashboard's side menu was drawn before the payment
+    if (cardReturn !== "paid") return;
+    clearDashboardShellSnapshot();
+    window.dispatchEvent(new Event("barndaksa:subscription-updated"));
+  }, [cardReturn]);
+  async function refreshCardPayment() {
+    if (!openRequest || pendingLock.current) return;
+    pendingLock.current = true; setBusy(true); setMessage(null);
+    try {
+      const result = await refreshCardPaymentAction(openRequest.id);
+      if (!result.ok) { setMessage({ text: result.message, error: true }); return; }
+      setRequests(result.data.requests); setCard(result.data.card);
+      setMessage(result.data.state ? CARD_RETURN_MESSAGES[result.data.state === "refund_needed" ? "refund" : result.data.state] ?? null : { text: "لا توجد عملية دفع بالبطاقة لهذا الطلب حتى الآن", error: false });
+      if (result.data.state === "paid") { clearDashboardShellSnapshot(); window.dispatchEvent(new Event("barndaksa:subscription-updated")); router.refresh(); }
+    } catch { setMessage({ text: "تعذر الاتصال لتحديث حالة الدفع حاول مجددًا", error: true }); }
+    finally { pendingLock.current = false; setBusy(false); }
+  }
   function invalidateCoupon() { quoteVersion.current++; setQuote(null); setMessage(null); }
   async function applyCoupon() {
     if (!selected || couponLock.current || !couponCode.trim()) return;
@@ -140,6 +166,8 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
       <div className={styles.currentDetails}><div><span>{subscriptions.length > 1 ? "المدة المتبقية لأحدث باقة" : "المدة المتبقية"}</span><strong>{active ? currentSubscription?.awaitingOwnerDelivery ? "٧ أيام بعد الإرسال" : daysRemaining === null ? "غير محددة" : `${money.format(daysRemaining)} يوم` : "—"}</strong></div><div><span>تاريخ انتهاء الاشتراك</span><strong>{active ? currentSubscription?.awaitingOwnerDelivery ? "العداد لم يبدأ" : date(currentSubscription?.expiresAt) : "—"}</strong></div><div className={styles.currentServices}><span>الخدمات المفعلة</span><div>{active && activeFeatures.length ? activeFeatures.map(row => <span key={row.feature.id}><Check size={13} aria-hidden="true" />{row.feature.sidebarLabel ?? row.feature.titleAr}</span>) : <span>لا توجد خدمات مفعلة</span>}</div></div></div>
     </section>
 
+    {card?.card ? <SavedCardPanel state={card} onChange={setCard} /> : null}
+
     {subscriptions.length > 1 ? <section className={styles.subscriptionList} aria-label="الباقات المفعلة">{subscriptions.map(item => <article key={item.id}><span className={styles.eyebrow}>باقة مفعلة</span><h3>{item.planName ?? plans.find(plan => plan.id === item.planId)?.name}</h3><p>تنتهي في {date(item.expiresAt)}</p></article>)}</section> : null}
 
     <section id="available-plans" className={styles.plansSection} aria-labelledby="available-plans-title"><div className={styles.sectionHeading}><div><span className={styles.eyebrow}>اختر ما يناسب علامتك</span><h2 id="available-plans-title">باقات واضحة خدمات تختارها</h2><p>اجمع الباقات التي تحتاجها وكل باقة تحتفظ بمدتها المستقلة</p><p>السعر المعروض هو السعر النهائي</p></div><span className={styles.bankBadge}><ShieldCheck size={17} aria-hidden="true" />تحويل بنكي ومراجعة يدوية</span></div>
@@ -167,6 +195,12 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
         <p className={styles.hint}>يتم التفعيل بعد مراجعة التحويل واعتماده من الإدارة خلال 24 ساعة{includesLoyalty(openRequest ? requestPlan : selected) ? " تجهيز خدمة الولاء خلال 72 ساعة من اعتماد التحويل" : ""}</p>
         {message ? <p role={message.error ? "alert" : "status"} className={message.error ? styles.error : styles.success}>{message.text}</p> : null}
         {openRequest ? <><div className={styles.requestSummary}><strong>{openRequest.planName}</strong><span>{formatSubscriptionDuration(openRequest.durationMonths)} · {money.format(openRequest.amount)} ر.س</span><span className={styles.requestStatus}>{statuses[openRequest.status]}</span></div>{openRequest.upgradeCredits?.length ? <UpgradeSummary quote={{ ...openRequest, totalAmount: openRequest.amount }} /> : null}{openRequest.couponCode ? <p className={styles.hint}>كوبون <b dir="ltr">{openRequest.couponCode}</b> خصم {money.format(openRequest.couponDiscountAmount ?? 0)} ر.س بعد خصم مدة الاشتراك {money.format(openRequest.annualDiscountAmount ?? 0)} ر.س</p> : null}<p className={styles.requestId}>رقم الطلب <b dir="ltr">{openRequest.id}</b></p>
+          {openRequest.status === "awaiting_receipt" && card && openRequest.amount >= 1 ? <div className={styles.cardOption}>
+            <MoyasarCardPayment requestId={openRequest.id} cafeId={card.cafeId} amount={openRequest.amount} publishableKey={card.publishableKey} testMode={card.testMode} disabled={busy}
+              renewalAmount={Math.max((openRequest.baseAmount ?? openRequest.amount) - (openRequest.annualDiscountAmount ?? 0), 0)} durationLabel={formatSubscriptionDuration(openRequest.durationMonths)} />
+            <button type="button" className={styles.secondary} disabled={busy} onClick={refreshCardPayment}>تحديث حالة الدفع</button>
+            <p className={styles.cardDivider}>أو ادفع بالتحويل البنكي</p>
+          </div> : null}
           {openRequest.status === "awaiting_receipt" ? <div className={styles.receiptOptions}>
             <div><h3><Upload size={18} aria-hidden="true" />ارفع إيصال التحويل</h3><p>صورة واضحة أو ملف PDF حتى 5 ميجابايت</p><label className={styles.fileInput}>اختيار الإيصال<input type="file" accept="image/jpeg,image/png,application/pdf" disabled={busy} onChange={event => setReceipt(event.target.files?.[0] ?? null)} /></label>{receipt ? <p className={styles.fileName}>{receipt.name}</p> : null}<button type="button" className={styles.primary} disabled={!receipt || busy} onClick={uploadReceipt}>{busy ? "جارٍ الإرسال" : "إرسال الإيصال للمراجعة"}</button></div>
             <div><h3><MessageCircle size={18} aria-hidden="true" />أو أرسله عبر واتساب</h3><p>أرسل الإيصال مع اسمك واسم الباقة ورقم الطلب</p><a href={subscriptionWhatsappUrl(customerName, openRequest.planName, openRequest.id)} target="_blank" rel="noreferrer" className={styles.secondary}>فتح واتساب<ExternalLink size={15} aria-hidden="true" /></a><label className={styles.confirmation}><input type="checkbox" checked={whatsappSent} disabled={busy} onChange={event => setWhatsappSent(event.target.checked)} />أرسلت إيصال التحويل عبر واتساب</label><button className={styles.secondary} type="button" disabled={!whatsappSent || busy} onClick={() => run(() => submitSubscriptionWhatsappAction(openRequest.id), "تم إرسال طلبك للمراجعة ستتحقق الإدارة من إيصال واتساب قبل التفعيل")}>إشعار الإدارة للمراجعة</button></div>
