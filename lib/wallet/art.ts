@@ -10,6 +10,8 @@ import type { WalletMember } from "./types";
 import { createWalletArtifactCache, walletArtifactKey } from "./artifact-cache";
 import { isMqas77Wallet, MQAS77_WALLET_VERSION, mqas77StampSvg } from "./mqas77-design";
 import { mqas77Emblem } from "./mqas77-assets";
+import { DHAM_MAX_STAMPS, DHAM_WALLET_VERSION, dhamCupsSvg, isDhamWallet } from "./dham-design";
+import { dhamScene, dhamWordUri } from "./dham-assets";
 import { walletArtworkLabel, walletPointsSvg } from "./points-art";
 import { POINTS_MAP_VERSION } from "@/lib/loyalty/reward-path";
 
@@ -36,7 +38,7 @@ export function walletArtUrl(member: WalletMember) {
   const pointsVersion = points?.mode === "points" ? ":" + walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.card.availableLoyaltyPoints, points.credit ?? points.milestones])) : "";
   const selected = brandStampStyle(member.cafeSlug, member.program.stampStyle);
   // A logo stamp carries its rendition version so wallets fetch the improved artwork.
-  const style = selected === "brand" ? `brand:${STAMP_LOGO_VERSION}` : selected;
+  const style = isDhamWallet(member.cafeSlug) ? DHAM_WALLET_VERSION : selected === "brand" ? `brand:${STAMP_LOGO_VERSION}` : selected;
   return `${walletBaseUrl()}/api/wallet/art/${encodeURIComponent(member.card.id)}/${walletArtToken(member.card.id)}?v=${encodeURIComponent(`${WALLET_ART_VERSION}:${style}:${member.card.updatedAt}:${appearance}${pointsVersion}`)}${member.language === "en" && points?.mode === "points" ? "&lang=en" : ""}`;
 }
 
@@ -99,6 +101,11 @@ async function baseStampArtwork(member: WalletMember, scale: 1 | 2 | 3 = 2, dark
   }
   if (member.bannerUrl && /^data:image\/webp;base64,[a-zA-Z0-9+/=]+$/.test(member.bannerUrl) && member.bannerUrl.length <= 500_000) {
     return cachedArtwork(walletArtifactKey(member.bannerUrl + scale), () => sharp(Buffer.from(member.bannerUrl!.split(",")[1], "base64"), { limitInputPixels: 16_000_000 }).resize(375 * scale, 144 * scale, { fit: "cover" }).png().toBuffer());
+  }
+  // DHAM's own card: the brand's desert scene with its paper cup as every stamp.
+  if (isDhamWallet(member.cafeSlug) && member.program.purchasesRequired <= DHAM_MAX_STAMPS) {
+    const cups = dhamCupsSvg(member, dhamWordUri(), scale);
+    return cachedArtwork(walletArtifactKey(DHAM_WALLET_VERSION + cups), async () => sharp(await dhamScene(scale)).composite([{ input: Buffer.from(cups) }]).png().toBuffer());
   }
   if ((isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo) && member.program.purchasesRequired <= 10) {
     const emblem = `data:image/png;base64,${(await mqas77Emblem()).toString("base64")}`;
