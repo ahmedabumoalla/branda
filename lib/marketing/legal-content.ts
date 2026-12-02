@@ -12,6 +12,16 @@
  * match them, or change both together. Whether prices include VAT waits for the user's answer and was not touched.
  */
 export type LegalText = readonly [arabic: string, english: string];
+
+/**
+ * Who provides the service, as the user chose to show it on 2026-12-02: the freelance certificate's number and
+ * its issuer, without the holder's name. Do not add a name, an identity number or a bank detail to any page.
+ */
+export const providerLine: LegalText = [
+  "تُقدَّم خدمات برندة بموجب وثيقة العمل الحر رقم FL-573469763 الصادرة من وزارة الموارد البشرية والتنمية الاجتماعية في المملكة العربية السعودية",
+  "Branda's services are provided under freelance certificate no. FL-573469763, issued by the Ministry of Human Resources and Social Development in the Kingdom of Saudi Arabia",
+];
+export const providerShort: LegalText = ["وثيقة العمل الحر رقم FL-573469763", "Freelance certificate no. FL-573469763"];
 export type LegalSection = { id: string; title: LegalText; items: readonly LegalText[] };
 export type LegalDocument = { slug: "terms" | "privacy" | "refund"; title: LegalText; intro: LegalText; updated: LegalText; sections: readonly LegalSection[] };
 
@@ -29,6 +39,9 @@ export const termsDocument: LegalDocument = {
   ],
   updated: paymentTermsUpdated,
   sections: [
+    { id: "provider", title: ["مقدم الخدمة", "The service provider"], items: [
+      providerLine,
+    ] },
     { id: "service", title: ["الخدمة", "The service"], items: [
       ["برندة منصة برمجية تقدم للأنشطة التجارية أدوات مثل بطاقات الولاء والمنيو الإلكتروني وصفحة الكاشير والعروض وإدارة الفروع والعملاء", "Branda is a software platform that gives businesses tools such as loyalty cards, a digital menu, a cashier page, offers, and branch and customer management"],
       ["تختلف الأدوات المتاحة لكل حساب بحسب الباقة ونوع النشاط", "The tools available to an account depend on its plan and business type"],
@@ -123,6 +136,7 @@ export const refundDocument: LegalDocument = {
     ] },
     { id: "contact", title: ["التواصل", "Contact"], items: [
       ["لطلبات الاسترجاع وإيقاف التجديد تواصل معنا عبر نموذج التواصل في الصفحة الرئيسية أو عبر واتساب برندة", "For refund requests and to stop a renewal, contact us through the form on the home page or on Branda's WhatsApp"],
+      providerLine,
       ["البريد الإلكتروني للدعم: support@barndaksa.com", "Support email: support@barndaksa.com"],
     ] },
   ],

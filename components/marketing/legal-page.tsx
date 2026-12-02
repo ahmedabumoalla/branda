@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { InterfaceLanguageToggle, useInterfaceLanguage } from "@/components/i18n/interface-language";
-import type { LegalDocument } from "@/lib/marketing/legal-content";
+import { providerShort, type LegalDocument } from "@/lib/marketing/legal-content";
 import s from "./legal-page.module.css";
 
 /** The public terms, privacy and refund pages. They carry both languages themselves, so the page reader is not used here. */
@@ -39,7 +39,7 @@ export function LegalPage({ document, others }: { document: LegalDocument; other
     </main>
 
     <footer className={s.footer}>
-      <span>© 2026 {t(["برندة", "Branda"])}</span>
+      <span>© 2026 {t(["برندة", "Branda"])} · <bdi>{t(providerShort)}</bdi></span>
       <nav aria-label={t(["روابط قانونية", "Legal links"])}><Link href="/terms">{t(["الشروط والأحكام", "Terms and conditions"])}</Link><Link href="/privacy">{t(["سياسة الخصوصية", "Privacy policy"])}</Link><Link href="/refund">{t(["سياسة الاسترجاع والإلغاء", "Refund and cancellation policy"])}</Link><Link href="/#contact">{t(["تواصل معنا", "Contact"])}</Link></nav>
     </footer>
   </div>;

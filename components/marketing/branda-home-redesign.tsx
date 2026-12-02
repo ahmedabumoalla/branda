@@ -91,7 +91,7 @@ export function BrandaHome({ contacts, account, accountHref = "/login", plans = 
         <nav className={s.footerLinks} aria-label={t("روابط قانونية", "Legal links")}><Link href="/terms">{t("الشروط والأحكام", "Terms and conditions")}</Link><Link href="/privacy">{t("سياسة الخصوصية", "Privacy policy")}</Link><Link href="/refund">{t("سياسة الاسترجاع والإلغاء", "Refund and cancellation policy")}</Link><a href="#top">{t("للأعلى", "Back to top")} ↑</a></nav>
       </div>
       <div className={s.footerLegal}>
-        <span>© 2026 {t("برندة", "Branda")}</span>
+        <span>© 2026 {t("برندة", "Branda")} · <bdi>{t("وثيقة العمل الحر رقم FL-573469763", "Freelance certificate no. FL-573469763")}</bdi></span>
         <span>{t("Apple Wallet و Google Wallet و WhatsApp علامات تجارية لأصحابها، وذكرها هنا للتعريف بالتوافق فقط ولا يعني رعاية أو اعتمادًا منهم", "Apple Wallet is a trademark of Apple Inc., Google Wallet is a trademark of Google LLC and WhatsApp is a trademark of WhatsApp LLC. They are named here to describe compatibility only and this does not imply their sponsorship or endorsement")}</span>
       </div>
     </footer>
