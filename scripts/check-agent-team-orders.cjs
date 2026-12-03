@@ -128,7 +128,11 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     assert.match(run_, /await relayTeamFile\(target, message, settings\.pause_hours\)/);
     assert.match(run_, /وصلتني رسالتك لكن ما أقدر أقراها بهالشكل/, 'a team message the agent cannot read is answered, never dropped');
     // A message typed by hand inside the customer's own chat still pauses the agent: nothing can be added to it
-    assert.match(run_, /event\.typeWebhook === "outgoingMessageReceived"[\s\S]{0,700}await pauseChat\(chatId, settings\.pause_hours\);/); checks++;
+    // A hand-written message pauses the agent, except the idle-owner reminder and its clip (user's word of 2026-12-04)
+    assert.match(run_, /event\.typeWebhook === "outgoingMessageReceived"[\s\S]{0,1200}if \(!reengage\) await pauseChat\(chatId, settings\.pause_hours\);/); checks++;
+    assert.match(run_, /const REENGAGE = \/باقي لك ثلاث خطوات\|حسابك في برندة جاهز\//); checks++;
+    assert.match(run_, /reengaged \? REENGAGE_CONTEXT : ""/); checks++;
+    assert.match(run_, /isNew && !reengaged \? "هذه محادثة جديدة: ابدأ بالترحيب"/); checks++;
     const drafts = fs.readFileSync('lib/whatsapp/agent/drafts.ts', 'utf8');
     assert.match(drafts, /action: z\.enum\(\["approve", "reject", "edit", "ask_customer", "original_logo", "unclear"\]\)/);
     assert.match(drafts, /if \(decision\.action === "ask_customer"\) \{[\s\S]{0,900}sendFromPrimary\(draft\.chat_id, note\)/, 'the request goes back to its own customer');

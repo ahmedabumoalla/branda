@@ -16,6 +16,23 @@ import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
 
 const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
+
+/**
+ * User's word of 2026-12-04: the team writes by hand to owners whose accounts sit idle («حسابك في برندة جاهز، وباقي
+ * لك ثلاث خطوات…») and sends the «باقي لك ثلاث خطوات» clip after it. Those messages do not hand the chat to the team:
+ * when the owner answers, the agent carries on with the three steps instead of asking how it can help.
+ */
+const REENGAGE = /باقي لك ثلاث خطوات|حسابك في برندة جاهز/;
+export function isReengageText(text: string | null | undefined): boolean { return !!text && REENGAGE.test(text); }
+async function reengagedRecently(chatId: string): Promise<boolean> {
+  const since = new Date(Date.now() - 30 * 60_000).toISOString();
+  const { data } = await createAdminClient().from("whatsapp_agent_messages").select("body").eq("chat_id", chatId).eq("role", "team").gte("created_at", since).order("created_at", { ascending: false }).limit(5);
+  return (data ?? []).some(row => isReengageText(row.body));
+}
+const REENGAGE_CONTEXT = "هذا صاحب حساب في برندة ما كمل تجهيز حسابه، والفريق أرسل له رسالة «حسابك في برندة جاهز، وباقي لك ثلاث خطوات» ومعها مقطع الشرح، وهو يرد عليها الحين. "
+  + "لا ترحب من جديد ولا تسأله «كيف أقدر أساعدك»: كمل معه مباشرة على الخطوات الثلاث. اعرض عليه نضبط حسابه معه الحين من هنا (المكافأة وبطاقة الولاء والفروع) حسب قسم تجهيز الحساب، "
+  + "وإذا وافق ابدأ فوراً بأول سؤال. وإذا قال يبي يضبطه بنفسه فدله على لوحة التحكم وصفحة الشروحات https://barndaksa.com/guides وقل له يرد علينا إذا وقف عند أي خطوة. "
+  + "وإذا سأل عن شي ثاني فجاوبه ثم ارجع للخطوات بلطف";
 /** User's limit of 2026-11-29: the agent waits at most a few seconds after the customer's last message. */
 const DEBOUNCE_MS = 5_000;
 
@@ -221,8 +238,11 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     if (isOwnNumber(chatId)) return null;
     const message = readMessage(event.messageData);
     await ensureChat(chatId, undefined, line);
-    await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body: message?.body || null }, { onConflict: "provider_id", ignoreDuplicates: true });
-    await pauseChat(chatId, settings.pause_hours);
+    // The idle-owner reminder and the clip sent right after it keep the agent on: it carries on when the owner answers
+    const reengage = isReengageText(message?.body) || (message?.kind === "video" && await reengagedRecently(chatId).catch(() => false));
+    const body = message?.body || (reengage ? "[مقطع: باقي لك ثلاث خطوات]" : null);
+    await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body }, { onConflict: "provider_id", ignoreDuplicates: true });
+    if (!reengage) await pauseChat(chatId, settings.pause_hours);
     return null;
   }
   if (event.typeWebhook !== "incomingMessageReceived") return null;
@@ -513,6 +533,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       const before = await primaryChatHistory(chatId, 8).catch(() => []);
       earlierNotices = before.filter(item => item.mine).slice(-3).map(item => item.text.replace(/\d{4,8}/g, "••••").replace(/\s+/g, " ").slice(0, 220)).join("\n");
     }
+    // The team's idle-owner reminder, recorded from the primary phone or read back from the notifications number
+    const reengaged = recent.some(row => row.role === "team" && isReengageText(row.body)) || isReengageText(earlierNotices);
     const context = [
       "# بيانات المحادثة",
       ...(teamMember ? [
@@ -538,10 +560,11 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
           : "دولة رقم العميل من الدول اللي ما نفتح لها حسابات حالياً: اعتذر منه بطريقة جميلة حسب قسم «دول ما نفتح لها حسابات حالياً»، بدون أسعار ولا بيانات ولا lead",
       `طريقة الكلام: ${sender.speech}`,
       chat.customer_name ? `اسم ${teamMember ? "عضو الفريق" : "العميل"} في واتساب: ${chat.customer_name}` : "",
-      isNew ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
+      isNew && !reengaged ? "هذه محادثة جديدة: ابدأ بالترحيب" : "المحادثة مستمرة من قبل: لا ترحب، واقرأ كل الرسائل السابقة وكمل من حيث وقفت",
       opening ? `رسائل أرسلناها له قبل أول رد منه، وهو يرد عليها الحين:\n${opening}` : "",
       line === "notifications" && !teamMember ? "العميل يراسل رقم برندة للإشعارات، مو الرقم الأساسي: طبق قسم «رقم برندة للإشعارات»" : "",
-      earlierNotices ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
+      earlierNotices && !isReengageText(earlierNotices) ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
+      reengaged ? REENGAGE_CONTEXT : "",
       teamMember && !statedPhone ? "" : await accountLines(originPhone),
       waiting ? signupContext(waiting) : "",
       brands.length ? await ownerSetupContext(brands, chatId).catch(() => "") : "",
