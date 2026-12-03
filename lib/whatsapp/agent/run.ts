@@ -15,7 +15,8 @@ import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/wh
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
 
-const PERSONAL_CHAT = /^[1-9]\d{5,15}@c\.us$/;
+// A personal chat: a phone number, or a WhatsApp account with a username whose number is hidden (@lid)
+const PERSONAL_CHAT = /^(?:[1-9]\d{5,15}@c\.us|\d{6,25}@lid)$/;
 
 /**
  * User's word of 2026-12-04: the team writes by hand to owners whose accounts sit idle («حسابك في برندة جاهز، وباقي
@@ -360,7 +361,7 @@ async function notifyTrialRequest(chatId: string, brandName: string, location: s
   const message = [
     "طلب شهر مجاني جديد 🎉",
     `اسم البراند: ${brandName || "ما ذكره"}`,
-    `الرقم: +${origin.phone}`,
+    origin.phone ? `الرقم: +${origin.phone}` : "الرقم: حساب واتساب باسم مستخدم لا يظهر فيه رقم الجوال",
     `الدولة: ${origin.countryName}`,
     `اللوكيشن: ${location || "ما أرسله"}`,
     logo ? "" : "اللوقو: ما أرسله",
@@ -382,7 +383,7 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
   const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : "استفسار يحتاج ردك";
   const message = [
     title,
-    `العميل: +${origin.phone}`,
+    origin.phone ? `العميل: +${origin.phone}` : "العميل: حساب واتساب باسم مستخدم لا يظهر فيه رقم الجوال",
     `الدولة: ${origin.countryName}`,
     note ? `الملخص: ${note.slice(0, 1200)}` : "",
     lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
@@ -550,6 +551,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
           }).join("\n")
           : "",
       ] : []),
+      !teamMember && !sender.phone ? "العميل يكتب من حساب واتساب باسم مستخدم ولا يظهر لنا رقم جواله: لا تفترض دولته، اعرفها من لوكيشن المحل أو مما يقوله قبل ذكر أي سعر، وإذا احتجت رقم جواله لفتح حساب أو للدخول فاطلبه منه بلطف واكتبه في brand_phone" : "",
       teamMember && !statedPhone ? "" : `دولة ${teamMember ? "البراند" : "العميل"} من رقمه: ${origin.countryName}`,
       teamMember && !statedPhone ? "" : origin.servable
         ? (origin.inSaudi

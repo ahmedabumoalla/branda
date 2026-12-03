@@ -80,6 +80,8 @@ export function accountPhone(raw: string): string | null {
 }
 
 export function customerOrigin(chatId: string): CustomerOrigin {
+  // A username account (@lid) hides the number: no phone and no country from it
+  if (chatId.endsWith("@lid")) return { servable: true, phone: "", country: null, countryName: "غير معروفة من الحساب", inSaudi: false, speech: "رد بنفس لغة العميل ولهجته، ولو كتب بالعربي استخدم عربية بيضاء سهلة" };
   const phone = chatId.replace(/@c\.us$/, "");
   const arab = PALESTINIAN_UNDER_972.test(phone) ? "PS" as BrandPhoneCountry : BY_CALLING_CODE.find(([code]) => phone.startsWith(code))?.[1];
   const main = Object.entries(MAIN_REGION).find(([code]) => phone.startsWith(code))?.[1];
