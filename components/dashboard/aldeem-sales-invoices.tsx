@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Plus, Search, ReceiptText, RefreshCw, ArrowRight, Monitor, Landmark } from "lucide-react";
-import { executeBrandFinanceAction, fetchBrandFinanceHistoryAction } from "@/app/actions/brand-finance";
+import { ArrowRight, CalendarRange, CircleAlert, Eye, Landmark, Monitor, Plus, ReceiptText, RefreshCw, Search, Undo2, Wallet, CheckCircle2, Hourglass, X } from "lucide-react";
+import { executeBrandFinanceAction } from "@/app/actions/brand-finance";
 import { getAldeemInvoiceShell, searchAldeemInvoiceCustomers } from "@/app/actions/aldeem-invoice-lookups";
-import type { FinanceDocument, FinanceParty, FinanceSnapshot } from "@/lib/finance/brand-finance";
-import styles from "./aldeem-sales-invoices.module.css";
+import { readAldeemSalesRegister, type AldeemSalesRegister, type AldeemSalesRow } from "@/app/actions/aldeem-sales-register";
+import type { FinanceParty, FinanceSnapshot } from "@/lib/finance/brand-finance";
+import styles from "./aldeem-sales-register.module.css";
 import { AldeemSalesInvoiceDetail } from "./aldeem-sales-invoice-detail";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
@@ -14,64 +15,89 @@ import { usePageCan } from "@/components/aldeem/people/page-capability";
 const loadForm = () => import("../finance/finance-sale-form").then(module => module.FinanceSaleForm);
 const InvoiceForm = dynamic(loadForm);
 const slug = "khayal-aldeem";
-const amount = (value: number) => new Intl.NumberFormat("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+// Latin digits read at a glance in a register of amounts, like the overview page
+const locale = "ar-SA-u-nu-latn";
+const amount = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
+const count = new Intl.NumberFormat(locale).format;
+const day = new Intl.DateTimeFormat(locale, { dateStyle: "medium", calendar: "gregory", timeZone: "Asia/Riyadh" }).format;
+const time = new Intl.DateTimeFormat(locale, { timeStyle: "short", timeZone: "Asia/Riyadh" }).format;
+const riyadhDate = (offsetDays = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(Date.now() - offsetDays * 86_400_000));
 
-/** One ledger for POS and accounting invoices; pagination never creates parallel copies. */
+type Source = "all" | "pos" | "finance";
+type Status = "all" | "paid" | "partial" | "unpaid" | "refunded";
+type Period = "all" | "today" | "7" | "30" | "month";
+const periods: [Period, string][] = [["all", "كل الفترات"], ["today", "اليوم"], ["7", "آخر 7 أيام"], ["30", "آخر 30 يومًا"], ["month", "هذا الشهر"]];
+const statuses: [Status, string][] = [["all", "كل الحالات"], ["paid", "مدفوعة"], ["partial", "مدفوعة جزئيًا"], ["unpaid", "آجلة"], ["refunded", "مرتجعة"]];
+const gradeLabel: Record<AldeemSalesRow["grade"], string> = { paid: "مدفوعة", partial: "مدفوعة جزئيًا", unpaid: "آجلة", refunded: "مرتجعة" };
+function range(period: Period): { from: string | null; to: string | null } {
+  if (period === "all") return { from: null, to: null };
+  const to = riyadhDate();
+  if (period === "today") return { from: to, to };
+  if (period === "month") return { from: `${to.slice(0, 8)}01`, to };
+  return { from: riyadhDate(Number(period) - 1), to };
+}
+
+/** One register of sale invoices from POS and accounting; the database filters and totals every matching invoice */
 export function AldeemSalesInvoices() {
   const canCreate = usePageCan("sales-invoices").can("create");
   const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null);
-  const [documents, setDocuments] = useState<FinanceDocument[]>([]);
+  const [register, setRegister] = useState<AldeemSalesRegister | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
   const [opening, setOpening] = useState(false);
   const openingForm = useRef(false);
   const [error, setError] = useState("");
   const [formError, setFormError] = useState("");
   const [creating, setCreating] = useState(false);
-  const [selectedInvoice, setSelectedInvoice] = useState<FinanceDocument | null>(null);
+  const [selectedInvoice, setSelectedInvoice] = useState<AldeemSalesRow | null>(null);
   const registerReturn = useRef<{ button: HTMLButtonElement | null; scrollY: number } | null>(null);
   const [formVisited, setFormVisited] = useState(false);
   const [formVersion, setFormVersion] = useState(0);
   const formIssued = useRef(false);
   const [savingCustomer, setSavingCustomer] = useState(false);
-  const [source, setSource] = useState("all");
+  const [source, setSource] = useState<Source>("all");
+  const [status, setStatus] = useState<Status>("all");
+  const [period, setPeriod] = useState<Period>("all");
   const [search, setSearch] = useState("");
-  const [hasMore, setHasMore] = useState(false);
-  const offset = useRef(0);
-  const busy = useRef(false);
+  const [query, setQuery] = useState("");
+  const [reload, setReload] = useState(0);
   const mounted = useRef(false);
+  const latest = useRef(0);
   const customerRequest = useRef<{ key: string; id: string } | null>(null);
   const registerParties = useRef<FinanceParty[]>([]);
-  async function load(more = false) {
-    if (busy.current) return;
-    busy.current = true; setLoading(true); setError("");
+  const [parties, setParties] = useState<FinanceParty[]>([]);
+  const loadedRows = useRef(0);
+
+  async function load(more: boolean) {
+    const ticket = ++latest.current;
+    setLoading(true); setError("");
     try {
-      const history = await fetchBrandFinanceHistoryAction("documents", more ? offset.current : 0, slug);
-      if (!mounted.current) return;
-      if (!history.ok) throw new Error(history.message);
-      const rows = history.data.rows as FinanceDocument[];
-      setDocuments(previous => [...new Map([...(more ? previous : []), ...rows].map(row => [row.id, row])).values()]);
-      offset.current = (more ? offset.current : 0) + rows.length;
-      setHasMore(history.data.hasMore);
-      setLoaded(true);
-      const partyIds = [...new Set(rows.flatMap(row => row.party_id ? [row.party_id] : []))];
+      const offset = more ? loadedRows.current : 0;
+      const result = await readAldeemSalesRegister({ source, status, search: query, ...range(period), offset });
+      if (!mounted.current || ticket !== latest.current) return;
+      if (!result.ok) throw new Error(result.message);
+      setRegister(previous => { const next = more && previous ? { ...result.data, rows: [...new Map([...previous.rows, ...result.data.rows].map(row => [row.id, row])).values()] } : result.data; loadedRows.current = next.rows.length; return next; });
+      // The invoice window shows the customer's full card: read the parties of these rows once
+      const partyIds = [...new Set(result.data.rows.flatMap(row => row.party_id && !registerParties.current.some(party => party.id === row.party_id) ? [row.party_id] : []))];
       if (partyIds.length) {
         const parties = await searchAldeemInvoiceCustomers("", partyIds.slice(0, 100));
         if (parties.ok && mounted.current) {
           registerParties.current = [...new Map([...registerParties.current, ...parties.data].map(party => [party.id, party])).values()];
+          setParties(registerParties.current);
           setSnapshot(previous => previous ? { ...previous, parties: [...new Map([...previous.parties, ...registerParties.current].map(party => [party.id, party])).values()] } : previous);
         }
       }
-    } catch (cause) { if (mounted.current) setError(cause instanceof Error ? cause.message : "تعذر تحميل الفواتير أعد المحاولة"); }
-    finally { busy.current = false; if (mounted.current) setLoading(false); }
+    } catch (cause) { if (mounted.current && ticket === latest.current) setError(cause instanceof Error ? cause.message : "تعذر تحميل الفواتير أعد المحاولة"); }
+    finally { if (mounted.current && ticket === latest.current) setLoading(false); }
   }
+
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  // A typed search waits a moment so each key press does not start a read
+  useEffect(() => { const timer = setTimeout(() => setQuery(search.trim()), 350); return () => clearTimeout(timer); }, [search]);
   useEffect(() => {
-    mounted.current = true;
-    // The register opens with its latest invoices, no button needed
-    void load();
-    return () => { mounted.current = false; };
+    queueMicrotask(() => { if (mounted.current) void load(false); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [source, status, query, period, reload]);
+
   async function openForm() {
     if (openingForm.current) return;
     openingForm.current = true;
@@ -111,10 +137,7 @@ export function AldeemSalesInvoices() {
     } catch { setFormError("تعذر تأكيد حفظ العميل أعد المحاولة"); return false; }
     finally { setSavingCustomer(false); }
   }
-  const sales = documents.filter(row => row.kind === "sale" && row.document_type !== "debit");
-  const customer = (row: FinanceDocument) => registerParties.current.find(party => party.id === row.party_id)?.name || "عميل نقدي";
-  const filtered = sales.filter(row => (source === "all" || (source === "pos" ? !!row.shift_id : !row.shift_id)) && `${row.display_number || row.number} ${customer(row)} ${row.customer_phone || ""}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
-  function openInvoice(invoice: FinanceDocument, button: HTMLButtonElement | null) {
+  function openInvoice(invoice: AldeemSalesRow, button: HTMLButtonElement | null) {
     registerReturn.current = { button, scrollY: window.scrollY };
     setSelectedInvoice(invoice);
   }
@@ -126,23 +149,76 @@ export function AldeemSalesInvoices() {
       window.scrollTo({ top: registerReturn.current?.scrollY ?? 0, behavior: "instant" });
     });
   }
+
+  const rows = register?.rows ?? [];
+  const summary = register?.summary;
+  const filtered = source !== "all" || status !== "all" || period !== "all" || !!query;
+  const customer = (row: AldeemSalesRow) => row.customer_name || "عميل نقدي";
+  const phone = (row: AldeemSalesRow) => row.customer_phone || row.customer_party_phone || "";
+  const clear = () => { setSource("all"); setStatus("all"); setPeriod("all"); setSearch(""); setQuery(""); };
+
   return <div className={styles.page}>
-    {selectedInvoice && <AldeemSalesInvoiceDetail key={selectedInvoice.id} initialInvoice={selectedInvoice} initialCustomer={registerParties.current.find(party => party.id === selectedInvoice.party_id)} slug={slug} onBack={closeInvoice} />}
+    {selectedInvoice && <AldeemSalesInvoiceDetail key={selectedInvoice.id} initialInvoice={selectedInvoice} initialCustomer={parties.find(party => party.id === selectedInvoice.party_id)} slug={slug} onBack={closeInvoice} />}
     <div hidden={!!selectedInvoice}>
-    <header className={styles.toolbar}><div>{creating && <h2>إنشاء فاتورة مبيعات</h2>}<p>{creating ? "فاتورة مالية تُحفظ ضمن سجل المبيعات نفسه" : "راجع فواتير الديم ومصدرها والمبالغ المحصلة والمتبقية"}</p></div>
-      {creating ? <button type="button" onClick={() => setCreating(false)}><ArrowRight size={17} />سجل الفواتير</button> : canCreate && <button className={styles.primary} type="button" disabled={opening} aria-busy={opening} onPointerEnter={() => { void loadForm().catch(() => undefined); }} onFocus={() => { void loadForm().catch(() => undefined); }} onClick={() => void openForm()}><Plus size={18} />إنشاء فاتورة مبيعات</button>}
-    </header>
-    {!creating && error && <div className={styles.error} role="alert">{error}<button type="button" disabled={loading} onClick={() => void load()}>إعادة المحاولة</button></div>}
-    {!snapshot && formError && <div className={styles.error} role="alert">{formError}</div>}
-    {formVisited && snapshot && <section hidden={!creating} className={styles.editor} aria-label="نموذج فاتورة مالية"><InvoiceForm key={formVersion} appearance="aldeem" stale={false} snapshot={snapshot} pending={savingCustomer} error={formError} onCancel={() => setCreating(false)} onCreateCustomer={createCustomer} onIssued={() => { formIssued.current = true; void load(); }} /></section>}
-    <div hidden={creating}>
-      <div className={styles.filters}><div className={styles.tabs} aria-label="مصدر الفاتورة">{([["all", "كل الفواتير", ReceiptText], ["pos", "نقاط البيع", Monitor], ["finance", "المالية", Landmark]] as const).map(([value, label, Icon]) => <button type="button" key={value} aria-pressed={source === value} onClick={() => { setSource(value); if (!loaded) void load(); }}><Icon size={16} aria-hidden="true" />{label}</button>)}</div><label className={styles.search}><Search size={17} aria-hidden="true" /><input aria-label="البحث برقم الفاتورة أو العميل" placeholder="رقم الفاتورة أو اسم العميل" value={search} onChange={event => { setSearch(event.target.value); if (!loaded) void load(); }} /></label><button type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={17} />{loaded ? "تحديث السجل" : "عرض السجل"}</button></div>
-      <section className={styles.register} aria-label="سجل فواتير المبيعات" aria-busy={loading}>
-        <div className={styles.tableScroll}><table><thead><tr><th>الفاتورة والتاريخ</th><th>العميل</th><th>المصدر</th><th>الإجمالي</th><th>المدفوع</th><th>المتبقي</th><th>الحالة</th><th>الحركات والقيود</th></tr></thead><tbody>{filtered.map(row => <tr key={row.id} className={styles.invoiceRow} onClick={event => openInvoice(row, event.currentTarget.querySelector<HTMLButtonElement>("button"))}><td><button type="button" className={styles.invoiceLink} aria-label={`عرض تفاصيل الفاتورة ${row.display_number || row.number}`} onClick={event => { event.stopPropagation(); openInvoice(row, event.currentTarget); }}><strong>#{row.display_number || row.number}</strong></button><small>{new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", calendar: "gregory", timeZone: "Asia/Riyadh" }).format(new Date(row.created_at))}</small></td><td>{customer(row)}</td><td><span className={styles.source}>{row.shift_id ? "نقطة بيع" : "المالية"}</span></td><td className={styles.money}>{amount(row.total)}</td><td className={styles.money}>{amount(row.paid)}</td><td className={styles.money}>{amount(row.outstanding)}</td><td><span className={row.refunded ? styles.neutral : row.outstanding > 0 ? styles.unpaid : styles.paid}>{row.refunded ? "مرتجعة" : row.outstanding <= 0 ? "مدفوعة" : row.paid > 0 ? "مدفوعة جزئيًا" : "آجلة"}</span></td><td><TrailButton kind="finance_document" id={row.id} label="القيود" /></td></tr>)}</tbody></table></div>
-        {(loaded || error) && !loading && !filtered.length && <div className={styles.empty}><ReceiptText size={32} strokeWidth={1.4} aria-hidden="true" /><h3>{error ? "تعذر عرض السجل" : search || source !== "all" ? "لا توجد فواتير مطابقة ضمن النتائج المحملة" : "لا توجد فواتير في السجل المحمل"}</h3><p>تظهر هنا فواتير نقاط البيع والفواتير المنشأة من المالية</p></div>}
-        <footer className={styles.footer}><span>{filtered.length} فاتورة معروضة · المبالغ بالريال السعودي</span>{hasMore && <button type="button" disabled={loading} onClick={() => void load(true)}>تحميل المزيد من السجل</button>}</footer>
-      </section>
-    </div>
+      <header className={styles.toolbar}>
+        <div>{creating && <h2>إنشاء فاتورة مبيعات</h2>}<p>{creating ? "فاتورة مالية تُحفظ ضمن سجل المبيعات نفسه" : "كل فواتير البيع من نقاط البيع والمالية في سجل واحد مع المحصّل والمتبقي لكل فاتورة"}</p></div>
+        <div className={styles.toolbarActions}>
+          {!creating && <button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} className={loading ? styles.spin : undefined} aria-hidden="true" />تحديث</button>}
+          {creating ? <button type="button" className={styles.ghost} onClick={() => setCreating(false)}><ArrowRight size={17} aria-hidden="true" />سجل الفواتير</button>
+            : canCreate && <button className={styles.primary} type="button" disabled={opening} aria-busy={opening} onPointerEnter={() => { void loadForm().catch(() => undefined); }} onFocus={() => { void loadForm().catch(() => undefined); }} onClick={() => void openForm()}><Plus size={18} aria-hidden="true" />{opening ? "جار التجهيز" : "إنشاء فاتورة مبيعات"}</button>}
+        </div>
+      </header>
+      {!snapshot && formError && <div className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" />{formError}</div>}
+      {formVisited && snapshot && <section hidden={!creating} className={styles.editor} aria-label="نموذج فاتورة مالية"><InvoiceForm key={formVersion} appearance="aldeem" stale={false} snapshot={snapshot} pending={savingCustomer} error={formError} onCancel={() => setCreating(false)} onCreateCustomer={createCustomer} onIssued={() => { formIssued.current = true; setReload(value => value + 1); }} /></section>}
+
+      <div hidden={creating} className={styles.body}>
+        <section className={styles.kpis} aria-label="ملخص الفواتير المطابقة" aria-busy={!summary}>
+          <article className={styles.kpi}><span><ReceiptText size={20} aria-hidden="true" /></span><div><small>عدد الفواتير</small><strong>{summary ? count(summary.count) : "—"}</strong>{summary && <em>{count(summary.pos)} من نقاط البيع</em>}</div></article>
+          <article className={styles.kpi} data-tone="plum"><span><Wallet size={20} aria-hidden="true" /></span><div><small>إجمالي المبيعات</small><strong>{summary ? amount(summary.total) : "—"}</strong><em>ريال شامل الضريبة</em></div></article>
+          <article className={styles.kpi} data-tone="green"><span><CheckCircle2 size={20} aria-hidden="true" /></span><div><small>المحصّل</small><strong>{summary ? amount(summary.paid) : "—"}</strong><em>ريال</em></div></article>
+          <article className={styles.kpi} data-tone="gold"><span><Hourglass size={20} aria-hidden="true" /></span><div><small>المتبقي على العملاء</small><strong>{summary ? amount(summary.outstanding) : "—"}</strong>{summary && <em>{count(summary.unpaid)} فاتورة آجلة أو جزئية</em>}</div></article>
+          {!!summary?.refunded && <article className={styles.kpi} data-tone="red"><span><Undo2 size={20} aria-hidden="true" /></span><div><small>المرتجع من هذه الفواتير</small><strong>{amount(summary.refunded)}</strong><em>ريال</em></div></article>}
+        </section>
+
+        <section className={styles.filters} aria-label="تصفية الفواتير">
+          <div className={styles.filterRow}>
+            <div className={styles.segment} role="group" aria-label="مصدر الفاتورة">{([["all", "كل الفواتير", ReceiptText], ["pos", "نقاط البيع", Monitor], ["finance", "المالية", Landmark]] as const).map(([value, label, Icon]) =>
+              <button type="button" key={value} aria-pressed={source === value} onClick={() => setSource(value)}><Icon size={16} aria-hidden="true" />{label}</button>)}</div>
+            <label className={styles.search}><Search size={17} aria-hidden="true" /><input type="search" aria-label="البحث برقم الفاتورة أو العميل أو الجوال" placeholder="رقم الفاتورة أو اسم العميل أو جواله" value={search} maxLength={120} onChange={event => setSearch(event.target.value)} />{search && <button type="button" className={styles.clearSearch} aria-label="مسح البحث" onClick={() => setSearch("")}><X size={15} aria-hidden="true" /></button>}</label>
+          </div>
+          <div className={styles.filterRow}>
+            <div className={styles.chips} role="group" aria-label="حالة الدفع">{statuses.map(([value, label]) => <button type="button" key={value} aria-pressed={status === value} data-status={value} onClick={() => setStatus(value)}>{label}</button>)}</div>
+            <label className={styles.period}><CalendarRange size={16} aria-hidden="true" /><span className={styles.srOnly}>الفترة</span><select value={period} onChange={event => setPeriod(event.target.value as Period)}>{periods.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+          </div>
+        </section>
+
+        {error && <div className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button></div>}
+
+        <section className={styles.register} aria-label="سجل فواتير المبيعات" aria-busy={loading}>
+          {!register && !error ? <div className={styles.skeletonTable} aria-hidden="true">{[0, 1, 2, 3, 4].map(index => <span key={index} />)}</div>
+            : rows.length > 0 && <div className={styles.tableScroll}><table>
+              <thead><tr><th>الفاتورة</th><th>العميل</th><th>المصدر</th><th className={styles.end}>الإجمالي</th><th className={styles.end}>المدفوع</th><th className={styles.end}>المتبقي</th><th>الحالة</th><th><span className={styles.srOnly}>إجراءات</span></th></tr></thead>
+              <tbody>{rows.map(row => <tr key={row.id} className={styles.invoiceRow} onClick={event => { if (!(event.target as Element).closest("button,a")) openInvoice(row, event.currentTarget.querySelector<HTMLButtonElement>("button")); }}>
+                <td><button type="button" className={styles.invoiceLink} aria-label={`عرض تفاصيل الفاتورة ${row.display_number || row.number}`} onClick={event => openInvoice(row, event.currentTarget)}><strong dir="ltr">#{row.display_number || row.number}</strong></button><small>{day(new Date(row.created_at))} · {time(new Date(row.created_at))}</small></td>
+                <td><span className={styles.customer}><i aria-hidden="true">{customer(row).slice(0, 1)}</i><span><strong>{customer(row)}</strong>{phone(row) && <small dir="ltr">{phone(row)}</small>}</span></span></td>
+                <td><span className={styles.source} data-source={row.shift_id ? "pos" : "finance"}>{row.shift_id ? <Monitor size={13} aria-hidden="true" /> : <Landmark size={13} aria-hidden="true" />}{row.shift_id ? "نقطة بيع" : "المالية"}</span></td>
+                <td className={`${styles.money} ${styles.end}`}><strong>{amount(row.total)}</strong></td>
+                <td className={`${styles.money} ${styles.end}`}>{amount(row.paid)}</td>
+                <td className={`${styles.money} ${styles.end}`} data-due={row.outstanding > 0}>{amount(row.outstanding)}</td>
+                <td><span className={styles.grade} data-grade={row.grade}>{gradeLabel[row.grade]}</span></td>
+                <td><div className={styles.rowActions}><button type="button" className={styles.rowButton} onClick={event => openInvoice(row, event.currentTarget)}><Eye size={15} aria-hidden="true" />عرض</button><TrailButton kind="finance_document" id={row.id} label="القيود" /></div></td>
+              </tr>)}</tbody>
+            </table></div>}
+          {register && !rows.length && <div className={styles.empty}>
+            <span className={styles.emptyIcon}><ReceiptText size={30} strokeWidth={1.5} aria-hidden="true" /></span>
+            <h3>{filtered ? "لا توجد فواتير مطابقة" : "لا توجد فواتير مبيعات بعد"}</h3>
+            <p>{filtered ? "جرّب تغيير المصدر أو الحالة أو الفترة أو كلمة البحث" : "تظهر هنا فواتير نقاط البيع والفواتير المنشأة من المالية فور إصدارها"}</p>
+            {filtered ? <button type="button" className={styles.ghost} onClick={clear}>مسح التصفية</button>
+              : canCreate && <button type="button" className={styles.primary} disabled={opening} onClick={() => void openForm()}><Plus size={17} aria-hidden="true" />إنشاء أول فاتورة</button>}
+          </div>}
+          {register && rows.length > 0 && <footer className={styles.footer}><span>{count(rows.length)} من {count(register.summary.count)} فاتورة · المبالغ بالريال السعودي</span>{register.more && <button type="button" className={styles.ghost} disabled={loading} onClick={() => void load(true)}>{loading ? "جار التحميل" : "تحميل المزيد"}</button>}</footer>}
+        </section>
+      </div>
     </div>
   </div>;
 }
