@@ -6,7 +6,8 @@ import { franchiseInput, type FranchiseRegister, type FranchiseOption, type Fran
 
 async function context() {
   const ctx = await getBrandFinanceContext('khayal-aldeem');
-  if (ctx.cafe.role !== 'owner' || ctx.cafe.slug !== 'khayal-aldeem') throw new Error('هذه المساحة متاحة لمالك حساب الديم');
+  // The owner or an employee with the franchise ticks: aldeem_franchise_private.authorize decides (migration 20261203230000)
+  if (ctx.cafe.slug !== 'khayal-aldeem') throw new Error('هذه المساحة متاحة لفريق حساب الديم');
   return ctx;
 }
 function fail(error: { message?: string; code?: string } | null) {

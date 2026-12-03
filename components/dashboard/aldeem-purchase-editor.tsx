@@ -3,7 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, Eye, FileText, Plus, Printer, Save, Search, Trash2 } from "lucide-react";
 import { actPurchases } from "@/app/actions/erp-purchases";
-import { getAldeemPurchaseDefaults, readAldeemPurchaseRecord, searchAldeemPurchaseItems, searchAldeemPurchaseSuppliers } from "@/app/actions/aldeem-purchases";
+import { getAldeemPurchaseDefaults, readAldeemPurchaseRecord, readAldeemPurchaseScope, searchAldeemPurchaseItems, searchAldeemPurchaseSuppliers, type AldeemPurchaseScope } from "@/app/actions/aldeem-purchases";
+import { executeInventory } from "@/app/actions/erp-inventory";
+import { cachedAldeem } from "@/lib/aldeem/client-cache";
+import { useAldeemAutoLoad } from "@/components/aldeem/use-auto-load";
+import { quotePurchaseDiscountsAction } from "@/app/actions/aldeem-suppliers";
 import { newAldeemPurchase, type AldeemPurchaseDetail, type AldeemPurchaseDefaults, type AldeemPurchaseItem, type AldeemPurchaseSupplier } from "@/lib/erp/aldeem-purchases";
 import { purchaseDocumentSchema, purchaseTotals, type PurchaseCommand, type PurchaseInput, type PurchaseLine } from "@/lib/erp/purchases";
 import { convertPurchaseUnitPrice } from "@/lib/erp/purchase-units";
@@ -11,7 +15,7 @@ import { erpFieldDefault } from "@/lib/erp/custom-fields";
 import type { TrackingRow } from "@/lib/erp/inventory-tracking";
 import type { AldeemPurchasePrintModel } from "@/lib/export/aldeem-purchase-pdf";
 import { ErpFieldValues } from "../erp/fields/field-values";
-import { Modal } from "./ui/modal";
+import { Modal } from "@/components/aldeem/aldeem-modal";
 import css from "./aldeem-sales-quotes.module.css";
 import style from "./aldeem-purchase-editor.module.css";
 
@@ -53,6 +57,14 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
   const record = detail?.record;
   const editable = record ? ["draft", "rejected"].includes(record.status) && !!detail?.canUpdate : defaults?.canCreate !== false;
   const priced = kind !== "request";
+  // The employee's purchase buttons on this page: prices, receiving warehouse and new items (the database guards the same)
+  const [scope, setScope] = useState<AldeemPurchaseScope | null>(null);
+  const [newItem, setNewItem] = useState<{ name: string; barcode: string; buyPrice: string } | null>(null), [newItemBusy, setNewItemBusy] = useState(false);
+  useAldeemAutoLoad(() => { const section = kind === "invoice" ? "purchase-invoices" : kind === "order" ? "purchase-orders" : "purchase-requests"; void cachedAldeem(`purchase-scope:${section}`, () => readAldeemPurchaseScope(section)).then(result => { if (!result.ok || !alive.current) return; setScope(result.data);
+    // One branch warehouse and no «تحديد المستودع»: the document receives there
+    if (!result.data.warehouse && result.data.warehouses.length === 1 && !valueRef.current.warehouseId && !initial) patch({ warehouseId: result.data.warehouses[0] }); }); });
+  const fixedPrice = !!scope && !scope.price;
+  const warehouseChoices = (rows: { id: string; active: boolean; name: string }[]) => scope && !scope.warehouse ? rows.filter(row => scope.warehouses.includes(row.id)) : rows;
   const totals = purchaseTotals(value);
   const canApprove = detail?.canApprove ?? defaults?.canApprove ?? false;
   const readonly = !editable || busy || !!recoveryId;
@@ -63,6 +75,27 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
 
   function patch(next: Partial<PurchaseInput>) { const updated = { ...valueRef.current, ...next }; if (autoPaid && kind === "invoice" && next.paid === undefined) updated.paid = purchaseTotals(updated).total; valueRef.current = updated; setValue(updated); setDirty(true); setNotice(""); }
   function patchLine(id: string, next: Partial<PurchaseLine>) { if (next.price !== undefined && next.unit === undefined) unitPriceOrigins.current.delete(id); patch({ lines: valueRef.current.lines.map(line => line.id === id ? { ...line, ...next } : line) }); }
+  // Supplier and branch-supplier discounts come from the server; the line keeps the discount and names it in its description
+  async function applySupplierDiscounts() {
+    if (!supplier) return;
+    const lines = valueRef.current.lines;
+    const ids = [...new Set(lines.map(line => line.itemId).filter(Boolean))];
+    if (!ids.length) return;
+    setError(""); setNotice("");
+    const result = await quotePurchaseDiscountsAction(supplier.id, (detail?.branchScope ?? defaultsRef.current?.branchScope)?.branchId ?? null, ids);
+    if (!result.ok) { setError(result.message); return; }
+    if (!result.data.length) { setNotice("لا توجد خصومات معتمدة لهذا المورد على أصناف المستند"); return; }
+    const byItem = new Map(result.data.map(row => [row.item, row]));
+    let applied = 0;
+    patch({ lines: lines.map(line => {
+      const found = byItem.get(line.itemId);
+      if (!found) return line;
+      applied++;
+      const label = ` · ${found.name}`;
+      return { ...line, discountType: found.mode === "percent" ? "percent" : "amount", discount: found.value, description: line.description.includes(label) ? line.description : (line.description + label).slice(0, 5000) };
+    }) });
+    setNotice(`تم تطبيق خصومات المورد على ${applied.toLocaleString("ar-SA")} بند`);
+  }
   function changeUnit(line: PurchaseLine, item: AldeemPurchaseItem | undefined, unit: string) {
     const origin = unitPriceOrigins.current.get(line.id) ?? { unit: line.unit, price: line.price };
     unitPriceOrigins.current.set(line.id, origin);
@@ -109,7 +142,23 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
     finally { if (alive.current && version === lookupVersion.current) setLookupBusy(false); }
   }
   function openLookup(mode: "item" | "supplier") { setLookup(mode); setQuery(""); setFoundItems([]); setFoundSuppliers([]); void search(mode, ""); }
-  function closeLookup() { lookupVersion.current++; setLookup(null); setLookupBusy(false); }
+  function closeLookup() { lookupVersion.current++; setLookup(null); setLookupBusy(false); setNewItem(null); }
+  // «إضافة صنف جديد»: the item is created in the inventory catalogue (inventory.create) and joins the document at once
+  async function createItem() {
+    if (!newItem || newItemBusy) return;
+    setNewItemBusy(true); setLookupError("");
+    try {
+      const buyPrice = Number(newItem.buyPrice) || 0;
+      const result = await executeInventory({ requestId: crypto.randomUUID(), action: "item", id: "", revision: 0, payload: { name: newItem.name.trim(), sku: "", barcode: newItem.barcode.trim(), unitId: "", payload: buyPrice > 0 ? { buyPrice } : {} } }, "khayal-aldeem");
+      if (!result.ok) throw new Error(result.message);
+      const found = await searchAldeemPurchaseItems(newItem.name.trim());
+      if (!found.ok) throw new Error(found.message);
+      const created = found.data.find(row => row.name === newItem.name.trim());
+      setNewItem(null);
+      if (created) addItem(created); else { setFoundItems(found.data); setQuery(newItem.name.trim()); }
+    } catch (cause) { setLookupError(cause instanceof Error ? cause.message : "تعذر إضافة الصنف"); }
+    finally { setNewItemBusy(false); }
+  }
   function addItem(item: AldeemPurchaseItem) {
     const settings = defaultsRef.current?.settings;
     if (!settings || valueRef.current.lines.length >= 100) return;
@@ -174,7 +223,7 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
   function showPreview() {
     const input = valueRef.current, amounts = purchaseTotals(input);
     setPreview({ brand: defaults?.brand ?? detail?.brand ?? "سلسلة خيال الديم للحلويات", title: labels[kind], number: input.number || "مسودة", date: input.date,
-      supplier: supplier?.name ?? "لم يحدد المورد", warehouse: defaults?.warehouses.find(row => row.id === input.warehouseId)?.name,
+      supplier: supplier?.name ?? "لم يحدد المورد", supplierTaxNumber: supplier?.taxNumber ?? null, warehouse: defaults?.warehouses.find(row => row.id === input.warehouseId)?.name,
       currency: input.currency, exchangeRate: input.exchangeRate, status: dirty ? "مسودة غير محفوظة" : statusLabels[record?.status ?? "draft"], note: input.note, terms: input.terms,
       lines: amounts.rows.map(line => ({ name: line.description || items.find(item => item.id === line.itemId)?.name || "صنف", unit: line.unit, quantity: line.quantity, price: line.price, discount: line.discountType === "percent" ? line.price * line.quantity * line.discount / 100 : line.discount, tax: line.tax, total: line.total })),
       total: amounts.total, tax: amounts.tax, paid: kind === "invoice" ? input.paid : undefined, paidLabel: record?.status === "posted" ? "المدفوع عند الإصدار" : "الدفعة المحددة", outstanding: kind === "invoice" && record?.status !== "posted" ? amounts.total - input.paid : undefined, showPrices: priced });
@@ -195,7 +244,7 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
     {error && <p className={css.error} role="alert" ref={errorRef} tabIndex={-1}>{error}</p>}
     {notice && <p className={css.notice} role="status">{notice}</p>}
     {recoveryId && <button type="button" disabled={busy} onClick={() => void recover()}>إعادة قراءة المستند</button>}
-    {record && !editable && !defaults && <button type="button" disabled={optionsBusy} onClick={() => void loadOptions()}>{optionsBusy ? "جار قراءة الخيارات" : "عرض بيانات المستودع والحقول الإضافية"}</button>}
+    {record && !editable && !defaults && <button type="button" disabled={optionsBusy} onClick={() => void loadOptions()}>{"عرض بيانات المستودع والحقول الإضافية"}</button>}
     <form className={css.editor} onSubmit={event => { event.preventDefault(); void execute(); }}>
       <fieldset className={css.formBody} disabled={readonly}>
         <div className={css.metadata}>
@@ -206,8 +255,8 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
             <label>{kind === "invoice" ? "تاريخ الاستحقاق" : "تاريخ التسليم المطلوب"}<input type="date" min={value.date} value={value.dueDate ?? ""} onChange={event => patch({ dueDate: event.target.value || null })} /></label>
           </div></section>
           <section className={css.card}><h3>المورد والمستودع</h3><label>المورد<button type="button" onClick={() => openLookup("supplier")}><Search size={16} />{supplier?.name || "اختر المورد"}</button></label>{supplier?.taxNumber && <p className={css.hint}>الرقم الضريبي {supplier.taxNumber}</p>}
-            <label>المستودع<select value={value.warehouseId ?? ""} onFocus={() => void loadOptions()} onChange={event => patch({ warehouseId: event.target.value || null })}><option value="">{optionsBusy ? "جار قراءة المستودعات" : "اختر المستودع"}</option>{value.warehouseId && !defaults?.warehouses.some(row => row.id === value.warehouseId) && <option value={value.warehouseId}>المستودع المحفوظ</option>}{defaults?.warehouses.filter(row => row.active || row.id === value.warehouseId).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-            {!defaults && <button type="button" disabled={optionsBusy} onClick={() => void loadOptions()}>{optionsBusy ? "جار قراءة الخيارات" : "خيارات الضريبة والدفع"}</button>}
+            <label>المستودع<select value={value.warehouseId ?? ""} onFocus={() => void loadOptions()} onChange={event => patch({ warehouseId: event.target.value || null })}><option value="">{"اختر المستودع"}</option>{value.warehouseId && !defaults?.warehouses.some(row => row.id === value.warehouseId) && <option value={value.warehouseId}>المستودع المحفوظ</option>}{defaults && warehouseChoices(defaults.warehouses).filter(row => row.active || row.id === value.warehouseId).map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+            {!defaults && <button type="button" disabled={optionsBusy} onClick={() => void loadOptions()}>{"خيارات الضريبة والدفع"}</button>}
           </section>
         </div>
         <section className={css.lines}><h3>أصناف {labels[kind]}</h3><div className={css.tableScroll}><table className={style.lineTable}><thead><tr><th>الصنف والوصف</th><th>الوحدة</th><th>الكمية</th>{priced && <><th>سعر الوحدة</th><th>الخصم</th><th>الضريبة %</th><th>الإجمالي</th></>}<th>الإجراء</th></tr></thead><tbody>
@@ -217,10 +266,10 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
               {!!defaults?.costCenters.length && <label>مركز التكلفة<select value={line.costCenterId ?? ""} onChange={event => patchLine(line.id, { costCenterId: event.target.value || null })}><option value="">بدون مركز تكلفة</option>{defaults.costCenters.map(center => <option key={center.id} value={center.id}>{center.name}</option>)}</select></label>}
               {kind === "invoice" && mode !== "quantity" && <details className={style.tracking}><summary>بيانات التتبع والاستلام</summary>{(line.tracking ?? []).map((row, n) => <div className={style.trackingRow} key={n}>{mode === "serial" && <label>الرقم المسلسل<input value={row.serial} maxLength={120} onChange={event => patchTracking(line, n, { serial: event.target.value })} /></label>}{["lot", "lot_expiry"].includes(mode) && <label>رقم الشحنة<input value={row.lot} maxLength={120} onChange={event => patchTracking(line, n, { lot: event.target.value })} /></label>}{["expiry", "lot_expiry"].includes(mode) && <label>تاريخ الانتهاء<input type="date" value={row.expiresOn} onChange={event => patchTracking(line, n, { expiresOn: event.target.value })} /></label>}<label>الكمية بالوحدة الأساسية<input type="number" min={.001} step={.001} disabled={mode === "serial"} value={row.quantity} onChange={event => patchTracking(line, n, { quantity: Number(event.target.value) })} /></label><button type="button" aria-label="حذف بيانات التتبع" onClick={() => patchLine(line.id, { tracking: line.tracking?.filter((_, i) => i !== n) })}><Trash2 size={16} /></button></div>)}<button type="button" onClick={() => patchLine(line.id, { tracking: [...(line.tracking ?? []), { serial: "", lot: "", expiresOn: "", quantity: 1 }] })}>إضافة بيانات تتبع</button></details>}
             </td>
-            <td><select aria-label={`وحدة البند ${index + 1}`} value={line.unit} onChange={event => changeUnit(line, item, event.target.value)}>{unitOptions.map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></td>
+            <td><select aria-label={`وحدة البند ${index + 1}`} disabled={fixedPrice && priced} value={line.unit} onChange={event => changeUnit(line, item, event.target.value)}>{unitOptions.map(unit => <option key={unit} value={unit}>{unit}</option>)}</select></td>
             <td><input aria-label={`كمية البند ${index + 1}`} type="number" required min={.001} max={1e6} step={.001} value={line.quantity} onChange={event => patchLine(line.id, { quantity: Number(event.target.value) })} /></td>
             {priced && <><td>
-              <input aria-label={`سعر البند ${index + 1}`} type="number" required min={0} max={1e9} step="any" disabled={!defaults || !defaults.settings.updateItemPrices && !!item?.buyPrice} value={line.price} onChange={event => patchLine(line.id, { price: Number(event.target.value) })} />
+              <input aria-label={`سعر البند ${index + 1}`} type="number" required min={0} max={1e9} step="any" disabled={!defaults || fixedPrice || !defaults.settings.updateItemPrices && !!item?.buyPrice} title={fixedPrice ? "سعر الصنف المحفوظ وتعديله يحتاج صلاحية «تعديل الأسعار»" : undefined} value={line.price} onChange={event => patchLine(line.id, { price: Number(event.target.value) })} />
               {defaults && !defaults.settings.updateItemPrices && item && item.buyPrice > 0 && line.price === 0 && <button type="button" onClick={() => patchLine(line.id, { price: convertPurchaseUnitPrice(item.buyPrice, item.id, item.buyUnitName || item.unit, line.unit, item.units.map(unit => ({ ...unit, itemId: item.id }))) })}>تطبيق سعر الصنف</button>}
             </td><td><input aria-label={`خصم البند ${index + 1}`} type="number" min={0} step="any" disabled={!defaults || defaults.settings.discountMode === "invoice"} value={line.discount} onChange={event => patchLine(line.id, { discount: Number(event.target.value) })} /><select aria-label={`نوع خصم البند ${index + 1}`} value={line.discountType} disabled={!defaults || defaults.settings.discountMode === "invoice"} onChange={event => patchLine(line.id, { discountType: event.target.value as "amount" | "percent" })}><option value="amount">مبلغ</option><option value="percent">نسبة %</option></select></td><td><input aria-label={`ضريبة البند ${index + 1}`} type="number" min={0} max={100} step="any" disabled={defaults?.settings.taxMode !== "item"} value={line.taxRate} onChange={event => patchLine(line.id, { taxRate: Number(event.target.value) })} /></td><td className={style.money}>{money(totals.rows[index].total)}</td></>}
             <td><button type="button" className={style.remove} aria-label={`حذف البند ${index + 1}`} onClick={() => patch({ lines: value.lines.filter(row => row.id !== line.id) })}><Trash2 size={20} /></button></td>
@@ -242,6 +291,7 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
         </section>
       </fieldset>
       <div className={css.actions}>{editable && <button className={css.primary} disabled={busy || !!recoveryId} type="submit"><Save size={16} />{busy ? "جار الحفظ" : "حفظ المسودة"}</button>}
+        {editable && priced && supplier && value.lines.length > 0 && <button type="button" disabled={busy || !!recoveryId} onClick={() => void applySupplierDiscounts()}>تطبيق خصومات المورد</button>}
         {record && !dirty && !recoveryId && <>
           {canApprove && kind !== "invoice" && record.status === "approved" && onOpenRecord && <button type="button" disabled={busy} onClick={() => openLookup("supplier")}>{(conversionSupplier ?? supplier) ? `مورد التحويل ${(conversionSupplier ?? supplier)?.name}` : "اختيار مورد التحويل"}</button>}
           {["draft", "rejected"].includes(record.status) && <button type="button" disabled={busy} onClick={() => setConfirm({ action: "submit", payload: { id: record.id, revision: record.revision } })}>إرسال للاعتماد</button>}
@@ -252,10 +302,18 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
       </div>
     </form>
     {detail && <AldeemPurchaseReceipt detail={detail} onSaved={applyDetail} />}
-    <Modal open={!!lookup} title={lookup === "supplier" ? "اختيار المورد" : "اختيار الصنف"} onClose={closeLookup} panelClassName={css.dialog}><div className={css.page}><form className={style.searchRow} onSubmit={event => { event.preventDefault(); if (lookup) void search(lookup, query); }}><input aria-label="عبارة البحث" type="search" maxLength={100} placeholder={lookup === "supplier" ? "اسم المورد أو رقم الهاتف" : "اسم الصنف أو رمزه"} value={query} onChange={event => setQuery(event.target.value)} /><button disabled={lookupBusy} type="submit"><Search size={16} />بحث</button></form>{lookupError && <p role="alert" className={css.error}>{lookupError}</p>}{lookupBusy ? <p role="status" className={css.hint}>جار البحث</p> : <div className={style.searchResults}>{lookup === "supplier" ? foundSuppliers.map(row => <button type="button" key={row.id} onClick={() => { if (editable) { setSupplier(row); patch({ supplierId: row.id }); } else setConversionSupplier(row); closeLookup(); }}><span>{row.name}</span><small>{row.phone}</small></button>) : foundItems.map(row => <button type="button" key={row.id} onClick={() => addItem(row)}><span>{row.name}</span><small>{row.sku} {priced && money(row.buyPrice)}</small></button>)}{!lookupError && (lookup === "supplier" ? !foundSuppliers.length : !foundItems.length) && <p className={css.hint}>لا توجد نتائج مطابقة</p>}</div>}</div></Modal>
+    <Modal open={!!lookup} title={lookup === "supplier" ? "اختيار المورد" : "اختيار الصنف"} onClose={closeLookup} panelClassName={css.dialog}><div className={css.page}><form className={style.searchRow} onSubmit={event => { event.preventDefault(); if (lookup) void search(lookup, query); }}><input aria-label="عبارة البحث" type="search" maxLength={100} placeholder={lookup === "supplier" ? "اسم المورد أو رقم الهاتف" : "اسم الصنف أو رمزه"} value={query} onChange={event => setQuery(event.target.value)} /><button disabled={lookupBusy} type="submit"><Search size={16} />بحث</button></form>{lookupError && <p role="alert" className={css.error}>{lookupError}</p>}{lookupBusy ? null : <div className={style.searchResults}>{lookup === "supplier" ? foundSuppliers.map(row => <button type="button" key={row.id} onClick={() => { if (editable) { setSupplier(row); patch({ supplierId: row.id }); } else setConversionSupplier(row); closeLookup(); }}><span>{row.name}</span><small>{row.phone}</small></button>) : foundItems.map(row => <button type="button" key={row.id} disabled={fixedPrice && priced && !(row.buyPrice > 0)} title={fixedPrice && priced && !(row.buyPrice > 0) ? "الصنف بلا سعر شراء محفوظ" : undefined} onClick={() => addItem(row)}><span>{row.name}</span><small>{row.sku} {priced && money(row.buyPrice)}</small></button>)}{!lookupError && (lookup === "supplier" ? !foundSuppliers.length : !foundItems.length) && <p className={css.hint}>لا توجد نتائج مطابقة</p>}</div>}
+      {lookup === "item" && scope?.item && (newItem ? <form className={style.newItem} onSubmit={event => { event.preventDefault(); void createItem(); }}>
+        <h4>صنف جديد في المخزون</h4>
+        <label>اسم الصنف<input required minLength={2} maxLength={150} value={newItem.name} onChange={event => setNewItem({ ...newItem, name: event.target.value })} /></label>
+        <label>الباركود<input maxLength={64} value={newItem.barcode} onChange={event => setNewItem({ ...newItem, barcode: event.target.value })} /></label>
+        {priced && <label>سعر الشراء<input type="number" min={0} max={1e9} step="0.01" value={newItem.buyPrice} onChange={event => setNewItem({ ...newItem, buyPrice: event.target.value })} /></label>}
+        <div className={css.actions}><button type="submit" className={css.primary} disabled={newItemBusy}>{newItemBusy ? "جار الإضافة" : "إضافة الصنف واختياره"}</button><button type="button" disabled={newItemBusy} onClick={() => setNewItem(null)}>إلغاء</button></div>
+      </form> : <button type="button" className={style.newItemToggle} onClick={() => setNewItem({ name: query.trim(), barcode: "", buyPrice: "" })}><Plus size={16} />صنف جديد غير موجود في المخزون</button>)}
+    </div></Modal>
     <Modal open={!!confirm} title="تأكيد العملية" onClose={() => { if (!busy) setConfirm(null); }} panelClassName={css.dialog}><div className={css.page}><p>{confirm?.action === "post" ? "سيصدر المستند قيدًا ماليًا ويطبق الدفع والاستلام المحددين في الفاتورة" : confirm?.action === "convert" ? "سيتم إنشاء مستند مرتبط مع الاحتفاظ بالمستند الأصلي" : "تأكيد تغيير حالة المستند"}</p><div className={css.actions}><button className={css.primary} disabled={busy} onClick={() => confirm && void execute(confirm)}>{busy ? "جار التنفيذ" : "تأكيد"}</button><button disabled={busy} onClick={() => setConfirm(null)}>رجوع</button></div></div></Modal>
     <Modal open={leaveOpen} title="تغييرات غير محفوظة" onClose={() => setLeaveOpen(false)} panelClassName={css.dialog}><div className={css.page}><p>توجد تغييرات لم تحفظ بعد</p><div className={css.actions}><button onClick={() => setLeaveOpen(false)}>متابعة التحرير</button><button onClick={onBack}>الرجوع دون حفظ</button></div></div></Modal>
-    <Modal open={!!preview} title={`استعراض ${labels[kind]}`} onClose={closePreview} panelClassName={css.previewDialog}>{preview && <div className={css.page}><div className={css.actions}><button className={css.primary} disabled={pdfBusy} onClick={() => void preparePdf()}><Printer size={16} />{pdfBusy ? "جار تجهيز الملف" : "تجهيز ملف الطباعة"}</button>{pdf && <><button type="button" disabled={!pdfReady} onClick={() => { try { pdfFrame.current?.contentWindow?.focus(); pdfFrame.current?.contentWindow?.print(); } catch { setPdfError("استخدم زر الطباعة في عارض المستند أو نزل الملف للطباعة"); } }}><Printer size={16} />طباعة المستند</button><a href={pdf} target="_blank" rel="noopener noreferrer">فتح للطباعة</a><a href={pdf} download={`${labels[kind]}-${preview.number}.pdf`}>تنزيل المستند</a></>}</div>{pdfError && <p role="alert" className={css.error}>{pdfError}</p>}{pdf ? <iframe ref={pdfFrame} onLoad={() => setPdfReady(true)} title={`ملف ${labels[kind]} للطباعة`} src={pdf} className={css.pdf} /> : <article className={style.document}><header className={css.previewHeader}><div><h3>{preview.brand}</h3><p>المورد {preview.supplier}</p></div><div><h3>{preview.title} {preview.number}</h3><p>التاريخ <bdi>{preview.date}</bdi></p><p>{preview.status}</p></div></header><div className={css.tableScroll}><table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th>{priced && <><th>السعر</th><th>الضريبة</th><th>الإجمالي</th></>}</tr></thead><tbody>{preview.lines.map((line, index) => <tr key={index}><td>{line.name}</td><td>{line.unit}</td><td>{line.quantity}</td>{priced && <><td>{money(line.price)}</td><td>{money(line.tax)}</td><td>{money(line.total)}</td></>}</tr>)}</tbody></table></div>{priced && <div className={css.totals}><div><span>الضريبة</span><strong>{money(preview.tax)}</strong></div><div><span>الإجمالي</span><strong>{money(preview.total)} {preview.currency}</strong></div></div>}<p className={css.note}>{preview.note}</p><p className={css.note}>{preview.terms}</p></article>}</div>}</Modal>
+    <Modal open={!!preview} title={`استعراض ${labels[kind]}`} onClose={closePreview} panelClassName={css.previewDialog}>{preview && <div className={css.page}><div className={css.actions}><button className={css.primary} disabled={pdfBusy} onClick={() => void preparePdf()}><Printer size={16} />{"تجهيز ملف الطباعة"}</button>{pdf && <><button type="button" disabled={!pdfReady} onClick={() => { try { pdfFrame.current?.contentWindow?.focus(); pdfFrame.current?.contentWindow?.print(); } catch { setPdfError("استخدم زر الطباعة في عارض المستند أو نزل الملف للطباعة"); } }}><Printer size={16} />طباعة المستند</button><a href={pdf} target="_blank" rel="noopener noreferrer">فتح للطباعة</a><a href={pdf} download={`${labels[kind]}-${preview.number}.pdf`}>تنزيل المستند</a></>}</div>{pdfError && <p role="alert" className={css.error}>{pdfError}</p>}{pdf ? <iframe ref={pdfFrame} onLoad={() => setPdfReady(true)} title={`ملف ${labels[kind]} للطباعة`} src={pdf} className={css.pdf} /> : <article className={style.document}><header className={css.previewHeader}><div><h3>{preview.brand}</h3><p>المورد {preview.supplier}</p></div><div><h3>{preview.title} {preview.number}</h3><p>التاريخ <bdi>{preview.date}</bdi></p><p>{preview.status}</p></div></header><div className={css.tableScroll}><table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th>{priced && <><th>السعر</th><th>الضريبة</th><th>الإجمالي</th></>}</tr></thead><tbody>{preview.lines.map((line, index) => <tr key={index}><td>{line.name}</td><td>{line.unit}</td><td>{line.quantity}</td>{priced && <><td>{money(line.price)}</td><td>{money(line.tax)}</td><td>{money(line.total)}</td></>}</tr>)}</tbody></table></div>{priced && <div className={css.totals}><div><span>الضريبة</span><strong>{money(preview.tax)}</strong></div><div><span>الإجمالي</span><strong>{money(preview.total)} {preview.currency}</strong></div></div>}<p className={css.note}>{preview.note}</p><p className={css.note}>{preview.terms}</p></article>}</div>}</Modal>
   </section>;
 
   function patchTracking(line: PurchaseLine, index: number, values: Partial<TrackingRow>) { patchLine(line.id, { tracking: line.tracking?.map((row, n) => n === index ? { ...row, ...values } : row) }); }

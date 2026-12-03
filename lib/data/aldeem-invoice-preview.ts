@@ -27,9 +27,12 @@ export async function readAldeemSalesInvoicePreview(id: string, slug: string) {
 let fonts: Promise<{ regular: string; bold: string }> | undefined;
 export async function createAldeemSalesInvoicePreviewPdf(preview: Awaited<ReturnType<typeof readAldeemSalesInvoicePreview>>) {
   if (preview.invoice) return issuedCompanyInvoicePdf(preview.invoice);
+  return renderAldeemReceiptPdf(preview.receipt!);
+}
+export async function renderAldeemReceiptPdf(receipt: import("@/lib/finance/customer-receipt").FinanceCustomerReceipt) {
   fonts ??= Promise.all([
     readFile(path.join(process.cwd(), "public/fonts/tajawal-regular.ttf"), "base64"),
     readFile(path.join(process.cwd(), "public/fonts/tajawal-bold.ttf"), "base64"),
   ]).then(([regular, bold]) => ({ regular, bold })).catch(error => { fonts = undefined; throw error; });
-  return buildFinanceCustomerReceiptPdf(preview.receipt!, await fonts, { includeIdentity: true });
+  return buildFinanceCustomerReceiptPdf(receipt, await fonts, { includeIdentity: true });
 }

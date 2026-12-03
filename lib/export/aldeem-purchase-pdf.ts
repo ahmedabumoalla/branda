@@ -2,7 +2,7 @@ import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 
 export type AldeemPurchasePrintModel = {
-  brand: string; title: string; number: string; date: string; supplier: string;
+  brand: string; title: string; number: string; date: string; supplier: string; supplierTaxNumber?: string | null;
   warehouse?: string; currency: string; exchangeRate?: number; status?: string; sourceNumber?: string;
   note: string; terms?: string; showPrices?: boolean;
   lines: { name: string; unit?: string; quantity: number; price: number; discount: number; tax: number; total: number }[];
@@ -53,6 +53,7 @@ export async function createAldeemPurchasePdf(model: AldeemPurchasePrintModel): 
   });
   table([[model.brand], [`${model.title}${model.number ? ` #${model.number}` : ""}`]], [[model.status ?? model.title]]);
   table([[model.date, "تاريخ المستند"], [model.supplier || "غير محدد", "المورد"],
+    ...(model.supplierTaxNumber ? [[model.supplierTaxNumber, "الرقم الضريبي للمورد"]] : []),
     ...(model.warehouse ? [[model.warehouse, "المستودع"]] : []),
     ...(model.sourceNumber ? [[model.sourceNumber, "المستند الأصلي"]] : []),
     ...(model.showPrices === false ? [] : [[model.currency, "العملة"], ...(model.currency !== "SAR" && model.exchangeRate ? [[String(model.exchangeRate), "ريال لكل وحدة عملة"]] : [])]),

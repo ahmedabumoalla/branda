@@ -1,32 +1,85 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { memo, useEffect, useMemo, useState, useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useFormStatus } from "react-dom";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ArrowDownToLine, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, ClipboardList, Factory, FileText, Info, Landmark, LayoutDashboard, LayoutGrid, LogOut, Monitor, Network, Package, ReceiptText, RotateCcw, Settings, ShoppingBag, Star, Store, Target, Trash2, Truck, UserRoundCog, UsersRound, Wallet, Warehouse } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, ClipboardList, Factory, FileText, Info, Landmark, LayoutDashboard, LayoutGrid, LogOut, Monitor, Network, Package, ReceiptText, RotateCcw, Settings, ShoppingBag, Star, Store, Target, Trash2, Truck, UserRoundCog, UsersRound, Wallet, Warehouse, Percent, PackagePlus } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import { exitMaintenanceModeAction } from "@/app/actions/maintenance";
 import styles from "./aldeem-clean-dashboard.module.css";
-import { AldeemSalesSettings } from "./aldeem-sales-settings";
-import { AldeemSalesInvoices } from "./aldeem-sales-invoices";
-import { AldeemSalesQuotes } from "./aldeem-sales-quotes";
-import { AldeemSalesReturns } from "./aldeem-sales-returns";
-import { AldeemPurchases } from "./aldeem-purchases";
-import { AldeemPurchaseReturns } from "./aldeem-purchase-returns";
-import { AldeemPosManagement } from "./aldeem-pos-management";
-import { AldeemCustomers } from "./aldeem-customers";
-import { AldeemOperationalWorkspace, ALDEEM_OPERATIONAL_SECTIONS } from "@/components/aldeem/operational-workspace";
+import { integratedSystemGroupsForBrand, isIntegratedLoyaltyRoute, systemItemHref } from "./integrated-system-navigation";
+import { isAldeemPeopleSection } from "@/lib/aldeem/people-sections";
+import { EmployeePreviewBanner, EmployeePreviewBlocked, useEmployeePreview } from "@/components/aldeem/people/employee-preview";
+import { AldeemCapabilityProvider } from "@/components/aldeem/people/page-capability";
+import { normalizeActions, type PageActions } from "@/lib/aldeem/page-permissions";
+import { AldeemEmployeeHome, AldeemEmployeePendingPage } from "@/components/aldeem/people/employee-home";
+import { ALDEEM_OWNER_ONLY_SECTIONS, ALDEEM_STAFF_READY_SECTIONS } from "@/lib/aldeem/sidebar-catalog";
+import type { AldeemEmployeeSelf } from "@/lib/aldeem/people";
+import type { FamilySection } from "@/components/aldeem/families/families-workspace";
+import { hrName } from "@/lib/erp/hr";
+import { logoutFinanceAction } from "@/app/actions/finance-access";
+import { linkedPosPage } from "@/lib/aldeem/pos-setting-pages";
+import counterStyles from "@/components/aldeem/counter-definitions.module.css";
+import { createDirectoryReader, PackagingWorkspace, type DirectoryResponse } from "@/components/aldeem/packaging-workspace";
+import { isPackSection } from "@/lib/aldeem/packaging";
+import { ALDEEM_OPERATIONAL_SECTIONS } from "@/lib/aldeem/operational-sections";
 import { AldeemRealOverview } from "@/components/aldeem/real-overview";
-import { AldeemOperationalPresentation } from "@/components/aldeem/operational-presentation";
-import { AldeemFamilies } from "@/components/aldeem/families";
-import { AldeemManufacturing } from "@/components/aldeem/aldeem-manufacturing";
-import { AldeemWorkshop } from "@/components/aldeem/workshop";
-import { AldeemFranchiseWorkspace } from "@/components/aldeem/franchise-workspace";
-import { AldeemCustomerPoints } from "@/components/aldeem/customer-points";
 import { useAldeemLocation } from "@/components/aldeem/use-location";
-import { AldeemDemo, DemoSwitch, useAldeemDemo } from "@/components/aldeem/demo";
+
+// Each section's code downloads only when that section is first opened, so the dashboard itself opens fast
+const AldeemSalesSettings = dynamic(() => import("./aldeem-sales-settings").then(module => module.AldeemSalesSettings));
+const SellerDefinitions = dynamic(() => import("@/components/aldeem/seller-definitions"));
+const CounterDefinitions = dynamic(() => import("@/components/aldeem/counter-definitions"));
+const AccountPosDirectorySettings = dynamic(() => import("@/components/aldeem/pos-directory-settings").then(module => module.AccountPosDirectorySettings));
+const TaxApprovalQueue = dynamic(() => import("@/components/aldeem/tax-counter-workspace").then(module => module.TaxApprovalQueue));
+const AccountPosOperations = dynamic(() => import("@/components/aldeem/pos-account-settings").then(module => module.AccountPosOperations));
+const AldeemPeopleSection = dynamic(() => import("@/components/aldeem/people/people-section").then(module => module.AldeemPeopleSection));
+const AldeemTransfersWorkspace = dynamic(() => import("@/components/aldeem/transfers/transfers-workspace").then(module => module.AldeemTransfersWorkspace));
+const AldeemFranchisePointsTrail = dynamic(() => import("@/components/aldeem/franchise-points-trail").then(module => module.AldeemFranchisePointsTrail));
+const AccountPromotionSettings = dynamic(() => import("@/components/aldeem/account-promotion-settings").then(module => module.AccountPromotionSettings));
+const AldeemMessageSettings = dynamic(() => import("@/components/aldeem/aldeem-message-settings").then(module => module.AldeemMessageSettings));
+const AldeemOperationalWorkspace = dynamic(() => import("@/components/aldeem/operational-workspace").then(module => module.AldeemOperationalWorkspace));
+const AldeemOperationalPresentation = dynamic(() => import("@/components/aldeem/operational-presentation").then(module => module.AldeemOperationalPresentation));
+const AldeemSuppliersWorkspace = dynamic(() => import("@/components/aldeem/suppliers/suppliers-workspace").then(module => module.AldeemSuppliersWorkspace));
+const AldeemDiscountsWorkspace = dynamic(() => import("@/components/aldeem/discounts/discounts-workspace").then(module => module.AldeemDiscountsWorkspace));
+const AldeemFamilyReceiving = dynamic(() => import("@/components/aldeem/families/family-receiving").then(module => module.AldeemFamilyReceiving));
+const AldeemFamiliesWorkspace = dynamic(() => import("@/components/aldeem/families/families-workspace").then(module => module.AldeemFamiliesWorkspace));
+const approvalTitle = "اعتماد طلب موظف بإضافة رقم ضريبي لفاتورة";
+const AldeemSalesInvoices = memo(dynamic(() => import("./aldeem-sales-invoices").then(module => module.AldeemSalesInvoices)));
+const AldeemSalesQuotes = memo(dynamic(() => import("./aldeem-sales-quotes").then(module => module.AldeemSalesQuotes)));
+const AldeemSalesReturns = memo(dynamic(() => import("./aldeem-sales-returns").then(module => module.AldeemSalesReturns)));
+const AldeemPurchases = memo(dynamic(() => import("./aldeem-purchases").then(module => module.AldeemPurchases)));
+const AldeemPurchaseReturns = memo(dynamic(() => import("./aldeem-purchase-returns").then(module => module.AldeemPurchaseReturns)));
+const AldeemPosManagement = memo(dynamic(() => import("./aldeem-pos-management").then(module => module.AldeemPosManagement)));
+const AldeemCustomers = memo(dynamic(() => import("./aldeem-customers").then(module => module.AldeemCustomers)));
+const AldeemManufacturing = dynamic(() => import("@/components/aldeem/aldeem-manufacturing").then(module => module.AldeemManufacturing));
+const AldeemWorkshop = dynamic(() => import("@/components/aldeem/workshop").then(module => module.AldeemWorkshop));
+const AldeemFranchiseWorkspace = dynamic(() => import("@/components/aldeem/franchise-workspace").then(module => module.AldeemFranchiseWorkspace));
+const AldeemCustomerPoints = dynamic(() => import("@/components/aldeem/customer-points").then(module => module.AldeemCustomerPoints));
+
+
+// Warm only the code for the sidebar item the user is approaching.
+function warmPanel(section: string) {
+  let panel: Promise<unknown> | undefined;
+  if (section === "sales-invoices") panel = import("./aldeem-sales-invoices");
+  else if (section === "sales-quotes") panel = import("./aldeem-sales-quotes");
+  else if (section === "sales-returns") panel = import("./aldeem-sales-returns");
+  else if (section === "purchase-returns") panel = import("./aldeem-purchase-returns");
+  else if (section.startsWith("purchase-")) panel = import("./aldeem-purchases");
+  else if (section === "branch-pos-management" || section === "pos-active-shifts" || section === "pos-price-management") panel = import("./aldeem-pos-management");
+  else if (section === "customer-management" || section === "customer-balances") panel = import("./aldeem-customers");
+  else if (section === "customer-points") panel = import("@/components/aldeem/customer-points");
+  else if (section === "producer-receiving") panel = import("@/components/aldeem/families/family-receiving");
+  else if (section.startsWith("producer-")) panel = import("@/components/aldeem/families/families-workspace");
+  else if (section.startsWith("manufacturing-")) panel = import("@/components/aldeem/aldeem-manufacturing");
+  else if (section.startsWith("franchise-")) panel = import("@/components/aldeem/franchise-workspace");
+  else if (section.startsWith("workshop-")) panel = import("@/components/aldeem/workshop");
+  // Opening the screen can retry a transient chunk download failure.
+  void panel?.catch(() => {});
+}
 
 const settingsSections = [
   { id: "account-settings", title: "إعدادات الحساب", icon: UserRoundCog },
@@ -39,29 +92,28 @@ const salesSections = [
   { id: "sales-returns", title: "مرتجعات الفواتير", icon: RotateCcw },
 ] as const;
 const purchaseSections = [
+  { id: "suppliers-directory", title: "الموردون وحساباتهم", icon: Truck },
   { id: "purchase-invoices", title: "فواتير المشتريات", icon: ReceiptText },
   { id: "purchase-returns", title: "مرتجعات المشتريات", icon: RotateCcw },
   { id: "purchase-requests", title: "طلبات الشراء", icon: ClipboardList },
   { id: "purchase-orders", title: "أوامر الشراء", icon: FileText },
 ] as const;
 const posSettingPages = [
+  {id:"pos-setting-tax-approvals", title:approvalTitle},
   { id: "pos-setting-counters", title: "تعريف الكاونترات" },
   { id: "pos-setting-sellers", title: "تعريف البائعين" },
   { id: "pos-setting-counter-sellers", title: "ربط الكاونترات بالبائعين" },
-  { id: "pos-setting-networks", title: "تعريف الشبكات" },
+  { id: "pos-setting-networks", title: "تعريف الشبكات البنكية" },
   { id: "pos-setting-customers", title: "عملاء نقاط البيع" },
-  { id: "pos-setting-sms", title: "إرسال رسائل SMS" },
-  { id: "pos-setting-halls-tables", title: "تعريف الصالات والطاولات" },
-  { id: "pos-setting-counter-currencies", title: "تعريف عملات الكاونتر" },
+  { id: "pos-setting-sms", title: "رسائل SMS وواتساب" },
   { id: "pos-setting-transactions", title: "معاملات نقاط البيع" },
-  { id: "pos-setting-welcome-message", title: "الرسالة الترحيبية" },
   { id: "pos-setting-vouchers", title: "القسائم الشرائية" },
   { id: "pos-setting-delivery-companies", title: "تعريف شركات التوصيل" },
   { id: "pos-setting-bonus", title: "تعريف البونص" },
   { id: "pos-setting-counter-activity", title: "حركة الكاونتر" },
   { id: "pos-setting-discount-offers", title: "عروض الخصم" },
   { id: "pos-setting-bonus-groups", title: "مجموعات البونص" },
-  { id: "pos-setting-general-bonus", title: "البونص العام" },
+  { id: "pos-setting-general-bonus", title: "البونص العام للفرع" },
   { id: "pos-setting-promotions", title: "العروض الترويجية" },
   { id: "pos-setting-customer-group", title: "مجموعة عملاء نقاط البيع" },
   { id: "pos-setting-tax-customers", title: "عملاء ضريبيون نقاط البيع" },
@@ -70,14 +122,17 @@ const posSections = [
   { id: "pos-main-settings", title: "إعدادات نقاط البيع الرئيسية", icon: Settings },
   { id: "branch-pos-management", title: "إدارة نقاط بيع الفروع", icon: Store },
   { id: "pos-active-shifts", title: "الورديات النشطة", icon: ClipboardList },
+  { id: "discounts-management", title: "الخصومات", icon: Percent },
   { id: "pos-price-management", title: "إدارة الأسعار لكل نقطة", icon: Settings },
 ] as const;
 const inventorySections = [
   { id: "inventory-products", title: "المنتجات", icon: Package },
   { id: "inventory-warehouses", title: "المستودعات", icon: Warehouse },
+  { id: "inventory-transfers", title: "التحويلات والتوريد", icon: Truck },
   { id: "inventory-disposal-orders", title: "أوامر الإتلاف", icon: Trash2 },
 ] as const;
 const producerSections = [
+  { id: "producer-receiving", title: "استلام منتجات الأسر", icon: PackagePlus },
   { id: "producer-sales", title: "مبيعات", icon: ReceiptText },
   { id: "producer-returns", title: "مرتجعات", icon: RotateCcw },
   { id: "producer-settlements", title: "تسوية مستحقات", icon: Wallet },
@@ -99,12 +154,6 @@ const customerSections = [
   { id: "customer-balances", title: "أرصدة العملاء", icon: Wallet },
   { id: "customer-points", title: "نقاط العملاء", icon: Star },
 ] as const;
-// Presentation mode only: the stamp card and the points programme open as two separate pages.
-const loyaltyDemoSections = [
-  { id: "loyalty-card", title: "بطاقة الولاء والأختام", icon: Star },
-  { id: "loyalty-points", title: "النقاط وقواعد احتسابها", icon: Target },
-  { id: "loyalty-branches", title: "فروع الولاء", icon: Store },
-] as const;
 const manufacturingSections = [
   { id: "manufacturing-monitor", title: "مراقبة الإنتاج", icon: Monitor },
   { id: "manufacturing-operations", title: "عمليات التصنيع", icon: Factory },
@@ -113,6 +162,7 @@ const manufacturingSections = [
   { id: "manufacturing-batches", title: "تتبع الباتشات", icon: Package },
 ] as const;
 const financeSections = [
+  { id: "finance-warehouse-report", title: "تقرير مخزون المستودعات", icon: Warehouse },
   { id: "finance-treasuries", title: "الخزائن والحسابات البنكية", icon: Landmark },
   { id: "finance-journal", title: "قيود اليومية", icon: ClipboardList },
   { id: "finance-reports", title: "التقارير", icon: ChartNoAxesCombined },
@@ -122,13 +172,20 @@ const financeSections = [
   { id: "finance-cost-centers", title: "مراكز التكلفة", icon: Target },
 ] as const;
 const employeeSections = [
+  { id: "employee-warehouse-access", title: "صلاحيات المستودعات", icon: UserRoundCog },
   { id: "employee-management", title: "إدارة الموظفين", icon: UsersRound },
+  { id: "employee-departments", title: "الأقسام الوظيفية", icon: Network },
+  { id: "employee-designations", title: "التسلسل الوظيفي", icon: ClipboardList },
+  { id: "employee-types", title: "أنواع الوظائف", icon: FileText },
   { id: "employee-roles", title: "الأدوار الوظيفية", icon: UserRoundCog },
   { id: "employee-schedules", title: "مواعيد العمل", icon: ClipboardList },
   { id: "employee-payroll", title: "مسيرات الرواتب", icon: Wallet },
   { id: "employee-organization", title: "الهيكل التنظيمي", icon: Network },
 ] as const;
-type Section = "overview" | typeof posSettingPages[number]["id"] | typeof settingsSections[number]["id"] | typeof salesSections[number]["id"] | typeof purchaseSections[number]["id"] | typeof posSections[number]["id"] | typeof inventorySections[number]["id"] | typeof producerSections[number]["id"] | typeof franchiseSections[number]["id"] | typeof workshopSections[number]["id"] | typeof customerSections[number]["id"] | typeof loyaltyDemoSections[number]["id"] | typeof manufacturingSections[number]["id"] | typeof financeSections[number]["id"] | typeof employeeSections[number]["id"];
+const branchSections = [
+  { id: "branch-management", title: "إدارة الفروع", icon: Store },
+] as const;
+type Section = "overview" | typeof posSettingPages[number]["id"] | typeof settingsSections[number]["id"] | typeof salesSections[number]["id"] | typeof purchaseSections[number]["id"] | typeof posSections[number]["id"] | typeof inventorySections[number]["id"] | typeof producerSections[number]["id"] | typeof franchiseSections[number]["id"] | typeof workshopSections[number]["id"] | typeof customerSections[number]["id"] | typeof manufacturingSections[number]["id"] | typeof financeSections[number]["id"] | typeof employeeSections[number]["id"] | typeof branchSections[number]["id"];
 
 const systemGroups = [
   { id: "overview", title: "نظرة عامة", icon: LayoutDashboard, children: [] },
@@ -143,12 +200,17 @@ const systemGroups = [
   { id: "manufacturing", title: "المصنع", icon: Factory, children: manufacturingSections },
   { id: "finance", title: "المالية", icon: Wallet, children: financeSections },
   { id: "employees", title: "الموظفين", icon: UsersRound, children: employeeSections },
+  { id: "branches", title: "الفروع", icon: Store, children: branchSections },
   { id: "settings", title: "الإعدادات", icon: Settings, children: settingsSections },
 ];
 
+const settingsDirectoryIds = systemGroups.flatMap(group => [group.id, ...group.children.map(child => child.id)]);
+
 function SystemSectionSettings() {
-  const [selected, setSelected] = useState("overview");
+  const [selected, setSelected] = useAldeemLocation("settingsSection", "overview", settingsDirectoryIds);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const [salesSettingsVisited, setSalesSettingsVisited] = useState(false);
+  useEffect(() => { if (selected === "sales-invoices") setSalesSettingsVisited(true); }, [selected]);
   const group = systemGroups.find((item) => item.id === selected || item.children.some((child) => child.id === selected))!;
   const item = group.children.find((child) => child.id === selected) ?? group;
   const Icon = item.icon;
@@ -169,7 +231,7 @@ function SystemSectionSettings() {
     </aside>
     <section className={styles.sectionConfiguration} aria-labelledby="section-settings-title">
       <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title}{item.id !== group.id ? ` / ${item.title}` : ""}</span><h2 id="section-settings-title">إعدادات {item.title}</h2></div></header>
-      <div hidden={item.id !== "sales-invoices"}><AldeemSalesSettings /></div>
+      {(selected === "sales-invoices" || salesSettingsVisited) && <div hidden={selected !== "sales-invoices"}><AldeemSalesSettings /></div>}
       {item.id !== "sales-invoices" && <div className={styles.configurationEmpty}><Settings size={32} strokeWidth={1.4} aria-hidden="true" /><h3>مساحة إعدادات {item.title}</h3><p>لم تُضف إعدادات لهذا القسم بعد</p></div>}
     </section>
   </div>;
@@ -180,37 +242,61 @@ function LogoutButton() {
   return <button disabled={pending}><LogOut size={17} aria-hidden="true" />{pending ? "جار الخروج" : "تسجيل الخروج"}</button>;
 }
 
-export function AldeemCleanDashboard({ maintenance, loyaltyEnabled = false, children }: { maintenance: boolean; loyaltyEnabled?: boolean; children?: React.ReactNode }) {
+export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, maintenance, enabledFeatures = [], children, employee }: { employee?: AldeemEmployeeSelf; warehouseDirectory?: DirectoryResponse; costCenters?: Readonly<Record<string, string | null>>; maintenance: boolean; enabledFeatures?: readonly string[]; children?: React.ReactNode }) {
+  const directory = useMemo(() => createDirectoryReader(warehouseDirectory), [warehouseDirectory]);
   const pathname = usePathname();
   const router = useRouter();
-  const brandPhonePage = pathname === "/dashboard/brand-phone";
-  const loyaltyPage = pathname === "/dashboard/loyalty" || pathname === "/dashboard/loyalty/guide" || pathname === "/dashboard/loyalty/settings" || pathname === "/dashboard/loyalty/branches";
+  const loyaltyPage = isIntegratedLoyaltyRoute(pathname, true);
+  const loyaltyLinks = integratedSystemGroupsForBrand("khayal-aldeem").find(group => group.id === "loyalty")?.items.flatMap(item => {
+    const href = systemItemHref(item, { cafeSlug: "khayal-aldeem", enabledFeatures, isSalon: false, isGifts: false });
+    return href ? [{ title: item.label, href }] : [];
+  }) ?? [];
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [settingsOpen, setSettingsOpen] = useState(true);
-  const [salesOpen, setSalesOpen] = useState(true);
-  const [purchasesOpen, setPurchasesOpen] = useState(true);
-  const [posOpen, setPosOpen] = useState(true);
-  const [inventoryOpen, setInventoryOpen] = useState(true);
-  const [producersOpen, setProducersOpen] = useState(true);
-  const [franchiseOpen, setFranchiseOpen] = useState(true);
-  const [workshopOpen, setWorkshopOpen] = useState(true);
-  const [customersOpen, setCustomersOpen] = useState(true);
-  const [loyaltyOpen, setLoyaltyOpen] = useState(true);
-  const [manufacturingOpen, setManufacturingOpen] = useState(true);
-  const [financeOpen, setFinanceOpen] = useState(true);
-  const [employeesOpen, setEmployeesOpen] = useState(true);
-  const [section, setWorkspaceSection, locationReady] = useAldeemLocation<Section>("section", "overview", ["overview", ...posSettingPages.map(item => item.id), ...systemGroups.flatMap(group => group.children.map(child => child.id)), ...loyaltyDemoSections.map(item => item.id)]);
-  const [demo, setDemo] = useAldeemDemo();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [salesOpen, setSalesOpen] = useState(false);
+  const [purchasesOpen, setPurchasesOpen] = useState(false);
+  const [posOpen, setPosOpen] = useState(false);
+  const [posSettingsCollapsed, setPosSettingsCollapsed] = useState(true);
+  const [inventoryOpen, setInventoryOpen] = useState(false);
+  const [producersOpen, setProducersOpen] = useState(false);
+  const [franchiseOpen, setFranchiseOpen] = useState(false);
+  const [workshopOpen, setWorkshopOpen] = useState(false);
+  const [customersOpen, setCustomersOpen] = useState(false);
+  const [loyaltyOpen, setLoyaltyOpen] = useState(false);
+  const [manufacturingOpen, setManufacturingOpen] = useState(false);
+  const [financeOpen, setFinanceOpen] = useState(false);
+  const [employeesOpen, setEmployeesOpen] = useState(false);
+  const [branchesOpen, setBranchesOpen] = useState(false);
+  const query = useSearchParams();
+  const preview = useEmployeePreview(employee ? null : query?.get("preview") ?? null);
+  // The employee's ticks per page: the sidebar shows the pages with «عرض», and each page shows only the buttons ticked under it
+  const pageActions = useMemo(() => employee ? normalizeActions((employee.actions ?? employee.employee.pageActions) as PageActions | null, employee.employee.sidebarSections) : preview?.actions ?? null, [employee, preview]);
+  const employeeAllowed = useMemo(() => employee && pageActions ? new Set(["overview", ...Object.keys(pageActions).filter(id => !ALDEEM_OWNER_ONLY_SECTIONS.has(id))]) : null, [employee, pageActions]);
+  const capability = useMemo(() => ({ actions: pageActions, owner: !employee && !preview, previewId: employee ? null : preview?.id ?? null }), [pageActions, employee, preview]);
+  const previewAllowed = employeeAllowed ?? preview?.allowed ?? null;
+  // The POS settings pages open with the «إعدادات نقاط البيع الرئيسية» tick
+  const sectionKey = (id: string) => id.startsWith("pos-setting") ? "pos-main-settings" : id;
+  const previewShows = (item: { id: string }) => !previewAllowed || previewAllowed.has(sectionKey(item.id));
+  const previewHides = (list: readonly { id: string }[]) => !!previewAllowed && !list.some(previewShows);
+  const requestedSection = query?.get("aldeem.section") ?? null;
+  const [section, setWorkspaceSection] = useAldeemLocation<Section>("section", "overview", ["overview", ...posSettingPages.map(item => item.id), ...systemGroups.flatMap(group => group.children.map(child => child.id))], requestedSection);
+  // Preview mirrors the employee exactly: a page that still runs from the owner's dashboard shows the waiting page, not the owner's buttons
+  const staffPending = !!previewAllowed && section !== "overview" && !ALDEEM_STAFF_READY_SECTIONS.has(section.startsWith("pos-setting") ? "pos-main-settings" : section);
+  // Pages with their own hero title do not repeat it in the shell header
+  const heroSection = isAldeemPeopleSection(section) || section.startsWith("producer-") || section.startsWith("workshop-")
+    || ["inventory-transfers", "suppliers-directory", "discounts-management"].includes(section);
   function setSection(value: Section) {
-    if (loyaltyPage || brandPhonePage) router.push(`/dashboard?aldeem.section=${encodeURIComponent(value)}`);
+    if (loyaltyPage) router.push(`/dashboard?aldeem.section=${encodeURIComponent(value)}`);
     else setWorkspaceSection(value);
   }
   const [salesVisited, setSalesVisited] = useState(false);
   const [quotesVisited, setQuotesVisited] = useState(false);
   const [returnsVisited, setReturnsVisited] = useState(false);
-  const [posVisited, setPosVisited] = useState(false);
-  useEffect(() => { if (section === "branch-pos-management" || section === "pos-active-shifts" || section === "pos-price-management") setPosVisited(true); }, [section]);
+  const currentPosSection = section === "branch-pos-management" || section === "pos-active-shifts" || section === "pos-price-management" ? section : null;
+  const [lastPosSection, setLastPosSection] = useState<typeof currentPosSection>(null);
+  useEffect(() => { if (currentPosSection) setLastPosSection(currentPosSection); }, [currentPosSection]);
+  const mountedPosSection = currentPosSection ?? lastPosSection;
   const [purchasesVisited, setPurchasesVisited] = useState<Record<string, boolean>>({});
   useEffect(() => { if (section.startsWith("purchase-")) setPurchasesVisited(current => current[section] ? current : { ...current, [section]: true }); }, [section]);
   const [customersVisited, setCustomersVisited] = useState(false);
@@ -223,19 +309,22 @@ export function AldeemCleanDashboard({ maintenance, loyaltyEnabled = false, chil
   const selectedPurchase = purchaseSections.find((item) => item.id === section);
   const selectedPos = posSections.find((item) => item.id === section);
   const posSettingPage = posSettingPages.find(item => item.id === section);
+  const linked = linkedPosPage(section);
+  const [taxPending, setTaxPending] = useState(0);
   const inPosSettings = section === "pos-main-settings" || !!posSettingPage;
+  const posSettingsExpanded = inPosSettings && !posSettingsCollapsed;
   const selectedInventory = inventorySections.find((item) => item.id === section);
   const selectedProducer = producerSections.find((item) => item.id === section);
   const selectedFranchise = franchiseSections.find((item) => item.id === section);
   const selectedWorkshop = workshopSections.find((item) => item.id === section);
   const selectedCustomer = customerSections.find((item) => item.id === section);
-  const selectedLoyalty = demo ? loyaltyDemoSections.find((item) => item.id === section) : undefined;
   const selectedManufacturing = manufacturingSections.find((item) => item.id === section);
   const selectedFinance = financeSections.find((item) => item.id === section);
   const selectedEmployee = employeeSections.find((item) => item.id === section);
-  const selectedPage = selectedSales ?? selectedPurchase ?? selectedPos ?? selectedInventory ?? selectedProducer ?? selectedFranchise ?? selectedWorkshop ?? selectedCustomer ?? selectedLoyalty ?? selectedManufacturing ?? selectedFinance ?? selectedEmployee ?? selectedSettings;
+  const selectedBranch = branchSections.find((item) => item.id === section);
+  const selectedPage = selectedSales ?? selectedPurchase ?? selectedPos ?? selectedInventory ?? selectedProducer ?? selectedFranchise ?? selectedWorkshop ?? selectedCustomer ?? selectedManufacturing ?? selectedFinance ?? selectedEmployee ?? selectedBranch ?? selectedSettings;
   // Old bookmarks reopen the new workspace, never the retired dashboard UI.
-  useEffect(() => { if (pathname !== "/dashboard" && !loyaltyPage && !brandPhonePage) router.replace(`/dashboard${window.location.search}`); }, [pathname, router, loyaltyPage, brandPhonePage]);
+  useEffect(() => { if (!employee && pathname !== "/dashboard" && !loyaltyPage) router.replace(`/dashboard${window.location.search}`); }, [pathname, router, loyaltyPage, employee]);
   function exitMaintenance() {
     setError("");
     startTransition(async () => {
@@ -246,107 +335,114 @@ export function AldeemCleanDashboard({ maintenance, loyaltyEnabled = false, chil
   return <div className={styles.shell} dir="rtl">
     <a className={styles.skip} href="#aldeem-overview">انتقل إلى المحتوى</a>
     <aside className={styles.sidebar} aria-label="قائمة الديم">
-      <Link href="/dashboard" onClick={() => setSection("overview")} className={styles.brand} aria-label="الديم نظرة عامة">
+      <Link prefetch={false} href={employee ? "/finance/khayal-aldeem/team" : "/dashboard"} onClick={() => setSection("overview")} className={styles.brand} aria-label="الديم نظرة عامة">
         <Image src="/aldeem/logo.webp" alt="الديم" width={389} height={73} priority />
       </Link>
-      <div className={styles.workspace}><span className={styles.dot} aria-hidden="true" />مساحة عمل الديم</div>
-      <DemoSwitch demo={demo} onChange={next => { setDemo(next); if (!next && section.startsWith("loyalty-")) setSection("overview"); }} />
+      <div className={styles.workspace}><span className={styles.dot} aria-hidden="true" />{employee ? hrName(employee.employee) : "مساحة عمل الديم"}</div>
       <nav aria-label="لوحة تحكم الديم">
-        <button type="button" onClick={() => setSection("overview")} className={`${styles.navItem} ${section === "overview" ? styles.active : ""}`} aria-current={section === "overview" ? "page" : undefined}><LayoutDashboard size={19} strokeWidth={1.6} aria-hidden="true" /><span>نظرة عامة</span></button>
-        <button type="button" className={`${styles.navItem} ${selectedSales ? styles.groupSelected : ""}`} onClick={() => setSalesOpen((open) => !open)} aria-expanded={salesOpen} aria-controls="aldeem-sales-menu">
+        <button type="button" hidden={!previewShows({ id: "overview" })} onClick={() => setSection("overview")} className={`${styles.navItem} ${section === "overview" ? styles.active : ""}`} aria-current={section === "overview" ? "page" : undefined}><LayoutDashboard size={19} strokeWidth={1.6} aria-hidden="true" /><span>نظرة عامة</span></button>
+        <button type="button" className={`${styles.navItem} ${selectedSales ? styles.groupSelected : ""}`} onClick={() => setSalesOpen((open) => !open)} aria-expanded={salesOpen} aria-controls="aldeem-sales-menu" hidden={previewHides(salesSections)}>
           <ReceiptText size={19} strokeWidth={1.6} aria-hidden="true" /><span>المبيعات</span><ChevronDown size={15} className={`${styles.chevron} ${salesOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-sales-menu" className={styles.submenu} hidden={!salesOpen}>
-          {salesSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {salesSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedPurchase ? styles.groupSelected : ""}`} onClick={() => setPurchasesOpen((open) => !open)} aria-expanded={purchasesOpen} aria-controls="aldeem-purchases-menu">
+        <button type="button" className={`${styles.navItem} ${selectedPurchase ? styles.groupSelected : ""}`} onClick={() => setPurchasesOpen((open) => !open)} aria-expanded={purchasesOpen} aria-controls="aldeem-purchases-menu" hidden={previewHides(purchaseSections)}>
           <ShoppingBag size={19} strokeWidth={1.6} aria-hidden="true" /><span>المشتريات</span><ChevronDown size={15} className={`${styles.chevron} ${purchasesOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-purchases-menu" className={styles.submenu} hidden={!purchasesOpen}>
-          {purchaseSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {purchaseSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedPos || posSettingPage ? styles.groupSelected : ""}`} onClick={() => setPosOpen((open) => !open)} aria-expanded={posOpen} aria-controls="aldeem-pos-menu">
+        <button type="button" className={`${styles.navItem} ${selectedPos || posSettingPage ? styles.groupSelected : ""}`} onClick={() => setPosOpen((open) => !open)} aria-expanded={posOpen} aria-controls="aldeem-pos-menu" hidden={previewHides(posSections)}>
           <Monitor size={19} strokeWidth={1.6} aria-hidden="true" /><span>نقاط البيع</span><ChevronDown size={15} className={`${styles.chevron} ${posOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-pos-menu" className={styles.submenu} hidden={!posOpen}>
-          {posSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${(section === id || (id === "pos-main-settings" && posSettingPage)) ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {posSections.filter(previewShows).map(({ id, title, icon: Icon }) => id === "pos-main-settings" ? (
+            <div key={id}>
+              <button type="button" className={`${styles.subItem} ${inPosSettings ? styles.subActive : ""}`} aria-expanded={posSettingsExpanded} aria-controls="aldeem-pos-settings-options" onClick={() => {
+                setPosSettingsCollapsed(inPosSettings && !posSettingsCollapsed);
+                if (!inPosSettings) setSection(id);
+              }}>
+                <Icon size={16} aria-hidden="true" /><span>{title}</span>{taxPending>0&&<b aria-label="طلبات اعتماد معلقة">{taxPending}</b>}
+                <ChevronDown size={14} aria-hidden="true" className={`${styles.chevron} ${posSettingsExpanded ? styles.expanded : ""}`} />
+              </button>
+              <div id="aldeem-pos-settings-options" className={styles.submenu} hidden={!posSettingsExpanded}>
+                {posSettingPages.filter(previewShows).map(item => <button key={item.id} type="button" className={`${styles.subItem} ${section === item.id ? styles.subActive : ""}`} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}>{item.title}{item.id==="pos-setting-tax-approvals"&&taxPending>0&&<b> ({taxPending})</b>}</button>)}
+              </div>
+            </div>
+          ) : <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedInventory ? styles.groupSelected : ""}`} onClick={() => setInventoryOpen((open) => !open)} aria-expanded={inventoryOpen} aria-controls="aldeem-inventory-menu">
+        <button type="button" className={`${styles.navItem} ${selectedInventory ? styles.groupSelected : ""}`} onClick={() => setInventoryOpen((open) => !open)} aria-expanded={inventoryOpen} aria-controls="aldeem-inventory-menu" hidden={previewHides(inventorySections)}>
           <Package size={19} strokeWidth={1.6} aria-hidden="true" /><span>المخزون</span><ChevronDown size={15} className={`${styles.chevron} ${inventoryOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-inventory-menu" className={styles.submenu} hidden={!inventoryOpen}>
-          {inventorySections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {inventorySections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={id === "inventory-warehouses" ? () => void directory.read().catch(() => {}) : undefined} onFocus={id === "inventory-warehouses" ? () => void directory.read().catch(() => {}) : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedProducer ? styles.groupSelected : ""}`} onClick={() => setProducersOpen((open) => !open)} aria-expanded={producersOpen} aria-controls="aldeem-producers-menu">
+        <button type="button" className={`${styles.navItem} ${selectedProducer ? styles.groupSelected : ""}`} onClick={() => setProducersOpen((open) => !open)} aria-expanded={producersOpen} aria-controls="aldeem-producers-menu" hidden={previewHides(producerSections)}>
           <UsersRound size={19} strokeWidth={1.6} aria-hidden="true" /><span>الأسر المنتجة</span><ChevronDown size={15} className={`${styles.chevron} ${producersOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-producers-menu" className={styles.submenu} hidden={!producersOpen}>
-          {producerSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {producerSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedFranchise ? styles.groupSelected : ""}`} onClick={() => setFranchiseOpen((open) => !open)} aria-expanded={franchiseOpen} aria-controls="aldeem-franchise-menu">
+        <button type="button" className={`${styles.navItem} ${selectedFranchise ? styles.groupSelected : ""}`} onClick={() => setFranchiseOpen((open) => !open)} aria-expanded={franchiseOpen} aria-controls="aldeem-franchise-menu" hidden={previewHides(franchiseSections)}>
           <Store size={19} strokeWidth={1.6} aria-hidden="true" /><span>الفرنشايز</span><ChevronDown size={15} className={`${styles.chevron} ${franchiseOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-franchise-menu" className={styles.submenu} hidden={!franchiseOpen}>
-          {franchiseSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {franchiseSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedWorkshop ? styles.groupSelected : ""}`} onClick={() => setWorkshopOpen((open) => !open)} aria-expanded={workshopOpen} aria-controls="aldeem-workshop-menu">
+        <button type="button" className={`${styles.navItem} ${selectedWorkshop ? styles.groupSelected : ""}`} onClick={() => setWorkshopOpen((open) => !open)} aria-expanded={workshopOpen} aria-controls="aldeem-workshop-menu" hidden={previewHides(workshopSections)}>
           <Factory size={19} strokeWidth={1.6} aria-hidden="true" /><span>المعمل</span><ChevronDown size={15} className={`${styles.chevron} ${workshopOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-workshop-menu" className={styles.submenu} hidden={!workshopOpen}>
-          {workshopSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {workshopSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedCustomer ? styles.groupSelected : ""}`} onClick={() => setCustomersOpen((open) => !open)} aria-expanded={customersOpen} aria-controls="aldeem-customers-menu">
+        <button type="button" className={`${styles.navItem} ${selectedCustomer ? styles.groupSelected : ""}`} onClick={() => setCustomersOpen((open) => !open)} aria-expanded={customersOpen} aria-controls="aldeem-customers-menu" hidden={previewHides(customerSections)}>
           <UsersRound size={19} strokeWidth={1.6} aria-hidden="true" /><span>العملاء</span><ChevronDown size={15} className={`${styles.chevron} ${customersOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-customers-menu" className={styles.submenu} hidden={!customersOpen}>
-          {customerSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {customerSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        {demo && !loyaltyPage ? <>
-          <button type="button" className={`${styles.navItem} ${selectedLoyalty ? styles.groupSelected : ""}`} onClick={() => setLoyaltyOpen((open) => !open)} aria-expanded={loyaltyOpen} aria-controls="aldeem-loyalty-menu">
+        {enabledFeatures.includes("loyalty") && loyaltyLinks.length > 0 && <>
+          <button type="button" className={`${styles.navItem} ${loyaltyPage ? styles.groupSelected : ""}`} onClick={() => setLoyaltyOpen(open => !open)} aria-expanded={loyaltyOpen} aria-controls="aldeem-loyalty-menu" hidden={!!previewAllowed}>
             <Star size={19} strokeWidth={1.6} aria-hidden="true" /><span>نقاط الولاء والاختام</span><ChevronDown size={15} className={`${styles.chevron} ${loyaltyOpen ? styles.expanded : ""}`} aria-hidden="true" />
           </button>
           <div id="aldeem-loyalty-menu" className={styles.submenu} hidden={!loyaltyOpen}>
-            {loyaltyDemoSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
-          </div>
-        </> : loyaltyEnabled && <>
-          <button type="button" className={`${styles.navItem} ${loyaltyPage ? styles.groupSelected : ""}`} onClick={() => setLoyaltyOpen((open) => !open)} aria-expanded={loyaltyOpen} aria-controls="aldeem-loyalty-menu">
-            <Star size={19} strokeWidth={1.6} aria-hidden="true" /><span>نقاط الولاء والاختام</span><ChevronDown size={15} className={`${styles.chevron} ${loyaltyOpen ? styles.expanded : ""}`} aria-hidden="true" />
-          </button>
-          <div id="aldeem-loyalty-menu" className={styles.submenu} hidden={!loyaltyOpen}>
-            <Link href="/dashboard/loyalty/branches" className={`${styles.subItem} ${pathname === "/dashboard/loyalty/branches" ? styles.subActive : ""}`} aria-current={pathname === "/dashboard/loyalty/branches" ? "page" : undefined}><Store size={16} aria-hidden="true" /><span>الفروع</span></Link>
-            <Link href="/dashboard/loyalty" className={`${styles.subItem} ${pathname === "/dashboard/loyalty" ? styles.subActive : ""}`} aria-current={pathname === "/dashboard/loyalty" ? "page" : undefined}><Star size={16} aria-hidden="true" /><span>إدارة المكافآت</span></Link>
-            <Link href="/dashboard/loyalty/settings" className={`${styles.subItem} ${pathname === "/dashboard/loyalty/settings" ? styles.subActive : ""}`} aria-current={pathname === "/dashboard/loyalty/settings" ? "page" : undefined}><Settings size={16} aria-hidden="true" /><span>إعدادات الولاء</span></Link>
-            <Link href="/dashboard/loyalty/guide" className={`${styles.subItem} ${pathname === "/dashboard/loyalty/guide" ? styles.subActive : ""}`} aria-current={pathname === "/dashboard/loyalty/guide" ? "page" : undefined}><FileText size={16} aria-hidden="true" /><span>دليل نظام الولاء</span></Link>
+            {loyaltyLinks.map(({ href, title }) => <Link prefetch={false} key={href} href={href} className={`${styles.subItem} ${pathname === href ? styles.subActive : ""}`} aria-current={pathname === href ? "page" : undefined}><span>{title}</span></Link>)}
           </div>
         </>}
-        <button type="button" className={`${styles.navItem} ${selectedManufacturing ? styles.groupSelected : ""}`} onClick={() => setManufacturingOpen((open) => !open)} aria-expanded={manufacturingOpen} aria-controls="aldeem-manufacturing-menu">
+        <button type="button" className={`${styles.navItem} ${selectedManufacturing ? styles.groupSelected : ""}`} onClick={() => setManufacturingOpen((open) => !open)} aria-expanded={manufacturingOpen} aria-controls="aldeem-manufacturing-menu" hidden={previewHides(manufacturingSections)}>
           <Factory size={19} strokeWidth={1.6} aria-hidden="true" /><span>المصنع</span><ChevronDown size={15} className={`${styles.chevron} ${manufacturingOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-manufacturing-menu" className={styles.submenu} hidden={!manufacturingOpen}>
-          {manufacturingSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {manufacturingSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedFinance ? styles.groupSelected : ""}`} onClick={() => setFinanceOpen((open) => !open)} aria-expanded={financeOpen} aria-controls="aldeem-finance-menu">
+        <button type="button" className={`${styles.navItem} ${selectedFinance ? styles.groupSelected : ""}`} onClick={() => setFinanceOpen((open) => !open)} aria-expanded={financeOpen} aria-controls="aldeem-finance-menu" hidden={previewHides(financeSections)}>
           <Wallet size={19} strokeWidth={1.6} aria-hidden="true" /><span>المالية</span><ChevronDown size={15} className={`${styles.chevron} ${financeOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-finance-menu" className={styles.submenu} hidden={!financeOpen}>
-          {financeSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {financeSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedEmployee ? styles.groupSelected : ""}`} onClick={() => setEmployeesOpen((open) => !open)} aria-expanded={employeesOpen} aria-controls="aldeem-employees-menu">
+        <button type="button" className={`${styles.navItem} ${selectedEmployee ? styles.groupSelected : ""}`} onClick={() => setEmployeesOpen((open) => !open)} aria-expanded={employeesOpen} aria-controls="aldeem-employees-menu" hidden={previewHides(employeeSections)}>
           <UsersRound size={19} strokeWidth={1.6} aria-hidden="true" /><span>الموظفين</span><ChevronDown size={15} className={`${styles.chevron} ${employeesOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-employees-menu" className={styles.submenu} hidden={!employeesOpen}>
-          {employeeSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {employeeSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
-        <button type="button" className={`${styles.navItem} ${selectedSettings ? styles.groupSelected : ""}`} onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen} aria-controls="aldeem-settings-menu">
+        <button type="button" className={`${styles.navItem} ${selectedBranch ? styles.groupSelected : ""}`} onClick={() => setBranchesOpen((open) => !open)} aria-expanded={branchesOpen} aria-controls="aldeem-branches-menu" hidden={previewHides(branchSections)}>
+          <Store size={19} strokeWidth={1.6} aria-hidden="true" /><span>الفروع</span><ChevronDown size={15} className={`${styles.chevron} ${branchesOpen ? styles.expanded : ""}`} aria-hidden="true" />
+        </button>
+        <div id="aldeem-branches-menu" className={styles.submenu} hidden={!branchesOpen}>
+          {branchSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+        </div>
+        <button type="button" className={`${styles.navItem} ${selectedSettings ? styles.groupSelected : ""}`} onClick={() => setSettingsOpen((open) => !open)} aria-expanded={settingsOpen} aria-controls="aldeem-settings-menu" hidden={previewHides(settingsSections)}>
           <Settings size={19} strokeWidth={1.6} aria-hidden="true" /><span>الإعدادات</span><ChevronDown size={15} className={`${styles.chevron} ${settingsOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-settings-menu" className={styles.submenu} hidden={!settingsOpen}>
-          <Link href="/dashboard/brand-phone" className={`${styles.subItem} ${brandPhonePage ? styles.subActive : ""}`} aria-current={brandPhonePage ? "page" : undefined}><Settings size={16} aria-hidden="true" /><span>ربط رقم العلامة التجارية</span></Link>
-          {settingsSections.map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {settingsSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
       </nav>
       <footer className={styles.footer}>
-        {maintenance ? <button onClick={exitMaintenance} disabled={pending}><LogOut size={17} aria-hidden="true" />{pending ? "جار إنهاء الصيانة" : "إنهاء وضع الصيانة"}</button> : <form action={logoutAction}><LogoutButton /></form>}
+        {employee ? <button type="button" onClick={() => { void logoutFinanceAction().finally(() => window.location.replace("/finance/khayal-aldeem/login?access=employee")); }}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button> : maintenance ? <button onClick={exitMaintenance} disabled={pending}><LogOut size={17} aria-hidden="true" />{pending ? "جار إنهاء الصيانة" : "إنهاء وضع الصيانة"}</button> : <form action={logoutAction}><LogoutButton /></form>}
         {error && <p role="alert">{error}</p>}
         <div className={styles.platformSignature}>
           <span>يعمل بواسطة</span>
@@ -354,31 +450,55 @@ export function AldeemCleanDashboard({ maintenance, loyaltyEnabled = false, chil
         </div>
       </footer>
     </aside>
-    <main id="aldeem-overview" className={`${styles.canvas} ${!loyaltyPage && !brandPhonePage && posSettingPage ? styles.blankPosPage : ""}`} tabIndex={-1} aria-label={brandPhonePage ? "ربط رقم العلامة التجارية" : loyaltyPage ? "الولاء" : posSettingPage?.title ?? selectedPage?.title ?? "نظرة عامة"}>
-      {loyaltyPage || brandPhonePage ? children : !locationReady ? <p role="status">جار استعادة الصفحة</p> : <>
-      {selectedPage && <header className={styles.pageHeader}><span>{selectedSales ? "المبيعات" : selectedPurchase ? "المشتريات" : selectedPos ? "نقاط البيع" : selectedInventory ? "المخزون" : selectedProducer ? "الأسر المنتجة" : selectedFranchise ? "الفرنشايز" : selectedWorkshop ? "المعمل" : selectedCustomer ? "العملاء" : selectedLoyalty ? "نقاط الولاء والاختام" : selectedManufacturing ? "التصنيع" : selectedFinance ? "المالية" : selectedEmployee ? "الموظفين" : "الإعدادات"}</span><h1>{selectedPage.title}</h1></header>}
-      {section === "pos-main-settings" && <nav className={styles.posSettingsList} aria-label="إعدادات نقاط البيع الرئيسية">
-        {posSettingPages.map(item => <button key={item.id} type="button" className={styles.subItem} onClick={() => setSection(item.id)}>{item.title}</button>)}
+    <AldeemCapabilityProvider value={capability}>
+    <main id="aldeem-overview" className={`${styles.canvas} ${!loyaltyPage && posSettingPage ? styles.blankPosPage : ""}`} tabIndex={-1} aria-label={loyaltyPage ? "نقاط الولاء والاختام" : posSettingPage?.title ?? selectedPage?.title ?? "نظرة عامة"}>
+      {preview && !employee && <EmployeePreviewBanner preview={preview} />}
+      {previewAllowed && !loyaltyPage && !previewAllowed.has(sectionKey(section)) ? <EmployeePreviewBlocked preview={preview ?? { id: employee!.employee.id, name: hrName(employee!.employee), role: employee!.role, loginActive: true, allowed: previewAllowed }} onOpen={id => setSection(id as Section)} /> : loyaltyPage ? children : <>
+      {section==="pos-main-settings"&&taxPending>0&&<div className={counterStyles.toolbar} role="status"><strong>طلبات إضافة رقم ضريبي بانتظار الاعتماد · {taxPending}</strong><button onClick={()=>setSection("pos-setting-tax-approvals")}>مراجعة الطلبات</button></div>}
+      {section==="pos-setting-tax-approvals"&&<TaxApprovalQueue demo={false} onCount={setTaxPending} onExit={() => setSection("pos-main-settings")} />}
+      {section === "pos-setting-sellers" && <SellerDefinitions onOpenBindings={() => setSection("pos-setting-counter-sellers")} onExit={() => setSection("pos-main-settings")} />}
+      {section === "pos-setting-counters" && <CounterDefinitions onExit={() => setSection("pos-main-settings")} />}
+      {linked && <section key={section} className={counterStyles.page}>
+        {linked !== "messages" && <header className={counterStyles.header}><div><span>إعدادات نقاط البيع الرئيسية</span><h1>{posSettingPage?.title}</h1></div><button onClick={() => setSection("pos-main-settings")}>رجوع للإعدادات</button></header>}
+        {linked === "directories" ? <AccountPosDirectorySettings section={section} />
+          : linked === "messages" ? <AldeemMessageSettings demo={false} onExit={() => setSection("pos-main-settings")} />
+          : linked === "promotions" ? <AccountPromotionSettings section={section} />
+          : linked === "customers" ? <AldeemCustomers />
+          : <AccountPosOperations section={section} go={id => setSection(id as Section)} />}
+      </section>}
+      {selectedPage && !heroSection && <header className={styles.pageHeader}><span>{selectedSales ? "المبيعات" : selectedPurchase ? "المشتريات" : selectedPos ? "نقاط البيع" : selectedInventory ? "المخزون" : selectedProducer ? "الأسر المنتجة" : selectedFranchise ? "الفرنشايز" : selectedWorkshop ? "المعمل" : selectedCustomer ? "العملاء" : selectedManufacturing ? "التصنيع" : selectedFinance ? "المالية" : selectedEmployee ? "الموظفين" : selectedBranch ? "الفروع" : "الإعدادات"}</span><h1>{selectedPage.title}</h1></header>}
+      {section === "pos-main-settings" && <nav className={styles.settingsGrid} aria-label="إعدادات نقاط البيع">
+        {posSettingPages.filter(previewShows).map(item => <button key={item.id} type="button" className={styles.settingsCard} onClick={() => setSection(item.id)}>
+          <Settings size={20} aria-hidden="true" /><span>{item.title}</span></button>)}
       </nav>}
-      {demo ? !inPosSettings && <AldeemDemo section={section} title={selectedPage?.title ?? "نظرة عامة"} go={value => setSection(value as Section)} /> : <>
       {section === "system-sections" && <SystemSectionSettings />}
-      {section === "overview" ? <AldeemRealOverview onNavigate={value => setSection(value as Section)} /> : section === "inventory-warehouses" || section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} />}
-      {selectedProducer && <AldeemFamilies section={section} />}
+      {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <AldeemEmployeeHome self={employee} onOpen={value => setSection(value as Section)} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
+      {!staffPending && <>
+      {section === "producer-receiving" ? <AldeemFamilyReceiving /> : selectedProducer && <AldeemFamiliesWorkspace key={section} section={section as FamilySection} />}
       {selectedManufacturing && <AldeemManufacturing key={section} initialTab={section === "manufacturing-quality-reports" ? "report" : section === "manufacturing-batches" ? "trace" : section === "manufacturing-operations" || section === "manufacturing-monitor" ? "production" : "quality"} />}
-      {selectedWorkshop && <AldeemWorkshop section={section} />}
+      {selectedWorkshop && <AldeemTransfersWorkspace key={section} scope="workshop" view={section === "workshop-product-order" ? "order" : section === "workshop-branch-requests" ? "requests" : "deliveries"} legacy={<AldeemWorkshop section={section} />} />}
       {selectedFranchise && <AldeemFranchiseWorkspace key={section} section={section} />}
       {section === "customer-points" && <AldeemCustomerPoints />}
-      {(customersVisited || section === "customer-balances") && <div hidden={section !== "customer-management" && section !== "customer-balances"}><AldeemCustomers /></div>}
-      {salesVisited && <div hidden={section !== "sales-invoices"}><AldeemSalesInvoices /></div>}
-      {quotesVisited && <div hidden={section !== "sales-quotes"}><AldeemSalesQuotes /></div>}
-      {returnsVisited && <div hidden={section !== "sales-returns"}><AldeemSalesReturns /></div>}
-      {posVisited && <div hidden={!selectedPos || inPosSettings}><AldeemPosManagement section={section === "pos-active-shifts" || section === "pos-price-management" ? section : "branch-pos-management"} /></div>}
-      {purchasesVisited["purchase-invoices"] && <div hidden={section !== "purchase-invoices"}><AldeemPurchases kind="invoice" /></div>}
-      {purchasesVisited["purchase-requests"] && <div hidden={section !== "purchase-requests"}><AldeemPurchases kind="request" /></div>}
-      {purchasesVisited["purchase-orders"] && <div hidden={section !== "purchase-orders"}><AldeemPurchases kind="order" /></div>}
-      {purchasesVisited["purchase-returns"] && <div hidden={section !== "purchase-returns"}><AldeemPurchaseReturns /></div>}
+      {section === "customer-points" && <AldeemFranchisePointsTrail key={section} />}
+      {section === "franchise-settlements" && <PointsTrailToggle />}
+      {(customersVisited || section === "customer-management" || section === "customer-balances") && <div hidden={section !== "customer-management" && section !== "customer-balances"}><AldeemCustomers /></div>}
+      {(salesVisited || section === "sales-invoices") && <div hidden={section !== "sales-invoices"}><AldeemSalesInvoices /></div>}
+      {(quotesVisited || section === "sales-quotes") && <div hidden={section !== "sales-quotes"}><AldeemSalesQuotes /></div>}
+      {(returnsVisited || section === "sales-returns") && <div hidden={section !== "sales-returns"}><AldeemSalesReturns /></div>}
+      {mountedPosSection && <div hidden={!currentPosSection}><AldeemPosManagement section={mountedPosSection} /></div>}
+      {(purchasesVisited["purchase-invoices"] || section === "purchase-invoices") && <div hidden={section !== "purchase-invoices"}><AldeemPurchases kind="invoice" /></div>}
+      {(purchasesVisited["purchase-requests"] || section === "purchase-requests") && <div hidden={section !== "purchase-requests"}><AldeemPurchases kind="request" /></div>}
+      {(purchasesVisited["purchase-orders"] || section === "purchase-orders") && <div hidden={section !== "purchase-orders"}><AldeemPurchases kind="order" /></div>}
+      {(purchasesVisited["purchase-returns"] || section === "purchase-returns") && <div hidden={section !== "purchase-returns"}><AldeemPurchaseReturns /></div>}
       </>}
       </>}
     </main>
+    </AldeemCapabilityProvider>
   </div>;
+}
+
+// The points trail reads a period of the whole ledger: on the settlements page it loads only when asked for
+function PointsTrailToggle() {
+  const [open, setOpen] = useState(false);
+  return open ? <AldeemFranchisePointsTrail /> : <div className={styles.trailToggle}><button type="button" onClick={() => setOpen(true)}>عرض تتبع النقاط بين الفروع</button></div>;
 }

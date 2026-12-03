@@ -1,0 +1,429 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowLeft, BellRing, Check, CheckCircle2, ClipboardList, Download, PackageCheck, Printer, ScanBarcode, Search, Send, Trash2, Truck, X, XCircle } from "lucide-react";
+import { AldeemDialog } from "@/components/aldeem/people/dialog";
+import { usePageCan } from "@/components/aldeem/people/page-capability";
+import {
+  readReorderAlertsAction, readTransferAction, readTransferCatalogAction, readTransferOptionsAction, readTransfersAction, writeTransferAction,
+} from "@/app/actions/aldeem-transfers";
+import {
+  TRANSFER_KIND, TRANSFER_STATUS, WAREHOUSE_KIND, statusLabel,
+  type ReorderAlert, type TransferScope, type TransferAction, type TransferCatalogItem, type TransferDetail, type TransferKind, type TransferOptions, type TransferRow, type TransferStatus,
+} from "@/lib/aldeem/transfers";
+import { downloadAldeemSheet } from "@/lib/export/aldeem-sheet";
+import { invalidateAldeem, useAldeemRead } from "@/lib/aldeem/client-cache";
+import type { PageAction } from "@/lib/aldeem/page-permissions";
+import p from "@/components/aldeem/people/people.module.css";
+import t from "@/components/erp/hr/employee-register.module.css";
+import s from "./transfers.module.css";
+import { TrailButton } from "@/components/aldeem/trail/record-trail";
+
+const SECTION = "inventory-transfers";
+const count = (value: number) => value.toLocaleString("ar-SA");
+const qty = (value: number | null | undefined) => value === null || value === undefined ? "—" : value.toLocaleString("ar-SA", { maximumFractionDigits: 3 });
+const money = (value: number | null | undefined) => (value ?? 0).toLocaleString("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const when = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(value)) : "";
+const day = (value: string) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date(value));
+const parseQty = (value: string) => { const n = Number(value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 1000) / 1000 : NaN; };
+const FILTERS: ("" | TransferStatus)[] = ["", "requested", "approved", "dispatched", "received", "rejected", "cancelled"];
+
+/** «التحويلات والتوريد»: orders between warehouses with approve → dispatch → receive, and reorder alerts across warehouses.
+ *  Reads only the lean list; an order's lines load when it opens. The database enforces the page tick and the warehouse right */
+export function AldeemTransfersWorkspace({ scope = "all", view, legacy }: { scope?: TransferScope; view?: "order" | "requests" | "deliveries"; legacy?: React.ReactNode } = {}) {
+  // Workshop pages act on orders from a workshop warehouse with their own ticks; «التحويلات والتوريد» ticks cover every order
+  const transfersPage = usePageCan(SECTION), orderPage = usePageCan("workshop-product-order"), requestsPage = usePageCan("workshop-branch-requests"), deliveriesPage = usePageCan("workshop-deliveries");
+  const may = (action: PageAction) => transfersPage.can(action) || (scope === "workshop" && (action === "create" ? orderPage.can("create") : action === "approve" ? requestsPage.can("approve")
+    : action === "update" ? requestsPage.can("update") || deliveriesPage.can("update") : action === "view"));
+  const [showLegacy, setShowLegacy] = useState(false);
+  const [tab, setTab] = useState<"orders" | "alerts">("orders");
+  const [status, setStatus] = useState<"" | TransferStatus>(view === "requests" ? "requested" : view === "deliveries" ? "dispatched" : "");
+  const [query, setQuery] = useState("");
+  const [error, setError] = useState("");
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [creating, setCreating] = useState<{ kind: TransferKind; target?: string; item?: string } | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  // Read through the session cache: coming back shows the last data at once; saves invalidate "transfers:"
+  const optionsRead = useAldeemRead("transfers:options", readTransferOptionsAction);
+  const rowsRead = useAldeemRead(`transfers:list:${scope}:${status}`, () => readTransfersAction(status, scope));
+  const alertsRead = useAldeemRead(tab === "alerts" ? "transfers:alerts" : null, readReorderAlertsAction);
+  const options = optionsRead.data, rows = rowsRead.data, alerts = alertsRead.data;
+  const readError = optionsRead.error || rowsRead.error || alertsRead.error;
+
+  const workshops = options?.sites.filter(site => site.kind === "workshop") ?? [];
+  const sendFrom = scope === "workshop" ? [] : options?.sites.filter(site => site.rights.includes("transfer")) ?? [];
+  const requestInto = scope === "workshop" && (view !== "order" || !workshops.length) ? [] : options?.sites.filter(site => site.rights.includes("request") && site.kind !== "workshop") ?? [];
+  const canCreate = may("create") && !!options?.can.create;
+  const copy = scope === "workshop"
+    ? view === "order" ? { title: "طلب المنتجات من المعمل", text: "اطلب منتجات المعمل لمستودع فرعك وتابع قبولها وتجهيزها حتى تستلمها", request: "طلب من المعمل" }
+      : view === "requests" ? { title: "استلام وتجهيز الطلبات", text: "طلبات الفروع الواردة للمعمل: اقبلها أو ارفضها بسبب ثم جهّزها وأرسلها بالكميات الفعلية", request: "" }
+      : { title: "الإرسال واستلام الفروع", text: "الطلبات المرسلة من المعمل حتى يؤكد الفرع استلامها وأي فرق بين المرسل والمستلم بسببه", request: "" }
+    : { title: "التحويلات والتوريد", text: "نقل البضاعة بين المستودعات والفروع بمراحل اعتماد وإرسال واستلام، وكل حركة تُقيد على مركز تكلفة مستودعها", request: "طلب توريد" };
+  const term = query.trim();
+  const visible = (rows ?? []).filter(row => !term || String(row.number).includes(term) || row.source.includes(term) || row.target.includes(term) || row.createdBy.includes(term));
+  const totals = useMemo(() => {
+    const all = rows ?? [];
+    return { waiting: all.filter(row => row.status === "requested").length, transit: all.filter(row => row.status === "dispatched").length, received: all.filter(row => row.status === "received").length };
+  }, [rows]);
+  const changed = useCallback(() => invalidateAldeem("transfers:"), []);
+
+  async function exportList() {
+    setExporting(true);
+    try {
+      if (tab === "alerts") await downloadAldeemSheet(`تنبيهات-إعادة-الطلب-${day(new Date().toISOString())}`, "إعادة الطلب", ["المستودع", "الصنف", "الكود", "الوحدة", "المتوفر", "الحد الأدنى", "المورد المعتاد"],
+        (alerts ?? []).map(row => [row.warehouseName, row.name, row.sku, row.unit, row.quantity, row.minimum, row.supplier]));
+      else await downloadAldeemSheet(`أوامر-التحويل-${day(new Date().toISOString())}`, "أوامر التحويل", ["الرقم", "النوع", "من مستودع", "إلى مستودع", "عدد الأصناف", "قيمة المرسل", "الحالة", "أنشأه", "التاريخ"],
+        visible.map(row => [row.number, TRANSFER_KIND[row.kind], row.source, row.target, row.lines, row.value, TRANSFER_STATUS[row.status].label, row.createdBy, day(row.createdAt)]));
+    } catch { setError("تعذر تجهيز ملف Excel"); }
+    finally { setExporting(false); }
+  }
+
+  return <div className={p.page} dir="rtl">
+    <header className={p.hero}>
+      <div className={p.heroText}>
+        <span className={p.eyebrow}><Truck size={16} aria-hidden="true" />{scope === "workshop" ? "المعمل" : "المخزون"}</span>
+        <h1>{copy.title}</h1>
+        <p>{copy.text}</p>
+      </div>
+      {canCreate && (sendFrom.length > 0 || requestInto.length > 0) && <div className={p.heroActions}>
+        {sendFrom.length > 0 && <button type="button" className={p.heroButton} onClick={() => setCreating({ kind: "transfer" })}><Send size={18} aria-hidden="true" />أمر تحويل</button>}
+        {requestInto.length > 0 && <button type="button" className={p.heroGhost} onClick={() => setCreating({ kind: "request" })}><ClipboardList size={17} aria-hidden="true" />{copy.request}</button>}
+      </div>}
+      {scope === "workshop" && legacy && options?.can.owner && <div className={p.heroActions}><button type="button" className={p.heroGhost} onClick={() => setShowLegacy(value => !value)}>{showLegacy ? "إخفاء السجل السابق" : "سجل طلبات المعمل السابق"}</button></div>}
+    </header>
+    {showLegacy && legacy}
+
+    <section className={p.stats} aria-label="ملخص التحويلات">
+      <article className={p.stat}><span><ClipboardList size={21} aria-hidden="true" /></span><div><strong>{rows ? count(totals.waiting) : "—"}</strong><small>بانتظار الاعتماد</small></div></article>
+      <article className={p.stat}><span><Truck size={21} aria-hidden="true" /></span><div><strong>{rows ? count(totals.transit) : "—"}</strong><small>في الطريق</small></div></article>
+      <article className={p.stat}><span><PackageCheck size={21} aria-hidden="true" /></span><div><strong>{rows ? count(totals.received) : "—"}</strong><small>مستلمة</small></div></article>
+      <article className={p.stat}><span><BellRing size={21} aria-hidden="true" /></span><div><strong>{alerts ? count(alerts.length) : "—"}</strong><small>أصناف عند حد إعادة الطلب</small></div></article>
+    </section>
+
+    {scope === "all" && <nav className={p.tabs} aria-label="أقسام التحويلات">
+      <button type="button" aria-current={tab === "orders" ? "page" : undefined} onClick={() => setTab("orders")}><Truck size={16} aria-hidden="true" />الأوامر والطلبات</button>
+      <button type="button" aria-current={tab === "alerts" ? "page" : undefined} onClick={() => setTab("alerts")}><BellRing size={16} aria-hidden="true" />تنبيهات إعادة الطلب</button>
+    </nav>}
+
+    {(error || readError) && <p className={p.error} role="alert">{error || readError}</p>}
+
+    {tab === "orders" ? <>
+      <div className={s.toolbarRow}>
+        <label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="رقم الأمر أو المستودع أو الموظف" aria-label="بحث في الأوامر" onChange={event => setQuery(event.target.value)} /></label>
+        <div className={p.filters} role="group" aria-label="حالة الأمر">{FILTERS.map(value => <button key={value || "all"} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>{value ? statusLabel(value, scope) : "الكل"}</button>)}</div>
+        <button type="button" className={s.exportButton} disabled={exporting || !visible.length} onClick={() => void exportList()}><Download size={16} aria-hidden="true" />{exporting ? "جار التجهيز" : "تصدير Excel"}</button>
+      </div>
+      {!rows ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الأوامر" aria-busy="true" />
+        : visible.length ? <section className={t.records}>
+          <header className={t.caption}><h2>أوامر التحويل وطلبات التوريد</h2><span aria-label="عدد الأوامر">{count(visible.length)}</span></header>
+          <div className={t.tableWrap}><table className={t.registerTable}>
+            <thead><tr><th>الرقم</th><th>النوع</th><th>المسار</th><th>الأصناف</th><th>قيمة المرسل</th><th>الحالة</th><th>أنشأه</th><th>التاريخ</th></tr></thead>
+            <tbody>{visible.map(row => <tr key={row.id} className={t.row} onClick={() => setOpenId(row.id)}>
+              <td><button type="button" className={s.number} style={{ border: 0, background: "none", cursor: "pointer", font: "inherit" }} onClick={() => setOpenId(row.id)}>#{row.number}</button></td>
+              <td><span className={s.kind} data-kind={row.kind}>{TRANSFER_KIND[row.kind]}</span></td>
+              <td><span className={s.flow}>{row.source}<ArrowLeft size={15} aria-label="إلى" />{row.target}</span></td>
+              <td>{count(row.lines)}</td>
+              <td className={s.value}>{row.value ? `${money(row.value)} ر.س` : "—"}</td>
+              <td><span className={s.state} data-tone={TRANSFER_STATUS[row.status].tone}>{statusLabel(row.status, scope)}</span></td>
+              <td>{row.createdBy}</td>
+              <td className={s.muted}>{when(row.createdAt)}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>
+        : <div className={p.empty}><span><Truck size={28} aria-hidden="true" /></span><h2>{rows.length ? "لا توجد نتائج مطابقة" : "لا توجد أوامر بعد"}</h2>
+          <p>{rows.length ? "غيّر البحث أو الحالة" : canCreate ? "ابدأ بأمر تحويل من مستودع لآخر أو بطلب توريد لمستودعك" : "تظهر هنا الأوامر الخاصة بالمستودعات المتاحة لك"}</p></div>}
+    </> : <>
+      <div className={s.toolbarRow}><span className={s.muted}>الأصناف التي وصل رصيدها إلى الحد الأدنى في المستودعات المتاحة لك</span>
+        <button type="button" className={s.exportButton} disabled={exporting || !alerts?.length} onClick={() => void exportList()}><Download size={16} aria-hidden="true" />{exporting ? "جار التجهيز" : "تصدير Excel"}</button></div>
+      {!alerts ? <div className={p.skeleton} style={{ height: 200 }} role="status" aria-label="جار تحميل التنبيهات" aria-busy="true" />
+        : alerts.length ? <section className={t.records}>
+          <header className={t.caption}><h2>حد إعادة الطلب</h2><span>{count(alerts.length)}</span></header>
+          <div className={t.tableWrap}><table className={t.registerTable}>
+            <thead><tr><th>الصنف</th><th>المستودع</th><th>المتوفر</th><th>الحد الأدنى</th><th>المورد المعتاد</th><th>منذ</th><th><span className={t.srOnly}>إجراء</span></th></tr></thead>
+            <tbody>{alerts.map(row => <tr key={row.warehouse + row.item} className={s.alertRow}>
+              <td><span className={s.itemCell}><strong>{row.name}</strong>{row.sku && <small dir="ltr">{row.sku}</small>}</span></td>
+              <td>{row.warehouseName}</td>
+              <td className={s.short}>{qty(row.quantity)} {row.unit}</td>
+              <td>{qty(row.minimum)} {row.unit}</td>
+              <td>{row.supplier ?? "—"}</td>
+              <td className={s.muted}>{when(row.since) || "—"}</td>
+              <td>{canCreate && requestInto.some(site => site.id === row.warehouse) && <button type="button" className={p.action} onClick={() => setCreating({ kind: "request", target: row.warehouse, item: row.item })}><ClipboardList size={15} aria-hidden="true" />طلب توريد</button>}</td>
+            </tr>)}</tbody>
+          </table></div>
+        </section>
+        : <div className={p.empty}><span><CheckCircle2 size={28} aria-hidden="true" /></span><h2>كل الأرصدة فوق الحد الأدنى</h2><p>يظهر الصنف هنا عند وصوله إلى حد إعادة الطلب المحدد له في مستودعه</p></div>}
+    </>}
+
+    {creating && options && <CreateTransfer key={creating.kind + (creating.target ?? "")} kind={creating.kind} options={options} workshopOnly={scope === "workshop"} presetTarget={creating.target} presetItem={creating.item}
+      onClose={() => setCreating(null)} onDone={id => { setCreating(null); changed(); setOpenId(id); }} />}
+    {openId && <TransferWindow key={openId} id={openId} scope={scope} may={may} onClose={() => setOpenId(null)} onChanged={changed} />}
+  </div>;
+}
+
+type Draft = { item: TransferCatalogItem; quantity: string };
+
+function CreateTransfer({ kind, options, workshopOnly = false, presetTarget, presetItem, onClose, onDone }: { kind: TransferKind; options: TransferOptions; workshopOnly?: boolean; presetTarget?: string; presetItem?: string; onClose: () => void; onDone: (id: string) => void }) {
+  const sources = kind === "transfer" ? options.sites.filter(site => site.rights.includes("transfer")) : options.sites.filter(site => !workshopOnly || site.kind === "workshop");
+  const targets = kind === "request" ? options.sites.filter(site => site.rights.includes("request") && (!workshopOnly || site.kind !== "workshop")) : options.sites;
+  const [source, setSource] = useState((kind === "transfer" || workshopOnly) && sources.length === 1 ? sources[0].id : "");
+  const [target, setTarget] = useState(presetTarget ?? (kind === "request" && targets.length === 1 ? targets[0].id : ""));
+  const [catalog, setCatalog] = useState<TransferCatalogItem[] | null>(null);
+  const [lines, setLines] = useState<Draft[]>([]);
+  const [search, setSearch] = useState("");
+  const [note, setNote] = useState("");
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState("");
+  const request = useRef<{ key: string; id: string } | null>(null);
+  const presetUsed = useRef(false);
+
+  useEffect(() => {
+    if (!source) return;
+    let live = true;
+    readTransferCatalogAction(source).then(result => {
+      if (!live) return;
+      if (!result.ok) { setMessage(result.message); return; }
+      setCatalog(result.data);
+      if (presetItem && !presetUsed.current) {
+        presetUsed.current = true;
+        const item = result.data.find(row => row.id === presetItem);
+        if (item) setLines([{ item, quantity: "1" }]);
+      }
+    }, () => { if (live) setMessage("تعذر الاتصال"); });
+    return () => { live = false; };
+  }, [source, presetItem]);
+
+  const term = search.trim().toLowerCase();
+  const results = term && catalog ? catalog.filter(item => !lines.some(line => line.item.id === item.id) && (item.name.toLowerCase().includes(term) || item.sku?.toLowerCase().includes(term) || item.barcode === search.trim())).slice(0, 12) : [];
+  const add = (item: TransferCatalogItem) => { setLines(current => current.some(line => line.item.id === item.id) ? current : [...current, { item, quantity: "1" }]); setSearch(""); };
+  const scan = () => {
+    const exact = catalog?.find(item => item.barcode === search.trim() || item.sku === search.trim());
+    if (exact) add(exact); else if (results.length === 1) add(results[0]);
+  };
+  const site = (id: string) => options.sites.find(row => row.id === id);
+  const invalid = lines.find(line => !(parseQty(line.quantity) > 0));
+  const ready = source && target && source !== target && lines.length > 0 && !invalid;
+
+  async function save() {
+    if (!ready) return;
+    setWorking(true); setMessage("");
+    const payload = { kind, source, target, note: note.trim() || undefined, lines: lines.map(line => ({ item: line.item.id, quantity: parseQty(line.quantity) })) };
+    const key = JSON.stringify(payload);
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    try {
+      const result = await writeTransferAction(request.current.id, "create", payload);
+      if (result.ok) onDone(result.data); else setMessage(result.message);
+    } catch { setMessage("تعذر الاتصال حاول مجددًا"); }
+    finally { setWorking(false); }
+  }
+
+  return <AldeemDialog open title={workshopOnly ? "طلب منتجات من المعمل" : kind === "transfer" ? "أمر تحويل جديد" : "طلب توريد جديد"} subtitle={kind === "transfer" ? "إرسال بضاعة من مستودعك إلى مستودع آخر" : "طلب بضاعة إلى مستودعك من مستودع آخر"}
+    icon={kind === "transfer" ? <Send size={20} /> : <ClipboardList size={20} />} size="lg" onClose={() => { if (!working) onClose(); }}
+    footer={<div className={s.footer}>
+      <button type="button" onClick={onClose} disabled={working}>إلغاء</button>
+      <button type="button" data-tone="primary" disabled={!ready || working} onClick={() => void save()}><Check size={17} aria-hidden="true" />{working ? "جار الحفظ" : options.can.owner ? "حفظ واعتماد" : "إرسال للاعتماد"}</button>
+    </div>}>
+    <div className={s.sheet}>
+      <div className={s.route}>
+        <label className={s.routeEnd}><small>من مستودع</small>
+          <select value={source} onChange={event => { setSource(event.target.value); setCatalog(null); setLines([]); }} aria-label="من مستودع">
+            <option value="">اختر المستودع المرسل</option>
+            {sources.filter(row => row.id !== target).map(row => <option key={row.id} value={row.id}>{row.name} · {WAREHOUSE_KIND[row.kind] ?? row.kind}</option>)}
+          </select></label>
+        <span className={s.routeArrow} aria-hidden="true"><ArrowLeft size={22} /></span>
+        <label className={s.routeEnd}><small>إلى مستودع</small>
+          <select value={target} onChange={event => setTarget(event.target.value)} aria-label="إلى مستودع">
+            <option value="">اختر المستودع المستلم</option>
+            {targets.filter(row => row.id !== source).map(row => <option key={row.id} value={row.id}>{row.name}{row.branch ? ` · ${row.branch}` : ""}</option>)}
+          </select></label>
+      </div>
+      {[source, target].some(id => id && !site(id)?.centered) && <p className={p.error} role="status">حدد مركز التكلفة للمستودع من إعداداته قبل الإرسال حتى يُقيد على مركزه</p>}
+
+      {source ? <div className={s.picker}>
+        <label htmlFor="transfer-item-search" style={{ fontWeight: 600, fontSize: 14 }}>أضف الأصناف بالاسم أو الكود أو قارئ الباركود</label>
+        <input id="transfer-item-search" value={search} autoComplete="off" placeholder={catalog ? "امسح الباركود أو اكتب اسم الصنف" : "جار تحميل أصناف المستودع"} disabled={!catalog}
+          onChange={event => setSearch(event.target.value)} onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); scan(); } }} />
+        <ScanBarcode size={18} aria-hidden="true" />
+        {results.length > 0 && <div className={s.results} role="listbox" aria-label="نتائج الأصناف">{results.map(item => <button key={item.id} type="button" role="option" aria-selected="false" onClick={() => add(item)}>
+          <span className={s.itemCell}><strong>{item.name}</strong><small dir="ltr">{item.sku ?? item.barcode ?? ""}</small></span><small>المتوفر {qty(item.quantity)} {item.unit}</small></button>)}</div>}
+        {term && catalog && !results.length && <span className={s.muted}>لا يوجد صنف مطابق في هذا المستودع</span>}
+      </div> : <p className={s.note}>اختر المستودع المرسل لتظهر أصنافه وأرصدتها</p>}
+
+      {lines.length > 0 && <div className={s.linesWrap}><table className={s.lines}>
+        <thead><tr><th>الصنف</th><th>المتوفر في المصدر</th><th>الكمية المطلوبة</th><th><span className={t.srOnly}>حذف</span></th></tr></thead>
+        <tbody>{lines.map((line, index) => {
+          const value = parseQty(line.quantity);
+          return <tr key={line.item.id}>
+            <td><span className={s.itemCell}><strong>{line.item.name}</strong><small dir="ltr">{line.item.sku ?? line.item.barcode ?? ""}</small></span></td>
+            <td className={value > line.item.quantity ? s.short : undefined}>{qty(line.item.quantity)} {line.item.unit}</td>
+            <td><input inputMode="decimal" value={line.quantity} aria-label={`كمية ${line.item.name}`} aria-invalid={!(value > 0)}
+              onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, quantity: event.target.value } : row))} /> {line.item.unit}</td>
+            <td><button type="button" className={s.remove} aria-label={`حذف ${line.item.name}`} onClick={() => setLines(current => current.filter((_, at) => at !== index))}><Trash2 size={15} aria-hidden="true" /></button></td>
+          </tr>;
+        })}</tbody>
+      </table></div>}
+
+      <label className={s.reason}>ملاحظة على الأمر<span className={s.muted}>اختياري</span>
+        <textarea value={note} maxLength={1000} onChange={event => setNote(event.target.value)} placeholder="سبب التحويل أو تعليمات التسليم" /></label>
+      {message && <p className={p.error} role="alert">{message}</p>}
+    </div>
+  </AldeemDialog>;
+}
+
+function TransferWindow({ id, scope, may, onClose, onChanged }: { id: string; scope: TransferScope; may: (action: PageAction) => boolean; onClose: () => void; onChanged: () => void }) {
+  const [data, setData] = useState<TransferDetail | null>(null);
+  const [mode, setMode] = useState<"view" | "dispatch" | "receive" | "reject" | "cancel">("view");
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const [reason, setReason] = useState("");
+  const [working, setWorking] = useState(false);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [reload, setReload] = useState(0);
+  const request = useRef<{ key: string; id: string } | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    readTransferAction(id).then(result => {
+      if (!live) return;
+      if (result.ok) { setData(result.data); setMode("view"); setAmounts({}); setReason(""); } else setMessage({ text: result.message, error: true });
+    }, () => { if (live) setMessage({ text: "تعذر الاتصال", error: true }); });
+    return () => { live = false; };
+  }, [id, reload]);
+
+  const start = (next: "dispatch" | "receive" | "reject" | "cancel") => {
+    if (!data) return;
+    setMode(next); setMessage(null); setReason("");
+    if (next === "dispatch") setAmounts(Object.fromEntries(data.lines.map(line => [line.item, String(Math.min(line.requested, Math.max(0, line.available)))])));
+    if (next === "receive") setAmounts(Object.fromEntries(data.lines.filter(line => (line.sent ?? 0) > 0).map(line => [line.item, String(line.sent)])));
+  };
+  const short = data && mode === "receive" && data.lines.some(line => (line.sent ?? 0) > 0 && parseQty(amounts[line.item] ?? "") < (line.sent ?? 0));
+  const invalid = data && (mode === "dispatch" || mode === "receive") && data.lines.some(line => {
+    const limit = mode === "dispatch" ? line.requested : line.sent ?? 0;
+    if (mode === "receive" && !(limit > 0)) return false;
+    const value = parseQty(amounts[line.item] ?? "");
+    return !(value >= 0 && value <= limit);
+  });
+  const needsReason = mode === "reject" || (mode === "receive" && short);
+
+  async function run(action: TransferAction) {
+    if (!data) return;
+    setWorking(true); setMessage(null);
+    const lines = action === "dispatch" || action === "receive"
+      ? Object.entries(amounts).map(([item, value]) => ({ item, quantity: parseQty(value) })) : undefined;
+    const payload = { id: data.id, revision: data.revision, reason: reason.trim() || undefined, lines };
+    const key = action + JSON.stringify(payload);
+    if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
+    try {
+      const result = await writeTransferAction(request.current.id, action, payload);
+      if (!result.ok) { setMessage({ text: result.message, error: true }); return; }
+      request.current = null;
+      setMessage({ text: { approve: "تم اعتماد الأمر", reject: "تم رفض الأمر", dispatch: "تم الإرسال وخرجت الكميات من المستودع", receive: "تم الاستلام ودخلت الكميات للمستودع", cancel: "تم إلغاء الأمر", create: "" }[action], error: false });
+      onChanged(); setReload(value => value + 1);
+    } catch { setMessage({ text: "تعذر الاتصال حاول مجددًا", error: true }); }
+    finally { setWorking(false); }
+  }
+  function print() {
+    if (!data) return;
+    const rows = data.lines.map(line => `<tr><td>${escapeHtml(line.name)}</td><td>${qty(line.requested)}</td><td>${qty(line.sent)}</td><td>${qty(line.received)}</td><td>${escapeHtml(line.unit)}</td></tr>`).join("");
+    const html = `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${TRANSFER_KIND[data.kind]} ${data.number}</title><style>body{font-family:system-ui,sans-serif;padding:28px;color:#2f2232}h1{font-size:20px;margin:0 0 6px}p{margin:4px 0;color:#555}table{width:100%;border-collapse:collapse;margin-top:18px}th,td{border:1px solid #ddd;padding:8px 10px;text-align:right}th{background:#f6eef6}.sign{display:flex;justify-content:space-between;margin-top:48px}.sign div{width:30%;border-top:1px solid #999;padding-top:6px;text-align:center}</style></head><body>
+      <h1>${TRANSFER_KIND[data.kind]} رقم ${data.number}</h1><p>من ${escapeHtml(data.source.name)} إلى ${escapeHtml(data.target.name)}</p><p>الحالة: ${TRANSFER_STATUS[data.status].label}</p>${data.note ? `<p>ملاحظة: ${escapeHtml(data.note)}</p>` : ""}
+      <table><thead><tr><th>الصنف</th><th>المطلوب</th><th>المرسل</th><th>المستلم</th><th>الوحدة</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="sign"><div>المرسل</div><div>السائق</div><div>المستلم</div></div><script>window.onload=()=>{window.print()}</script></body></html>`;
+    const view = window.open("", "_blank", "noopener=no,width=900,height=700");
+    if (!view) return;
+    view.document.write(html);
+    view.document.close();
+  }
+
+  const state = data ? { label: statusLabel(data.status, scope) } : null;
+  const stopped = data && (data.status === "rejected" || data.status === "cancelled");
+  const steps = data ? [
+    { label: "الإنشاء", step: data.timeline.created, icon: <ClipboardList size={15} /> },
+    { label: stopped && !data.timeline.approved ? (data.status === "rejected" ? "الرفض" : "الإلغاء") : "الاعتماد", step: stopped && !data.timeline.approved ? data.timeline.closed : data.timeline.approved, icon: stopped && !data.timeline.approved ? <XCircle size={15} /> : <Check size={15} />, stop: stopped && !data.timeline.approved },
+    { label: "الإرسال", step: data.timeline.dispatched, icon: <Truck size={15} /> },
+    { label: "الاستلام", step: data.timeline.received, icon: <PackageCheck size={15} /> },
+  ] : [];
+  const action = (name: "approve" | "dispatch" | "receive" | "cancel") => data?.can[name] && may(name === "approve" ? "approve" : name === "cancel" ? "view" : "update");
+
+  return <AldeemDialog open title={data ? `${TRANSFER_KIND[data.kind]} #${data.number}` : "أمر التحويل"} subtitle={state?.label} icon={<Truck size={20} />} size="xl"
+    onClose={() => { if (!working) onClose(); }}
+    footer={data && <div className={s.footer}>
+      {mode === "view" ? <>
+        <TrailButton kind="transfer" id={data.id} />
+        <button type="button" onClick={print}><Printer size={16} aria-hidden="true" />طباعة إذن التحويل</button>
+        {action("cancel") && <button type="button" data-tone="danger" disabled={working} onClick={() => start("cancel")}><X size={16} aria-hidden="true" />إلغاء الأمر</button>}
+        {action("approve") && <button type="button" data-tone="danger" disabled={working} onClick={() => start("reject")}><XCircle size={16} aria-hidden="true" />رفض</button>}
+        {action("approve") && <button type="button" data-tone="primary" disabled={working} onClick={() => void run("approve")}><Check size={16} aria-hidden="true" />اعتماد الأمر</button>}
+        {action("dispatch") && <button type="button" data-tone="primary" disabled={working} onClick={() => start("dispatch")}><Truck size={16} aria-hidden="true" />تجهيز وإرسال</button>}
+        {action("receive") && <button type="button" data-tone="primary" disabled={working} onClick={() => start("receive")}><PackageCheck size={16} aria-hidden="true" />تأكيد الاستلام</button>}
+      </> : <>
+        <button type="button" disabled={working} onClick={() => setMode("view")}>رجوع</button>
+        <button type="button" data-tone={mode === "reject" || mode === "cancel" ? "danger" : "primary"} disabled={working || !!invalid || (!!needsReason && !reason.trim())}
+          onClick={() => void run(mode)}>{working ? "جار الحفظ" : { dispatch: "تأكيد الإرسال", receive: "تأكيد الاستلام", reject: "تأكيد الرفض", cancel: "تأكيد الإلغاء" }[mode]}</button>
+      </>}
+    </div>}>
+    {!data ? message ? <p className={p.error} role="alert">{message.text}</p> : <div className={p.skeleton} style={{ height: 260 }} role="status" aria-label="جار فتح الأمر" aria-busy="true" />
+      : <div className={s.sheet}>
+        <div className={s.route}>
+          <div className={s.routeEnd}><small>من</small><strong>{data.source.name}</strong></div>
+          <span className={s.routeArrow} aria-hidden="true"><ArrowLeft size={22} /></span>
+          <div className={s.routeEnd}><small>إلى</small><strong>{data.target.name}</strong></div>
+        </div>
+        <ol className={s.steps} aria-label="مراحل الأمر">{steps.map(item => <li key={item.label} className={s.step} data-done={!!item.step && !item.stop} data-stop={!!item.stop}>
+          <span className={s.dot} aria-hidden="true">{item.icon}</span><strong>{item.label}</strong><span>{item.step ? `${item.step.by} · ${when(item.step.at)}` : "لم تتم"}</span></li>)}</ol>
+        {data.note && <p className={s.note}>{data.note}</p>}
+        {data.reason && <p className={s.note} style={{ borderColor: "#f0d6d4", background: "#fdf6f5" }}>السبب: {data.reason}</p>}
+
+        <div className={s.linesWrap}><table className={s.lines}>
+          <thead><tr><th>الصنف</th><th>المطلوب</th>{data.status === "approved" || data.status === "requested" ? <th>المتوفر في المصدر</th> : null}<th>المرسل</th><th>المستلم</th><th>قيمة المرسل</th><th>الفرق</th></tr></thead>
+          <tbody>{data.lines.map(line => {
+            const editing = (mode === "dispatch") || (mode === "receive" && (line.sent ?? 0) > 0);
+            const limit = mode === "dispatch" ? line.requested : line.sent ?? 0;
+            return <tr key={line.item}>
+              <td><span className={s.itemCell}><strong>{line.name}</strong><small dir="ltr">{line.sku ?? ""}</small></span></td>
+              <td>{qty(line.requested)} {line.unit}</td>
+              {data.status === "approved" || data.status === "requested" ? <td className={line.available < line.requested ? s.short : undefined}>{qty(line.available)}</td> : null}
+              <td>{mode === "dispatch" ? <input inputMode="decimal" value={amounts[line.item] ?? ""} aria-label={`الكمية المرسلة من ${line.name}`} aria-invalid={!(parseQty(amounts[line.item] ?? "") >= 0 && parseQty(amounts[line.item] ?? "") <= limit)}
+                onChange={event => setAmounts(current => ({ ...current, [line.item]: event.target.value }))} /> : qty(line.sent)}</td>
+              <td>{mode === "receive" && editing ? <input inputMode="decimal" value={amounts[line.item] ?? ""} aria-label={`الكمية المستلمة من ${line.name}`}
+                onChange={event => setAmounts(current => ({ ...current, [line.item]: event.target.value }))} /> : qty(line.received)}</td>
+              <td className={s.value}>{line.sentValue ? money(line.sentValue) : "—"}</td>
+              <td className={line.difference ? s.short : undefined}>{line.difference ? money(line.difference) : "—"}</td>
+            </tr>;
+          })}</tbody>
+        </table></div>
+
+        {mode === "dispatch" && <p className={s.note}>تخرج الكميات من {data.source.name} بمتوسط تكلفتها وتبقى في حساب البضاعة في الطريق حتى يؤكد {data.target.name} الاستلام</p>}
+        {(mode === "reject" || mode === "cancel" || needsReason) && <label className={s.reason}>{mode === "reject" ? "سبب الرفض" : mode === "cancel" ? "سبب الإلغاء" : "سبب النقص في الاستلام"}
+          {mode === "cancel" && <span className={s.muted}>اختياري</span>}
+          <textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder={needsReason && mode === "receive" ? "مثل كرتون تالف أو كمية ناقصة عند التسليم" : ""} /></label>}
+        {mode === "receive" && short && <p className={p.error} role="status">الفرق بين المرسل والمستلم يُقيد على حساب عجز وفروقات التحويلات المخزنية</p>}
+        {message && <p className={message.error ? p.error : p.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
+      </div>}
+  </AldeemDialog>;
+}
+
+const escapeHtml = (value: string) => value.replace(/[&<>"']/g, char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[char] ?? char));
+
+/** «طلب من المعمل» anywhere the employee works (the cashier first): shown only with the workshop order tick, opens the same request form */
+export function WorkshopRequestButton({ className }: { className?: string }) {
+  const order = usePageCan("workshop-product-order");
+  const [options, setOptions] = useState<TransferOptions | null>(null);
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  if (!order.can("create")) return null;
+  async function start() {
+    setBusy(true); setMessage("");
+    try {
+      const result = await readTransferOptionsAction();
+      if (!result.ok) { setMessage(result.message); return; }
+      if (!result.data.sites.some(site => site.kind === "workshop")) { setMessage("لا يوجد مستودع معمل معرف بعد"); return; }
+      setOptions(result.data);
+    } catch { setMessage("تعذر الاتصال"); }
+    finally { setBusy(false); }
+  }
+  return <>
+    <button type="button" className={className} disabled={busy} onClick={() => void start()}><ClipboardList size={16} aria-hidden="true" />{busy ? "جار الفتح" : "طلب من المعمل"}</button>
+    {message && <span role="status" className={s.muted}>{message}</span>}
+    {options && <CreateTransfer kind="request" options={options} workshopOnly onClose={() => setOptions(null)} onDone={() => { setOptions(null); setMessage("وصل طلبك للمعمل وتتابعه من واجهة طلب المنتجات"); }} />}
+  </>;
+}

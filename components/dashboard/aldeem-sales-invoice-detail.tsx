@@ -4,9 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Eye, MessageCircle, Printer, ReceiptText, RefreshCw } from "lucide-react";
 import { readInvoiceDetailAction } from "@/app/actions/finance-invoice-management";
 import { sendSalesInvoiceWhatsAppAction } from "@/app/actions/aldeem-invoice-preview";
+import { TaxInvoiceAction } from "@/components/aldeem/tax-counter-workspace";
+import { taxStamp } from "@/app/actions/aldeem-cashier-tax";
 import { Modal } from "@/components/dashboard/ui/modal";
 import type { InvoiceDetail } from "@/lib/finance/invoice-management";
 import type { FinanceDocument, FinanceParty } from "@/lib/finance/brand-finance";
+import { usePageCan } from "@/components/aldeem/people/page-capability";
 import styles from "./aldeem-sales-invoices.module.css";
 import detailStyles from "./aldeem-sales-invoice-detail.module.css";
 
@@ -86,14 +89,18 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
       .finally(() => { if (active) setRefreshing(false); });
     return () => { active = false; };
   }, [id, slug, attempt]);
-  useEffect(() => { if (detail) void loadPdf(); }, [detail, loadPdf]);
+  // The PDF is built only when its preview opens
+  useEffect(() => { if (detail && previewOpen) void loadPdf(); }, [detail, previewOpen, loadPdf]);
 
   const invoice = detail?.document ?? initialInvoice;
   const issued = detail?.invoice;
   const number = issued?.displayNumber || invoice?.display_number || invoice?.number;
-  const customer = issued?.customer.name || detail?.metadata.customer?.name || detail?.customer?.name || initialCustomer?.name || "عميل نقدي";
+  const directory = detail?.metadata.posDirectory;
+  const buyer = directory?.customer;
+  const address = issued?.customer.address || buyer?.address || [buyer?.street, buyer?.city].filter(Boolean).join("، ");
+  const customer = issued?.customer.name || buyer?.legalName || buyer?.name || detail?.metadata.customer?.name || detail?.customer?.name || initialCustomer?.name || "عميل نقدي";
   const phone = issued?.customer.phone || detail?.metadata.customer?.phone || detail?.customer?.phone || initialCustomer?.phone || invoice.customer_phone;
-  const taxNumber = issued?.customer.vatNumber || detail?.metadata.customer?.tax_number || detail?.customer?.tax_number || initialCustomer?.tax_number;
+  const taxNumber = issued?.customer.vatNumber || (buyer ? buyer.taxNumber : detail?.metadata.customer?.tax_number || detail?.customer?.tax_number || initialCustomer?.tax_number);
   const returned = invoice?.refunded_total ?? 0;
   const collected = invoice ? Math.max(0, invoice.total - returned - invoice.outstanding) : 0;
   const status = invoice?.refunded ? "مرتجعة بالكامل" : returned > 0 ? "مرتجعة جزئيًا" : invoice && invoice.outstanding <= 0.009 ? "مدفوعة" : collected > 0 ? "مدفوعة جزئيًا" : "آجلة";
@@ -103,18 +110,21 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
       <div><span className={styles.eyebrow}>فواتير المبيعات</span><h2 id="aldeem-invoice-detail-title" ref={heading} tabIndex={-1}>تفاصيل الفاتورة {number !== undefined && <bdi>#{number}</bdi>}</h2><p>بيانات الفاتورة والأصناف والتحصيل</p></div>
       <div className={detailStyles.actions}><button type="button" className={styles.primary} onPointerEnter={() => { void loadPdf(); }} onFocus={() => { void loadPdf(); }} onClick={() => { void loadPdf(); setPreviewOpen(true); }}><Eye size={17} aria-hidden="true" />استعراض الفاتورة</button><button type="button" disabled={refreshing} onClick={() => { setAttempt(value => value + 1); void loadPdf(true); }}><RefreshCw size={17} aria-hidden="true" />تحديث التفاصيل</button><button type="button" onClick={onBack}><ArrowRight size={17} aria-hidden="true" />العودة إلى سجل الفواتير</button></div>
     </header>
-    {refreshing && <p className={detailStyles.refreshStatus} role="status">جار تحديث تفاصيل الفاتورة</p>}
+    
     {error && <div className={styles.error} role="alert">{error}<button type="button" disabled={refreshing} onClick={() => setAttempt(value => value + 1)}>إعادة المحاولة</button></div>}
       <div className={detailStyles.identity}>
         <div className={detailStyles.identityTitle}><ReceiptText size={25} aria-hidden="true" /><div><strong>{customer}</strong><span>{date(issued?.issuedAt || invoice.created_at)}</span></div></div>
         <div className={detailStyles.badges}><span className={styles.source}>{invoice.shift_id ? "نقطة بيع" : "المالية"}</span><span className={returned > 0 || invoice.refunded ? styles.neutral : invoice.outstanding > 0.009 ? styles.unpaid : styles.paid}>{status}</span></div>
       </div>
+      {invoice.shift_id&&<TaxInvoiceAction doc={id}/>}
       <div className={detailStyles.overview}>
         <section className={detailStyles.panel} aria-labelledby="aldeem-invoice-customer"><h3 id="aldeem-invoice-customer">بيانات العميل</h3><dl>
           <div><dt>العميل</dt><dd>{customer}</dd></div>
           <div><dt>الجوال</dt><dd><bdi>{phone || "—"}</bdi></dd></div>
           <div><dt>الرقم الضريبي</dt><dd><bdi>{taxNumber || "—"}</bdi></dd></div>
-          {issued?.customer.address && <div><dt>العنوان</dt><dd>{issued.customer.address}</dd></div>}
+          {address && <div><dt>العنوان</dt><dd>{address}</dd></div>}
+          {buyer?.groupName && <div><dt>مجموعة العميل</dt><dd>{buyer.groupName}</dd></div>}
+          {directory?.company && <div><dt>شركة التوصيل</dt><dd>{directory.company.name}</dd></div>}
         </dl></section>
         <section className={detailStyles.panel} aria-labelledby="aldeem-invoice-info"><h3 id="aldeem-invoice-info">بيانات الفاتورة</h3><dl>
           <div><dt>رقم الفاتورة</dt><dd><bdi>#{number}</bdi></dd></div>
@@ -128,7 +138,7 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
         <div className={styles.tableScroll} role="region" aria-label="جدول أصناف الفاتورة" tabIndex={0}><table><thead><tr>{["الصنف", "الكمية", "سعر الوحدة", "الصافي", "الضريبة", "الإجمالي"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{invoice.lines.map(line => <tr key={line.id}>
           <td className={detailStyles.itemName}><strong>{line.name}</strong>{line.description && <small>{line.description}</small>}{line.unit_label && <small>{line.unit_label}</small>}</td><td className={styles.money}>{quantity(line.quantity)}</td><td className={styles.money}>{money(line.unit_price)}</td><td className={styles.money}>{money(line.net)}</td><td className={styles.money}>{money(line.tax)}</td><td className={styles.money}>{money(line.net + line.tax)}</td>
         </tr>)}</tbody></table></div>
-        {!invoice.lines.length && <p className={detailStyles.empty}>{detail ? "لا توجد تفاصيل أصناف محفوظة لهذه الفاتورة" : refreshing ? "جار تحميل تفاصيل الأصناف" : "تعذر تحميل تفاصيل الأصناف"}</p>}
+        {!invoice.lines.length && <p className={detailStyles.empty}>{detail ? "لا توجد تفاصيل أصناف محفوظة لهذه الفاتورة" : refreshing ? "" : "تعذر تحميل تفاصيل الأصناف"}</p>}
       </section>
       <div className={detailStyles.summaryRow}>
         <section className={detailStyles.panel} aria-labelledby="aldeem-invoice-notes"><h3 id="aldeem-invoice-notes">الملاحظات</h3><p className={detailStyles.note}>{issued?.note || invoice.note || "لا توجد ملاحظات"}</p>{issued?.extraFields?.length ? <dl>{issued.extraFields.map((field, index) => <div key={index}><dt>{field.title}</dt><dd>{field.value}</dd></div>)}</dl> : null}</section>
@@ -139,13 +149,15 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
         </dl></section>
       </div>
       <section className={styles.register} aria-labelledby="aldeem-invoice-payments"><div className={detailStyles.sectionHeading}><h3 id="aldeem-invoice-payments">سجل المدفوعات</h3></div>
-        {detail?.payments?.length ? <div className={styles.tableScroll} role="region" aria-label="جدول مدفوعات الفاتورة" tabIndex={0}><table><thead><tr>{["التاريخ", "طريقة الدفع", "الحساب", "المبلغ", "الحالة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{detail.payments.map(payment => <tr key={payment.id}><td>{date(payment.date)}{payment.reference && <small>{payment.reference}</small>}</td><td>{paymentMethods[payment.method] || "—"}</td><td>{payment.accountName || "—"}</td><td className={styles.money}>{money(payment.amount)}</td><td><span className={payment.status === "completed" ? styles.paid : payment.status === "pending" ? styles.unpaid : styles.neutral}>{paymentStates[payment.status]}</span></td></tr>)}</tbody></table></div> : <p className={detailStyles.empty}>{detail ? "لا توجد دفعات مسجلة لهذه الفاتورة" : refreshing ? "جار تحميل سجل المدفوعات" : "تعذر تحميل سجل المدفوعات"}</p>}
+        {detail?.payments?.length ? <div className={styles.tableScroll} role="region" aria-label="جدول مدفوعات الفاتورة" tabIndex={0}><table><thead><tr>{["التاريخ", "طريقة الدفع", "الحساب", "المبلغ", "الحالة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{detail.payments.map(payment => <tr key={payment.id}><td>{date(payment.date)}{payment.reference && <small>{payment.reference}</small>}</td><td>{paymentMethods[payment.method] || "—"}</td><td>{payment.accountName || "—"}</td><td className={styles.money}>{money(payment.amount)}</td><td><span className={payment.status === "completed" ? styles.paid : payment.status === "pending" ? styles.unpaid : styles.neutral}>{paymentStates[payment.status]}</span></td></tr>)}</tbody></table></div> : <p className={detailStyles.empty}>{detail ? "لا توجد دفعات مسجلة لهذه الفاتورة" : refreshing ? "" : "تعذر تحميل سجل المدفوعات"}</p>}
       </section>
     {previewOpen && <InvoicePdfPreview id={id} slug={slug} number={String(number)} phone={phone || undefined} pdf={pdf} onRetry={() => { void loadPdf(true); }} onClose={() => setPreviewOpen(false)} />}
   </section>;
 }
 
 function InvoicePdfPreview({ id, slug, number, phone, pdf, onRetry, onClose }: { id: string; slug: string; number: string; phone?: string; pdf: InvoicePdf; onRetry: () => void; onClose: () => void }) {
+  const invoicePage = usePageCan("sales-invoices");
+  const canSend = invoicePage.can("create") || invoicePage.can("update");
   const { url: pdfUrl, error: pdfError } = pdf;
   const [frameReady, setFrameReady] = useState(false);
   const [sending, setSending] = useState(false);
@@ -178,10 +190,12 @@ function InvoicePdfPreview({ id, slug, number, phone, pdf, onRetry, onClose }: {
     } catch { if (mounted.current) setSendError("تعذر تأكيد حالة إرسال الفاتورة أعد المحاولة للتحقق من حالتها"); }
     finally { sendLock.current = false; if (mounted.current) setSending(false); }
   }
-  function print() {
+  async function print() {
     setSendError(""); setMessage("");
     try {
       if (!preview.current?.contentWindow || !frameReady) return;
+      const stamp=await taxStamp(id);if(!stamp.ok){setSendError(stamp.message);return;}
+      if(!preview.current?.contentWindow)return;
       preview.current.contentWindow.focus(); preview.current.contentWindow.print();
     } catch { setSendError("تعذر فتح الطباعة من المعاينة افتح الملف في نافذة مستقلة ثم اطبعه"); }
   }
@@ -190,14 +204,14 @@ function InvoicePdfPreview({ id, slug, number, phone, pdf, onRetry, onClose }: {
     <div className={detailStyles.previewContent}>
       <div className={detailStyles.actions}>
         <button type="button" className={styles.primary} disabled={!pdfUrl || !frameReady} onClick={print}><Printer size={17} aria-hidden="true" />طباعة الفاتورة</button>
-        <button type="button" disabled={!pdfUrl || sending || sendLocked} onClick={() => void sendWhatsApp()}><MessageCircle size={17} aria-hidden="true" />{sending ? "جار إرسال الفاتورة" : sendLocked ? "طلب الإرسال مسجل" : "إرسال للعميل عبر الواتساب"}</button>
+        {canSend && <button type="button" disabled={!pdfUrl || sending || sendLocked} onClick={() => void sendWhatsApp()}><MessageCircle size={17} aria-hidden="true" />{sending ? "جار إرسال الفاتورة" : sendLocked ? "طلب الإرسال مسجل" : "إرسال للعميل عبر الواتساب"}</button>}
         {pdfUrl && <a className={detailStyles.previewLink} href={pdfUrl} target="_blank" rel="noreferrer">فتح في نافذة مستقلة</a>}
         {pdfUrl && <a className={detailStyles.previewLink} href={pdfUrl} download={`invoice-${id}.pdf`}>تنزيل الفاتورة</a>}
       </div>
       {phone && <p className={detailStyles.refreshStatus}>جوال العميل <bdi>{phone}</bdi></p>}
       {message && <p className={detailStyles.feedback} role="status">{message}</p>}
       {sendError && <p className={styles.error} role="alert">{sendError}</p>}
-      {pdfError ? <div className={styles.error} role="alert">{pdfError}<button type="button" onClick={onRetry}>إعادة المحاولة</button></div> : pdfUrl ? <iframe ref={preview} src={`${pdfUrl}#view=FitH`} title={`ملف الفاتورة ${number} الجاهز للطباعة`} tabIndex={0} className={detailStyles.pdfFrame} onLoad={() => setFrameReady(true)} /> : <div className={detailStyles.pdfLoading} role="status">جار تجهيز ملف الفاتورة للطباعة</div>}
+      {pdfError ? <div className={styles.error} role="alert">{pdfError}<button type="button" onClick={onRetry}>إعادة المحاولة</button></div> : pdfUrl ? <iframe ref={preview} src={`${pdfUrl}#view=FitH`} title={`ملف الفاتورة ${number} الجاهز للطباعة`} tabIndex={0} className={detailStyles.pdfFrame} onLoad={() => setFrameReady(true)} /> : null}
     </div>
   </Modal>;
 }

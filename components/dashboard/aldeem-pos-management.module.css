@@ -1,4 +1,4 @@
-.page,.dialog,.reportDialog { --ink:#514552; --muted:#7f7080; --accent:#a437a6; --soft:#faf5f9; --line:#ecdfeb; --success:#227361; color:var(--ink); font-family:inherit; }
+.page,.dialog,.reportDialog { --ink:#2f2232; --muted:#7f7080; --accent:#6d2f71; --soft:#faf5f9; --line:#ecdfeb; --success:#227361; color:var(--ink); font-family:inherit; }
 .page { display:grid; gap:26px; min-width:0; }
 .page h2,.page h3,.dialog h3,.reportDialog h3 { margin:0; }
 .page h2 { font-size:26px; letter-spacing:-.6px; font-weight:700; }
@@ -13,7 +13,7 @@
 .page input,.page select,.dialog input,.dialog select { border:1px solid var(--line); min-height:44px; background:white; border-radius:9px; padding:10px 12px; min-width:0; width:100%; color:var(--ink); font:inherit; font-size:13px; }
 .page label,.dialog label { display:grid; gap:9px; font-size:13px; font-weight:500; }
 .demo { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; background:var(--soft); border:1px solid var(--line); border-radius:10px; padding:10px 16px; font-size:12px; }
-.demo span { display:flex; gap:8px; align-items:center; color:#87318c; font-weight:600; }
+.demo span { display:flex; gap:8px; align-items:center; color:#5b235f; font-weight:600; }
 .demo p { margin:0; color:var(--muted); }
 .heading,.sectionHeading { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:18px; }
 .heading p { font-size:13px; color:var(--muted); }
@@ -29,7 +29,7 @@
 .page .search { display:flex; align-items:center; gap:10px; border:1px solid var(--line); border-radius:10px; background:white; padding-inline:13px 0; width:310px; max-width:100%; color:var(--muted); }
 .search input { border:0; background:transparent; }
 .pointGrid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:20px; }
-.pointCard { border:1px solid var(--line); border-radius:17px; overflow:hidden; background:white; padding:22px; box-shadow:0 4px 20px #51455204; }
+.pointCard { border:1px solid var(--line); border-radius:17px; overflow:hidden; background:white; padding:22px; box-shadow:0 4px 20px #2f223204; }
 .pointTop { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .storeIcon { display:flex; align-items:center; justify-content:center; width:47px; height:47px; border-radius:13px; color:var(--accent); background:#f6eaf5; }
 .online,.idle,.customPrice { display:inline-flex; align-items:center; justify-content:center; padding:7px 10px; border-radius:7px; font-size:11px; font-weight:600; white-space:nowrap; }
@@ -88,6 +88,11 @@
 .dialog > div:first-child button,.reportDialog > div:first-child button { color:var(--ink); background:white; }
 .form { display:grid; gap:19px; }
 .form p { font-size:13px; }
+.form strong { font-size:16px; }
+.hint { margin:0; color:var(--muted); font-size:12.5px; }
+.priceSearch { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:end; gap:10px; margin-bottom:12px; }
+.dialog .form { margin-top:14px; }
+.dialog .form > button,.dialog .priceSearch > button { min-height:44px; }
 .muted { color:var(--muted); }
 .error { padding:12px; color:#a42c50; background:#fff1f4; border:1px solid #efd0da; border-radius:9px; font-size:13px; }
 .dialog .checkbox { display:flex; align-items:center; gap:10px; }

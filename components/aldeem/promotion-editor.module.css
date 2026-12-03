@@ -1,0 +1,15 @@
+.panel { margin-top: 18px; border: 1px solid var(--aldeem-line); border-radius: 12px; overflow: hidden; background: white; }
+.panelHead, .actions { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; padding: 12px 16px; }
+.panelHead { border-bottom: 1px solid var(--aldeem-line); }
+.panelHead h2 { margin: 0; font-size: 1rem; }
+.panelHead span, .empty { color: var(--aldeem-muted); }
+.panelBody, .empty { padding: 16px; }
+.form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 12px; }
+.form input:not([type=checkbox]), .form select { display: block; width: 100%; box-sizing: border-box; min-height: 40px; padding: 6px 10px; border: 1px solid var(--aldeem-line); border-radius: 8px; background: white; color: inherit; font: inherit; }
+.formError { color: #a62136; }
+.actions { justify-content: flex-start; padding-inline: 0; }
+.actions .primary { background: var(--aldeem-primary); color: white; }
+.ghost { background: white; }
+.tableWrap { overflow-x: auto; }
+.table { width: 100%; border-collapse: collapse; }
+.table td, .table th { padding: 9px 14px; border-block-end: 1px solid var(--aldeem-line); text-align: start; white-space: nowrap; }

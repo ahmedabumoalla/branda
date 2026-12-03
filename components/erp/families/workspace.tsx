@@ -7,7 +7,8 @@ import { withBranchScope } from "@/components/erp/branches/context";
 import { Action, Dialog, Field, Help, aldeem as s, day, dayTime, money, quantity } from "@/components/aldeem/aldeem-ui";
 import { emptyFamilyProfile, familyModes, familyReceiptTotal, familyReturnTotal, type FamilyConsignment, type FamilyMode, type FamilyProfile, type FamilyRecord, type FamilySnapshot } from "@/lib/erp/families";
 
-type View = "families" | "receipts" | "items" | "activity";
+export const familyViews = [["families", "الأسر"], ["receipts", "الاستلامات"], ["items", "الأصناف وأماكن العرض"], ["activity", "سجل الحركة"]] as const;
+export type FamilyView = (typeof familyViews)[number][0];
 type Open =
   | { kind: "family"; family?: FamilyRecord }
   | { kind: "item"; familyId: string }
@@ -20,13 +21,13 @@ type Open =
 const activityLabels = { received: "استلام", returned: "إرجاع للأسرة", paid: "دفعة للأسرة", sold: "بيع", sale_return: "مرتجع بيع" } as const;
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
 
-export function FamiliesWorkspace({ initialSnapshot, section, embedded = false }: { initialSnapshot: FamilySnapshot; section?: "sales" | "returns" | "settlements" | "accounts"; embedded?: boolean }) {
+export function FamiliesWorkspace({ initialSnapshot, initialView, section, embedded = false }: { initialSnapshot: FamilySnapshot; initialView?: FamilyView; section?: "sales" | "returns" | "settlements" | "accounts"; embedded?: boolean }) {
   const router = useRouter();
   const [snapshot, setSnapshot] = useState(initialSnapshot);
   const [source, setSource] = useState(initialSnapshot);
   if (source !== initialSnapshot) { setSource(initialSnapshot); setSnapshot(initialSnapshot); }
-  const sectionView: View = section === "sales" || section === "returns" ? "activity" : section === "settlements" ? "receipts" : "families";
-  const [view, setView] = useState<View>(sectionView);
+  const sectionView: FamilyView = section === "sales" || section === "returns" ? "activity" : section === "settlements" ? "receipts" : "families";
+  const [view, setView] = useState<FamilyView>(initialView ?? sectionView);
   const [sourceSection, setSourceSection] = useState(section);
   const [open, setOpen] = useState<Open>(null);
   if (sourceSection !== section) { setSourceSection(section); setView(sectionView); setOpen(null); }
@@ -75,7 +76,7 @@ export function FamiliesWorkspace({ initialSnapshot, section, embedded = false }
 
       <div className={s.toolbar}>
         <div className={s.tabs} role="tablist" aria-label="أقسام الأسر المنتجة">
-          {([["families", "الأسر"], ["receipts", "الاستلامات"], ["items", "الأصناف وأماكن العرض"], ["activity", "سجل الحركة"]] as const).map(([id, label]) =>
+          {familyViews.map(([id, label]) =>
             <button key={id} type="button" role="tab" aria-selected={view === id} className={s.tab} onClick={() => setView(id)}>{label}</button>)}
         </div>
         {view === "families" && <input className={s.search} type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث باسم الأسرة أو الجوال" aria-label="بحث في الأسر" />}

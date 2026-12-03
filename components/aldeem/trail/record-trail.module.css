@@ -1,0 +1,38 @@
+/* Record trail dialog. It renders in a portal, so colours are literal */
+.sheet { display: grid; gap: 16px; color: #2f2232; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 170px), 1fr)); gap: 10px; margin: 0; }
+.facts div { display: grid; gap: 3px; padding: 11px 13px; border-radius: 13px; background: #faf7fa; border: 1px solid #ebe1ec; min-width: 0; }
+.facts dt { color: #776a79; font-size: 12px; font-weight: 600; }
+.facts dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.tabs { display: flex; gap: 6px; padding: 5px; border-radius: 14px; background: #f6eef6; overflow-x: auto; }
+.tabs button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 9px 14px; border-radius: 10px; color: #6f6171; font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: #fff; color: #5b235f; box-shadow: 0 6px 16px -10px rgba(91,35,95,.6); }
+.count { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #efe3f0; color: #5b235f; font-size: 11.5px; text-align: center; }
+.wrap { overflow-x: auto; border: 1px solid #ebe1ec; border-radius: 16px; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; min-width: 640px; }
+.table th { position: sticky; top: 0; background: #faf6fa; color: #776a79; font-size: 12.5px; font-weight: 700; text-align: start; padding: 10px 12px; border-bottom: 1px solid #efe5ef; white-space: nowrap; }
+.table td { padding: 10px 12px; border-bottom: 1px solid #f4edf4; font-size: 13.5px; vertical-align: top; }
+.table tbody tr:last-child td { border-bottom: 0; }
+.table tfoot td { padding: 11px 12px; border-top: 2px solid #ebe1ec; font-weight: 800; background: #fdfbfd; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.in { color: #24603f; font-weight: 700; }
+.out { color: #8b2b27; font-weight: 700; }
+.sub { display: block; color: #776a79; font-size: 12px; margin-top: 2px; }
+.balanced { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #e9f5ee; color: #24603f; font-size: 12px; font-weight: 700; }
+.unbalanced { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: #fdeceb; color: #8b2b27; font-size: 12px; font-weight: 700; }
+.link { display: inline-flex; align-items: center; gap: 6px; border: 0; padding: 0; background: none; color: #5b235f; font: inherit; font-weight: 700; cursor: pointer; text-align: start; }
+.link:hover { text-decoration: underline; }
+.direction { display: inline-flex; padding: 3px 9px; border-radius: 999px; background: #f4edf4; color: #5b235f; font-size: 12px; font-weight: 700; white-space: nowrap; }
+.empty { margin: 0; padding: 22px; text-align: center; color: #776a79; border: 1px dashed #e2d4e3; border-radius: 14px; }
+.error { margin: 0; padding: 12px 14px; border-radius: 12px; background: #fdeceb; color: #8b2b27; border: 1px solid #f3cfcc; }
+.skeleton { height: 240px; border-radius: 16px; background: linear-gradient(100deg, #f6eef6 30%, #fbf7fb 50%, #f6eef6 70%); background-size: 300% 100%; animation: shimmer 1.4s ease-in-out infinite; }
+.footer { display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
+.footer button { display: inline-flex; align-items: center; gap: 7px; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 1px solid #ebe1ec; background: #fff; color: #2f2232; font: inherit; font-weight: 700; cursor: pointer; }
+.footer button:disabled { opacity: .55; cursor: default; }
+.trigger { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 11px; border-radius: 10px; border: 1px solid #e2d4e3; background: #fff; color: #5b235f; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.trigger:hover { border-color: #b98fbb; }
+.pager { display: flex; gap: 8px; justify-content: flex-end; align-items: center; color: #776a79; font-size: 13px; }
+.pager button { min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid #ebe1ec; background: #fff; font: inherit; cursor: pointer; }
+.pager button:disabled { opacity: .5; cursor: default; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; } }

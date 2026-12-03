@@ -1,0 +1,96 @@
+/* Aldeem customer page: the same plum and gold identity as the team sign-in */
+.page { --plum: #6d2f71; --plum-deep: #4e1f52; --orchid: #9b4aa0; --gold: #e8c478; --line: #ebe1ec; --ink: #2f2232; --muted: #776a79;
+  min-height: 100vh; background: #faf6fa; color: var(--ink); }
+.page *, .page *::before, .page *::after { box-sizing: border-box; }
+.page :is(button, a, input):focus-visible { outline: 3px solid rgba(155,74,160,.35); outline-offset: 2px; }
+
+.top { position: relative; overflow: hidden; padding: 22px clamp(16px, 4vw, 48px) 96px;
+  background: radial-gradient(120% 140% at 100% 0%, #8c3f91 0%, #5b235f 48%, #2d1030 100%); color: #fff; }
+.top::after { content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%; inset-inline-start: -160px; bottom: -260px;
+  background: radial-gradient(circle, rgba(232,196,120,.28), transparent 70%); }
+.bar { position: relative; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px; width: min(100%, 1080px); margin: 0 auto; }
+.logo { width: 132px; padding: 9px 12px; border-radius: 14px; background: rgba(255,255,255,.95); }
+.logo img { display: block; width: 100%; height: auto; }
+.signOut { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 12px; border: 1px solid rgba(255,255,255,.35);
+  background: rgba(255,255,255,.08); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.greeting { position: relative; z-index: 1; width: min(100%, 1080px); margin: 28px auto 0; }
+.greeting small { color: #f1d9a6; font-weight: 700; font-size: 14px; }
+.greeting h1 { margin: 6px 0 0; font-size: clamp(26px, 4vw, 38px); }
+.greeting p { margin: 6px 0 0; color: #eadcec; }
+
+.body { width: min(100% - 32px, 1080px); margin: -72px auto 0; display: grid; gap: 18px; padding-bottom: 48px; position: relative; z-index: 2; }
+.wallet { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 18px; padding: clamp(20px, 3vw, 30px); border-radius: 26px; background: #fff;
+  border: 1px solid var(--line); box-shadow: 0 30px 60px -44px rgba(78,31,82,.6); }
+.balance { display: grid; gap: 6px; align-content: center; }
+.balance small { color: var(--muted); font-weight: 700; }
+.balance strong { font-size: clamp(42px, 7vw, 64px); line-height: 1.1; color: var(--plum-deep); font-variant-numeric: tabular-nums; }
+.balance span { color: var(--plum); font-weight: 700; font-size: 17px; }
+.expiry { display: inline-flex; align-items: center; gap: 7px; width: fit-content; margin-top: 6px; padding: 6px 12px; border-radius: 999px; background: #fbf1dd; color: #8a5a10; font-size: 13px; font-weight: 700; }
+.figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.figure { display: grid; gap: 4px; padding: 14px 16px; border-radius: 18px; background: #faf7fa; border: 1px solid var(--line); }
+.figure small { color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.figure strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+
+.tabs { display: flex; gap: 8px; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 18px; width: fit-content; max-width: 100%; overflow-x: auto; }
+.tabs button { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 11px 18px; border-radius: 13px; color: var(--muted); font: inherit; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.tabs button[aria-selected="true"] { background: linear-gradient(140deg, #8c3f91, #5b235f); color: #fff; }
+
+.panel { display: grid; gap: 0; border-radius: 22px; background: #fff; border: 1px solid var(--line); overflow: hidden; }
+.row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 18px; border-bottom: 1px solid #f4edf4; }
+.row:last-child { border-bottom: 0; }
+.rowButton { width: 100%; border: 0; background: #fff; font: inherit; color: inherit; text-align: start; cursor: pointer; }
+.rowButton:hover { background: #fcf8fc; }
+.badge { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: #f4edf4; color: var(--plum); }
+.badge[data-tone="earn"] { background: #e9f5ee; color: #24603f; }
+.badge[data-tone="redeem"] { background: #fbf1dd; color: #8a5a10; }
+.badge[data-tone="reverse"], .badge[data-tone="refund"] { background: #fdeceb; color: #8b2b27; }
+.rowText { display: grid; gap: 3px; min-width: 0; }
+.rowText strong { font-size: 15px; }
+.rowText small { color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.amount { font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.amount[data-sign="plus"] { color: #24603f; }
+.amount[data-sign="minus"] { color: #8b2b27; }
+.more { padding: 14px; text-align: center; border-top: 1px solid #f4edf4; }
+.more button { min-height: 42px; padding: 0 18px; border-radius: 12px; border: 1px solid var(--line); background: #fff; color: var(--plum); font: inherit; font-weight: 700; cursor: pointer; }
+.empty { display: grid; justify-items: center; gap: 8px; padding: 36px 20px; text-align: center; color: var(--muted); }
+.empty svg { color: var(--orchid); }
+.skeleton { height: 220px; border-radius: 22px; background: linear-gradient(90deg, #f4eef4 0%, #fbf8fb 50%, #f4eef4 100%); background-size: 200% 100%; animation: shimmer 1.4s infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.error { margin: 0; padding: 12px 14px; border-radius: 14px; background: #fdeceb; color: #8b2b27; }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; padding: 18px; }
+.rule { display: grid; gap: 6px; padding: 16px; border-radius: 18px; background: #faf7fa; border: 1px solid var(--line); }
+.rule svg { color: var(--orchid); }
+.rule strong { font-size: 15px; }
+.rule p { margin: 0; color: var(--muted); line-height: 1.8; font-size: 14px; }
+
+.invoice { display: grid; gap: 14px; color: #2f2232; }
+.invoiceHead { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.invoiceHead div { display: grid; gap: 3px; padding: 10px 12px; border-radius: 12px; background: #faf7fa; border: 1px solid #ebe1ec; }
+.invoiceHead small { color: #776a79; font-size: 12px; font-weight: 700; }
+.lines { width: 100%; border-collapse: collapse; min-width: 520px; }
+.lines th { background: #faf6fa; color: #776a79; font-size: 12.5px; text-align: start; padding: 10px 12px; border-bottom: 1px solid #efe5ef; }
+.lines td { padding: 10px 12px; border-bottom: 1px solid #f4edf4; font-size: 14px; font-variant-numeric: tabular-nums; }
+.linesWrap { overflow-x: auto; border: 1px solid #ebe1ec; border-radius: 14px; }
+.totals { display: grid; gap: 6px; margin-inline-start: auto; width: min(100%, 320px); }
+.totals div { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
+.totals div:last-child { padding-top: 8px; border-top: 1px dashed #d9c3da; font-weight: 800; font-size: 17px; }
+
+@media (max-width: 760px) {
+  .wallet { grid-template-columns: 1fr; }
+  .row { grid-template-columns: auto minmax(0, 1fr); }
+  .amount { grid-column: 2; }
+}
+
+/* Points trail across branches (owner and permitted staff) */
+.trail { display: grid; gap: 16px; }
+.trailBar { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.trailBar label { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: #3e2a40; }
+.trailBar input { min-height: 42px; padding: 0 12px; border: 1px solid #e2d4e3; border-radius: 11px; font: inherit; }
+.trailBar button { min-height: 42px; padding: 0 16px; border-radius: 11px; border: 0; background: linear-gradient(140deg, #8c3f91, #5b235f); color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+.trailTable { width: 100%; border-collapse: collapse; }
+.trailTable th { background: #faf6fa; color: #776a79; font-size: 12.5px; text-align: start; padding: 10px 12px; border-bottom: 1px solid #efe5ef; }
+.trailTable td { padding: 10px 12px; border-bottom: 1px solid #f4edf4; font-size: 14px; font-variant-numeric: tabular-nums; }
+.trailFlow { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
+.trailFlow svg { color: #9b4aa0; }
+.trailNote { margin: 0; color: #776a79; font-size: 13px; line-height: 1.8; }

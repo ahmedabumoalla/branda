@@ -6,17 +6,17 @@ import { actionResult } from "@/lib/platform/action-result";
 import type { FinanceSnapshot, FinanceParty } from "@/lib/finance/brand-finance";
 import { inventorySalesCatalogSchema, type InvoiceCatalogProduct } from "@/lib/finance/inventory-sales";
 
-// Owner-only Aldeem workspace. Scoped RPCs enforce the same tenant/role boundary.
+// Aldeem invoices: the owner or an employee with the invoice ticks; the scoped RPCs and action keys decide (migration 20261203230000)
 async function context() {
   const { cafe } = await getBrandFinanceContext("khayal-aldeem");
-  if (cafe.slug !== "khayal-aldeem" || cafe.role !== "owner") throw new Error("هذه الصفحة متاحة لمالك العلامة فقط");
+  if (cafe.slug !== "khayal-aldeem") throw new Error("هذه الصفحة متاحة لفريق الديم");
   return { cafe };
 }
 const term = z.string().trim().max(100);
 export async function getAldeemInvoiceShell() {
   return actionResult(async (): Promise<FinanceSnapshot> => {
     const { cafe } = await context();
-    return { cafe, role: cafe.role, userId: "", canManage: true, canAdminister: true,
+    return { cafe, role: cafe.role, userId: "", canManage: cafe.role === "owner" || cafe.role === "manager", canAdminister: cafe.role === "owner",
       settings: { vat_rate: 0, tax_inclusive: true, currency: "SAR", closed_through: null },
       accounts: [], parties: [], products: [], items: [], warehouses: [], stock: [], documents: [], shifts: [], staff: [], journal: [], movements: [], trialBalance: [], truncated: false,
       summary: { sales: 0, purchases: 0, expenses: 0, profit: 0, receivables: 0, payables: 0, inventoryValue: 0 } };

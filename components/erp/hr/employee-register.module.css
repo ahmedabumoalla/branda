@@ -1,0 +1,129 @@
+.register {
+  box-sizing: border-box;
+  width: min(100%, 1240px);
+  margin: clamp(20px, 3.4vw, 48px) auto;
+  padding-inline: clamp(12px, 3vw, 40px);
+  gap: 16px;
+  color: #433246;
+}
+.header, .title, .actions, .caption, .person {display:flex;align-items:center}
+.header {justify-content:space-between;gap:16px;flex-wrap:wrap}
+.title {gap:12px}
+.title > span,.avatar {display:grid;place-items:center;color:#703574;background:#f2e7f2}
+.title > span {width:46px;height:46px;border-radius:14px}
+.title h1 {margin:0;font-size:clamp(22px,2.6vw,29px);color:#3e2a40}
+.actions {gap:8px;flex-wrap:wrap}
+.actions :is(a,button) {display:inline-flex;align-items:center;gap:7px;min-height:42px}
+.register > nav {display:flex;gap:16px;flex-wrap:wrap;background:transparent;border:0;border-bottom:1px solid #e7dce8;border-radius:0;box-shadow:none;padding:0}
+.register > nav a {padding:10px 4px;border:0;border-bottom:2px solid transparent;border-radius:0;background:transparent;box-shadow:none}
+.register > nav a[aria-current="page"] {border-bottom-color:#933e98;color:#713075;background:transparent}
+.search,.records {background:#fff;border:1px solid #e7dce8;border-radius:14px;min-width:0}
+.search > div {display:grid;grid-template-columns:minmax(190px,2fr) repeat(2,minmax(100px,1fr)) auto;gap:12px;align-items:end;padding:16px}
+.records {overflow:hidden}
+.caption {gap:10px;padding:16px 20px}
+.caption h2 {margin:0;font-size:18px}
+.caption > span {min-width:26px;padding:2px 8px;border-radius:8px;background:#f4edf4;color:#703574;font-weight:700;text-align:center}
+.records table {width:100%}
+.records th,.records td {text-align:start;padding:13px 16px}
+.person {gap:10px;text-decoration:none}
+.person:hover strong {text-decoration:underline}
+.avatar {width:36px;height:36px;border-radius:12px;flex:none;font-size:17px}
+.person strong,.person small {display:block}
+.person small {margin-top:3px;color:#736676;font-size:12px;text-align:right}
+.status {display:inline-flex;padding:3px 10px;border-radius:20px;background:#f0edf0;color:#635565}
+.status[data-active="true"] {background:#eaf4ee;color:#276649}
+@media(max-width:850px){.search > div {grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){
+  .register {padding-inline:12px;gap:12px}
+  .search > div {gap:10px;padding:12px}
+  .search > div > :first-child,.search > div > :last-child {grid-column:1/-1}
+  .records th,.records td {padding:10px}
+  .records table {min-width:615px}
+}
+.paperAlert {display:flex;gap:12px;align-items:flex-start;padding:14px 18px;border:1px solid #efd2a6;border-radius:14px;background:#fff8ec;color:#7a4b12}
+.paperAlert ul {margin:6px 0 0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px}
+.paperAlert li {display:flex;gap:10px;flex-wrap:wrap}
+.paperAlert li button {border:0;background:none;padding:0;color:#713075;font:inherit;font-weight:700;text-decoration:underline;cursor:pointer}
+.registerTable td {vertical-align:middle}
+.row {cursor:pointer}
+.row:hover td {background:#faf6fa}
+button.person {border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer;text-align:start}
+.phone {text-align:end;font-variant-numeric:tabular-nums}
+.paper {display:inline-flex;padding:3px 10px;border-radius:20px;background:#f0edf0;color:#635565;font-size:13px;white-space:nowrap}
+.paper[data-state="soon"] {background:#fff1dc;color:#8a5410}
+.paper[data-state="expired"] {background:#fdeaea;color:#a3302e}
+.rowActions {display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.rowActions button {display:inline-flex;align-items:center;gap:6px;min-height:36px;white-space:nowrap}
+.srOnly {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.previewDialog {width:min(96vw,980px);max-height:92vh;overflow:auto}
+.preview {display:grid;gap:14px}
+.previewActions {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.previewActions button {display:inline-flex;align-items:center;gap:6px;min-height:42px}
+.accessDialog {width:min(96vw,860px);max-height:92vh;overflow:auto}
+.access {display:grid;gap:14px}
+.accessNote {margin:0;padding:10px 14px;border-radius:10px;background:#f6eff6;color:#6b356d;font-size:14px}
+.accessGroups {display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px}
+.accessGroup {border:1px solid #e7dce8;border-radius:12px;padding:10px 14px;margin:0;min-width:0}
+.accessGroup legend {padding:0 6px;font-weight:700;color:#3e2a40}
+.accessGroup legend label {display:inline-flex;gap:8px;align-items:center;cursor:pointer}
+.accessGroup > div {display:grid;gap:6px;margin-top:6px}
+.accessGroup input {accent-color:#783d7b;width:16px;height:16px}
+/* Aldeem register, premium */
+.searchBar {background:#fff;border:1px solid #ebe1ec;border-radius:20px;padding:12px}
+.searchBar .searchFields {display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.searchFields select {min-height:48px;border:1px solid #ebe1ec;border-radius:14px;padding:0 14px;background:#fff;color:#2f2232;font:inherit}
+.records {border-radius:24px;border-color:#ebe1ec;box-shadow:0 24px 50px -40px rgba(78,31,82,.5)}
+.caption {padding:18px 22px;border-bottom:1px solid #f1e8f1}
+.tableWrap {overflow-x:auto}
+.registerTable {width:100%;border-collapse:separate;border-spacing:0;min-width:980px}
+.registerTable thead th {position:sticky;top:0;background:#faf6fa;color:#776a79;font-size:12.5px;font-weight:700;text-align:start;padding:13px 16px;border-bottom:1px solid #efe5ef;white-space:nowrap}
+.registerTable tbody td {padding:14px 16px;border-bottom:1px solid #f4edf4;font-size:14px;vertical-align:middle}
+.registerTable tbody tr:last-child td {border-bottom:0}
+.stack strong,.stack small {display:block}
+.stack small {color:#776a79;font-size:12px;margin-top:3px}
+.avatar {background:linear-gradient(140deg,#9b4aa0,#5b235f);color:#fff;font-weight:700}
+.pager {display:flex;gap:10px;align-items:center;justify-content:flex-end;padding:14px 20px;border-top:1px solid #f1e8f1;color:#776a79;font-size:13px}
+.portalCard {display:grid;gap:14px;padding:18px;border-radius:20px;border:1px solid #ebe1ec;background:linear-gradient(180deg,#fff,#fbf7fb)}
+.portalCard[data-active="true"] {border-color:#c4e2cf;background:linear-gradient(180deg,#fff,#f2faf5)}
+.portalCard header {display:flex;gap:12px;align-items:flex-start}
+.portalCard header > span {display:grid;place-items:center;width:46px;height:46px;border-radius:14px;background:linear-gradient(140deg,#9b4aa0,#5b235f);color:#fff;flex:none}
+.portalCard[data-active="true"] header > span {background:linear-gradient(140deg,#3c9a6b,#25654a)}
+.portalCard h3,.accessHead h3 {margin:0;font-size:17px;color:#2f2232}
+.portalCard header p,.accessHead p {margin:4px 0 0;color:#776a79;font-size:13.5px;line-height:1.8}
+.roles {display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.roles label {display:grid;gap:3px;padding:12px;border:1px solid #ebe1ec;border-radius:14px;background:#fff;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.roles label[data-checked="true"] {border-color:#9b4aa0;box-shadow:0 0 0 3px rgba(155,74,160,.14)}
+.roles input {position:absolute;opacity:0;pointer-events:none}
+.roles strong {font-size:14px;color:#3e2a40}
+.roles small {font-size:12px;color:#776a79;line-height:1.6}
+.approval {margin:0;padding:10px 14px;border-radius:12px;background:#fbf1dd;color:#7a5410;font-size:13.5px}
+.counter {color:#776a79;font-size:13px}
+.accessGroup[data-on="true"] {border-color:#d9c3da;background:#fdf9fd}
+.accessGroup label {display:inline-flex;gap:8px;align-items:center;font-size:14px;cursor:pointer}
+.roles label {position:relative}
+.previewLink {display:inline-flex;align-items:center;gap:8px;width:fit-content;color:#6d2f71;font-weight:700;font-size:13.5px;text-decoration:underline;text-underline-offset:3px}
+.soon {font-style:normal;margin-inline-start:6px;padding:1px 7px;border-radius:999px;background:#fbf1dd;color:#8a5a10;font-size:10.5px;font-weight:700;white-space:nowrap}
+.accessPage {display:grid;gap:6px;padding:6px 8px;border-radius:10px}
+.accessPage[data-on="true"] {background:#fff;box-shadow:inset 0 0 0 1px #eadcec}
+.actionChips {display:flex;flex-wrap:wrap;gap:6px;padding-inline-start:24px}
+.actionChip {display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:3px 10px;border-radius:999px;border:1px solid #e2d4e3;background:#fff;color:#6f6171;font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
+.actionChip:hover:not(:disabled) {border-color:#b98fbb;color:#5a2d5d}
+.actionChip[aria-pressed="true"] {background:#783d7b;border-color:#783d7b;color:#fff}
+.actionChip[data-capped="true"] {background:#fff7ea;border:1px dashed #c98a1b;color:#8a5a10}
+.actionChip:focus-visible {outline:2px solid #783d7b;outline-offset:2px}
+.actionChip:disabled {opacity:.6;cursor:default}
+.emailLogin {border:1px dashed #e2d4e3;border-radius:14px;background:#fff}
+.emailLogin[data-open="true"] {border-style:solid;border-color:#d9c3da}
+.emailToggle {display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;padding:12px 14px;border:0;background:transparent;color:#3e2a40;font:inherit;font-weight:700;cursor:pointer;text-align:start}
+.emailToggle span {margin-inline-start:auto;color:#776a79;font-size:12px;font-weight:600}
+.emailFields {display:grid;gap:12px;padding:0 14px 14px}
+.emailFields label {display:grid;gap:6px;font-size:13.5px;font-weight:600;color:#3e2a40}
+.emailFields input {min-height:44px;padding:0 12px;border:1px solid #e2d4e3;border-radius:11px;font:inherit}
+.passwordRow {display:flex;gap:8px}
+.passwordRow input {flex:1;min-width:0;font-variant-numeric:tabular-nums;letter-spacing:.5px}
+.emailHint {margin:0;color:#8a5a10;font-size:12.5px}
+.actionChip[data-locked="true"] {background:#efe6f0;border-color:#d9c3da;color:#5b235f;cursor:default}
+.soon[data-tone="role"] {background:#efe6f0;color:#5b235f}
+.jobRole {display:grid;gap:7px;font-weight:700;font-size:14px;color:#3e2a40}
+.jobRole select {min-height:46px;padding:0 12px;border:1px solid #d9c3da;border-radius:12px;background:#fff;font:inherit;font-weight:600}
+.jobRole small {color:#776a79;font-weight:500;font-size:12.5px}

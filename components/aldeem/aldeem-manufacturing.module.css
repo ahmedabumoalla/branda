@@ -15,5 +15,5 @@
 .modeBar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;padding:14px 18px;border:1px solid var(--food-border);border-radius:12px;background:#fcf7fc}
 .modeBar p{margin:4px 0 0;color:var(--food-muted);font-size:12px}
 .modeActions{display:flex;gap:8px;flex-wrap:wrap}
-.modeActions button[aria-pressed=true]{color:#fff;background:#a437a6;border-color:#a437a6}
+.modeActions button[aria-pressed=true]{color:#fff;background:#6d2f71;border-color:#6d2f71}
 @media print{body:has(.report) *:not(:has(.report)):not(.report):not(.report *){display:none!important}.report{position:static;inset:auto}.page{display:block}}

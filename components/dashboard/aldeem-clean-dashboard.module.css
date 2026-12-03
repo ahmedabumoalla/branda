@@ -1,21 +1,21 @@
-.shell{--aldeem-primary:#a437a6;--aldeem-pink:#ec68a0;--aldeem-ink:#514552;--aldeem-muted:#756775;--aldeem-line:#eee2eb;--aldeem-tint:#f8edf6;display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100dvh;background:#fff;color:var(--aldeem-ink)}
+.shell{--aldeem-primary:#6d2f71;--aldeem-pink:#9b4aa0;--aldeem-ink:#2f2232;--aldeem-muted:#776a79;--aldeem-line:#ebe1ec;--aldeem-tint:#f6eef6;display:grid;grid-template-columns:224px minmax(0,1fr);min-height:100dvh;background:#fff;color:var(--aldeem-ink)}
 .sidebar{display:flex;flex-direction:column;position:sticky;top:0;height:100dvh;min-height:340px;padding:32px 14px 18px;border-inline-end:1px solid var(--aldeem-line);background:#fff}
 .brand{display:flex;align-items:center;justify-content:center;min-height:52px;margin-bottom:28px;border-radius:10px}
 .brand img{width:174px;height:auto;object-fit:contain}
 .workspace{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:8px;border:1px solid var(--aldeem-line);border-radius:10px;color:var(--aldeem-muted);font-size:12px;margin-bottom:22px}
 .dot{width:6px;height:6px;background:var(--aldeem-primary);border-radius:2px}
-.active{display:flex;align-items:center;gap:12px;min-height:46px;padding:11px 15px;background:var(--aldeem-tint);border:1px solid #e5c5e2;border-radius:10px;color:var(--aldeem-primary);font-size:14px;font-weight:600;text-decoration:none}
+.active{display:flex;align-items:center;gap:12px;min-height:46px;padding:11px 15px;background:var(--aldeem-tint);border:1px solid #e2d4e3;border-radius:10px;color:var(--aldeem-primary);font-size:14px;font-weight:600;text-decoration:none}
 .sidebar nav{display:flex;flex-direction:column;gap:6px}
 @media(min-width:641px){.sidebar{position:fixed;inset-block:0;inset-inline-start:0;z-index:20;box-sizing:border-box;width:224px;height:100dvh;min-height:0}.canvas{grid-column:2}.sidebar nav{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px;margin:-4px;scrollbar-width:thin}.sidebar nav>*{flex-shrink:0}.brand,.workspace,.footer{flex-shrink:0}}
 .navItem{display:flex;align-items:center;gap:12px;width:100%;min-height:46px;padding:11px 15px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--aldeem-ink);font:inherit;font-size:14px;text-align:start;cursor:pointer}
-.navItem.active{background:var(--aldeem-tint);border-color:#e5c5e2;color:var(--aldeem-primary);font-weight:600}
+.navItem.active{background:var(--aldeem-tint);border-color:#e2d4e3;color:var(--aldeem-primary);font-weight:600}
 .navItem:hover,.subItem:hover{background:var(--aldeem-tint);color:var(--aldeem-primary)}
 .groupSelected{color:var(--aldeem-primary)}
 .chevron{margin-inline-start:auto;transform:rotate(90deg)}
 .chevron.expanded{transform:rotate(0)}
 .submenu{margin-inline-start:24px;padding-inline-start:9px;border-inline-start:1px solid var(--aldeem-line)}
 .subItem{display:flex;align-items:center;gap:9px;width:100%;min-height:42px;margin:3px 0;padding:9px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:var(--aldeem-ink);font:inherit;font-size:12px;text-align:start;cursor:pointer}
-.subItem.subActive{background:var(--aldeem-tint);color:var(--aldeem-primary);font-weight:600;border-color:#e5c5e2}
+.subItem.subActive{background:var(--aldeem-tint);color:var(--aldeem-primary);font-weight:600;border-color:#e2d4e3}
 .pageHeader{margin:clamp(20px,4vw,48px);padding-bottom:20px;border-bottom:1px solid var(--aldeem-line)}
 .pageHeader>span{font-size:12px;color:var(--aldeem-muted)}
 .pageHeader h1{margin:8px 0 0;font-size:clamp(22px,3vw,28px);font-weight:600;color:var(--aldeem-ink)}
@@ -50,7 +50,22 @@
 .shell a:focus-visible,.shell button:focus-visible{outline:2px solid var(--aldeem-primary);outline-offset:3px}
 .canvas{min-width:0;min-height:100dvh;background:#fffdfd}
 .blankPosPage{background:#fff}
-.posSettingsList{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:4px 16px;margin:16px clamp(16px,4vw,44px)}
 .skip{position:fixed;top:8px;inset-inline-start:240px;transform:translateY(-160%);background:#fff;padding:10px 16px;z-index:20;border:1px solid var(--aldeem-primary);border-radius:8px}
 .skip:focus{transform:translateY(0)}
 @media(max-width:640px){.shell{grid-template-columns:1fr}.sidebar{position:relative;height:auto;min-height:0;padding:18px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;border-inline-end:0;border-bottom:1px solid var(--aldeem-line)}.brand{justify-content:start;min-height:36px;margin:0}.brand img{width:146px}.workspace{display:none}.sidebar nav{grid-row:2;grid-column:1/-1}.footer{margin:0;padding:0;grid-column:2;grid-row:1}.footer button{padding:8px 12px}.canvas{min-height:calc(100dvh - 150px)}.skip{inset-inline-start:16px}}
+.canvas:has([data-aldeem-employee-editor], [data-employee-register]) .pageHeader { display: none; }
+
+.trailToggle{display:flex;justify-content:center;margin:0 clamp(20px,4vw,48px) 40px}
+.trailToggle button{min-height:46px;padding:0 22px;border:1px solid var(--aldeem-line);border-radius:13px;background:#fff;color:var(--aldeem-primary);font:inherit;font-weight:700;cursor:pointer}
+.trailToggle button:hover{background:var(--aldeem-tint)}
+.settingsGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:12px;margin:0 clamp(20px,4vw,48px) 40px}
+.settingsCard{display:flex;align-items:center;gap:12px;min-height:64px;padding:14px 16px;border:1px solid var(--aldeem-line);border-radius:16px;background:#fff;color:var(--aldeem-ink);font:inherit;font-weight:600;text-align:start;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.settingsCard:hover{border-color:#cdb8ce;box-shadow:0 14px 30px -24px rgba(78,31,82,.6);color:var(--aldeem-primary)}
+.settingsCard svg{flex:none;color:var(--aldeem-primary)}
+.settingsCard:focus-visible{outline:2px solid var(--aldeem-pink);outline-offset:2px}
+
+/* The platform screens embedded in Aldeem (products, journal, vouchers, payroll, organization) read the shared
+   --barndaksa-* palette: inside Aldeem it is the Aldeem plum palette, without changing those screens for other brands */
+.shell{--barndaksa-espresso-dark:#2f2232;--barndaksa-coffee-brown:#4e1f52;--barndaksa-brand-brown:#6d2f71;--barndaksa-gold-accent:#9b4aa0;--barndaksa-soft-gold:#d9b8db;--barndaksa-cream-base:#faf7fa;--barndaksa-warm-sand:#f6eef6;--barndaksa-border-sand:#ebe1ec;--barndaksa-muted-text:#776a79}
+/* Their local tokens are set per screen, so they are restated here with a stronger selector */
+.canvas.canvas *{--item-accent:#6d2f71;--item-border:#ebe1ec;--item-focus:#9b4aa0;--item-ink:#2f2232;--item-muted:#776a79;--item-soft:#faf7fa;--unit-accent:#6d2f71;--unit-ink:#2f2232;--unit-line:#ebe1ec;--unit-muted:#776a79;--unit-soft:#faf7fa}

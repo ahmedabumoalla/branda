@@ -9,7 +9,8 @@ import { aldeemPurchaseKindSchema, aldeemPurchasePageSchema, aldeemPurchaseDetai
 const searchSchema = z.object({ query: z.string().trim().max(100), offset: z.number().int().min(0).max(100000) });
 async function lookup(mode: string, options: { kind?: string; query?: string; offset?: number; id?: string; ids?: string[] } = {}) {
   const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
-  if (cafe.slug !== "khayal-aldeem" || cafe.role !== "owner") throw new Error("لا تملك صلاحية إدارة مشتريات الديم");
+  // Staff reach Aldeem purchases by their action keys; the database checks purchases.read and the write guards the rest
+  if (cafe.slug !== "khayal-aldeem") throw new Error("لا تملك صلاحية إدارة مشتريات الديم");
   const { data, error } = await client.rpc("aldeem_purchases_lookup", {
     p_cafe_id: cafe.id, p_mode: mode, p_kind: options.kind ?? "invoice", p_query: options.query ?? "",
     p_offset: options.offset ?? 0, p_id: options.id ?? null, p_ids: options.ids ?? [],
@@ -40,4 +41,15 @@ export async function searchAldeemPurchaseReturnSources(query = "", offset = 0) 
     const parsed = searchSchema.parse({ query, offset });
     return aldeemPurchasePageSchema.parse(await lookup("sources", { query: normalizeSalesReturnQuery(parsed.query), offset: parsed.offset }));
   }, "تعذر البحث عن فاتورة المشتريات الأصلية");
+}
+
+export type AldeemPurchaseScope = { price: boolean; warehouse: boolean; item: boolean; warehouses: string[] };
+/** The purchase buttons the signed-in person holds on one purchase page; a guard on the documents checks the same */
+export async function readAldeemPurchaseScope(section: string) {
+  return actionResult(async () => {
+    const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
+    const { data, error } = await client.rpc("aldeem_purchase_scope", { p_cafe: cafe.id, p_section: z.enum(["purchase-invoices", "purchase-orders", "purchase-requests"]).parse(section) });
+    if (error) throw new Error("تعذر قراءة صلاحيات المشتريات");
+    return data as AldeemPurchaseScope;
+  }, "تعذر قراءة صلاحيات المشتريات");
 }

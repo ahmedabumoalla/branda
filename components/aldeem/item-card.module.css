@@ -1,4 +1,4 @@
-.root{--accent:#a437a6;--accent-dark:#8e2e90;--ink:#514552;--muted:#716373;--line:#e8d7e9;--soft:#fcf7fc;color:var(--ink);display:grid;gap:20px;min-width:0;padding-block:12px 28px}
+.root{--accent:#6d2f71;--accent-dark:#8e2e90;--ink:#2f2232;--muted:#716373;--line:#e8d7e9;--soft:#fcf7fc;color:var(--ink);display:grid;gap:20px;min-width:0;padding-block:12px 28px}
 .root *,.root *::before,.root *::after{box-sizing:border-box}
 .root h2,.root h3,.root h4,.root p{margin:0}
 .root button,.root input,.root select{font:inherit}
@@ -94,3 +94,5 @@
 .root section[id]{scroll-margin-top:20px}
 @media(max-width:680px){.hero,.panel{padding:16px}.filters{padding:13px}.filters label{flex:1 1 100%}.filters button{width:100%}.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.metric{padding:12px}.metric strong{font-size:19px}.topline{align-items:start}.root h3{font-size:16px}.sourceList,.priceList{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:380px){.metrics{grid-template-columns:minmax(0,1fr)}.pagination div{flex-wrap:wrap}.anchorNav a{flex:1 1 40%;justify-content:center}}
+
+.heroActions {display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}

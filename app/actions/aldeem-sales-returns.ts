@@ -8,7 +8,8 @@ import { aldeemReturnInvoicesSchema, aldeemRefundRequestsSchema, aldeemReturnSet
 
 async function lookup(mode: "invoices" | "requests" | "settlement", query = "", offset = 0) {
   const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
-  if (cafe.slug !== "khayal-aldeem" || cafe.role !== "owner") throw new Error("لا تملك صلاحية إدارة مرتجعات الديم");
+  // The database admits the owner or an employee with the «المرتجعات» ticks (migration 20261203230000)
+  if (cafe.slug !== "khayal-aldeem") throw new Error("لا تملك صلاحية إدارة مرتجعات الديم");
   const { data, error } = await client.rpc("aldeem_sales_return_lookup", { p_cafe_id: cafe.id, p_mode: mode, p_query: query, p_offset: offset });
   if (error) throw new Error("تعذر قراءة بيانات المرتجع أعد المحاولة");
   return data;

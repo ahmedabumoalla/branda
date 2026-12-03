@@ -1,4 +1,4 @@
-.page{--accent:#a437a6;--ink:#514552;--muted:#756775;--line:#ead9ed;--soft:#fcf7fc;--deep:#7d2983;--good:#24724f;--warn:#985320;display:grid;gap:22px;color:var(--ink);font-family:inherit;font-size:14px;min-width:0}
+.page{--accent:#6d2f71;--ink:#2f2232;--muted:#756775;--line:#ead9ed;--soft:#fcf7fc;--deep:#7d2983;--good:#24724f;--warn:#985320;display:grid;gap:22px;color:var(--ink);font-family:inherit;font-size:14px;min-width:0}
 .page *{box-sizing:border-box}
 .page h2,.page h3,.page p{margin:0}
 :where(.page) :where(button,input,select,textarea){font:inherit}

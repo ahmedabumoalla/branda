@@ -8,6 +8,7 @@ import type { AldeemItemCard as ItemCardData, AldeemItemCardFilters } from "@/li
 import { deriveAldeemItemInsights } from "@/lib/aldeem/item-insights";
 import { overviewPeriod } from "@/lib/aldeem/overview";
 import { InventoryBarcode } from "@/components/erp/inventory/barcode";
+import { TrailButton } from "./trail/record-trail";
 import css from "./item-card.module.css";
 import { itemInsightExample } from "@/lib/aldeem/item-insight-example";
 import { useAldeemLocation } from "./use-location";
@@ -136,7 +137,7 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
   const onBlock = useCallback((branchId: string, value: boolean) => { setBlocks(current => { if (current.has(branchId) === value) return current; const next = new Set(current); if (value) next.add(branchId); else next.delete(branchId); return next; }); }, []);
   function onPriceSaved() { setRefresh(value => value + 1); }
   return <div className={css.root} dir="rtl">
-    <header className={css.hero}><div className={css.topline}><div className={css.identity}><span className={css.eyebrow}>بطاقة الصنف</span><h2>{data?.item.id === itemId ? data.item.name : "حركة المنتج ومخزونه"}</h2>{data?.item.id === itemId && <div className={css.identityMeta}><span>رقم الصنف <bdi>{data.item.sku || "غير مسجل"}</bdi></span><span>الباركود الموحد <bdi>{data.item.barcode || "غير مسجل"}</bdi></span><span>الوحدة الأساسية <strong>{data.item.unit}</strong></span></div>}</div><button type="button" disabled={loading || blocked} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={17} aria-hidden="true" />{loading ? "جار التحديث" : "تحديث البطاقة"}</button></div><p className={css.note}>اعرف مصدر الصنف ومكانه وحركته وصلاحيته وأسعاره في الفروع من السجلات الفعلية</p><nav className={css.anchorNav} aria-label="أقسام بطاقة الصنف">{itemPages.map(([id, title]) => <button key={id} type="button" aria-current={page === id ? "page" : undefined} disabled={blocked} onClick={() => setPage(id)}>{title}</button>)}</nav></header>
+    <header className={css.hero}><div className={css.topline}><div className={css.identity}><span className={css.eyebrow}>بطاقة الصنف</span><h2>{data?.item.id === itemId ? data.item.name : "حركة المنتج ومخزونه"}</h2>{data?.item.id === itemId && <div className={css.identityMeta}><span>رقم الصنف <bdi>{data.item.sku || "غير مسجل"}</bdi></span><span>الباركود الموحد <bdi>{data.item.barcode || "غير مسجل"}</bdi></span><span>الوحدة الأساسية <strong>{data.item.unit}</strong></span></div>}</div><span className={css.heroActions}>{data?.item.id === itemId && <TrailButton kind="item" id={itemId} label="تتبع الصنف" />}<button type="button" disabled={loading || blocked} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={17} aria-hidden="true" />{"تحديث البطاقة"}</button></span></div><p className={css.note}>اعرف مصدر الصنف ومكانه وحركته وصلاحيته وأسعاره في الفروع من السجلات الفعلية</p><nav className={css.anchorNav} aria-label="أقسام بطاقة الصنف">{itemPages.map(([id, title]) => <button key={id} type="button" aria-current={page === id ? "page" : undefined} disabled={blocked} onClick={() => setPage(id)}>{title}</button>)}</nav></header>
     <form className={css.filters} onSubmit={event => { event.preventDefault(); if (!blocked) setFilters(current => ({ ...current, ...draft, offset: 0 })); }}>
       <label>الفرع<select value={filters.branchId ?? ""} disabled={blocked || loading} onChange={event => setFilters(current => ({ ...current, branchId: event.target.value || null, offset: 0 }))}><option value="">جميع الفروع المتاحة</option>{data?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
       {page === "movements" && <><label>الحركة من تاريخ<input type="date" required value={draft.from} max={draft.to} disabled={blocked || loading} onChange={event => setDraft(current => ({ ...current, from: event.target.value }))} /></label>
@@ -145,7 +146,7 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
     </form>
     {blocked && <p className={css.warning} role="status">أكمل تأكيد حفظ سعر الفرع قبل تغيير التصفية أو مغادرة البطاقة</p>}
     {error && <p className={css.error} role="alert"><CircleAlert size={16} aria-hidden="true" /> {error}</p>}
-    {loading ? <div className={css.loading} role="status"><RefreshCw size={22} aria-hidden="true" />جار قراءة حركة الصنف ومخزونه</div> : !error && data && <>
+    {loading ? null : !error && data && <>
       <h2 className={css.pageTitle}>{itemPages.find(([id]) => id === page)?.[1]}</h2>
       {page === "stock" && data.item.barcode && <Panel title="باركود الصنف الموحد" note="نفس الباركود المحفوظ للصنف في جميع الفروع"><InventoryBarcode code={data.item.barcode} format={data.item.barcodeFormat} /></Panel>}
       <p className={css.note}>آخر قراءة {dateTime(data.asOf)} بتوقيت الرياض، والكميات أدناه بالوحدة الأساسية {data.item.unit}</p>

@@ -1,4 +1,4 @@
-.showcase{--ms-primary:#a437a6;--ms-strong:#812a87;--ms-ink:#514552;--ms-muted:#756775;--ms-line:#e9d9eb;--ms-soft:#fcf7fc;--ms-good:#216a4b;--ms-good-bg:#edf8f1;--ms-hold:#a22e4d;--ms-hold-bg:#fff1f4;display:grid;gap:22px;min-width:0;color:var(--ms-ink);font-family:inherit;font-size:14px;line-height:1.7}
+.showcase{--ms-primary:#6d2f71;--ms-strong:#812a87;--ms-ink:#2f2232;--ms-muted:#756775;--ms-line:#e9d9eb;--ms-soft:#fcf7fc;--ms-good:#216a4b;--ms-good-bg:#edf8f1;--ms-hold:#a22e4d;--ms-hold-bg:#fff1f4;display:grid;gap:22px;min-width:0;color:var(--ms-ink);font-family:inherit;font-size:14px;line-height:1.7}
 .showcase,.showcase *{box-sizing:border-box}
 .showcase :is(h2,h3,h4,p){margin:0}
 .showcase :where(button,input,select){font:inherit}

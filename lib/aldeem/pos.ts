@@ -16,6 +16,7 @@ export type AldeemPosRegister = {
 export type AldeemPosContext = {
   point: AldeemPoint; products: (FinanceProduct & { catalogSource: "inventory"; sku: string; barcode: string; unitName: string; unitFactor: number; priceSource?: "point" | "branch" | "default"; pricingError?: string | null })[]; userId: string; shift: FinanceShift | null;
   settings: { vat_rate: number; tax_inclusive: boolean }; pointsSettings: PointsSettings;
+  operations?: import("./pos-operations").SellerOperations;
   cashBalance: number;
 };
 export type AldeemPosCustomer = FinanceParty & { points: PointsBalance };

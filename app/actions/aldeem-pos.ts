@@ -1,6 +1,9 @@
 "use server";
 
+import type { PointConfiguration, PosEvent, PromotionSettings, CheckoutQuote } from "@/lib/aldeem/pos-operations";
+import type { PromotionChange } from "@/lib/aldeem/promotions";
 import { z } from "zod";
+import { getFinanceInvoiceSettings } from "@/app/actions/finance-invoice-settings";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { actionResult } from "@/lib/platform/action-result";
 import type { AldeemCustomerAccount, AldeemPosContext, AldeemPosCustomer, AldeemPosRegister } from "@/lib/aldeem/pos";
@@ -28,6 +31,19 @@ async function rpc(name: string, args: Record<string, unknown>) {
 export async function readAldeemPos() {
   return actionResult(async () => await rpc("aldeem_pos_read", { p_point: null, p_query: "" }) as AldeemPosRegister, "تعذر قراءة نقاط البيع");
 }
+export async function getAldeemCounterPriceLists() {
+  const result = await getFinanceInvoiceSettings("khayal-aldeem");
+  if (!result.ok) return result;
+  const { priceListsEnabled, priceLists } = result.data.settings.advanced;
+  return {
+    ok: true as const,
+    data: {
+      enabled: priceListsEnabled,
+      lists: priceLists.filter(list => list.active).map(({ id, name }) => ({ id, name })),
+    },
+  };
+}
+
 export async function openAldeemPos(point: string, query = "") {
   return actionResult(async () => await rpc("aldeem_pos_read", { p_point: z.uuid().parse(point), p_query: z.string().max(100).parse(query) }) as AldeemPosContext, "تعذر فتح نقطة البيع");
 }
@@ -43,7 +59,7 @@ const line = z.object({ productId: z.uuid(), quantity: z.number().positive().max
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("point"), payload: z.object({ id: z.uuid(), revision: z.number().int().min(0), name: z.string().trim().min(2).max(100), branchId: z.uuid(), employeeId: z.uuid(), warehouseId: z.uuid(), cashAccountId: z.uuid(), cardAccountId: z.uuid(), enabled: z.boolean() }).strict() }),
   z.object({ action: z.literal("prices"), payload: z.object({ pointId: z.uuid(), revision: z.number().int().positive(), prices: z.array(z.object({ productId: z.uuid(), price: z.number().nonnegative().max(100000) })).max(100) }).strict() }),
-  z.object({ action: z.literal("sale"), payload: z.object({ pointId: z.uuid(), revision: z.number().int().positive(), partyId: z.uuid().nullable(), method: z.enum(["cash", "card"]), lines: z.array(line).min(1).max(100), redeemPoints: z.number().int().nonnegative().max(1000000), expectedTotal: z.number().positive().max(100000000) }).strict() }),
+  z.object({ action: z.literal("sale"), payload: z.object({ pointId: z.uuid(), revision: z.number().int().positive(), partyId: z.uuid().nullable(), method: z.enum(["cash", "card"]), sellerId: z.uuid().nullable().optional(), networkId: z.uuid().nullable().optional(), deliveryCompanyId: z.uuid().nullable().optional(), directoryRevision: z.string().max(256).optional(), note:z.string().trim().max(240).optional(), cardAuthorization:z.string().trim().max(64).optional(), voucherCode: z.string().max(80).optional(), promotionSignature: z.string().max(5000).optional(), discountSignature: z.string().max(64).optional(), lines: z.array(line).min(1).max(100), redeemPoints: z.number().int().nonnegative().max(1000000), expectedTotal: z.number().nonnegative().max(100000000) }).strict() }),
   z.object({ action: z.enum(["shift_open", "shift_close"]), payload: z.object({ pointId: z.uuid(), amount: z.number().nonnegative().max(100000000) }).strict() }),
 ]);
 export async function writeAldeemPos(input: unknown, requestId: string) {
@@ -56,4 +72,33 @@ export async function writeAldeemPos(input: unknown, requestId: string) {
   } catch (error) {
     return { ok: false as const, uncertain: error instanceof PosRpcError && error.uncertain, message: error instanceof Error && /[\u0600-\u06ff]/.test(error.message) && error.message.length < 400 ? error.message : "تعذر حفظ العملية بقي الطلب محفوظًا في السلة" };
   }
+}
+
+export async function readPointConfiguration(point: string) {
+  return actionResult(async () => await rpc("aldeem_pos_operations_read", { p_point: z.uuid().parse(point) }) as PointConfiguration, "تعذر تحميل إعدادات الكاونتر");
+}
+export async function savePointConfiguration(point: string, revision: number, action: "sellers" | "network", data: unknown, request: string) {
+  return actionResult(async () => {
+    const payload = action === "sellers" ? z.object({
+      employees: z.array(z.uuid()).max(1000), counter: z.object({ id: z.uuid(), name: z.string().trim().min(1).max(240), number: z.string().trim().min(1).max(16), center: z.uuid(), deliveryEnabled:z.boolean() }).nullable(),
+    }).parse(data) : z.object({ id: z.uuid(), name: z.string().trim().min(1).max(100), bank: z.string().trim().min(1).max(100), accountId: z.uuid(), active: z.boolean() }).parse(data);
+    return await rpc("aldeem_pos_operations_save", { p_point: z.uuid().parse(point), p_revision: z.number().int().positive().parse(revision), p_action: z.enum(["sellers","network"]).parse(action), p_data: payload, p_request: z.uuid().parse(request) }) as {id:string;revision:number};
+  }, "تعذر حفظ إعدادات الكاونتر");
+}
+export async function setCounterDelivery(counterId: string, enabled: boolean) {
+  return actionResult(async () => await rpc("aldeem_pos_counter_delivery", { p_counter: z.uuid().parse(counterId), p_enabled: z.boolean().parse(enabled) }), "تعذر تحديث استخدام التوصيل في الكاونتر المرتبط");
+}
+export async function readPointActivity(point: string, transactions: boolean, offset: number) {
+  return actionResult(async () => await rpc("aldeem_pos_activity", { p_point: z.uuid().parse(point), p_transactions: z.boolean().parse(transactions), p_offset: z.number().int().nonnegative().parse(offset) }) as PosEvent[], "تعذر تحميل حركة الكاونتر");
+}
+export async function readPosPromotions() {
+  return actionResult(async () => await rpc("aldeem_pos_promotions_read", {}) as PromotionSettings, "تعذر تحميل الحوافز والعروض");
+}
+export async function savePosPromotion(change: PromotionChange) {
+  return actionResult(async () => await rpc("aldeem_pos_promotions_save", { p_change: change }) as PromotionSettings, "تعذر حفظ التعريف");
+}
+export async function quotePosPromotion(point: string, payload: unknown) {
+  return actionResult(async () => await rpc("aldeem_pos_promotions_quote", {
+    p_point: z.uuid().parse(point), p_payload: z.object({ lines: z.array(line).min(1).max(100), sellerId: z.uuid().nullable(), partyId: z.uuid().nullable(), voucherCode: z.string().max(80) }).parse(payload),
+  }) as CheckoutQuote, "تعذر احتساب عروض الفاتورة");
 }

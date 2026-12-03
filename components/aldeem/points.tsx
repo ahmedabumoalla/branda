@@ -1,17 +1,17 @@
 "use client";
-import Link from "@/components/erp/navigation";
 import { useState, useTransition } from "react";
 import { Coins, Settings2, SlidersHorizontal } from "lucide-react";
 import { adjustPoints, getPoints, savePointsSettings } from "@/app/actions/erp-points";
 import { Action, Dialog, Field, Help, aldeem as s, day, dayTime, money, quantity } from "./aldeem-ui";
 import { localPhone, pointsKindLabels, type PointsSettings, type PointsSnapshot } from "@/lib/erp/points";
-import { invoiceHref } from "@/lib/erp/overview";
+import { usePageCan } from "./people/page-capability";
 
-type View = "ledger" | "customers" | "branches" | "settings";
+export const pointViews = [["ledger", "سجل النقاط"], ["customers", "أرصدة العملاء"], ["branches", "حسب الفرع"], ["settings", "الحدود والإعدادات"]] as const;
+export type PointView = (typeof pointViews)[number][0];
 
-export function PointsWorkspace({ initialSnapshot }: { initialSnapshot: PointsSnapshot }) {
+export function PointsWorkspace({ initialSnapshot, initialView = "ledger" }: { initialSnapshot: PointsSnapshot; initialView?: PointView }) {
   const [snapshot, setSnapshot] = useState(initialSnapshot);
-  const [view, setView] = useState<View>("ledger");
+  const [view, setView] = useState<PointView>(initialView);
   const [query, setQuery] = useState("");
   const [focus, setFocus] = useState<string | null>(null);
   const [adjusting, setAdjusting] = useState<{ phone: string } | null>(null);
@@ -53,7 +53,7 @@ export function PointsWorkspace({ initialSnapshot }: { initialSnapshot: PointsSn
 
       <div className={s.toolbar}>
         <div className={s.tabs} role="tablist" aria-label="أقسام النقاط">
-          {([["ledger", "سجل النقاط"], ["customers", "أرصدة العملاء"], ["branches", "حسب الفرع"], ["settings", "الحدود والإعدادات"]] as const).map(([id, label]) =>
+          {pointViews.map(([id, label]) =>
             <button key={id} type="button" role="tab" aria-selected={view === id} className={s.tab} onClick={() => setView(id)}>{label}</button>)}
         </div>
         {view === "customers" && <form className={s.toolbar} onSubmit={event => { event.preventDefault(); load({ query }); }}>
@@ -73,7 +73,7 @@ export function PointsWorkspace({ initialSnapshot }: { initialSnapshot: PointsSn
             <td><span className={s.badge} data-tone={row.kind === "earn" ? "good" : row.kind === "redeem" ? undefined : "warn"}>{pointsKindLabels[row.kind]}</span></td>
             <td data-num><bdi dir="ltr">{row.points > 0 ? `+${quantity(row.points)}` : `-${quantity(-row.points)}`}</bdi></td>
             <td>{row.branchId ? branchName.get(row.branchId) ?? "" : "بدون فرع"}</td>
-            <td>{row.documentId && row.documentNumber ? row.documentKind === "sale" ? <Link href={invoiceHref(row.documentId)} className={s.rowTitle}>فاتورة {row.documentNumber} · {money(row.amount)} ريال</Link> : <span>مرتجع رقم {row.documentNumber}</span> : <span className={s.rowSub}>{row.note}</span>}{row.kind === "redeem" && <span className={s.rowSub}>خصم بقيمة {money(row.amount)} ريال</span>}</td>
+            <td>{row.documentId && row.documentNumber ? row.documentKind === "sale" ? <span className={s.rowTitle}>فاتورة {row.documentNumber} / {money(row.amount)} ريال</span> : <span>مرتجع رقم {row.documentNumber}</span> : <span className={s.rowSub}>{row.note}</span>}{row.kind === "redeem" && <span className={s.rowSub}>خصم بقيمة {money(row.amount)} ريال</span>}</td>
             <td>{row.expiresAt ? day(row.expiresAt) : ""}</td>
             <td>{row.actor}</td>
           </tr>)}</tbody>
@@ -109,15 +109,17 @@ export function PointsWorkspace({ initialSnapshot }: { initialSnapshot: PointsSn
 }
 
 function SettingsPanel({ snapshot, onSaved }: { snapshot: PointsSnapshot; onSaved: () => void }) {
+  const pointsOwner = usePageCan("customer-points").owner;
+  const manage = snapshot.canManage && pointsOwner;
   const [form, setForm] = useState<PointsSettings>(snapshot.settings);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");
-  const number = (key: keyof PointsSettings, step: string, min: string) => <input type="number" min={min} step={step} value={Number(form[key])} disabled={!snapshot.canManage || pending} onChange={event => setForm({ ...form, [key]: Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : 0 })} />;
+  const number = (key: keyof PointsSettings, step: string, min: string) => <input type="number" min={min} step={step} value={Number(form[key])} disabled={!manage || pending} onChange={event => setForm({ ...form, [key]: Number.isFinite(event.target.valueAsNumber) ? event.target.valueAsNumber : 0 })} />;
   const sample = Math.floor(100 * form.earnPerRiyal);
   return <form className={s.panel} onSubmit={event => { event.preventDefault(); setError(""); start(async () => { const result = await savePointsSettings(form, snapshot.slug); if (result.ok) onSaved(); else setError(result.message); }); }}>
     <div className={s.panelHead}><div><h2>حدود النقاط واستخداماتها</h2><p>تطبق على كل الفروع والرصيد واحد للعميل أينما اشترى</p></div></div>
     <div className={s.panelBody} style={{ display: "grid", gap: 14 }}>
-      <label className={s.option} style={{ maxWidth: 420 }}><input type="checkbox" checked={form.enabled} disabled={!snapshot.canManage || pending} onChange={event => setForm({ ...form, enabled: event.target.checked })} /><span><b>تفعيل نقاط الولاء</b><small>عند الإيقاف يتوقف الاكتساب والاستبدال وتبقى الأرصدة محفوظة</small></span></label>
+      <label className={s.option} style={{ maxWidth: 420 }}><input type="checkbox" checked={form.enabled} disabled={!manage || pending} onChange={event => setForm({ ...form, enabled: event.target.checked })} /><span><b>تفعيل نقاط الولاء</b><small>عند الإيقاف يتوقف الاكتساب والاستبدال وتبقى الأرصدة محفوظة</small></span></label>
       <div className={s.grid}>
         <Field label="نقاط كل ريال" help="عدد النقاط التي يكسبها العميل عن كل ريال يدفعه">{number("earnPerRiyal", ".01", ".01")}</Field>
         <Field label="أقل فاتورة تكسب نقاطًا" help="الفاتورة التي تقل عن هذا المبلغ لا تكسب نقاطًا والصفر يعني كل الفواتير" hint="بالريال">{number("minInvoice", ".01", "0")}</Field>
@@ -128,7 +130,7 @@ function SettingsPanel({ snapshot, onSaved }: { snapshot: PointsSnapshot; onSave
       </div>
       <p className={s.notice}>مثال: فاتورة بمئة ريال تكسب {quantity(sample)} نقطة قيمتها عند الاستبدال {money(sample * form.pointValue)} ريال</p>
       {error && <p role="alert" className={s.error}>{error}</p>}
-      {snapshot.canManage ? <div className={s.toolbar}><Action type="submit" tone="primary" side="start" help="يحفظ الحدود ويطبقها على الفواتير الجديدة في كل الفروع" disabled={pending}>{pending ? "جار الحفظ" : "حفظ الحدود"}</Action></div> : <p className={s.rowSub}>تعديل الحدود متاح للمالك أو المدير</p>}
+      {manage ? <div className={s.toolbar}><Action type="submit" tone="primary" side="start" help="يحفظ الحدود ويطبقها على الفواتير الجديدة في كل الفروع" disabled={pending}>{pending ? "جار الحفظ" : "حفظ الحدود"}</Action></div> : <p className={s.rowSub}>تعديل الحدود متاح للمالك أو المدير</p>}
     </div>
   </form>;
 }

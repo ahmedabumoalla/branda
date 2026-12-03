@@ -1,0 +1,5 @@
+.tools { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-block: 12px 2px }
+.tools a { text-decoration: underline; color: var(--aldeem-primary); text-underline-offset: 3px }
+.compose { margin-block-start: 16px }
+.compose textarea { width: 100%; padding: 10px 12px; border: 1px solid var(--aldeem-line); border-radius: 8px; font: inherit; color: inherit; resize: vertical }
+.compose textarea:focus-visible, .tools a:focus-visible { outline: 2px solid var(--aldeem-primary); outline-offset: 2px }

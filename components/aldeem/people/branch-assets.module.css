@@ -1,0 +1,27 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 18px; }
+.cards { display: grid; gap: 10px; padding: 14px 18px; }
+.card { display: flex; gap: 12px; align-items: flex-start; width: 100%; padding: 14px; border: 1px solid #ebe1ec; border-radius: 16px; background: #fff; text-align: start; font: inherit; color: #2f2232; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
+.card:hover { border-color: #cdb8ce; box-shadow: 0 14px 30px -24px rgba(78, 31, 82, .6); }
+.card:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }
+.icon { display: grid; place-items: center; flex: none; width: 42px; height: 42px; border-radius: 13px; background: linear-gradient(140deg, #9b4aa0, #5b235f); color: #fff; }
+.body { display: grid; gap: 4px; min-width: 0; }
+.body strong { font-size: 15px; }
+.body small { color: #776a79; font-size: 12.5px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.meta span { padding: 2px 9px; border-radius: 999px; background: #f6eef6; color: #5b235f; font-size: 12px; font-weight: 700; }
+.meta .low { display: inline-flex; align-items: center; gap: 4px; background: #fbf1dd; color: #8a5a10; }
+.empty { margin: 0; padding: 18px 20px; color: #776a79; font-size: 14px; line-height: 1.8; }
+.foot { padding: 12px 20px; border-top: 1px solid #f1e8f1; color: #5b235f; font-weight: 700; font-size: 13.5px; }
+.point { display: inline-flex; align-items: center; gap: 8px; }
+.point em { font-style: normal; padding: 1px 8px; border-radius: 999px; background: #f0edf0; color: #635565; font-size: 11px; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.search { position: relative; display: block; margin-bottom: 12px; }
+.search input { width: 100%; min-height: 44px; padding: 0 42px 0 14px; border: 1px solid #e2d4e3; border-radius: 12px; font: inherit; }
+.search svg { position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%); color: #776a79; }
+.tableWrap { overflow: auto; max-height: 60vh; border: 1px solid #ebe1ec; border-radius: 14px; }
+.table { width: 100%; border-collapse: separate; border-spacing: 0; color: #2f2232; }
+.table th { position: sticky; top: 0; background: #faf6fa; color: #776a79; font-size: 12.5px; text-align: start; padding: 10px 12px; border-bottom: 1px solid #efe5ef; }
+.table td { padding: 10px 12px; border-bottom: 1px solid #f4edf4; font-size: 14px; }
+.table td small { display: block; color: #776a79; font-size: 12px; }
+.table tr[data-low="true"] td { background: #fffaf0; }
+.dialogFoot { display: flex; justify-content: flex-end; }

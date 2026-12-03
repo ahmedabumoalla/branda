@@ -1,10 +1,13 @@
 'use client';
 import { useRef, useState } from 'react';
+import { useAldeemAutoLoad } from './use-auto-load';
 import { Plus, RefreshCw, Search, X } from 'lucide-react';
 import { readAldeemFranchise, saveAldeemFranchise, settleAldeemFranchise } from '@/app/actions/aldeem-franchise';
 import { FRANCHISE_SECTIONS, type FranchiseInput, type FranchiseOption, type FranchiseRecord, type FranchiseRegister, type FranchiseStatement } from '@/lib/aldeem/franchise';
 import s from './franchise-workspace.module.css';
-import { useAldeemAutoLoad } from './use-auto-load';
+import { usePageCan } from './people/page-capability';
+import { AldeemSkeleton } from '@/components/aldeem/skeleton';
+import { cachedAldeem, invalidateAldeem, peekAldeem } from '@/lib/aldeem/client-cache';
 
 export { FRANCHISE_SECTIONS } from '@/lib/aldeem/franchise';
 const money = (value: number) => new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR' }).format(value);
@@ -13,14 +16,18 @@ function draft(kind: FranchiseInput['kind'], row?: FranchiseRecord): FranchiseIn
 }
 
 export function AldeemFranchiseWorkspace({ section }: { section: string }) {
+  // Add and edit follow the page's «إضافة» and «تعديل» ticks, payment the «تحصيل وسداد» tick; the database checks the same
+  const franchisePage = usePageCan(section);
   const config = FRANCHISE_SECTIONS[section];
-  const [register, setRegister] = useState<FranchiseRegister | null>(null), [query, setQuery] = useState(''), [applied, setApplied] = useState(''), [offset, setOffset] = useState(0);
+  const firstKey = `franchise:${section}:0:`;
+  const [register, setRegister] = useState<FranchiseRegister | null>(() => peekAldeem<FranchiseRegister>(firstKey)), [query, setQuery] = useState(''), [applied, setApplied] = useState(''), [offset, setOffset] = useState(0);
   const [editor, setEditor] = useState<FranchiseInput | null>(null), [record, setRecord] = useState<FranchiseRecord | undefined>();
-  const [busy, setBusy] = useState(true), [error, setError] = useState(''), [message, setMessage] = useState('');
-  const [partners, setPartners] = useState<FranchiseOption[]>([]), [partnerId, setPartnerId] = useState(''), [statement, setStatement] = useState<FranchiseStatement | null>(null);
+  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [message, setMessage] = useState('');
+  const [partners, setPartners] = useState<FranchiseOption[]>(() => peekAldeem<FranchiseOption[]>('franchise:partners:') ?? []), [partnerId, setPartnerId] = useState(''), [statement, setStatement] = useState<FranchiseStatement | null>(null);
   const [payment, setPayment] = useState<{ documentId: string; number: number; remaining: number; amount: string; accountId: string; note: string } | null>(null);
   const locked = useRef(false), reading = useRef(false), request = useRef<{ body: string; id: string } | null>(null);
-  useAldeemAutoLoad(() => config.kind === 'settlement' ? searchPartners() : load(), !!config, section);
+  // The page opens with its records (settlements with the partner list); a page read before shows at once
+  useAldeemAutoLoad(() => config.kind === 'settlement' ? searchPartners() : load(), !!config);
   if (!config) return null;
   const paymentMode = config.kind === 'settlement';
 
@@ -29,7 +36,8 @@ export function AldeemFranchiseWorkspace({ section }: { section: string }) {
     reading.current = true;
     setBusy(true); setError('');
     try {
-      const response = await readAldeemFranchise({ mode: config.kind === 'settlement' ? 'statement' : config.kind, query: nextQuery, offset: nextOffset, partnerId: config.kind === 'settlement' ? target || null : null });
+      const read = () => readAldeemFranchise({ mode: config.kind === 'settlement' ? 'statement' : config.kind, query: nextQuery, offset: nextOffset, partnerId: config.kind === 'settlement' ? target || null : null });
+      const response = config.kind === 'settlement' ? await read() : await cachedAldeem(`franchise:${section}:${nextOffset}:${nextQuery}`, read);
       if (!response.ok) { setError(response.message); return; }
       if (config.kind === 'settlement') setStatement(response.data as FranchiseStatement); else setRegister(response.data as FranchiseRegister);
       setApplied(nextQuery); setOffset(nextOffset);
@@ -38,7 +46,7 @@ export function AldeemFranchiseWorkspace({ section }: { section: string }) {
   async function searchPartners() {
     if (locked.current || reading.current) return;
     reading.current = true; setBusy(true); setError('');
-    try { const result = await readAldeemFranchise({ mode: 'partners', query }); if (result.ok) setPartners(result.data as FranchiseOption[]); else setError(result.message); }
+    try { const result = query ? await readAldeemFranchise({ mode: 'partners', query }) : await cachedAldeem('franchise:partners:', () => readAldeemFranchise({ mode: 'partners', query: '' })); if (result.ok) setPartners(result.data as FranchiseOption[]); else setError(result.message); }
     catch { setError('تعذر البحث حاول مجددًا'); }
     finally { reading.current = false; setBusy(false); }
   }
@@ -50,7 +58,7 @@ export function AldeemFranchiseWorkspace({ section }: { section: string }) {
     try {
       const response = await saveAldeemFranchise({ ...value, requestId: request.current.id });
       if (!response.ok) { setError(response.message); return; }
-      request.current = null; setEditor(null); setRecord(undefined); setMessage('تم حفظ السجل في الحساب');
+      request.current = null; setEditor(null); setRecord(undefined); setMessage('تم حفظ السجل في الحساب'); invalidateAldeem('franchise:');
       locked.current = false; await load(0, query);
     } catch { setError('تعذر الاتصال أعد المحاولة بنفس البيانات'); } finally { locked.current = false; setBusy(false); }
   }
@@ -68,7 +76,7 @@ export function AldeemFranchiseWorkspace({ section }: { section: string }) {
     } catch { setError('تعذر الاتصال أعد المحاولة بنفس البيانات'); } finally { locked.current = false; setBusy(false); }
   }
   return <section className={s.workspace} dir="rtl">
-    <header className={s.header}><div><h2>{config.title}</h2><p>{paymentMode ? 'فواتير الشريك ودفعاته من حساب العميل' : config.kind === 'product' ? 'ربط منتجات المنيو بالشريك وتحديد سعر التوريد المتفق عليه' : config.kind === 'agreement' ? 'الاتفاقيات والمناطق ومدد السريان والنسب المتفق عليها' : 'ربط كل شريك بحساب العميل المعتمد في النظام'}</p></div>{!paymentMode && <button className={s.primary} disabled={busy || !!editor} onClick={() => { setRecord(undefined); setEditor(draft(config.kind as FranchiseInput['kind'])); setError(''); setMessage(''); }}><Plus size={17}/>إضافة سجل</button>}</header>
+    <header className={s.header}><div><p>{paymentMode ? 'فواتير الشريك ودفعاته من حساب العميل' : config.kind === 'product' ? 'ربط منتجات المنيو بالشريك وتحديد سعر التوريد المتفق عليه' : config.kind === 'agreement' ? 'الاتفاقيات والمناطق ومدد السريان والنسب المتفق عليها' : 'ربط كل شريك بحساب العميل المعتمد في النظام'}</p></div>{!paymentMode && franchisePage.can("create") && <button className={s.primary} disabled={busy || !!editor} onClick={() => { setRecord(undefined); setEditor(draft(config.kind as FranchiseInput['kind'])); setError(''); setMessage(''); }}><Plus size={17}/>إضافة سجل</button>}</header>
     {error && <p role="alert" className={s.error}>{error}</p>}{message && <p role="status" className={s.success}>{message}</p>}
     {editor ? <Editor initial={editor} record={record} busy={busy} onSave={save} onClose={() => { setEditor(null); setRecord(undefined); }}/>
       : <>
@@ -76,15 +84,16 @@ export function AldeemFranchiseWorkspace({ section }: { section: string }) {
           <label>{paymentMode ? 'بحث عن شريك' : 'الاسم أو اسم الشريك'}<input value={query} maxLength={100} onChange={event => setQuery(event.target.value)} placeholder="اكتب اسم البحث"/></label><button disabled={busy}><Search size={16}/>{error ? 'إعادة المحاولة' : paymentMode ? 'بحث عن الشريك' : 'بحث وتحديث'}</button>
           {paymentMode && <><label>الشريك<select disabled={busy} value={partnerId} onChange={event => { const id = event.target.value; setPartnerId(id); setStatement(null); setPayment(null); if (id) void load(0, query, id); }}><option value="">اختر الشريك</option>{partners.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label><button className={s.primary} type="button" disabled={busy || !partnerId} onClick={() => void load()}><RefreshCw size={16}/>تحديث الحساب</button></>}
         </form>
-        {!paymentMode && register && <><div className={s.table}><table><thead><tr><th>الاسم</th><th>{config.kind === 'partner' ? 'حساب العميل' : 'الشريك'}</th>{config.kind === 'product' && <><th>منتج المنيو</th><th>سعر التوريد</th></>}{config.kind === 'agreement' && <><th>المرجع</th><th>السريان</th><th>النسبة</th></>}<th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{register.rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{config.kind === 'partner' ? row.party_name : row.partner_name}</td>{config.kind === 'product' && <><td>{row.product_name}</td><td>{money(row.payload.price)}</td></>}{config.kind === 'agreement' && <><td>{row.payload.reference}</td><td>{row.payload.from} — {row.payload.to}</td><td>{row.payload.royalty}%</td></>}<td>{row.active ? 'نشط' : 'غير نشط'}</td><td><button disabled={busy} onClick={() => { setRecord(row); setEditor(draft(row.kind, row)); }}>عرض وتعديل</button></td></tr>)}</tbody></table>{!register.rows.length && <p className={s.empty}>لا توجد سجلات مطابقة أضف أول سجل من الأعلى</p>}</div><Pager offset={offset} more={register.hasMore} busy={busy} load={value => void load(value, applied)}/></>}
+        {!paymentMode && register && <><div className={s.table} role="region" tabIndex={0} aria-label="جدول السجلات"><table><thead><tr><th>الاسم</th><th>{config.kind === 'partner' ? 'حساب العميل' : 'الشريك'}</th>{config.kind === 'product' && <><th>منتج المنيو</th><th>سعر التوريد</th></>}{config.kind === 'agreement' && <><th>المرجع</th><th>السريان</th><th>النسبة</th></>}<th>الحالة</th><th>الإجراء</th></tr></thead><tbody>{register.rows.map(row => <tr key={row.id}><td>{row.name}</td><td>{config.kind === 'partner' ? row.party_name : row.partner_name}</td>{config.kind === 'product' && <><td>{row.product_name}</td><td>{money(row.payload.price)}</td></>}{config.kind === 'agreement' && <><td>{row.payload.reference}</td><td>{row.payload.from} — {row.payload.to}</td><td>{row.payload.royalty}%</td></>}<td>{row.active ? 'نشط' : 'غير نشط'}</td><td>{franchisePage.can("update") && <button disabled={busy} onClick={() => { setRecord(row); setEditor(draft(row.kind, row)); }}>عرض وتعديل</button>}</td></tr>)}</tbody></table>{!register.rows.length && <p className={s.empty}>لا توجد سجلات مطابقة أضف أول سجل من الأعلى</p>}</div><Pager offset={offset} more={register.hasMore} busy={busy} load={value => void load(value, applied)}/></>}
         {paymentMode && statement && <>
           <div className={s.notice}><strong>{statement.partner.name}</strong><span>الدفعات تخص الفواتير المسجلة لهذا العميل</span></div>
           {payment && <form className={s.panel} onSubmit={event => { event.preventDefault(); void pay(); }}><div className={s.header}><h3>تسجيل دفعة للفاتورة #{payment.number}</h3><button type="button" disabled={busy} aria-label="إغلاق تسجيل الدفعة" onClick={() => setPayment(null)}><X size={16}/></button></div><div className={s.grid}><label>المبلغ المستحق<strong>{money(payment.remaining)}</strong></label><label>مبلغ الدفعة<input disabled={busy} required type="number" min="0.01" max={payment.remaining} step="0.01" value={payment.amount} onChange={e => setPayment({ ...payment, amount: e.target.value })}/></label><label>حساب التحصيل<select disabled={busy} required value={payment.accountId} onChange={e => setPayment({ ...payment, accountId: e.target.value })}><option value="">اختر الحساب</option>{statement.accounts.map(account => <option key={account.id} value={account.id}>{account.name}</option>)}</select></label><label>ملاحظات<input disabled={busy} maxLength={800} value={payment.note} onChange={e => setPayment({ ...payment, note: e.target.value })}/></label></div><button className={s.primary} disabled={busy}>تأكيد تسجيل الدفعة</button></form>}
-          <div className={s.table}><table><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>المتبقي</th><th>الإجراء</th></tr></thead><tbody>{statement.invoices.map(invoice => <tr key={invoice.id}><td>#{invoice.number}</td><td>{new Date(invoice.created_at).toLocaleDateString('ar-SA', { calendar: 'gregory', timeZone: 'Asia/Riyadh' })}</td><td>{money(invoice.total)}</td><td>{money(invoice.outstanding)}</td><td>{invoice.outstanding > 0 ? <button disabled={busy} onClick={() => setPayment({ documentId: invoice.id, number: invoice.number, remaining: invoice.outstanding, amount: String(invoice.outstanding), accountId: '', note: '' })}>تسجيل دفعة</button> : 'مسددة'}</td></tr>)}</tbody></table>{!statement.invoices.length && <p className={s.empty}>لا توجد فواتير مسجلة لهذا الشريك</p>}</div>
+          <div className={s.table} role="region" tabIndex={0} aria-label="جدول السجلات"><table><thead><tr><th>الفاتورة</th><th>التاريخ</th><th>الإجمالي</th><th>المتبقي</th><th>الإجراء</th></tr></thead><tbody>{statement.invoices.map(invoice => <tr key={invoice.id}><td>#{invoice.number}</td><td>{new Date(invoice.created_at).toLocaleDateString('ar-SA', { calendar: 'gregory', timeZone: 'Asia/Riyadh' })}</td><td>{money(invoice.total)}</td><td>{money(invoice.outstanding)}</td><td>{invoice.outstanding > 0 && franchisePage.can("pay") ? <button disabled={busy} onClick={() => setPayment({ documentId: invoice.id, number: invoice.number, remaining: invoice.outstanding, amount: String(invoice.outstanding), accountId: '', note: '' })}>تسجيل دفعة</button> : invoice.outstanding > 0 ? 'غير مسددة' : 'مسددة'}</td></tr>)}</tbody></table>{!statement.invoices.length && <p className={s.empty}>لا توجد فواتير مسجلة لهذا الشريك</p>}</div>
           <Pager offset={offset} more={statement.hasMore} busy={busy} load={value => void load(value, applied)}/>
-          <section className={s.panel}><h3>آخر حركات الحساب</h3><div className={s.table}><table><thead><tr><th>رقم الحركة</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th></tr></thead><tbody>{statement.history.map(row => <tr key={row.id}><td>#{row.number}</td><td>{row.kind === 'refund' ? 'مرتجع' : 'دفعة'}</td><td>{money(row.total)}</td><td>{row.note}</td></tr>)}</tbody></table>{!statement.history.length && <p className={s.empty}>لا توجد دفعات أو مرتجعات مسجلة</p>}</div></section>
+          <section className={s.panel}><h3>آخر حركات الحساب</h3><div className={s.table} role="region" tabIndex={0} aria-label="جدول السجلات"><table><thead><tr><th>رقم الحركة</th><th>النوع</th><th>المبلغ</th><th>الملاحظة</th></tr></thead><tbody>{statement.history.map(row => <tr key={row.id}><td>#{row.number}</td><td>{row.kind === 'refund' ? 'مرتجع' : 'دفعة'}</td><td>{money(row.total)}</td><td>{row.note}</td></tr>)}</tbody></table>{!statement.history.length && <p className={s.empty}>لا توجد دفعات أو مرتجعات مسجلة</p>}</div></section>
         </>}
-        {!register && !paymentMode && <p className={s.empty} role="status">{busy ? 'جار تحميل السجل' : 'تعذر تحميل السجل يمكنك إعادة المحاولة'}</p>}
+        {busy && !register && !paymentMode && <AldeemSkeleton label="جار تحميل السجل" rows={5} />}
+        {paymentMode && !statement && !busy && <p className={s.empty}>{partners.length ? 'اختر الشريك لعرض فواتيره ودفعاته' : 'لا يوجد شركاء مسجلون أضف الشريك من صفحة شركاء فرنشايز'}</p>}
       </>}
   </section>;
 }

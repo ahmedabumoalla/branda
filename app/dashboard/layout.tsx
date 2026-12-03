@@ -1,4 +1,6 @@
 import { AldeemCleanDashboard } from "@/components/dashboard/aldeem-clean-dashboard";
+import { aldeemCostCenters } from "@/lib/aldeem/cost-center-directory";
+import { loadPackDirectory } from "@/app/actions/aldeem-packaging";
 import { DashboardAppLayout } from "@/components/dashboard/dashboard-app-layout";
 import { recordCurrentBrandDashboardEntry } from "@/lib/data/operation-events";
 import { getCurrentMaintenanceSession } from "@/lib/platform/maintenance";
@@ -42,8 +44,10 @@ export default async function DashboardLayout({
     if (!brandStaffPathAllowed(cafe.staff, pathname)) redirect(brandStaffLandingPath(cafe.staff));
   }
   if (!cafe.staff && cafe.slug === "khayal-aldeem") {
+    // The warehouse directory starts reading with the page and streams into the dashboard
+    const warehouseDirectory = loadPackDirectory();
     const [maintenance, features] = await Promise.all([getCurrentMaintenanceSession(), getCafeFeatureCodes(cafe.id).catch(() => [])]);
-    return <div className={dashboardFont.className}><AldeemCleanDashboard maintenance={!!maintenance} loyaltyEnabled={featureCodesAllow(features, "loyalty")}>{children}</AldeemCleanDashboard></div>;
+    return <div className={dashboardFont.className}><AldeemCleanDashboard warehouseDirectory={warehouseDirectory} costCenters={aldeemCostCenters} maintenance={!!maintenance} enabledFeatures={features}>{children}</AldeemCleanDashboard></div>;
   }
   const [maintenanceSession, entryClient, initialSnapshot] = await Promise.all([
     getCurrentMaintenanceSession(),

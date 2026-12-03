@@ -13,7 +13,7 @@ export type InvoiceDetail = {
   related: FinanceDocument[];
   movements: { id: string; name: string; quantity: number; unit_cost: number; created_at: string; warehouse: string; itemId?: string; warehouseId?: string; sku?: string; unit?: string; balance?: number | null }[];
   journal: { id: string; account: string; debit: number; credit: number; memo: string }[];
-  metadata: { customer?: { name: string; phone: string; tax_number: string }; delivery?: { confirmed: boolean; date: string }; schedule?: InvoiceSchedule | null };
+  metadata: { posDirectory?: import("@/lib/aldeem/pos-operations").SaleDirectory; customer?: { name: string; phone: string; tax_number: string }; delivery?: { confirmed: boolean; date: string }; schedule?: InvoiceSchedule | null };
   activity: { id: string; action: string; created_at: string; actor: string; documentId: string }[];
 };
 

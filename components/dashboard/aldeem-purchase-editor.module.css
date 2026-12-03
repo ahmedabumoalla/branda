@@ -15,10 +15,18 @@
 .searchResults { display: grid; gap: 8px; margin-top: 16px; }
 .searchResults button { justify-content: space-between; text-align: start; width: 100%; }
 .searchResults small { color: #7f7080; }
-.document { display: grid; gap: 20px; padding: 22px; border: 1px solid #ecdfeb; border-top: 4px solid #a437a6; background: white; }
-.document h3 { margin: 0; color: #87318c; }
+.document { display: grid; gap: 20px; padding: 22px; border: 1px solid #ecdfeb; border-top: 4px solid #6d2f71; background: white; }
+.document h3 { margin: 0; color: #5b235f; }
 .tracking { display: grid; gap: 8px; margin-top: 12px; }
 .trackingRow { display: flex; flex-wrap: wrap; gap: 8px; }
 .trackingRow label { flex: 1 1 120px; }
 .money { font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media(max-width:560px) { .document { padding: 12px; } .searchRow { flex-wrap: wrap; } }
+
+/* «إضافة صنف جديد» inside the item lookup */
+.newItemToggle { display: inline-flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 46px; margin-top: 12px; border: 1px dashed #c9a6cb; border-radius: 12px; background: #fcf8fc; color: #6d2f71; font: inherit; font-weight: 700; cursor: pointer; }
+.newItemToggle:hover { background: #f6eef6; }
+.newItem { display: grid; gap: 12px; margin-top: 12px; padding: 16px; border: 1px solid #ecdfeb; border-radius: 14px; background: #fcf8fc; }
+.newItem h4 { margin: 0; font-size: 15px; color: #5b235f; }
+.newItem label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
+.newItem input { min-height: 44px; padding: 10px 12px; border: 1px solid #ecdfeb; border-radius: 10px; background: #fff; font: inherit; }

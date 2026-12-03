@@ -1,0 +1,6 @@
+.message { margin: 0; color: #2f2232; font-size: 15px; line-height: 1.9; }
+.actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.actions button { min-height: 44px; padding: 0 20px; border-radius: 12px; font: inherit; font-weight: 700; cursor: pointer; }
+.secondary { border: 1px solid #ebe1ec; background: #fff; color: #2f2232; }
+.primary { border: 0; background: linear-gradient(140deg, #8c3f91, #5b235f); color: #fff; }
+.actions button:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }

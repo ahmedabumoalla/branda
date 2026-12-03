@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Barcode, Check, ClipboardList, Plus, RefreshCw, Search, ShoppingBasket, Trash2, Truck } from "lucide-react";
 import { getAldeemWorkshop, saveAldeemWorkshop } from "@/app/actions/aldeem-workshop";
 import type { WorkshopCommand, WorkshopOrder, WorkshopProduct, WorkshopSnapshot, WorkshopStatus } from "@/lib/aldeem/workshop";
+import { readAldeemLocation } from "@/lib/aldeem/location";
 import { useAldeemLocation } from "./use-location";
 import s from "./branch-order-showcase.module.css";
 import css from "./workshop-orders.module.css";
@@ -32,7 +33,7 @@ function QuantityInput({ line, onChange }: { line: CartLine; onChange: (quantity
   return <input aria-label={`كمية ${line.name}`} type="number" min={0.001} max={100000} step={0.001} required value={text} onChange={event => { const value = event.target.value; setText(value); if (value !== "" && Number(value) > 0) onChange(Number(value)); }} />;
 }
 
-export function AldeemWorkshopOrders({ initialView = "lab", onPendingChange }: { initialView?: View; onPendingChange?: (pending: boolean) => void }) {
+export function AldeemWorkshopOrders({ initialView = "lab", recordsRequested = false, onPendingChange }: { initialView?: View; recordsRequested?: boolean; onPendingChange?: (pending: boolean) => void }) {
   const headingId = useId();
   const [view, setView, locationReady] = useAldeemLocation<View>("workshopView", initialView, Object.keys(views) as View[]);
   const [snapshot, setSnapshot] = useState<WorkshopSnapshot | null>(null);
@@ -40,7 +41,7 @@ export function AldeemWorkshopOrders({ initialView = "lab", onPendingChange }: {
   const [filters, setFilters] = useState<{ branchId: string | null; status: WorkshopStatus | null; query: string; searchField: SearchField; offset: number; legacyOffset: number }>({ branchId: null, status: view === "deliveries" ? "out_for_delivery" : null, query: "", searchField: "all", offset: 0, legacyOffset: 0 });
   const [selectedId, setSelectedId] = useAldeemLocation("workshopOrder", "", ["", ...(snapshot?.orders.map(order => order.id) ?? [])]);
   const [draft, setDraft] = useState<Draft>(() => unconfirmed?.draft ?? { branch: "", requiredDate: today(), notes: "", cart: [] });
-  const [loading, setLoading] = useState(true), [error, setError] = useState(""), [formError, setFormError] = useState(""), [notice, setNotice] = useState("");
+  const [loading, setLoading] = useState(false), [error, setError] = useState(""), [formError, setFormError] = useState(""), [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false), [uncertain, setUncertain] = useState(!!unconfirmed), [refresh, setRefresh] = useState(0), [actionNote, setActionNote] = useState("");
   const [archiveOpen, setArchiveOpen] = useState(false);
   const command = useRef<WorkshopCommand | null>(unconfirmed?.command ?? null), saving = useRef(false), mounted = useRef(false);
@@ -49,7 +50,7 @@ export function AldeemWorkshopOrders({ initialView = "lab", onPendingChange }: {
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { onPendingChange?.(blocked); return () => onPendingChange?.(false); }, [blocked, onPendingChange]);
   useEffect(() => {
-    if (!locationReady) return;
+    if (!locationReady || (!refresh && !recordsRequested && !readAldeemLocation("workshopOrder"))) return;
     let active = true;
     const key = JSON.stringify({ filters, refresh });
     setLoading(true); setError("");
@@ -57,7 +58,7 @@ export function AldeemWorkshopOrders({ initialView = "lab", onPendingChange }: {
     request.current.promise.then(result => { if (!active) return; if (result.ok) setSnapshot(result.data); else setError(result.message); })
       .catch(() => { if (active) setError("تعذر قراءة الطلبات أعد المحاولة"); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [locationReady, filters, refresh]);
+  }, [locationReady, recordsRequested, filters, refresh]);
   useEffect(() => {
     if (!blocked) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
@@ -69,6 +70,7 @@ export function AldeemWorkshopOrders({ initialView = "lab", onPendingChange }: {
   useEffect(() => { setActionNote(""); }, [selected?.id]);
   function changeView(next: View) {
     if (blocked) return;
+    setRefresh(value => value + 1);
     setView(next); setSelectedId(""); setActionNote("");
     setFilters(current => ({ ...current, status: next === "deliveries" ? "out_for_delivery" : null, offset: 0 }));
   }
@@ -113,13 +115,13 @@ export function AldeemWorkshopOrders({ initialView = "lab", onPendingChange }: {
   }
   const canAdvance = selected && (selected.status === "out_for_delivery" ? snapshot?.canReceive : snapshot?.canPrepare) && nextStatus[selected.status];
   return <div className={`${s.workspace} ${css.root}`} dir="rtl">
-    <div className={css.toolbar}><p className={css.muted}>طلبات الفروع المحفوظة في الحساب</p><button type="button" disabled={blocked || loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={17} aria-hidden="true" />تحديث السجل</button></div>
+    <div className={css.toolbar}><p className={css.muted}>طلبات الفروع المحفوظة في الحساب</p><button type="button" disabled={blocked || loading} onClick={() => setRefresh(value => value + 1)}><RefreshCw size={17} aria-hidden="true" />{loading ? "جار تحميل الطلبات" : snapshot ? "تحديث السجل" : "عرض الطلبات"}</button></div>
     <nav className={s.tabs} aria-label="واجهات المعمل">{(Object.keys(views) as View[]).map(key => <button type="button" key={key} disabled={blocked} aria-pressed={view === key} onClick={() => changeView(key)}>{views[key]}</button>)}</nav>
     {notice && <div className={s.notice} role="status"><Check size={18} aria-hidden="true" /><span>{notice}</span><button type="button" onClick={() => setNotice("")}>إخفاء</button></div>}
     {formError && <p role="alert" className={s.formError}>{formError}</p>}
     {uncertain && <div className={`${css.warning} ${css.recovery}`} role="status"><span>هناك عملية حفظ لم تتأكد نتيجتها أعد التحقق بنفس البيانات دون إنشاء طلب آخر</span><button type="button" disabled={busy} onClick={() => void execute()}>{busy ? "جار التحقق" : "التحقق وإعادة المحاولة"}</button></div>}
     {error && <div className={s.formError} role="alert">{error} <button type="button" disabled={blocked || loading} onClick={() => setRefresh(value => value + 1)}>إعادة المحاولة</button></div>}
-    {loading && <p className={css.loading} role="status">جار قراءة المنتجات وطلبات الفروع</p>}
+    
     {!loading && !error && snapshot && <>
     {view === "employee" ? <div className={s.orderLayout}><section className={s.catalog} aria-labelledby={headingId}>
       <div className={s.sectionHead}><h3 id={headingId}>منتجات الديم</h3><span>{number(snapshot.products.length)} من {number(snapshot.productCount)} صنف مطابق</span></div>

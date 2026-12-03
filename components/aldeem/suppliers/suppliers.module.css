@@ -1,0 +1,34 @@
+/* Aldeem suppliers and discounts. Dialog content renders in a portal, so colours here are literal */
+.mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.due { color: #a3302e; font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.muted { display: block; color: #776a79; font-size: 12px; margin-top: 2px; }
+.back { display: inline-flex; align-items: center; gap: 6px; width: fit-content; padding: 4px 10px; border: 1px solid rgba(255,255,255,.35); border-radius: 999px; background: rgba(255,255,255,.12); color: inherit; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 14px 22px; margin: 0; }
+.facts div { display: grid; gap: 4px; min-width: 0; }
+.facts dt { color: #776a79; font-size: 12.5px; font-weight: 600; }
+.facts dd { margin: 0; font-weight: 700; color: #2f2232; overflow-wrap: anywhere; }
+.subhead { margin: 18px 0 8px; font-size: 15px; color: #3e2a40; }
+.contacts { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.contacts li { display: flex; flex-wrap: wrap; gap: 6px 16px; padding: 10px 12px; border: 1px solid #ebe1ec; border-radius: 12px; background: #fff; }
+.contacts span { color: #776a79; }
+.toolbar { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+.badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px; background: #fbf1dd; color: #8a5a10; font-size: 12px; font-weight: 700; }
+.check { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 14px; color: #3e2a40; }
+.check input { width: 18px; height: 18px; accent-color: #783d7b; }
+.results { display: grid; gap: 4px; max-height: 240px; overflow: auto; padding: 6px; border: 1px solid #ebe1ec; border-radius: 14px; background: #fff; }
+.results button { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; text-align: start; cursor: pointer; }
+.results button:hover, .results button:focus-visible { background: #f6eef6; }
+.results small { color: #776a79; }
+.chipPick { display: flex; flex-wrap: wrap; gap: 6px; }
+.chipPick button { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 3px 11px; border-radius: 999px; border: 1px solid #e2d4e3; background: #fff; color: #5b235f; font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+.chipPick button[aria-pressed="true"] { background: #783d7b; border-color: #783d7b; color: #fff; }
+.kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 10px; }
+.kinds label { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid #e2d4e3; border-radius: 14px; background: #fff; cursor: pointer; }
+.kinds label[data-checked="true"] { border-color: #9b4aa0; background: #fbf6fb; box-shadow: inset 0 0 0 1px #9b4aa0; }
+.kinds input { position: absolute; opacity: 0; pointer-events: none; }
+.kinds strong { font-size: 14px; color: #3e2a40; }
+.kinds small { color: #776a79; font-size: 12px; }
+.state { display: inline-flex; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+.state[data-tone="green"] { background: #e9f5ee; color: #24603f; }
+.state[data-tone="gold"] { background: #fbf1dd; color: #8a5a10; }
+.state[data-tone="muted"] { background: #f0edf0; color: #635565; }

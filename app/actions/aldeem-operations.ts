@@ -6,13 +6,12 @@ import { aldeemOperationalRoute } from '@/lib/aldeem/operational-sections';
 import { getBrandFinanceContext, readBrandFinanceSnapshot } from '@/lib/data/brand-finance';
 import { readInventory } from '@/lib/data/erp-inventory';
 import { inventoryKinds, inventoryModules } from '@/lib/erp/inventory';
-import { readAccounting } from '@/lib/data/erp-accounting';
+import { readAccountingForContext } from '@/lib/data/erp-accounting';
 import { accountingSections } from '@/lib/erp/accounting';
 import { readErpFinance } from '@/lib/data/erp-finance';
 import { financeSections, type BankStatementDetail } from '@/lib/erp/finance';
-import { readErpBranchFinanceSnapshot } from '@/lib/data/erp-branches';
-import { readHr } from '@/lib/data/erp-hr';
-import { hrQuerySchema } from '@/lib/erp/hr';
+import { readBranches, readErpBranchFinanceSnapshot } from '@/lib/data/erp-branches';
+import { readAldeemEmployeePage } from '@/lib/data/aldeem-employee-page';
 import { readPayroll } from '@/lib/data/erp-payroll';
 import { payrollSections } from '@/lib/erp/payroll';
 import { readOrganization } from '@/lib/data/erp-organization';
@@ -34,13 +33,15 @@ export async function readAldeemOperationalPage(href: string) {
   return actionResult(async () => {
     const route = aldeemOperationalRoute(z.string().max(2000).parse(href));
     if (!route) throw new Error('الصفحة غير متاحة');
+    if (/^\/dashboard\/system\/employees(?:[/?]|$)/.test(route)) return readAldeemEmployeePage(route);
     const context = await getBrandFinanceContext(slug);
-    if (context.cafe.slug !== slug || context.cafe.role !== 'owner') throw new Error('هذه المساحة متاحة لمالك حساب الديم');
+    if (context.cafe.slug !== slug) throw new Error('هذه المساحة متاحة لفريق حساب الديم');
     const url = new URL(route, 'https://aldeem.invalid');
     const [domain, ...parts] = url.pathname.slice('/dashboard/system/'.length).split('/').filter(Boolean);
     if (parts.length > 3) throw new Error('مسار الصفحة غير صالح');
     const text = (key: string) => url.searchParams.get(key) || undefined;
     const offset = z.coerce.number().int().min(0).max(1000000).parse(text('offset') ?? 0);
+    const initialQuery = (text('query') ?? '').trim().slice(0, 120);
     const today = day();
     const record = (value?: string) => value && value !== 'create' && value !== 'new' && value !== 'import' ? z.uuid().parse(value) : undefined;
 
@@ -61,13 +62,13 @@ export async function readAldeemOperationalPage(href: string) {
       if (section === 'items' && mode === 'detail' && id) return { kind: 'inventory-item-card' as const, itemId: id };
       const selectedKind = text('kind');
       const kind = selectedKind && Object.hasOwn(inventoryKinds, selectedKind) ? selectedKind as keyof typeof inventoryKinds : undefined;
-      return { kind: 'inventory' as const, props: { snapshot: await readInventory({ id, prices: section === 'price-lists', catalog: section === 'items' }, slug), module: section as typeof inventoryModules[number][0], mode: mode as 'new' | 'import' | 'edit' | 'detail' | 'list', id, kind } };
+      return { kind: 'inventory' as const, props: { initialQuery, snapshot: await readInventory({ id, prices: section === 'price-lists', catalog: section === 'items' }, slug), module: section as typeof inventoryModules[number][0], mode: mode as 'new' | 'import' | 'edit' | 'detail' | 'list', id, kind } };
     }
     if (domain === 'accounting') {
       const section = parts[0] || 'journals';
       if (!accountingSections.some(([id]) => id === section)) throw new Error('القسم المحاسبي غير متاح');
       const id = record(parts[1]);
-      return { kind: 'accounting' as const, props: { initial: await readAccounting(offset, slug, id), section, recordId: parts[1], edit: parts[2] === 'edit', today, initialOffset: offset } };
+      return { kind: 'accounting' as const, props: { initialQuery, initial: await readAccountingForContext(context, offset, id), section, recordId: parts[1], edit: parts[2] === 'edit', today, initialOffset: offset } };
     }
     if (domain === 'finance') {
       const section = parts[0] || 'expenses';
@@ -80,23 +81,24 @@ export async function readAldeemOperationalPage(href: string) {
         if (result.error) throw new Error('تعذر تحميل كشف البنك');
         bankDetail = result.data as BankStatementDetail;
       }
-      return { kind: 'finance' as const, props: { initial, section, recordId: parts[1], edit: parts[2] === 'edit', today, initialOffset: offset, bankDetail }, treasury: section === 'treasury' ? await readErpBranchFinanceSnapshot(slug) : null };
-    }
-    if (domain === 'employees') {
-      const id = parts[0] && !['create', 'settings', 'documents'].includes(parts[0]) ? record(parts[0]) : undefined;
-      const query = hrQuerySchema.parse({ id: id ?? null, page: text('page'), query: text('query'), status: text('status'), kind: text('kind'), branchId: text('branchId') ?? null, departmentId: text('departmentId') ?? null });
-      const data = await readHr(query, slug);
-      return { kind: 'employees' as const, props: { initial: data.snapshot, slug, parts, query, today } };
+      return { kind: 'finance' as const, props: { initialQuery, initial, section, recordId: parts[1], edit: parts[2] === 'edit', today, initialOffset: offset, bankDetail }, treasury: section === 'treasury' ? await readErpBranchFinanceSnapshot(slug) : null };
     }
     if (domain === 'roles') {
       if (parts[0] && parts[0] !== 'new') record(parts[0]);
-      return { kind: 'roles' as const, props: { snapshot: await readErpRoles(slug), segments: parts, copyId: text('copy') } };
+      return { kind: 'roles' as const, props: { initialTab: z.enum(['roles', 'members', 'activity']).optional().parse(text('tab')), snapshot: await readErpRoles(slug), segments: parts, copyId: text('copy') } };
     }
     if (domain === 'payroll') {
       const section = parts[0] || 'contracts';
       if (!payrollSections.some(([id]) => id === section)) throw new Error('قسم الرواتب غير متاح');
       record(parts[1]);
-      return { kind: 'payroll' as const, props: { initial: await readPayroll(slug), section, recordId: parts[1], edit: parts[2] === 'edit', today } };
+      return { kind: 'payroll' as const, props: { initialQuery, initial: await readPayroll(slug), section, recordId: parts[1], edit: parts[2] === 'edit', today } };
+    }
+    if (domain === 'branches') {
+      if (parts.length > 2 || (parts[1] && parts[1] !== 'edit') || (parts[0] && ['new', 'settings'].includes(parts[0]) && parts.length > 1)) throw new Error('مسار الفروع غير صالح');
+      if (parts[0] && !['new', 'settings'].includes(parts[0])) z.uuid().parse(parts[0]);
+      const initial = await readBranches(slug);
+      if (parts[0] && !['new', 'settings'].includes(parts[0]) && !initial.branches.some(branch => branch.id === parts[0])) throw new Error('الفرع غير موجود');
+      return { kind: 'branches' as const, props: { initial, path: parts } };
     }
     if (domain === 'organization') {
       const section = parts[0] || 'department';
