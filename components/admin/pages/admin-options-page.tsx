@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/design-system";
 import { mockPlatformOptions, type PlatformPlan } from "@/lib/platform/admin-data";
 import { savePlatformSettingsAction } from "@/app/actions/admin";
+import { AdminPromotionForm } from "@/components/admin/admin-promotion-form";
 
 const softPanel =
   "rounded-2xl border border-white/10 bg-[#0f0c0a]/60 p-5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]";
@@ -68,6 +69,7 @@ export function AdminOptionsPage({ initialOptions, initialPlans, configError }: 
         <p className="mb-4 text-sm font-bold text-red-400">{configError}</p>
       ) : null}
       <BentoGrid className="xl:grid-cols-2">
+        {!configError && <AdminPromotionForm />}
         <BentoCard variant="cyber" span="2">
           <div className="mb-6 flex items-center gap-3">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F6C35B]/20 text-[#F6C35B] shadow-[0_0_20px_rgba(246,195,91,0.15)]">
