@@ -4,6 +4,7 @@ import "server-only";
 import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { signatureBrand } from "@/lib/menu/signature-brands";
 import { salamProductPhoto, SALAM_SLUG } from "@/lib/menu/salam-juice";
+import { gameOverPhoto } from "@/lib/menu/game-over-photos";
 import { karamDishPhoto, KARAM_SLUG } from "@/lib/menu/karam-photos";
 import { usesDefaultSignatureMenu } from "@/lib/menu/default-signature";
 import { resolveBranchMenuSource } from "@/lib/menu/branch-source";
@@ -129,6 +130,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
     (async () => {
       const currentPath = identity?.logo_storage_path || settings?.logo_storage_path;
       if (cafe.id === AWJ_ID && currentPath === `${AWJ_ID}/identity/awj-71c6e27bfced7184.png`) return `${AWJ_ASSETS}/logo.png`;
+      if (slug === "brand-58afc6014928") return "/menu-art/game-over/logo.webp";
       if (slug === KARAM_SLUG) return "/menu-art/karam/logo.webp";
       const variant = standaloneLogoVariant(cafe.id, settings?.logo_storage_path || settings?.logo_url);
       if (variant) return variant;
@@ -162,6 +164,10 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
     const videos = product.media!.filter((item) => item.type === "video")
       .map((item) => ({ url: resolve(item.assetId, item.url), alt: item.alt || product.name }))
       .filter((item): item is { url: string; alt: string } => Boolean(item.url));
+    if (!images.length && !videos.length) {
+      const illustration = gameOverPhoto(slug, product.id);
+      if (illustration) images.push({ url: illustration, alt: product.name });
+    }
     return {
       id: product.id, name: product.name, category: product.category, categoryId: product.categoryId,
       description: product.description, price: product.price, priceOptions: product.priceOptions, butcherDetails: product.butcherDetails, calories: product.calories,

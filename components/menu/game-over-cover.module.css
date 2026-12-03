@@ -1,0 +1,29 @@
+.bar,.hero {box-sizing:border-box}
+.bar {display:flex;justify-content:space-between;align-items:center;min-height:74px;padding:8px var(--gutter);background:#101014;border-bottom:1px solid #34343b;color:#fff}
+.wordmark {font:italic 900 clamp(18px,2vw,26px)/1 "Bistro Sans",Arial,sans-serif;letter-spacing:.03em;color:#eee;border-inline-start:4px solid #ef1520;padding-inline-start:12px}
+.tools,.actions {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.share {display:grid;place-items:center;width:44px;height:44px;border:1px solid #686871;border-radius:50%;background:#19191e;color:#fff;cursor:pointer}
+.hero {position:relative;isolation:isolate;display:grid;align-items:center;min-height:clamp(340px,38vw,580px);background:#080809;border-bottom:3px solid #ee0303}
+.heroImage {position:absolute;inset:0;z-index:-1}
+.heroImage img {display:block;width:100%;height:100%;object-fit:cover;object-position:50% 46%}
+.heroCopy {margin:24px var(--gutter);width:fit-content;max-width:50%;color:#fff;text-align:center}
+.crest {display:block;width:clamp(172px,20vw,295px);height:auto;aspect-ratio:1;margin:auto;object-fit:contain}
+.heroCopy h1 {margin:8px 0 0;font-size:clamp(27px,3.6vw,49px);font-weight:900;line-height:1.3}
+.heroCopy p {color:#c9c9d1;margin:.5em 0}
+.actions {margin-top:16px;justify-content:center}
+.actions a {display:inline-flex;align-items:center;justify-content:center;gap:16px;min-height:46px;padding:7px 21px;font-weight:700;text-decoration:none;border-radius:4px}
+.actions a {color:#fff;background:#bc151c}
+.actions a:hover {background:#a10b11}
+.actions a + a {background:#212127;border:1px solid #777780}
+.bar :focus-visible,.actions a:focus-visible {outline:3px solid #f7d99c;outline-offset:3px}
+@media(max-width:620px){
+  .bar {min-height:62px;padding:5px 16px}
+  .tools {gap:6px}
+  .hero {min-height:382px;align-items:end}
+  .heroImage img {object-position:center 38%}
+  .heroImage::after {content:"";position:absolute;inset:0;background:linear-gradient(0deg,#080809 0%,rgba(8,8,9,.77) 24%,transparent 69%)}
+  .heroCopy {max-width:100%;margin:20px auto 24px}
+  .crest {width:165px}
+  .heroCopy h1 {font-size:29px}
+  .actions {margin-top:12px}
+}

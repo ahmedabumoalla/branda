@@ -105,7 +105,14 @@ async function main() {
   check(!replacedRender.includes('--hulm-photo-scale'), 'Actual replacement card is not accidentally zoomed');
 
   await checkDefaultPresentation();
-  equal(Object.keys(signatureBrands).length, 17, 'Seventeen bespoke brand identities are registered alongside the automatic new-account default');
+  equal(Object.keys(signatureBrands).length, 18, 'Eighteen bespoke brand identities are registered alongside the automatic new-account default');
+  const gameSlug = 'brand-58afc6014928';
+  const gameMenu = { ...menu, slug: gameSlug, logoUrl: '/menu-art/game-over/logo.webp' };
+  const gameProps = { menu: gameMenu, brand: signatureBrand(gameSlug), loyalty };
+  const gameHtml = render(gameProps);
+  const cardAt = gameHtml.indexOf('id="game-over-loyalty"');
+  check(cardAt > gameHtml.indexOf('id="game-over-title"') && cardAt < gameHtml.indexOf('id="signature-catalog"'), 'Game Over card sits between its cover and catalogue');
+  check(gameHtml.includes('/loyalty/' + gameSlug + '?source=menu') && !render({...gameProps, loyalty: null}).includes('id="game-over-loyalty"'), 'Game Over links its own enabled loyalty program');
   const dabab = signatureBrand('brand-8ad185ee82e3');
   equal(dabab.key, 'dabab', 'Dabab selects its own confirmed account');
   equal(signatureAsset(dabab.hero, true), '/menu-art/dabab/dabab-hero-mobile-v2.webp', 'Dabab has its own refreshed mobile drinks hero');
@@ -282,9 +289,10 @@ async function main() {
     check(html.includes(`/loyalty/${slug}?source=menu`), 'Loyalty destination remains tenant scoped');
     check(html.includes('data-loyalty-entry="true"') && html.includes('data-loyalty-layout="compact"'), 'Every bespoke signature brand receives the shared compact banner');
     const lightLogo = ['arabi', 'masala', 'damascus', 'hadiqa', 'box'].includes(brand.key);
-    check(html.includes('--loyalty-entry-card-background:' + (lightLogo ? 'var(--brand)' : '#fffaf1')), 'Each original logo receives a contrasting card face');
-    equal(html.includes('data-logo-emphasis="true"'), lightLogo || ['korma', 'rast', 'sadeem'].includes(brand.key), 'Only reviewed low-clarity signature logos receive the larger framed card');
-    check(html.includes('--loyalty-entry-action-background:#fffaf1') && html.includes('--loyalty-entry-action-foreground:#241610'), 'Every signature banner keeps a cream action with contrasting dark text');
+    check(html.includes('--loyalty-entry-card-background:' + (brand.key === 'game-over' ? '#151519' : lightLogo ? 'var(--brand)' : '#fffaf1')), 'Each original logo receives a contrasting card face');
+    equal(html.includes('data-logo-emphasis="true"'), lightLogo || ['korma', 'rast', 'sadeem', 'game-over'].includes(brand.key), 'Only reviewed low-clarity signature logos receive the larger framed card');
+    const [actionBg, actionFg] = brand.key === 'game-over' ? ['#e8c685', '#22190e'] : ['#fffaf1', '#241610'];
+    check(html.includes('--loyalty-entry-action-background:' + actionBg) && html.includes('--loyalty-entry-action-foreground:' + actionFg), 'Every signature banner uses its approved contrasting action colors');
     const loading = renderToStaticMarkup(React.createElement(SignatureMenuLoading, { brand }));
     check(loading.includes(signatureAsset(brand.logo)) && loading.includes('aria-busy="true"') && loading.includes('role="status"'), 'Loading has correct logo and accessible status');
     if (brand.key === 'once' || brand.key === 'black') {
