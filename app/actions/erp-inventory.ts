@@ -9,6 +9,13 @@ export async function executeInventory(input:unknown,slug?:string){
   try{
     const command=inventoryCommandSchema.parse(branchInput(input));
     const{client,cafe}=await inventoryContext(true,slug);
+    if (cafe.slug === 'khayal-aldeem' && command.action === 'item') {
+      const details = command.payload.payload as Record<string, unknown> | undefined;
+      const price = details?.wholesalePrice;
+      if (price !== undefined && (typeof price !== 'number' || !Number.isFinite(price) || price <= 0 || price > 1e9 || Number(price.toFixed(2)) !== price)) {
+        throw new Error('أدخل سعر جملة موجبًا بمنزلتين عشريتين كحد أقصى أو اتركه فارغًا');
+      }
+    }
     if(command.action==='document'){
       const details=command.payload.payload as Record<string,unknown>|undefined;
       if(details?.purpose==='disposal'&&(command.payload.kind!=='issue'||String(details.note??'').trim().length<5))throw new Error('حدد إذن صرف مخزني واكتب سبب الإتلاف بخمسة أحرف على الأقل');

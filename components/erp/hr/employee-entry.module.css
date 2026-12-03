@@ -1,0 +1,48 @@
+.editor {
+  width: min(100%, 1040px);
+  margin: clamp(18px, 4vw, 48px) auto;
+  padding-inline: clamp(12px, 3vw, 32px);
+  box-sizing: border-box;
+  color: #402e41;
+}
+.title {display:flex;align-items:center;gap:12px;margin-bottom:22px}
+.title > span {display:grid;place-items:center;width:44px;height:44px;border-radius:13px;color:#853c85;background:#f3e8f3}
+.title h1 {margin:0;font-size:clamp(21px,3vw,28px);font-weight:700}
+.sheet {display:grid;grid-template-columns:190px minmax(0,1fr);background:#fff;border:1px solid #e7dfe7;border-radius:17px;overflow:hidden;box-shadow:0 4px 20px #43233f08}
+.sectionPicker {display:none}
+.sections {display:flex;flex-direction:column;gap:5px;padding:22px 12px;background:#faf7fa;border-inline-end:1px solid #e7dfe7}
+.sections button {display:flex;align-items:center;gap:10px;background:transparent;color:#564957;font:inherit;font-size:14px;text-align:start;padding:10px 12px;min-height:44px;border:0;border-radius:9px}
+.sections button:hover:not(:disabled) {background:#f2eaf2}
+.editor .sections button:disabled {opacity:.6;cursor:default}
+.sections button[aria-current] {color:#6d2f70;background:#efdfef;font-weight:700}
+.content {min-width:0;padding:clamp(18px,3vw,34px)}
+.content section[hidden] {display:none}
+.content h2 {color:#49314b;margin:0 0 22px;font-size:19px}
+.fields {display:grid;align-items:start;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;padding:0;border:0;margin:0;min-width:0}
+.fields > p,.fields > details,.fields > label:has(textarea) {grid-column:1/-1}
+.fields p {margin:0}
+.fields label {min-width:0}
+.editor .fields :is(input:not([type=checkbox]),select,textarea) {box-sizing:border-box;background:#fff;border:1px solid #d9cdda;border-radius:8px;font-size:14px;min-height:44px}
+.fields details {border-top:1px solid #eadfea;padding-block:12px 0}
+.fields summary {cursor:pointer;color:#69476c;font-weight:600;min-height:36px}
+.fields details > div {margin-block:14px 0}
+.footer {grid-column:1/-1;display:flex;align-items:center;justify-content:flex-end;gap:10px;padding:15px clamp(18px,3vw,34px);border-top:1px solid #e7dfe7}
+.save,.cancel {display:inline-flex;justify-content:center;align-items:center;gap:8px;min-height:44px;padding:8px 20px;border-radius:9px;font:inherit;font-weight:600;font-size:14px;text-decoration:none}
+.save {background:#78367e;color:white;border:1px solid #78367e}
+.save:hover {background:#682b6d}
+.cancel {background:white;color:#554655;border:1px solid #d9cdda}
+.editor :is(button,a,summary):focus-visible {outline:2px solid #8b4091;outline-offset:2px}
+.error {color:#9b2542;background:#fff4f6;padding:12px;border-radius:8px}
+@media(max-width:760px){
+  .sheet {grid-template-columns:minmax(0,1fr)}
+  .sections {flex-direction:row;flex-wrap:wrap;gap:4px;padding:10px;border-inline-end:none;border-bottom:1px solid #e7dfe7}
+  .sections button {flex:1 1 auto;justify-content:center;font-size:13px;padding:7px}
+}
+@media(max-width:540px){
+  .editor {padding-inline:8px;margin-block:14px}
+  .sections {display:none}
+  .sectionPicker {display:flex;align-items:center;gap:12px;padding:10px 16px;background:#faf7fa;border-bottom:1px solid #e7dfe7;font-size:13px}
+  .sectionPicker select {flex:1;min-width:0;min-height:44px;padding-inline:10px;border:1px solid #d9cdda;border-radius:8px;background:white;color:#49314b;font:inherit}
+  .fields {grid-template-columns:minmax(0,1fr);gap:14px}
+  .footer .save {flex:1}
+}

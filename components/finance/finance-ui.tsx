@@ -55,7 +55,9 @@ export function FinanceReceipt({ document, snapshot, brand, copy = "customer", p
   const returned = document.refunded_total ?? (document.refunded ? document.total : 0);
   const taxQr = !preparation && !preview ? financeReceiptQr(document, snapshot.cafe.slug === "mind-hospital" || snapshot.cafe.businessCategory === "butcher_shops") : null;
   const taxReady = taxQr?.kind === "tax";
-  const title = preparation ? "طلب تحضير" : refund ? (taxReady ? "إشعار دائن ضريبي مبسط" : "فاتورة مرتجع") : document.kind === "sale" ? (taxReady ? "فاتورة ضريبية مبسطة" : "فاتورة مبيعات") : documentKindNames[document.kind] ?? "مستند مالي";
+  // Aldeem: a buyer with a VAT number gets a full tax invoice title, not the simplified one
+  const buyerVat = snapshot.cafe.slug === "khayal-aldeem" && !!customer?.tax_number?.trim();
+  const title = preparation ? "طلب تحضير" : refund ? (taxReady ? (buyerVat ? "إشعار دائن ضريبي" : "إشعار دائن ضريبي مبسط") : "فاتورة مرتجع") : document.kind === "sale" ? (taxReady ? (buyerVat ? "فاتورة ضريبية" : "فاتورة ضريبية مبسطة") : "فاتورة مبيعات") : documentKindNames[document.kind] ?? "مستند مالي";
   return <article dir="rtl" data-finance-receipt data-receipt-preparation={preparation || undefined} className={receiptStyles.receipt} style={{ "--receipt-brand": brand?.color ?? "#3a2117" } as CSSProperties}>
     <header data-receipt-header>
       {/* The original tenant logo must retain its proportions and authenticated signed URL. */}

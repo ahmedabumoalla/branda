@@ -13,7 +13,7 @@ export function ErpNavigationProvider({slug,children}:{slug:string;children:Reac
 export default function ErpLink({href,onClick,...props}:ComponentProps<typeof NextLink>) {
   const slug=useContext(Tenant),embedded=useContext(Embedded);
   if(embedded && typeof href==='string' && /^\/(dashboard\/(system|finance)|finance\/[^/]+\/system)(\/|\?|$)/.test(href)) return <NextLink {...props} href={href} prefetch={false} onClick={event=>{onClick?.(event);if(!event.defaultPrevented&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();embedded.navigate(href);}}}/>;
-  return <NextLink {...props} onClick={onClick} href={typeof href==='string'?erpHref(href,slug):{...href,pathname:href.pathname?erpHref(href.pathname,slug):href.pathname}}/>;
+  return <NextLink {...props} prefetch={embedded ? false : props.prefetch} onClick={onClick} href={typeof href==='string'?erpHref(href,slug):{...href,pathname:href.pathname?erpHref(href.pathname,slug):href.pathname}}/>;
 }
 export function useRouter() {
   const router=useNextRouter(),slug=useContext(Tenant),embedded=useContext(Embedded);
