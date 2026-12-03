@@ -1,7 +1,7 @@
 import "server-only";
 import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import { cashierGuideFilename, cashierGuideUrl } from "@/lib/cashier/guide";
-import { OWNER_GUIDE_IN_LINK, OWNER_GUIDE_NOT_SENT, ownerCompanionGuides, ownerGuidesMessage, ownerGuidesMessageStopped, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
+import { OWNER_GUIDE_IN_LINK, OWNER_GUIDE_NOT_SENT, OWNER_GUIDES_LINK, ownerCompanionGuides, ownerGuidesMessage, ownerGuidesMessageStopped, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
 import { selectNotificationSender } from "@/lib/whatsapp/notification-sender";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 
@@ -36,6 +36,8 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
     `الجوال: ${input.phone}`,
     `كلمة المرور: ${input.password}`,
     trialMessage,
+    // User's word of 2026-12-04: every activation message carries the tutorials page link
+    `شرح حسابك في ثلاثة مقاطع قصيرة: ${OWNER_GUIDES_LINK}`,
     // A closing prompt invites a reply, so the number is not a one-way sender (user decision 2026-11-22)
     "قدرت تدخل حسابك؟ رد علينا بكلمة تم",
   ].join("\n");

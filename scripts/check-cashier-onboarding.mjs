@@ -88,8 +88,9 @@ try {
       p_cafe_id: cafeId, p_full_name: "Test employee",
       p_phone: "+966501234567", p_employee_number: "E-17", p_can_use_loyalty: true, p_can_use_pager: false, p_pager_station: "",
     } });
-    assert.deepEqual(sent[0], { phone: "+966501234567", name: "Test employee", brandName: "Test brand", access: "cashier" });
-    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "queued");
+    // User's word of 2026-12-04: no welcome message when an employee is added
+    assert.equal(sent.length, 0);
+    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "code_only");
     assert(!JSON.stringify(result).includes(password));
     assert(!Object.hasOwn(result.cashier, "password")); assert(!Object.hasOwn(result.cashier, "temporaryPassword"));
   });
@@ -123,13 +124,13 @@ try {
   await check("provider failure preserves actual created account and truthful status", async () => {
     sendError = true;
     const result = await createOwnerCashier(input);
-    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "unconfirmed");
+    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "code_only");
     assert(!JSON.stringify(result).includes(password)); sendError = false;
   });
   await check("unconfigured provider preserves account without attempting send", async () => {
     configured = false; const before = sent.length;
     const result = await createOwnerCashier(input);
-    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "unavailable");
+    assert.equal(result.cashier.id, cashierId); assert.equal(result.whatsappStatus, "code_only");
     assert.equal(sent.length, before);
   });
 

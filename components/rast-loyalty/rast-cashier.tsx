@@ -25,7 +25,6 @@ import type { LoyaltyIdentity } from "@/lib/loyalty/experience-types";
 import { loyaltyTheme } from "./loyalty-theme";
 import { RastBrand } from "./rast-brand";
 import { CashierLanguageSwitch, useCashierLanguage } from "@/components/cashier/cashier-language";
-import { AnalyticsCouponRedemption } from "@/components/cashier/analytics-coupon-redemption";
 import { localizedText, type CashierMessage } from "@/lib/cashier/language";
 import layout from "./rast-cashier.module.css";
 import { CashierGuideButton } from "@/components/cashier/cashier-guide";
@@ -277,7 +276,6 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
         {reads.storageError && <p role="alert" className={layout.readAlert}>{t("تخزين الجهاز غير متاح لا تغلق الصفحة قبل التأكد من حفظ القراءة")}</p>}
       </section>}
       <InvoicePointsHistory queue={invoices} />
-      {!embedded && <AnalyticsCouponRedemption phoneCountry={initialData.cafe.phoneCountry} />}
     </div>
   </Container>;
 }

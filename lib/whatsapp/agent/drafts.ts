@@ -9,6 +9,7 @@ import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { ensureBrandNearbyLocation } from "@/lib/whatsapp/agent/owner-setup";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { OWNER_GUIDES_LINK } from "@/lib/whatsapp/owner-guide";
 import { accountPhone, countriesDiffer, customerOrigin, hasArabicDialect, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { setupOffer, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
 import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
@@ -446,7 +447,8 @@ export async function processApprovedDrafts(limit = 1) {
       try {
         const design = await renderLoyaltyPrintSheet({ brandName: String(cafe.name ?? row.brand_name), logo: logoBytes, palette: row.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(String(cafe.slug))}?source=qr` });
         const intro = (welcome === "sent" ? "تم تفعيل حسابك في برندة 🎉 وصلتك بيانات الدخول في رسالة مستقلة\n" : "تم تجهيز حسابك في برندة 🎉 بيانات الدخول بتوصلك من الفريق قريب\n")
-          + "وهذا تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم";
+          + "وهذا تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم\n"
+          + `شرح حسابك في ثلاثة مقاطع قصيرة: ${OWNER_GUIDES_LINK}`;
         const sentText = await sendFromPrimary(row.chat_id, intro);
         if (sentText) await db.from("whatsapp_agent_messages").insert({ chat_id: row.chat_id, provider_id: sentText === "unknown" ? null : sentText, role: "agent", kind: "text", body: intro });
         await sendUploadFromPrimary(row.chat_id, design.png, "branda-loyalty-qr.png", "image/png");

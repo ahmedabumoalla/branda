@@ -15,34 +15,23 @@ const read = file => fs.readFileSync(file, 'utf8');
   await require('./check-scheduled-card-links.cjs')();
   checks++;
 
-  // Employee additions use the verified notifications sender, including in access-only mode.
+  // User's word of 2026-12-04 («رسالة الترحيب بالكاشير شيلها»): no welcome message when an employee is added,
+  // from any Branda number. The employee signs in with a verification code
   {
-    const notify = { idInstance: 'notification-test' };
-    let sender = notify, status = 'queued';
-    const messages = [];
-    const api = {};
-    new Function('require', 'exports', transpile('lib/whatsapp/employee-addition.ts'))(name => ({
-      'server-only': {},
-      '@/lib/whatsapp/notification-sender': { selectNotificationSender: async () => sender },
-      '@/lib/whatsapp/green-api': { sendGreenApiCustomerMessage: async (selected, input) => {
-        assert.equal(selected, notify); messages.push(input); return { status };
-      } },
-    })[name], api);
-    const employee = { phone: '+966500000001', name: 'Employee', brandName: 'Brand' };
-    for (const [access, route] of Object.entries({ cashier: '/cashier/login', sales: '/cashier/login?type=sales', finance: '/cashier/login?type=sales', dashboard: '/login', member: null })) {
-      assert.equal(await api.notifyEmployeeAddition({ ...employee, access }), 'queued');
-      const last = messages.at(-1);
-      assert.equal(last.phone, employee.phone.slice(1));
-      assert(last.message.includes(employee.name) && last.message.includes(employee.brandName));
-      assert.deepEqual(last.message.split('\n').filter(line => line.startsWith('https://')), route ? ['https://barndaksa.com' + route] : []);
-      checks++;
+    assert.ok(!fs.existsSync('lib/whatsapp/employee-addition.ts'));
+    for (const file of ['lib/data/loyalty-cards.ts', 'lib/data/finance-access.ts', 'lib/staff/brand-staff-server.ts']) {
+      const source = read(file);
+      assert.doesNotMatch(source, /notifyEmployeeAddition|sendGreenApi(Sales|LinkedSales)?CashierWelcome|selectNotificationSender/, file);
     }
-    sender = null;
-    assert.equal(await api.notifyEmployeeAddition({ ...employee, access: 'cashier' }), 'unavailable');
-    assert.equal(messages.length, 5);
-    sender = notify; status = 'unknown';
-    assert.equal(await api.notifyEmployeeAddition({ ...employee, access: 'cashier' }), 'unconfirmed');
-    assert.equal(messages.length, 6);
+    checks++;
+  }
+  // Every account activation message carries the tutorials page link (user's word of 2026-12-04)
+  {
+    const link = /\$\{OWNER_GUIDES_LINK\}/;
+    assert.match(read('lib/whatsapp/green-api.ts'), link);
+    assert.match(read('lib/whatsapp/agent/signups.ts'), link);
+    assert.match(read('lib/whatsapp/agent/drafts.ts'), link);
+    assert.match(read('lib/whatsapp/owner-guide.ts'), /OWNER_GUIDES_LINK = "https:\/\/barndaksa\.com\/guides"/);
     checks++;
   }
   // Public brand registration is a manual WhatsApp handoff.

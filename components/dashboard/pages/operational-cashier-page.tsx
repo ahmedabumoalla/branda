@@ -237,11 +237,7 @@ export function OperationalCashierPageClient({
       setEmployeeNumber("");
       setPhone("");
       setIsAdding(false);
-      setMessage(result.whatsappStatus === "queued"
-        ? "تم إنشاء حساب الموظف وقبل مزود واتساب رسالة الإضافة برابط الدخول"
-        : result.whatsappStatus === "unavailable"
-          ? "تم إنشاء حساب الموظف ورقم الإشعارات غير متصل حاليًا شارك رابط الدخول معه"
-          : "تم إنشاء حساب الموظف وتعذر تأكيد إرسال رسالة الإضافة شارك رابط الدخول معه");
+      setMessage("تم إنشاء حساب الموظف شارك رابط الكاشير معه ويدخل برقم جواله ورمز التحقق الذي يصله على واتساب");
     } catch {
       setFormError("تعذر إنشاء الحساب تحقق من البيانات وأن رقم واتساب غير مستخدم لحساب موظف جديد");
     } finally {

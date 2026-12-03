@@ -13,7 +13,6 @@ import type { LoyaltyCardDesign } from "@/lib/loyalty/types";
 import { readPointsProgram, type PointsProgram } from "@/lib/loyalty/points-program";
 import { normalizeInternationalPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
-import { notifyEmployeeAddition } from "@/lib/whatsapp/employee-addition";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
@@ -486,10 +485,9 @@ export async function createOwnerCashier(input: {
 
   // Do not return raw SQL/provider errors: they may include submitted credentials.
   if (error || typeof cashierId !== "string") throw new Error("تعذر إنشاء الموظف تحقق من البيانات وأن رقم واتساب غير مستخدم لحساب موظف جديد");
-  const whatsappStatus = await notifyEmployeeAddition({
-    phone, name: parsed.fullName, brandName: cafe.name, access: "cashier",
-  });
-  // Account creation remains successful even if the provider fails afterwards.
+  // User's word of 2026-12-04 («رسالة الترحيب بالكاشير شيلها»), as on 2026-11-22: no welcome message when an
+  // employee is added. The employee signs in with a verification code
+  const whatsappStatus = "code_only" as const;
   const cashier: Omit<LoyaltyCashier, "temporaryPassword"> = {
     id: cashierId, fullName: parsed.fullName, email: "", phone, authMethod: "whatsapp_otp",
     employeeNumber: parsed.employeeNumber ?? "", active: true, ownerUserId: null,

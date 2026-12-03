@@ -2,6 +2,7 @@ import "server-only";
 import { z } from "zod/v4";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { OWNER_GUIDES_LINK } from "@/lib/whatsapp/owner-guide";
 import { BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { accountPhone, customerOrigin, hasArabicDialect, type CustomerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
@@ -198,8 +199,8 @@ export async function tellActivatedOwner(phone: string, signIn: "own_password" |
   if (replyIn && signIn === "own_password" && await lineOfChat(replyIn) === "notifications") return false;
   const arabic = hasArabicDialect(origin.country);
   const welcome = (arabic
-    ? ["تم تفعيل حسابك في برندة 🎉", signIn === "own_password" ? `تقدر تدخل الحين من ${LOGIN} برقم جوالك وكلمة المرور اللي اخترتها وقت التسجيل` : signIn === "sent" ? `وصلتك بيانات الدخول في رسالة مستقلة، وتدخل من ${LOGIN}` : "بيانات الدخول بتوصلك من الفريق قريب", setupOffer(true)]
-    : ["Your Branda account is now active 🎉", signIn === "own_password" ? `You can sign in at ${LOGIN} with your mobile number and the password you chose when you registered` : signIn === "sent" ? `Your sign-in details reached you in a separate message, and you sign in at ${LOGIN}` : "Your sign-in details will reach you from the team shortly", setupOffer(false)]).join("\n");
+    ? ["تم تفعيل حسابك في برندة 🎉", signIn === "own_password" ? `تقدر تدخل الحين من ${LOGIN} برقم جوالك وكلمة المرور اللي اخترتها وقت التسجيل` : signIn === "sent" ? `وصلتك بيانات الدخول في رسالة مستقلة، وتدخل من ${LOGIN}` : "بيانات الدخول بتوصلك من الفريق قريب", `شرح حسابك في ثلاثة مقاطع قصيرة: ${OWNER_GUIDES_LINK}`, setupOffer(true)]
+    : ["Your Branda account is now active 🎉", signIn === "own_password" ? `You can sign in at ${LOGIN} with your mobile number and the password you chose when you registered` : signIn === "sent" ? `Your sign-in details reached you in a separate message, and you sign in at ${LOGIN}` : "Your sign-in details will reach you from the team shortly", `Three short videos on your account: ${OWNER_GUIDES_LINK}`, setupOffer(false)]).join("\n");
   const at = new Date().toISOString();
   const chatId = replyIn ?? await primaryChatFor(phone);
   if (!replyIn) await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: at }, { onConflict: "chat_id" });

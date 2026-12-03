@@ -77,7 +77,7 @@ try {
     const input = { name: "Fixture employee", phone: item.placeholder, password: "Test-pass1" };
     assert((await finance.provisionSalesCashier(input)).ok);
     assert.equal(created.at(-1).phone, "+" + canonical);
-    assert.equal(notices.at(-1).phone, canonical);
+    assert.equal(notices.length, 0, "no welcome message when an employee is added");
     assert.equal(grants.at(-1).name, "brand_finance_cashier_with_permissions");
     country = "SA";
     assert((await finance.provisionSalesCashier({ ...input, phone: "+" + canonical })).ok);
@@ -92,13 +92,13 @@ try {
   existingPhone = true;
   const linked = { phone: "+201012345678", name: "Fixture", password: "Test-pass1" };
   const previous = notices.length;
-  assert.equal((await finance.provisionSalesCashier(linked)).delivery, "queued");
-  assert.deepEqual(notices.at(-1), { phone: "201012345678", name: linked.name, brandName: cafe.name, access: "sales" });
+  assert.equal((await finance.provisionSalesCashier(linked)).delivery, "unconfirmed");
+  assert.equal(notices.length, previous);
   membershipChanged = false;
   assert.equal((await finance.provisionSalesCashier(linked)).delivery, "unchanged");
   grantFails = true;
   await assert.rejects(finance.provisionSalesCashier(linked));
-  assert.equal(notices.length, previous + 1);
+  assert.equal(notices.length, previous);
   existingPhone = false; membershipChanged = true; grantFails = false;
   checks += 3;
   const legacySaudi = { phone: "0112345678", mobile: "0501234567" };
