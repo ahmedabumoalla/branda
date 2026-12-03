@@ -4,7 +4,7 @@ import { InvoiceCustomerSearch } from "./invoice-customer-search";
 import { getAldeemInvoicePaymentOptions, searchAldeemInvoiceProducts, searchAldeemInvoiceCustomers } from "@/app/actions/aldeem-invoice-lookups";
 import {CustomerPriceListSuggestion} from '@/components/erp/customers/price-list-suggestion';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ChevronDown, CircleHelp, Eye, Plus, Save, Trash2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, CircleAlert, CircleHelp, Eye, Plus, Save, Trash2 } from "lucide-react";
 import { Modal } from "@/components/dashboard/ui/modal";
 import { AldeemCustomerForm } from "./aldeem-customer-form";
 import customerDesign from "./aldeem-customer-form.module.css";
@@ -237,6 +237,7 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
       try { await loadPaymentOptions(); } catch (cause) { setLocalError(cause instanceof Error ? cause.message : "تعذر تحميل خيارات التحصيل"); }
       return;
     }
+    if (onDemand && issue && missing.length) { setLocalError(`أكمل قبل الإصدار: ${missing.map(item => item.label).join("، ")}`); document.getElementById("aldeem-invoice-readiness")?.scrollIntoView({ behavior: "smooth", block: "center" }); return; }
     if (issue && creditBlocked) { setLocalError(customerCredit.error || (customerCredit.loading ? "انتظر التحقق من مديونية العميل قبل البيع الآجل" : "المبلغ الآجل يتجاوز المتاح للعميل أكمل الجزء المطلوب نقدًا قبل الإصدار")); return; }
     if (issue && !issueReady) { setLocalError("راجع بيانات المنشأة والأسعار وطريقة التحصيل قبل الإصدار"); return; }
     const customError = contextLoader.isActive("customFields") ? customFields.validate(issue) : null;
@@ -245,7 +246,7 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     try {
       if (!draftIdentity.current.id) draftIdentity.current.id = crypto.randomUUID();
       const result = await saveInvoiceDraftAction({ ...draftIdentity.current, payload: {
-        invoice: { ...invoice, applyCredit: !!invoice.applyCredit, accountId: invoice.paymentKind === "credit" ? "" : accountId, lines: invoice.lines.map(line => ({ ...line, price: line.price ?? pricedProducts.find(product => product.id === line.productId)?.price ?? 0 })) },
+        invoice: { ...invoice, applyCredit: !!invoice.applyCredit, accountId: invoice.paymentKind === "credit" ? "" : accountId, lines: (onDemand && filledLines.length ? filledLines.map(item => item.line) : invoice.lines).map(line => ({ ...line, price: line.price ?? pricedProducts.find(product => product.id === line.productId)?.price ?? 0 })) },
         template, extraFields, deliveryMethod, issuer, supplyDate, deposit, shipping, delivery, attachments: files.map(file => file.id),
       } }, data.cafe.slug);
       if (!result.ok) { setLocalError(result.message); return; }
@@ -342,6 +343,14 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
   const exchangeConflict = !!configuredCurrency && !settings.advanced.showExchangeRate && exchangeRate !== configuredCurrency.rate;
   const priceLists = settings.advanced.priceLists.filter(list => list.active && (!list.partyIds.length || list.partyIds.includes(invoice.partyId)));
   const selectedPriceList = settings.advanced.priceListsEnabled ? priceLists.find(list => list.id === invoice.priceListId) : undefined;
+  const scanProduct = useCallback(async (code: string) => {
+    const result = await searchAldeemInvoiceProducts(code);
+    if (!result.ok) throw new Error(result.message);
+    setLookedUpProducts(previous => [...new Map([...previous, ...result.data].map(product => [product.id, product])).values()]);
+    const wanted = code.trim().toLowerCase();
+    const found = result.data.find(product => product.available && [product.barcode, product.sku].some(value => (value ?? "").trim().toLowerCase() === wanted));
+    return found ? { ...found, price: moneyRound((selectedPriceList?.prices.find(item => item.productId === found.id)?.price ?? found.price) / exchangeRate) } : null;
+  }, [selectedPriceList, exchangeRate]);
   const pricedProducts = invoiceProducts.map(product => ({ ...product, price: moneyRound((selectedPriceList?.prices.find(item => item.productId === product.id)?.price ?? product.price) / exchangeRate) }));
   const selectableProducts = pricedProducts.map(product => {
     const kind = product.catalogSource === "inventory" ? product.kind ?? "product" : settings.advanced.productPolicies.find(item => item.productId === product.id)?.kind ?? "product";
@@ -374,6 +383,18 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
   const savedNote = [invoice.note.trim(), ...extraFields.filter(field => field.title.trim() || field.value.trim()).map(field => `${field.title.trim()}: ${field.value.trim()}`)].filter(Boolean).join("\n");
   const patch = (values: Partial<Invoice>) => { setLocalError(""); setInvoice(current => ({ ...current, ...values })); };
   const customer = data.parties.find(party => party.id === invoice.partyId);
+  const filledLines = invoice.lines.map((line, index) => ({ line, index })).filter(({ line }) => line.productId || line.name?.trim());
+  const badLine = filledLines.find(({ line, index }) => !(line.quantity > 0) || !((line.price ?? pricedProducts.find(product => product.id === line.productId)?.price ?? 0) > 0) || (totals.rows[index]?.net ?? 0) < 0);
+  const readiness = onDemand ? [
+    { key: "customer", label: "العميل", ok: !!invoice.partyId, hint: "اختر العميل أو أضفه بزر جديد" },
+    { key: "lines", label: "الأصناف", ok: filledLines.length > 0 && !badLine, hint: !filledLines.length ? "امسح باركود صنف أو اختره من البنود" : `راجع البند ${(badLine?.index ?? 0) + 1} الكمية والسعر يجب أن تكون أكبر من صفر والخصم لا يتجاوز قيمة البند` },
+    { key: "tax", label: "ضريبة القيمة المضافة", ok: !!aldeemPolicy?.taxEnabled && (invoice.vatRate ?? 0) > 0, hint: "فعّل الضريبة ونسبتها من إعدادات الحساب" },
+    { key: "issuer", label: "بيانات المنشأة", ok: issuerReady, hint: issuerLoading ? "جار تحميل بيانات المنشأة" : "أكمل الاسم القانوني والعنوان والرقم الضريبي من إعدادات الحساب" },
+    { key: "payment", label: "التحصيل", ok: (invoice.paymentKind === "credit" || !!accountId) && paid <= totals.total + 0.005 && !creditBlocked, hint: creditBlocked ? "المبلغ الآجل يتجاوز المتاح للعميل" : invoice.paymentKind === "credit" ? "المدفوع أكبر من الإجمالي" : "اختر حساب التحصيل لوسيلة الدفع" },
+    { key: "warehouse", label: "المستودع", ok: !filledLines.some(({ line }) => line.catalogSource === "inventory") || !!invoice.warehouseId, hint: "اختر المستودع من المستودع وبيانات التوريد" },
+    { key: "supply", label: "تاريخ التوريد", ok: /^\d{4}-\d{2}-\d{2}$/.test(supplyDate), hint: "اختر تاريخ التوريد" },
+  ] : [];
+  const missing = readiness.filter(item => !item.ok);
   const shippingAddress = invoiceShippingAddress(customer?.details, shipping);
   const optionsNote = invoiceOptionsNote({ address: shippingAddress }, delivery, files);
   const applySelectedPrices = () => {
@@ -447,7 +468,7 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     event.preventDefault();
     setDetails(hiddenPanel.dataset.invoiceDetails as typeof details);
     requestAnimationFrame(() => { if (input.isConnected && input.getClientRects().length) input.reportValidity(); });
-  }} onSubmit={event => { event.preventDefault(); if (!disabled && (issueReady || onDemand)) void saveDraft(true); }}>
+  }} onKeyDown={onDemand ? event => { /* Enter from a barcode reader or a typed field never issues the invoice */ if (event.key === "Enter" && event.target instanceof HTMLInputElement && !["submit", "button", "checkbox", "radio"].includes(event.target.type)) event.preventDefault(); } : undefined} onSubmit={event => { event.preventDefault(); if (!disabled && (issueReady || onDemand)) void saveDraft(true); }}>
     <div className={editor.actionBar} data-invoice-toolbar>
       <div className={styles.actions}>{(issued || (settingsReady && settings.previewBeforeSave)) && <div className={editor.previewActions}>
         <button type="button" className={styles.secondary} disabled={pending || draftBusy || (!issued && (disabled || (!onDemand && !pricingContext.data)))} onPointerEnter={preparePreviewTax} onFocus={preparePreviewTax} onClick={() => void openPreview()}><Eye size={16} aria-hidden="true" />{issued ? "عرض الفاتورة الصادرة" : "معاينة"}</button>
@@ -529,7 +550,7 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
       {!settings.allowLineEditing && <p className={styles.muted}>تمنع إعدادات الفواتير تعديل سعر المنتج ووصفه يمكنك تعديل الكمية وإعادة اختيار المنتج نفسه لاستعادة سعره المسجل ومسح الوصف المخصص</p>}
       {settings.discountMode === "invoice" && <p className={styles.muted}>الخصم متاح على الفاتورة فقط أزل أي خصم محفوظ على البنود قبل الإصدار</p>}
       {!settings.allowBelowCost && <p className={styles.muted}>يتحقق الإصدار من التكلفة الفعلية ويمنع البيع دونها بعد الخصم أو عند عدم توفر تكلفة مؤكدة</p>}
-      <CompanyInvoiceLines onSearchProducts={onDemand ? searchProducts : undefined} lines={invoice.lines} products={selectableProducts} vatRate={invoice.vatRate ?? 0} disabled={disabled} amounts={lineTotals} onChange={lines => patch({ lines })} lineNotes={{ enabled: !!lineNotes.context?.enabled, options: lineNotes.context?.notes ?? [], values: lineNotes.values, onChange: lineNotes.change, onSaveCustom: canFinance(data.role, "settings_manage") ? lineNotes.saveCustom : undefined }} allowLineEditing={settings.allowLineEditing} allowLineDiscount={(!aldeemPolicy || aldeemPolicy.discounts) && settings.discountMode !== "invoice"} decimalDisplay={settings.decimalDisplay} currency={currency} allowFreeItems={settings.allowLineEditing} advanced={settings.advanced} productHint={settingsReady && settings.priceHints === "last" ? (productId, line) => <InvoiceLinePricing unitRatio={line.catalogSource === "inventory" ? (line.unitFactor ?? 1) / (invoiceProducts.find(product => product.id === productId)?.unitFactor ?? 1) : 1} productId={productId} context={pricingContext} settings={settings} currency={currency} exchangeRate={exchangeRate} /> : undefined} summary={<section className={editor.totals} aria-label="ملخص الفاتورة">
+      <CompanyInvoiceLines onScan={onDemand ? scanProduct : undefined} onSearchProducts={onDemand ? searchProducts : undefined} lines={invoice.lines} products={selectableProducts} vatRate={invoice.vatRate ?? 0} disabled={disabled} amounts={lineTotals} onChange={lines => patch({ lines })} lineNotes={{ enabled: !!lineNotes.context?.enabled, options: lineNotes.context?.notes ?? [], values: lineNotes.values, onChange: lineNotes.change, onSaveCustom: canFinance(data.role, "settings_manage") ? lineNotes.saveCustom : undefined }} allowLineEditing={settings.allowLineEditing} allowLineDiscount={(!aldeemPolicy || aldeemPolicy.discounts) && settings.discountMode !== "invoice"} decimalDisplay={settings.decimalDisplay} currency={currency} allowFreeItems={settings.allowLineEditing} advanced={settings.advanced} productHint={settingsReady && settings.priceHints === "last" ? (productId, line) => <InvoiceLinePricing unitRatio={line.catalogSource === "inventory" ? (line.unitFactor ?? 1) / (invoiceProducts.find(product => product.id === productId)?.unitFactor ?? 1) : 1} productId={productId} context={pricingContext} settings={settings} currency={currency} exchangeRate={exchangeRate} /> : undefined} summary={<section className={editor.totals} aria-label="ملخص الفاتورة">
         <div className={styles.balanceLine}><span>المجموع الفرعي</span><span className={styles.numeric}>{invoiceSettingsMoney(totals.subtotal, settings.decimalDisplay, currency)}</span></div>{totals.discount > 0 && <div className={styles.balanceLine}><span>الخصم</span><span className={styles.numeric}>{invoiceSettingsMoney(totals.discount, settings.decimalDisplay, currency)}</span></div>}{totals.tax > 0 && <div className={styles.balanceLine}><span>الضريبة</span><span className={styles.numeric}>{invoiceSettingsMoney(totals.tax, settings.decimalDisplay, currency)}</span></div>}{shippingCharge.selection && <div className={styles.balanceLine}><span>الشحن</span><span className={styles.numeric}>{invoiceSettingsMoney(shippingTotals.amount, settings.decimalDisplay, currency)}</span></div>}<div className={styles.balanceLine}><strong>الإجمالي</strong><strong><span className={styles.numeric}>{invoiceSettingsMoney(totals.total, settings.decimalDisplay, currency)}</span></strong></div>
         {adjustment && <div className={styles.balanceLine}><span>{adjustmentType?.name || "التسوية"}</span><span className={styles.numeric}>{invoiceSettingsMoney(totals.adjustment.total, settings.decimalDisplay, currency)}</span></div>}
         {deposit.value > 0 && <div className={styles.balanceLine}><span>الدفعة المقدمة المطلوبة</span><span className={styles.numeric}>{invoiceSettingsMoney(depositAmount, settings.decimalDisplay, currency)}</span></div>}
@@ -615,6 +636,10 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
         </div>}
       </section>
       {customFields.settings && <InvoiceCustomFieldValues key={`${data.cafe.slug}-${draftRenderId}`} slug={data.cafe.slug} settings={customFields.settings} settingsRevision={customFields.context!.settingsRevision} values={customFields.values} disabled={disabled} onChange={customFields.change} onBusyChange={setCustomFilesBusy} />}
+      {onDemand && !issued && <section id="aldeem-invoice-readiness" className={aldeem.readiness} aria-label="جاهزية الإصدار" data-ready={!missing.length}>
+        <header><h3>{missing.length ? <CircleAlert size={18} aria-hidden="true" /> : <CheckCircle2 size={18} aria-hidden="true" />}جاهزية الإصدار</h3><span>{missing.length ? `${missing.length} من ${readiness.length} يحتاج إكمالًا` : "الفاتورة جاهزة للإصدار"}</span></header>
+        <ul>{readiness.map(item => <li key={item.key} data-ok={item.ok}>{item.ok ? <CheckCircle2 size={16} aria-hidden="true" /> : <CircleAlert size={16} aria-hidden="true" />}<div><strong>{item.label}</strong>{!item.ok && <small>{item.hint}</small>}</div></li>)}</ul>
+      </section>}
       <div className={editor.bottomActions}><span className={styles.muted}>{!issuerReady && !issued ? "يمكن حفظ المسودة الآن ويتاح الإصدار بعد تجهيز بيانات المنشأة" : "بعد الإصدار تُحفظ نسخة ثابتة من الفاتورة ويُسجل أثرها المالي والمخزني"}</span><button type="submit" className={styles.primary} onClick={event => { if (onDemand && (resourcesPending || !issuerReady)) { event.preventDefault(); void saveDraft(true); } }} disabled={disabled || (!onDemand && !issueReady)}>{draftBusy ? "جار تنفيذ الطلب" : issued ? `فاتورة رقم ${issued.displayNumber || issued.number}` : deliveryMethod === "whatsapp" ? "إصدار وإرسال بالواتساب" : deliveryMethod === "email" || deliveryMethod === "both" ? "إصدار وإرسال بالبريد" : "إصدار الفاتورة"}</button></div>
     </fieldset>
   </form><div onKeyDown={event => event.stopPropagation()}>

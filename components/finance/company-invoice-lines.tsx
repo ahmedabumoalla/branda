@@ -1,8 +1,8 @@
 "use client";
 
-import { Fragment, useEffect, useId, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import Image from "next/image";
-import { ChevronDown, GripVertical, Package, Plus, StickyNote, Trash2 } from "lucide-react";
+import { ChevronDown, GripVertical, Package, Plus, ScanBarcode, StickyNote, Trash2 } from "lucide-react";
 import { Modal } from "@/components/dashboard/ui/modal";
 import { parseCompanyTable, type CompanyLine } from "@/lib/finance/company-invoice";
 import { inventorySaleSelection, inventoryUnitPrice, type InvoiceCatalogProduct } from "@/lib/finance/inventory-sales";
@@ -29,6 +29,8 @@ type Props = {
   allowFreeItems?: boolean;
   advanced?: AdvancedInvoiceSettings;
   lineNotes?: InvoiceLineNoteControls;
+  /** A barcode reader types the code and Enter: the product it finds is added, or its quantity grows */
+  onScan?: (code: string) => Promise<InvoiceCatalogProduct | null>;
 };
 
 function ProductThumbnail({ src }: { src: string | null }) {
@@ -36,7 +38,7 @@ function ProductThumbnail({ src }: { src: string | null }) {
   return <span className={css.productThumbnail} aria-hidden="true">{src && !failed ? <Image src={src} alt="" width={44} height={44} unoptimized loading="lazy" onError={() => setFailed(true)} /> : <Package size={22} strokeWidth={1.5} />}</span>;
 }
 
-export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate, disabled, amounts, onChange, summary, productHint, allowLineEditing = true, allowLineDiscount = true, decimalDisplay = "always", currency = "SAR", allowFreeItems = false, advanced, lineNotes }: Props) {
+export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate, disabled, amounts, onChange, summary, productHint, allowLineEditing = true, allowLineDiscount = true, decimalDisplay = "always", currency = "SAR", allowFreeItems = false, advanced, lineNotes, onScan }: Props) {
   const reorderHelpId = useId();
   const [allNotesOpen, setAllNotesOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
@@ -79,7 +81,27 @@ export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate
     setAnnouncement(`تم نقل البند إلى الصف ${destination + 1}`);
   };
   const reorder = useInvoiceLineDrag(disabled, lines.length, move);
+  const { input: scanInput, code: scanCode, setCode: setScanCode, message: scanMessage, state: scanState, keyDown: scanKeyDown } = useInvoiceScanner(onScan, disabled, product => {
+    const unitName = product.catalogSource === "inventory" ? product.unitName : undefined;
+    const same = lines.find(line => line.productId === product.id && (line.unitName ?? undefined) === unitName);
+    if (same) {
+      const quantity = Math.min(9999, Number((same.quantity + 1).toFixed(3)));
+      onChange(lines.map(line => line.key === same.key ? { ...line, quantity } : line));
+      return `زادت كمية ${product.name} إلى ${quantity}`;
+    }
+    if (lines.length >= 100) throw new Error("الحد الأقصى ١٠٠ بند في الفاتورة");
+    const policy = advanced?.productPolicies.find(item => item.productId === product.id);
+    const empty = lines.find(line => !line.productId && !line.name?.trim());
+    const filled: CompanyLine = { key: empty?.key ?? nextKey(), quantity: 1, productId: product.id, name: undefined, kind: policy?.kind ?? "product", price: product.price, description: "", ...(policy ? { vatRate: policy.vatRate, taxCategory: policy.taxCategory, exemptionReason: policy.exemptionReason } : {}), ...inventorySaleSelection(product) };
+    onChange(empty ? lines.map(line => line.key === empty.key ? filled : line) : [...lines, filled]);
+    return `أضيف ${product.name}`;
+  });
   return <>
+    {onScan && <div className={css.scanBar} dir="rtl" data-state={scanState}>
+      <span className={css.scanIcon} aria-hidden="true"><ScanBarcode size={22} /></span>
+      <label className={css.scanField}><span>مسح الباركود</span><input ref={scanInput} type="text" inputMode="search" autoComplete="off" enterKeyHint="done" dir="ltr" maxLength={64} disabled={disabled} value={scanCode} placeholder="وجّه قارئ الباركود هنا أو اكتب الرمز ثم Enter" aria-describedby={`${reorderHelpId}-scan`} onChange={event => setScanCode(event.target.value)} onKeyDown={scanKeyDown} /></label>
+      <p id={`${reorderHelpId}-scan`} className={css.scanStatus} role="status">{scanMessage || "كل مسحة تضيف الصنف للفاتورة وتكرارها يزيد كميته"}</p>
+    </div>}
     <div className={`${styles.invoiceTableWrap} ${css.tableWrap}`} role="region" aria-label="جدول بنود الفاتورة" tabIndex={0}>
       <table className={`${styles.invoiceTable} ${css.table}`} dir="rtl">
         <caption className={styles.srOnly}>بنود الفاتورة وأسعارها وخصوماتها وضريبتها</caption>
@@ -148,4 +170,50 @@ export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate
       <div className={styles.form}><p>انسخ الأعمدة بالترتيب: اسم المنتج أو رمزه ثم الكمية ثم سعر الوحدة</p><Field label="بيانات الجدول"><textarea rows={10} value={table} maxLength={50000} onChange={e => setTable(e.target.value)} placeholder={"اسم المنتج\tالكمية\tسعر الوحدة"} /></Field><label className={styles.check}><input type="checkbox" checked={replace} onChange={e => setReplace(e.target.checked)} />استبدال البنود الحالية</label>{error && <p role="alert" className={styles.error}>{error}</p>}<div className={styles.actions}><button type="button" className={styles.primary} disabled={disabled} onClick={() => { if (disabled) return; try { const imported = parseCompanyTable(table, products.filter(p => p.available), nextKey()); if (!allowLineEditing && imported.some(line => line.price !== products.find(product => product.id === line.productId)?.price)) throw new Error("إعدادات الفواتير تمنع تغيير أسعار المنتجات عند الاستيراد"); const result = replace ? imported : [...lines.filter(line => line.productId || line.name?.trim()), ...imported]; if (result.length > 100) throw new Error("الحد الأقصى ١٠٠ بند"); onChange(result); setImportOpen(false); setTable(""); } catch (e) { setError(e instanceof Error ? e.message : "راجع بيانات الجدول"); } }}>استيراد البنود</button><button type="button" className={styles.secondary} onClick={() => setImportOpen(false)}>إلغاء</button></div></div>
     </Modal>
   </>;
+}
+
+/** Hardware barcode readers act as a keyboard: a burst of characters then Enter. The field keeps focus between scans,
+ *  and a burst typed while nothing editable is focused is caught too, so a scan never needs a click first */
+function useInvoiceScanner(onScan: Props["onScan"], disabled: boolean, add: (product: InvoiceCatalogProduct) => string) {
+  const [field, setField] = useState<HTMLInputElement | null>(null);
+  const [code, setCode] = useState("");
+  const [message, setMessage] = useState("");
+  const [state, setState] = useState<"idle" | "busy" | "ok" | "error">("idle");
+  const addRef = useRef(add);
+  const run = useRef<(value: string) => Promise<void>>(async () => undefined);
+  useEffect(() => {
+    addRef.current = add;
+    run.current = async (value: string) => {
+      const scanned = value.trim();
+      if (!onScan || disabled || !scanned) return;
+      setState("busy"); setMessage(`جار البحث عن ${scanned}`);
+      try {
+        const product = await onScan(scanned);
+        if (!product) { setState("error"); setMessage(`لا يوجد صنف متاح للبيع بالباركود ${scanned}`); return; }
+        setMessage(addRef.current(product)); setState("ok");
+      } catch (cause) { setState("error"); setMessage(cause instanceof Error ? cause.message : "تعذر قراءة الباركود حاول مجددًا"); }
+      finally { setCode(""); field?.focus({ preventScroll: true }); }
+    };
+  });
+  useEffect(() => {
+    if (!onScan) return;
+    let buffer = "", last = 0;
+    const editable = (element: Element | null) => element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement || element instanceof HTMLSelectElement || (element instanceof HTMLElement && element.isContentEditable);
+    const listen = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey || editable(document.activeElement)) return;
+      if (event.timeStamp - last > 60) buffer = "";
+      last = event.timeStamp;
+      if (event.key === "Enter") { if (buffer.length >= 4) { event.preventDefault(); const value = buffer; buffer = ""; void run.current(value); } return; }
+      if (event.key.length === 1) buffer += event.key;
+    };
+    document.addEventListener("keydown", listen);
+    return () => document.removeEventListener("keydown", listen);
+  }, [onScan]);
+  const keyDown = (event: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== "Enter") return;
+    // Enter from the reader must never submit the invoice form
+    event.preventDefault();
+    void run.current(code);
+  };
+  return { input: setField, code, setCode, message, state, keyDown };
 }

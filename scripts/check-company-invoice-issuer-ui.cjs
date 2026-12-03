@@ -56,7 +56,7 @@ async function resolve(f, index, issuer, canonical) { f.requests[index].resolve(
   race.unmount(); await resolve(race, 2, fresh, true); eq(race.render().issuer.vatNumber, '', 'Response after unmount is ignored');
   eq(fixture().fields({ ...fresh, fromAccountSettings: true, secret: 'excluded' }), fresh, 'Field whitelist strips all extra response keys');
   const form = fs.readFileSync('components/finance/finance-sale-form.tsx', 'utf8');
-  assert(form.includes('useCompanyInvoiceIssuer(data.cafe.slug, data.cafe.name)') && form.includes('restoreIssuer(draft.payload.issuer)')); checks++;
+  assert(form.includes('useCompanyInvoiceIssuer(data.cafe.slug, data.cafe.name, contextLoader.issuer)') && form.includes('restoreIssuer(draft.payload.issuer)')); checks++;
   const inputs = [file, 'components/finance/finance-sale-form.tsx', 'components/finance/recurring-invoice-editor.tsx', 'scripts/check-company-invoice-issuer-ui.cjs', 'package-lock.json'];
   fs.mkdirSync('output/mind-central-tax-20261114', { recursive: true });
   fs.writeFileSync('output/mind-central-tax-20261114/issuer-ui-verification.json', JSON.stringify({ at: new Date().toISOString(), runtime: process.version, passed: true, checks, scope: 'Issuer hook async order/tenant isolation/strict field projection; mocked actions only', inputs: inputs.map(path => ({ path, sha256: crypto.createHash('sha256').update(fs.readFileSync(path)).digest('hex') })) }, null, 2));
