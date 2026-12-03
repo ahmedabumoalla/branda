@@ -1,7 +1,7 @@
 import "server-only";
 import type { createAdminClient } from "@/lib/supabase/admin";
 import { getGreenApiCustomerPlatformSenders, isGreenApiBackupOnly, isGreenApiCustomerSenderReady, isGreenApiPlatformSender, postScheduledCardLink } from "@/lib/whatsapp/green-api";
-import { FAWASEL_CAFE_ID, LOCO_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
+import { ATHEER_SPA_CAFE_ID, FAWASEL_CAFE_ID, LOCO_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
 import { NOTIFICATION_SENDER_PHONE, selectNotificationSender } from "@/lib/whatsapp/notification-sender";
 
 export { fawaselRewardNotice } from "@/lib/whatsapp/green-api";
@@ -28,6 +28,8 @@ export async function dispatchScheduledCardLink(admin: ReturnType<typeof createA
   if ((cafeId === FAWASEL_CAFE_ID) !== rewardOnly) return { status: "skipped" };
   const privateOnly = await cardLinksRequirePrivateSender(admin, cafeId);
   if (privateOnly === null) return { status: "deferred" };
+  const atheerNotifications = source === "stamp" && cafeId === ATHEER_SPA_CAFE_ID;
+  if (atheerNotifications && privateOnly) return { status: "deferred" };
   let lane: string;
   let sender;
   if (privateOnly) {
@@ -38,7 +40,7 @@ export async function dispatchScheduledCardLink(admin: ReturnType<typeof createA
     sender = linked;
     lane = `brand:${linked.generation}:${linked.expectedPhone}`;
   } else {
-    lane = cardLinkSenderAt(new Date());
+    lane = atheerNotifications ? "notifications" : cardLinkSenderAt(new Date());
     sender = lane === "primary" ? getGreenApiCustomerPlatformSenders().primary : await selectNotificationSender();
     if (!sender || (lane === "primary" && !await isGreenApiCustomerSenderReady(sender))) return { status: "deferred" };
   }
@@ -55,7 +57,8 @@ export async function dispatchScheduledCardLink(admin: ReturnType<typeof createA
   // The permit counts and decides (migrations 20261201020000 and 20261201030000); a brand that sends from its
   // own linked number is not counted and not limited.
   if (data === "limit") return { status: "skipped", limited: true };
-  if (data !== "ready" || performance.now() - started >= 4000 || (!privateOnly && cardLinkSenderAt(new Date()) !== lane)) return { status: "deferred" };
+  if (data !== "ready" || performance.now() - started >= 4000 ||
+      (!privateOnly && !atheerNotifications && cardLinkSenderAt(new Date()) !== lane)) return { status: "deferred" };
   try { return await postScheduledCardLink(sender, input, rewardOnly); }
   catch { return { status: "unknown" }; }
 }

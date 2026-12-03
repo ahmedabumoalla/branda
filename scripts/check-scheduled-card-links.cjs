@@ -21,7 +21,7 @@ async function verify() {
   let linked = null, refused = false, platformSelections = 0;
   class Clock extends Date { constructor() { super(instant); } }
   const routing = load("lib/whatsapp/scheduled-card-link.ts", {
-    "@/lib/whatsapp/brand-connection-types": { FAWASEL_CAFE_ID: "fawasel", LOCO_CAFE_ID: "loco" },
+    "@/lib/whatsapp/brand-connection-types": { ATHEER_SPA_CAFE_ID: "atheer", FAWASEL_CAFE_ID: "fawasel", LOCO_CAFE_ID: "loco" },
     "@/lib/whatsapp/customer-routing": { selectVerifiedBrandWhatsAppSender: async (id, purpose) => {
       assert.ok(id === "loco" || linkedBrands.has(id)); assert.equal(purpose, "card_link"); return linked;
     } },
@@ -185,6 +185,24 @@ async function verify() {
     assert.match(sql, /UPDATE loyalty_read_private\.card_link_schedule SET number_daily_limit=0 WHERE singleton;/);
     assert.doesNotMatch(sql, /reserve_scheduled_card_link|brand_daily_limit/, "the permit and the limit for each brand are not touched");
   }
+
+  const atheer = (source = "stamp") => routing.dispatchScheduledCardLink(admin, source, "job", "lease", {phone:"fixture",message:"fixture"}, "atheer");
+  for (const hour of ["04", "18"]) {
+    instant = "2026-12-03T" + hour + ":00:00Z";
+    assert.equal((await atheer()).status, "queued");
+    assert.equal(lanes.at(-1), "notifications");
+    assert.equal(sent.at(-1).sender, "notifications");
+  }
+  instant = "2026-12-03T04:00:00Z";
+  assert.equal((await atheer("pos")).status, "queued");
+  assert.equal(lanes.at(-1), "primary");
+  const beforeAtheer = sent.length;
+  ready = false;
+  assert.equal((await atheer()).status, "deferred");
+  ready = true;
+  linkedBrands.add("atheer");
+  assert.equal((await atheer()).status, "deferred");
+  assert.equal(sent.length, beforeAtheer);
 
 }
 module.exports = verify;
