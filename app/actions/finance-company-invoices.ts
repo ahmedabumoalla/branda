@@ -4,7 +4,7 @@ import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
 import { invalidateFinanceViews } from "@/lib/performance/finance-route-invalidation";
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
-import { canFinance } from "@/lib/finance/permissions";
+import { canWriteCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { readIssuedCompanyInvoice, issuedCompanyInvoicePdf, type IssuedCompanyInvoice } from "@/lib/data/company-invoices";
 import { selectCompanyDocumentSender, sendCompanyDocument } from "@/lib/whatsapp/company-document";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -15,7 +15,7 @@ import { systemInvoiceAddress } from "@/lib/erp/invoice-identity";
 export async function companyInvoiceIssuerAction(slug: string) {
   return actionResult(async () => {
     const { cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إصدار الفواتير");
+    if (!canWriteCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية إصدار الفواتير");
     const admin = createAdminClient();
     const [settings, general] = await Promise.all([
       admin.from("cafe_settings").select("cafe_name,tax_number").eq("cafe_id", cafe.id).maybeSingle(),
@@ -32,7 +32,7 @@ export async function issueCompanyInvoiceAction(input: unknown, slug: string) {
     const parsed = z.object({ id: z.uuid(), revision: z.number().int().positive(), expectedTotal: z.number().finite().positive().max(1_000_000_000) }).safeParse(input);
     if (!parsed.success) throw new Error("راجع بيانات الفاتورة والإجمالي قبل الإصدار");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إصدار الفواتير");
+    if (!canWriteCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية إصدار الفواتير");
     const { data, error } = await client.rpc("brand_finance_issue_company_invoice", { p_cafe_id: cafe.id, p_draft_id: parsed.data.id, p_revision: parsed.data.revision, p_expected_total: parsed.data.expectedTotal });
     if (error) {
       const settingErrors: Record<string, string> = {
@@ -63,7 +63,7 @@ export async function sendCompanyInvoiceWhatsAppAction(id: string, slug: string)
   return actionResult(async () => {
     if (!z.uuid().safeParse(id).success) throw new Error("الفاتورة غير متاحة");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إرسال الفواتير");
+    if (!canWriteCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية إرسال الفواتير");
     const invoice = await readIssuedCompanyInvoice(slug, id);
     if (!invoice) throw new Error("أصدر الفاتورة أولًا قبل إرسالها");
     if (!canonicalBrandMobile.test(invoice.customer.phone)) throw new Error("رقم جوال العميل المحفوظ في الفاتورة غير صالح للواتساب");
@@ -86,7 +86,7 @@ export async function sendCompanyInvoiceEmailAction(id: string, slug: string) {
   return actionResult(async () => {
     if (!z.uuid().safeParse(id).success) throw new Error("الفاتورة غير متاحة");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إرسال الفواتير");
+    if (!canWriteCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية إرسال الفواتير");
     const invoice = await readIssuedCompanyInvoice(slug, id);
     if (!invoice) throw new Error("أصدر الفاتورة أولًا قبل إرسالها");
     if (!isBarndaksaEmailConfigured()) throw new Error("خدمة البريد غير مهيأة حاليًا الفاتورة محفوظة ويمكن تنزيلها");

@@ -3,13 +3,13 @@
 import { invalidateFinanceViews } from "@/lib/performance/finance-route-invalidation";
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
-import { canFinance } from "@/lib/finance/permissions";
+import { canWriteCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { invoiceDraftSchema, type InvoiceDraftPayload, type InvoiceDraftSummary } from "@/lib/finance/invoice-draft";
 import { actionResult } from "@/lib/platform/action-result";
 
 async function context(slug: string) {
   const result = await getBrandFinanceContext(slug);
-  if (!canFinance(result.cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إدارة مسودات الفواتير");
+  if (!canWriteCompanyInvoices(result.cafe)) throw new Error("لا تملك صلاحية إدارة مسودات الفواتير");
   return result;
 }
 
