@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowUpLeft, Factory, Gift, RefreshCw, Store, FlaskConical, CircleAlert } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUpLeft, CalendarRange, CircleAlert, Clock3, Coins, Factory, FlaskConical, Gift, LayoutGrid, MonitorSmartphone, PackageOpen, Percent, Receipt, RefreshCw, ShieldAlert, Sparkles, Store, TrendingUp, Undo2, UsersRound } from "lucide-react";
 import { readAldeemRealOverview } from "@/app/actions/aldeem-overview";
 import { overviewPeriod, type OverviewDepartment, type OverviewFilters, type OverviewWork, type RealOverview } from "@/lib/aldeem/overview";
 import { writeAldeemLocation } from "@/lib/aldeem/location";
@@ -9,19 +9,28 @@ import styles from "./real-overview.module.css";
 import { AldeemSkeleton } from "./skeleton";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
 
-const departments: [OverviewDepartment, string][] = [["all", "كل الأقسام"], ["sales", "الفروع والمبيعات"], ["lab", "المعمل"], ["manufacturing", "المصنع"], ["loyalty", "نقاط الولاء"]];
+const departments: [OverviewDepartment, string, typeof Store][] = [["all", "كل الأقسام", LayoutGrid], ["sales", "الفروع والمبيعات", Store], ["lab", "المعمل", FlaskConical], ["manufacturing", "المصنع", Factory], ["loyalty", "نقاط الولاء", Gift]];
 const statusLabels: Record<string, string> = { requested: "طلب جديد", preparing: "قيد التجهيز", on_hold: "موقوف للجودة", prepared: "جاهز للتسليم", out_for_delivery: "في التوصيل", delivered: "تم التسليم", recalled: "مستدعى", cancelled: "ملغي", draft: "مسودة", ready: "جاهز للإنتاج", in_progress: "قيد التصنيع", completed: "مكتمل", active: "نشط", inactive: "غير نشط" };
-const number = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 }).format;
-const formatMoney = new Intl.NumberFormat("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
-const money = (n: number) => `${formatMoney(n)} ر س`;
-const formatDate = new Intl.DateTimeFormat("ar-SA", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }).format;
+// Latin digits read clearly at a glance on the figures page: the Arabic zero «٠» looks like an empty dot
+const locale = "ar-SA-u-nu-latn";
+const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format;
+const formatMoney = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
+const money = (n: number) => `${formatMoney(n)} ر.س`;
+const formatDate = new Intl.DateTimeFormat(locale, { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" }).format;
 const date = (value: string) => formatDate(new Date(value));
 const navigateToSection = (section: string) => writeAldeemLocation("section", section);
 
-function Metric({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return <div className={styles.metric}><span>{label}</span><strong>{value}</strong>{hint && <small>{hint}</small>}</div>;
+type Tone = "plum" | "gold" | "green" | "red" | "blue";
+function Metric({ label, value, hint, icon, tone = "plum", empty = false }: { label: string; value: string; hint?: string; icon: ReactNode; tone?: Tone; empty?: boolean }) {
+  return <div className={styles.metric} data-tone={tone} data-empty={empty}>
+    <span className={styles.metricIcon} aria-hidden="true">{icon}</span>
+    <div className={styles.metricBody}><small className={styles.metricLabel}>{label}</small><strong>{value}</strong>{hint && <small className={styles.metricHint}>{hint}</small>}</div>
+  </div>;
 }
-function SourceError({ text }: { text: string }) { return <p role="alert" className={styles.error}><CircleAlert size={18} aria-hidden="true" />{text} — استخدم تحديث لإعادة المحاولة</p>; }
+function Title({ icon, title, text, children }: { icon: ReactNode; title: string; text: string; children?: ReactNode }) {
+  return <div className={styles.sectionTitle}><div className={styles.titleText}><span className={styles.titleIcon} aria-hidden="true">{icon}</span><div><h3>{title}</h3><p>{text}</p></div></div>{children && <div className={styles.titleActions}>{children}</div>}</div>;
+}
+function SourceError({ text }: { text: string }) { return <p role="alert" className={styles.error}><CircleAlert size={18} aria-hidden="true" />{text} استخدم تحديث لإعادة المحاولة</p>; }
 
 export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavigate?: (section: string) => void } = {}) {
   const [filters, setFilters] = useState<OverviewFilters>(() => ({ ...overviewPeriod(30), branch: null, department: "all" }));
@@ -42,7 +51,7 @@ export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavig
   useEffect(() => {
     if (!refresh) return;
     let active = true;
-    setLoading(true); setError("");
+    queueMicrotask(() => { if (active) { setLoading(true); setError(""); } });
     const key = JSON.stringify({ filters, refresh });
     if (request.current?.key !== key) request.current = { key, promise: cachedAldeem(`overview:${JSON.stringify(filters)}`, () => readAldeemRealOverview(filters)) };
     request.current.promise.then(result => {
@@ -54,7 +63,7 @@ export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavig
 
   const branchNames = new Map(data?.branches.map(b => [b.id, b.name]));
   const branchName = (id: string | null) => id ? branchNames.get(id) ?? "فرع مؤرشف" : "غير مرتبط بفرع";
-  const go = (title: string, section: string) => <button type="button" className={styles.link} onClick={() => onNavigate(section)}>{title}<ArrowUpLeft size={16} aria-hidden="true" /></button>;
+  const go = (title: string, section: string) => <button type="button" className={styles.link} onClick={() => onNavigate(section)}>{title}<ArrowUpLeft size={15} aria-hidden="true" /></button>;
   const choosePeriod = (days: number) => { const range = overviewPeriod(days); setPeriod(days); setDraft(range); applyFilters(v => ({ ...v, ...range })); };
   const sales = data?.sales?.data;
   const lab = data?.lab?.data;
@@ -72,42 +81,91 @@ export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavig
     ...manufacturingByBranch.keys(), ...loyaltyByBranch.keys(),
   ]);
   const show = (department: OverviewDepartment) => filters.department === "all" || filters.department === department;
-  function WorkTable({ rows }: { rows: OverviewWork[] }) {
+  const workTable = (rows: OverviewWork[]) => {
     return rows.length ? <div className={styles.tableScroll}><table><thead><tr><th>الطلب</th><th>الفرع</th><th>الحالة الحالية</th><th>إنشاء الطلب</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.name || `#${row.number}`}</strong>{row.name && <small>{row.number}</small>}</td><td>{branchName(row.branchId)}</td><td><span className={styles.status}>{statusLabels[row.status] ?? row.status}</span></td><td>{date(row.createdAt)}{row.requiredAt && <small>التسليم المطلوب {date(row.requiredAt)}</small>}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>لا توجد طلبات مسجلة ضمن الفترة والفرع المحددين</p>;
-  }
+  };
 
   return <div className={styles.root} dir="rtl">
-    <header className={styles.header}><div><p className={styles.eyebrow}>الديم من الفروع إلى الإنتاج</p><h2>نظرة على أعمال المنصة</h2><p>المبيعات وطلبات المعمل والمصنع وحركة الولاء من سجلات الحساب الفعلية</p></div><button type="button" className={styles.primary} onClick={() => { invalidateAldeem("overview:"); setRefresh(v => v + 1); }} disabled={loading}><RefreshCw size={17} aria-hidden="true" />{loading ? "جار التحديث" : "تحديث"}</button></header>
+    <header className={styles.hero}>
+      <div className={styles.heroText}>
+        <span className={styles.eyebrow}><Sparkles size={15} aria-hidden="true" />الديم من الفروع إلى الإنتاج</span>
+        <h2>نظرة على أعمال المنصة</h2>
+        <p>المبيعات وطلبات المعمل والمصنع وحركة الولاء من سجلات الحساب الفعلية</p>
+        {data && <div className={styles.heroMeta}>
+          <span><Store size={14} aria-hidden="true" />{data.filters.branch ? branchName(data.filters.branch) : data.scopeBranch ? "فرع العمل الحالي" : "جميع الفروع"}</span>
+          <span><CalendarRange size={14} aria-hidden="true" /><bdi dir="ltr">{data.filters.from}</bdi> إلى <bdi dir="ltr">{data.filters.to}</bdi></span>
+          <span><Clock3 size={14} aria-hidden="true" />آخر قراءة {date(data.at)}</span>
+        </div>}
+      </div>
+      <button type="button" className={styles.heroButton} onClick={() => { invalidateAldeem("overview:"); setRefresh(v => v + 1); }} disabled={loading}><RefreshCw size={17} className={loading ? styles.spin : undefined} aria-hidden="true" />{loading ? "جار التحديث" : "تحديث"}</button>
+    </header>
+
     <section className={styles.filters} aria-label="تصفية النظرة العامة">
-      <div className={styles.periods}>{[[1, "اليوم"], [7, "آخر ٧ أيام"], [30, "آخر ٣٠ يومًا"]].map(([days, label]) => <button key={days} type="button" aria-pressed={period === days} onClick={() => choosePeriod(Number(days))}>{label}</button>)}<button type="button" aria-pressed={period === null} onClick={() => setPeriod(null)}>فترة مخصصة</button></div>
-      <div className={styles.filterFields}><label>الفرع<select value={filters.branch ?? ""} onChange={event => applyFilters(v => ({ ...v, branch: event.target.value || null }))}><option value="">{data?.scopeBranch ? "فرع العمل الحالي" : "جميع الفروع"}</option>{data?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>{period === null && <form className={styles.customDates} onSubmit={event => { event.preventDefault(); applyFilters(v => ({ ...v, ...draft })); }}><label>من تاريخ<input required type="date" value={draft.from} max={draft.to} onChange={event => setDraft(v => ({ ...v, from: event.target.value }))} /></label><label>إلى تاريخ<input required type="date" value={draft.to} min={draft.from} onChange={event => setDraft(v => ({ ...v, to: event.target.value }))} /></label><button type="submit" className={styles.primary}>تطبيق الفترة</button></form>}</div>
-      <div className={styles.departments} aria-label="القسم">{departments.map(([key, title]) => <button key={key} type="button" aria-pressed={filters.department === key} onClick={() => applyFilters(v => ({ ...v, department: key }))}>{title}</button>)}</div>
+      <div className={styles.filterRow}>
+        <div className={styles.segment} role="group" aria-label="الفترة">{[[1, "اليوم"], [7, "آخر 7 أيام"], [30, "آخر 30 يومًا"]].map(([days, label]) => <button key={days} type="button" aria-pressed={period === days} onClick={() => choosePeriod(Number(days))}>{label}</button>)}<button type="button" aria-pressed={period === null} onClick={() => setPeriod(null)}>فترة مخصصة</button></div>
+        <label className={styles.branchSelect}><Store size={16} aria-hidden="true" /><span className={styles.srOnly}>الفرع</span><select value={filters.branch ?? ""} onChange={event => applyFilters(v => ({ ...v, branch: event.target.value || null }))}><option value="">{data?.scopeBranch ? "فرع العمل الحالي" : "جميع الفروع"}</option>{data?.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label>
+      </div>
+      {period === null && <form className={styles.customDates} onSubmit={event => { event.preventDefault(); applyFilters(v => ({ ...v, ...draft })); }}><label>من تاريخ<input required type="date" value={draft.from} max={draft.to} onChange={event => setDraft(v => ({ ...v, from: event.target.value }))} /></label><label>إلى تاريخ<input required type="date" value={draft.to} min={draft.from} onChange={event => setDraft(v => ({ ...v, to: event.target.value }))} /></label><button type="submit" className={styles.primary}>تطبيق الفترة</button></form>}
+      <div className={styles.departments} role="group" aria-label="القسم">{departments.map(([key, title, Icon]) => <button key={key} type="button" aria-pressed={filters.department === key} onClick={() => applyFilters(v => ({ ...v, department: key }))}><Icon size={16} aria-hidden="true" />{title}</button>)}</div>
     </section>
+
     {error && <SourceError text={error} />}
     {!error && !data && <AldeemSkeleton label="جار تحميل النظرة العامة" height={420} />}
     {!error && data && <>
-      <div className={styles.context}><strong>{data.filters.branch ? branchName(data.filters.branch) : "جميع الفروع"} · {data.filters.from} — {data.filters.to}</strong><span>آخر قراءة {date(data.at)} بتوقيت الرياض</span></div>
-      <section className={styles.current}><div className={styles.sectionTitle}><div><h3>الوضع الحالي</h3><p>لحظة آخر قراءة للفرع المحدد مستقلة عن فترة إنشاء العمليات</p></div></div>{data.current.error ? <SourceError text={data.current.error} /> : current && <div className={styles.metrics}>
-        {show("sales") && <><Metric label="نقاط البيع المفعلة" value={number(current.points)} /><Metric label="ورديات نقاط البيع المفتوحة" value={number(current.openShifts)} /></>}
-        {show("lab") && <><Metric label="طلبات المعمل غير المسلمة" value={number(current.labPending)} /><Metric label="طلبات موقوفة للجودة" value={number(current.labHeld)} /></>}
-        {show("manufacturing") && <Metric label="أوامر المصنع غير المكتملة" value={number(current.manufacturingPending)} />}
-        {show("loyalty") && current.outstandingPoints !== null && <Metric label="رصيد نقاط العملاء المتاح" value={number(current.outstandingPoints)} hint="رصيد موحد عبر الفروع بعد احتساب الصلاحية" />}
-        {show("loyalty") && current.outstandingPoints === null && <p className={styles.note}>رصيد العميل مشترك بين الفروع ويظهر عند اختيار جميع الفروع</p>}
-      </div>}</section>
+      <section className={styles.panel} data-soft="true">
+        <Title icon={<Clock3 size={19} />} title="الوضع الحالي" text="لحظة آخر قراءة للفرع المحدد مستقلة عن فترة إنشاء العمليات" />
+        {data.current.error ? <SourceError text={data.current.error} /> : current && <div className={styles.metrics}>
+          {show("sales") && <><Metric icon={<MonitorSmartphone size={20} />} label="نقاط البيع المفعلة" value={number(current.points)} empty={!current.points} /><Metric icon={<Clock3 size={20} />} tone="green" label="ورديات نقاط البيع المفتوحة" value={number(current.openShifts)} empty={!current.openShifts} /></>}
+          {show("lab") && <><Metric icon={<PackageOpen size={20} />} tone="blue" label="طلبات المعمل غير المسلمة" value={number(current.labPending)} empty={!current.labPending} /><Metric icon={<ShieldAlert size={20} />} tone="red" label="طلبات موقوفة للجودة" value={number(current.labHeld)} empty={!current.labHeld} /></>}
+          {show("manufacturing") && <Metric icon={<Factory size={20} />} tone="gold" label="أوامر المصنع غير المكتملة" value={number(current.manufacturingPending)} empty={!current.manufacturingPending} />}
+          {show("loyalty") && current.outstandingPoints !== null && <Metric icon={<Coins size={20} />} tone="gold" label="رصيد نقاط العملاء المتاح" value={number(current.outstandingPoints)} hint="رصيد موحد عبر الفروع بعد احتساب الصلاحية" empty={!current.outstandingPoints} />}
+          {show("loyalty") && current.outstandingPoints === null && <p className={styles.note}>رصيد العميل مشترك بين الفروع ويظهر عند اختيار جميع الفروع</p>}
+        </div>}
+      </section>
 
-      {show("sales") && <section className={styles.panel}><div className={styles.sectionTitle}><div><h3><Store size={20} aria-hidden="true" />الفروع والمبيعات</h3><p>عمليات البيع والمرتجعات الصادرة في الفترة المحددة والمبالغ شاملة الضريبة</p></div>{go("سجل الفواتير", "sales-invoices")}</div>{data.sales?.error ? <SourceError text={data.sales.error} /> : sales && <>
-        <div className={styles.metrics}><Metric label="صافي المبيعات بعد المرتجعات" value={money(sales.net)} /><Metric label="فواتير المبيعات" value={number(sales.invoices)} /><Metric label="مرتجعات المبيعات" value={money(sales.refunds)} hint={`${number(sales.refundCount)} مستند مرتجع`} /><Metric label="متوسط فاتورة البيع" value={sales.invoices ? money(sales.gross / sales.invoices) : "—"} /><Metric label="صافي الضريبة المسجلة" value={money(sales.tax)} /></div>
-        <div className={styles.chart}><h4>حركة المبيعات اليومية</h4>{sales.days.length ? <div className={styles.chartBars} role="list" aria-label="صافي المبيعات لكل يوم في الفترة">{sales.days.map(day => <div key={day.day} role="listitem" className={styles.day} title={`${day.day}: ${money(day.sales)}`}><span>{money(day.sales)}</span><div className={styles.barTrack}><i className={day.sales < 0 ? styles.negative : ""} style={{ height: `${Math.max(2, Math.abs(day.sales) / peakDailySales * 100)}%` }} /></div><small>{day.day.slice(5)}</small></div>)}</div> : <p className={styles.empty}>لا توجد مبيعات أو مرتجعات في الفترة المحددة</p>}</div>
-      </>}</section>}
+      {show("sales") && <section className={styles.panel}>
+        <Title icon={<Store size={19} />} title="الفروع والمبيعات" text="عمليات البيع والمرتجعات الصادرة في الفترة المحددة والمبالغ شاملة الضريبة">{go("سجل الفواتير", "sales-invoices")}</Title>
+        {data.sales?.error ? <SourceError text={data.sales.error} /> : sales && <>
+          <div className={styles.salesGrid}>
+            <div className={styles.feature}>
+              <span className={styles.featureLabel}><TrendingUp size={16} aria-hidden="true" />صافي المبيعات بعد المرتجعات</span>
+              <strong>{money(sales.net)}</strong>
+              <div className={styles.featureFoot}><span>{number(sales.invoices)} فاتورة بيع</span><span>متوسط الفاتورة {sales.invoices ? money(sales.gross / sales.invoices) : "—"}</span></div>
+            </div>
+            <div className={styles.metrics} data-compact="true">
+              <Metric icon={<Receipt size={19} />} label="فواتير المبيعات" value={number(sales.invoices)} empty={!sales.invoices} />
+              <Metric icon={<Undo2 size={19} />} tone="red" label="مرتجعات المبيعات" value={money(sales.refunds)} hint={`${number(sales.refundCount)} مستند مرتجع`} empty={!sales.refunds} />
+              <Metric icon={<Percent size={19} />} tone="gold" label="صافي الضريبة المسجلة" value={money(sales.tax)} empty={!sales.tax} />
+            </div>
+          </div>
+          <div className={styles.chart}>
+            <div className={styles.chartHead}><h4>حركة المبيعات اليومية</h4>{sales.days.length > 0 && <small>أعلى يوم {money(peakDailySales)}</small>}</div>
+            {sales.days.length ? <div className={styles.chartBars} role="list" aria-label="صافي المبيعات لكل يوم في الفترة">{sales.days.map(day => <div key={day.day} role="listitem" className={styles.day} title={`${day.day}: ${money(day.sales)}`}><span>{number(Math.round(day.sales))}</span><div className={styles.barTrack}><i className={day.sales < 0 ? styles.negative : ""} style={{ height: `${Math.max(3, Math.abs(day.sales) / peakDailySales * 100)}%` }} /></div><small>{day.day.slice(5)}</small></div>)}</div>
+              : <div className={styles.emptyChart}><TrendingUp size={26} aria-hidden="true" /><p>لا توجد مبيعات أو مرتجعات في الفترة المحددة</p><small>تظهر هنا حركة كل يوم بمجرد إصدار أول فاتورة</small></div>}
+          </div>
+        </>}
+      </section>}
 
-      <section className={styles.panel}><div className={styles.sectionTitle}><div><h3>مقارنة الفروع</h3><p>إجماليات الفترة حسب القسم المختار والسجلات غير المرتبطة بفرع معروضة منفصلة</p></div>{go("إدارة نقاط البيع", "branch-pos-management")}</div><div className={styles.tableScroll}><table><thead><tr><th>الفرع</th>{show("sales") && <><th>صافي المبيعات</th><th>فواتير البيع</th></>}{show("lab") && <th>طلبات المعمل</th>}{show("manufacturing") && <th>أوامر المصنع</th>}{show("loyalty") && <><th>نقاط مكتسبة</th><th>نقاط مستبدلة</th></>}</tr></thead><tbody>{[...branchIds].map(id => <tr key={id ?? "unassigned"}><td>{branchName(id)}</td>{show("sales") && <><td>{sales ? money(salesByBranch.get(id)?.sales ?? 0) : "غير متاح"}</td><td>{sales ? number(salesByBranch.get(id)?.invoices ?? 0) : "غير متاح"}</td></>}{show("lab") && <td>{lab ? number(labByBranch.get(id)?.count ?? 0) : "غير متاح"}</td>}{show("manufacturing") && <td>{manufacturing ? number(manufacturingByBranch.get(id)?.count ?? 0) : "غير متاح"}</td>}{show("loyalty") && <><td>{loyalty ? number(loyaltyByBranch.get(id)?.earned ?? 0) : "غير متاح"}</td><td>{loyalty ? number(loyaltyByBranch.get(id)?.redeemed ?? 0) : "غير متاح"}</td></>}</tr>)}</tbody></table>{branchIds.size === 0 && <p className={styles.empty}>لا توجد فروع أو عمليات ضمن الاختيار الحالي</p>}</div></section>
+      <section className={styles.panel}>
+        <Title icon={<LayoutGrid size={19} />} title="مقارنة الفروع" text="إجماليات الفترة حسب القسم المختار والسجلات غير المرتبطة بفرع معروضة منفصلة">{go("إدارة نقاط البيع", "branch-pos-management")}</Title>
+        <div className={styles.tableScroll}><table><thead><tr><th>الفرع</th>{show("sales") && <><th>صافي المبيعات</th><th>فواتير البيع</th></>}{show("lab") && <th>طلبات المعمل</th>}{show("manufacturing") && <th>أوامر المصنع</th>}{show("loyalty") && <><th>نقاط مكتسبة</th><th>نقاط مستبدلة</th></>}</tr></thead><tbody>{[...branchIds].map(id => <tr key={id ?? "unassigned"}><td><span className={styles.branchCell}><i aria-hidden="true">{branchName(id).slice(0, 1)}</i>{branchName(id)}</span></td>{show("sales") && <><td className={styles.num}>{sales ? money(salesByBranch.get(id)?.sales ?? 0) : "غير متاح"}</td><td className={styles.num}>{sales ? number(salesByBranch.get(id)?.invoices ?? 0) : "غير متاح"}</td></>}{show("lab") && <td className={styles.num}>{lab ? number(labByBranch.get(id)?.count ?? 0) : "غير متاح"}</td>}{show("manufacturing") && <td className={styles.num}>{manufacturing ? number(manufacturingByBranch.get(id)?.count ?? 0) : "غير متاح"}</td>}{show("loyalty") && <><td className={styles.num}>{loyalty ? number(loyaltyByBranch.get(id)?.earned ?? 0) : "غير متاح"}</td><td className={styles.num}>{loyalty ? number(loyaltyByBranch.get(id)?.redeemed ?? 0) : "غير متاح"}</td></>}</tr>)}</tbody></table>{branchIds.size === 0 && <p className={styles.empty}>لا توجد فروع أو عمليات ضمن الاختيار الحالي</p>}</div>
+      </section>
 
       <div className={styles.workGrid}>
-        {show("lab") && <section className={styles.panel}><div className={styles.sectionTitle}><div><h3><FlaskConical size={20} aria-hidden="true" />طلبات المعمل</h3><p>طلبات أنشئت في الفترة مع حالتها الحالية</p></div>{go("فتح الطلبات", "workshop-branch-requests")}</div>{data.lab?.error ? <SourceError text={data.lab.error} /> : lab && <><div className={styles.statuses}><strong>{number(lab.total)} طلب</strong>{lab.statuses.map(item => <span key={item.status}>{statusLabels[item.status] ?? item.status}<b>{number(item.count)}</b></span>)}</div><h4>أحدث الطلبات في الفترة</h4><WorkTable rows={lab.recent} /></>}</section>}
-        {show("manufacturing") && <section className={styles.panel}><div className={styles.sectionTitle}><div><h3><Factory size={20} aria-hidden="true" />عمليات المصنع</h3><p>أوامر أنشئت في الفترة مع حالة الإنتاج الحالية</p></div>{go("فتح التصنيع", "manufacturing-operations")}</div>{data.manufacturing?.error ? <SourceError text={data.manufacturing.error} /> : manufacturing && <><div className={styles.statuses}><strong>{number(manufacturing.total)} أمر تصنيع</strong>{manufacturing.statuses.map(item => <span key={item.status}>{statusLabels[item.status] ?? item.status}<b>{number(item.count)}</b></span>)}</div><h4>أحدث أوامر التصنيع في الفترة</h4><WorkTable rows={manufacturing.recent} /></>}<div className={styles.shortcuts}>{go("مركز الجودة", "manufacturing-quality")}{go("تقارير الجودة", "manufacturing-quality-reports")}{go("تتبع الباتشات", "manufacturing-batches")}</div></section>}
+        {show("lab") && <section className={styles.panel}><Title icon={<FlaskConical size={19} />} title="طلبات المعمل" text="طلبات أنشئت في الفترة مع حالتها الحالية">{go("فتح الطلبات", "workshop-branch-requests")}</Title>{data.lab?.error ? <SourceError text={data.lab.error} /> : lab && <><div className={styles.statuses}><strong>{number(lab.total)} طلب</strong>{lab.statuses.map(item => <span key={item.status}>{statusLabels[item.status] ?? item.status}<b>{number(item.count)}</b></span>)}</div><h4>أحدث الطلبات في الفترة</h4>{workTable(lab.recent)}</>}</section>}
+        {show("manufacturing") && <section className={styles.panel}><Title icon={<Factory size={19} />} title="عمليات المصنع" text="أوامر أنشئت في الفترة مع حالة الإنتاج الحالية">{go("فتح التصنيع", "manufacturing-operations")}</Title>{data.manufacturing?.error ? <SourceError text={data.manufacturing.error} /> : manufacturing && <><div className={styles.statuses}><strong>{number(manufacturing.total)} أمر تصنيع</strong>{manufacturing.statuses.map(item => <span key={item.status}>{statusLabels[item.status] ?? item.status}<b>{number(item.count)}</b></span>)}</div><h4>أحدث أوامر التصنيع في الفترة</h4>{workTable(manufacturing.recent)}</>}<div className={styles.shortcuts}>{go("مركز الجودة", "manufacturing-quality")}{go("تقارير الجودة", "manufacturing-quality-reports")}{go("تتبع الباتشات", "manufacturing-batches")}</div></section>}
       </div>
-      {show("loyalty") && <section className={styles.panel}><div className={styles.sectionTitle}><div><h3><Gift size={20} aria-hidden="true" />حركة نقاط الولاء</h3><p>الاكتساب والاستبدال المسجلان في الفترة للفرع المحدد</p></div>{go("حسابات نقاط العملاء", "customer-points")}</div>{data.loyalty?.error ? <SourceError text={data.loyalty.error} /> : loyalty && <div className={styles.metrics}><Metric label="النقاط المكتسبة" value={number(loyalty.earned)} /><Metric label="النقاط المستبدلة" value={number(loyalty.redeemed)} /><Metric label="قيمة الاستبدال" value={money(loyalty.redeemedValue)} /><Metric label="عملاء لديهم حركة نقاط" value={number(loyalty.customers)} /><Metric label="تسويات المرتجعات بالنقاط" value={number(loyalty.reversed)} /><Metric label="التعديلات الإدارية بالنقاط" value={number(loyalty.adjusted)} /></div>}</section>}
-      {sales && <section className={styles.panel}><div className={styles.sectionTitle}><div><h3>أحدث العمليات المالية في الفترة</h3><p>آخر ٨ عمليات فقط والإجماليات أعلاه تشمل جميع العمليات المطابقة</p></div>{go("جميع الفواتير", "sales-invoices")}</div>{sales.recent.length ? <div className={styles.tableScroll}><table><thead><tr><th>المستند</th><th>النوع</th><th>الفرع</th><th>الإصدار بتوقيت الرياض</th><th>الإجمالي</th></tr></thead><tbody>{sales.recent.map(row => <tr key={row.id}><td>#{row.number}</td><td>{row.kind === "sale" ? "فاتورة بيع" : "مرتجع بيع"}</td><td>{branchName(row.branchId)}</td><td>{date(row.createdAt)}</td><td>{money(row.total)}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>لا توجد عمليات مالية في الفترة المحددة</p>}</section>}
+
+      {show("loyalty") && <section className={styles.panel}><Title icon={<Gift size={19} />} title="حركة نقاط الولاء" text="الاكتساب والاستبدال المسجلان في الفترة للفرع المحدد">{go("حسابات نقاط العملاء", "customer-points")}</Title>{data.loyalty?.error ? <SourceError text={data.loyalty.error} /> : loyalty && <div className={styles.metrics}>
+        <Metric icon={<Coins size={19} />} tone="gold" label="النقاط المكتسبة" value={number(loyalty.earned)} empty={!loyalty.earned} />
+        <Metric icon={<Gift size={19} />} label="النقاط المستبدلة" value={number(loyalty.redeemed)} empty={!loyalty.redeemed} />
+        <Metric icon={<Receipt size={19} />} tone="green" label="قيمة الاستبدال" value={money(loyalty.redeemedValue)} empty={!loyalty.redeemedValue} />
+        <Metric icon={<UsersRound size={19} />} tone="blue" label="عملاء لديهم حركة نقاط" value={number(loyalty.customers)} empty={!loyalty.customers} />
+        <Metric icon={<Undo2 size={19} />} tone="red" label="تسويات المرتجعات بالنقاط" value={number(loyalty.reversed)} empty={!loyalty.reversed} />
+        <Metric icon={<Sparkles size={19} />} label="التعديلات الإدارية بالنقاط" value={number(loyalty.adjusted)} empty={!loyalty.adjusted} />
+      </div>}</section>}
+
+      {sales && <section className={styles.panel}><Title icon={<Receipt size={19} />} title="أحدث العمليات المالية في الفترة" text="آخر 8 عمليات فقط والإجماليات أعلاه تشمل جميع العمليات المطابقة">{go("جميع الفواتير", "sales-invoices")}</Title>{sales.recent.length ? <div className={styles.tableScroll}><table><thead><tr><th>المستند</th><th>النوع</th><th>الفرع</th><th>الإصدار بتوقيت الرياض</th><th>الإجمالي</th></tr></thead><tbody>{sales.recent.map(row => <tr key={row.id}><td><strong>#{row.number}</strong></td><td><span className={styles.status} data-kind={row.kind === "sale" ? "sale" : "refund"}>{row.kind === "sale" ? "فاتورة بيع" : "مرتجع بيع"}</span></td><td>{branchName(row.branchId)}</td><td>{date(row.createdAt)}</td><td className={styles.num}>{money(row.total)}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>لا توجد عمليات مالية في الفترة المحددة</p>}</section>}
     </>}
   </div>;
 }
