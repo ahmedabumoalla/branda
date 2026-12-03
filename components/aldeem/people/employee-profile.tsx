@@ -1,5 +1,6 @@
 "use client";
 
+import { EmployeeDeleteDialog } from "./employee-delete";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   AlertTriangle, ArrowRight, BadgeCheck, Eye, Briefcase, Building2, CalendarDays, CheckCircle2, Clock3, FileText, Flag, Globe2, History, IdCard,
@@ -94,7 +95,7 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
         {data.canWrite && owner && <a className={s.secondary} href={`/dashboard?preview=${employee.id}`} title="افتح صفحة الموظف كما تظهر له"><Eye size={16} aria-hidden="true" />الدخول بالنيابة</a>}
         <button type="button" className={s.secondary} onClick={() => setPrinting(true)}><Printer size={16} aria-hidden="true" />طباعة</button>
         {editable && flowsAvailable.map(kind => <button key={kind} type="button" className={s.secondary} disabled={busy} onClick={() => setFlow(kind)}><Flag size={16} aria-hidden="true" />{kind === "onboarding" ? "بدء التهيئة" : "بدء المغادرة"}</button>)}
-        {data.canWrite && can("delete") && <button type="button" className={e.danger} disabled={busy} onClick={() => setRemoving(true)} aria-label="حذف الموظف"><Trash2 size={16} aria-hidden="true" /></button>}
+        {data.canWrite && can("delete") && <button type="button" className={e.danger} disabled={busy} onClick={() => setRemoving(true)} aria-label="حذف الموظف"><Trash2 size={16} aria-hidden="true" />حذف</button>}
       </div>
     </div>
 
@@ -184,12 +185,7 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
       <EmployeePrint employee={employee} data={data} slug={slug} />
     </AldeemDialog>}
 
-    {removing && <AldeemDialog open title="حذف الموظف" subtitle={hrName(employee)} icon={<Trash2 size={22} />} onClose={() => { if (!busy) setRemoving(false); }}
-      footer={<><button type="button" className={e.dangerWide} disabled={busy} onClick={async () => { if (await perform({ action: "delete_employee", data: { id: employee.id, revision: employee.revision } }, () => root)) setRemoving(false); }}>{busy ? "جار الحذف" : "تأكيد الحذف"}</button>
-        <button type="button" className={s.secondary} disabled={busy} onClick={() => setRemoving(false)}>إلغاء</button></>}>
-      <p className={e.muted}>يُحذف ملف الموظف نهائيًا، ويجب أولًا إزالة ارتباطاته مثل المستندات والعقود ومسارات المهام. إذا ترك الموظف العمل فالأفضل تسجيل تاريخ المغادرة وتعطيله بدل الحذف</p>
-      {error && <p className={s.error} role="alert">{error}</p>}
-    </AldeemDialog>}
+    {removing && <EmployeeDeleteDialog id={employee.id} name={hrName(employee)} onClose={() => setRemoving(false)} onDeleted={() => { setRemoving(false); router.push(root); }} />}
 
     {flow && <AldeemDialog open title={flow === "onboarding" ? "بدء مسار التهيئة" : "بدء مسار المغادرة"} subtitle="اختر المسؤول عن متابعة المهام" icon={<Flag size={22} />} onClose={() => { if (!busy) setFlow(null); }}>
       <form className={e.flow} onSubmit={async event => { event.preventDefault(); const assignee = String(new FormData(event.currentTarget).get("assignee") ?? ""); if (assignee && await perform({ action: "start_flow", data: { id: employee.id, revision: employee.revision, kind: flow, assigneeId: assignee } })) { setFlow(null); setTab("tasks"); } }}>

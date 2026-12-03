@@ -329,6 +329,29 @@ export async function saveEmployeeAccess(employeeId: string, roleId: string | nu
   return result.data as number;
 }
 
+/** Deleting an employee: every place they are linked, removing one place, or deleting with all their data */
+export const EMPLOYEE_LINK_KEYS = ["attendance", "leaves", "payroll", "custodies", "assets", "requests", "documents", "flows", "sellers", "sales"] as const;
+export type EmployeeLink = { key: typeof EMPLOYEE_LINK_KEYS[number]; label: string; removable: number; locked: number; action: "delete" | "detach"; note: string };
+export type EmployeeLinks = { revision: number; links: EmployeeLink[] };
+export async function readEmployeeLinks(employeeId: string): Promise<EmployeeLinks> {
+  const { client } = await teamContext();
+  const result = await client.rpc("aldeem_employee_links", { p_employee: uuid.parse(employeeId) });
+  failure(result.error, "تعذر قراءة ارتباطات الموظف");
+  return result.data as EmployeeLinks;
+}
+export async function unlinkEmployee(employeeId: string, key: string): Promise<EmployeeLinks> {
+  const { client } = await teamContext();
+  const result = await client.rpc("aldeem_employee_unlink", { p_employee: uuid.parse(employeeId), p_key: z.enum(EMPLOYEE_LINK_KEYS).parse(key) });
+  failure(result.error, "تعذر إزالة الارتباط");
+  return result.data as EmployeeLinks;
+}
+export async function deleteEmployee(employeeId: string, revision: number | null, purge: boolean) {
+  const { client } = await teamContext();
+  const result = await client.rpc("aldeem_employee_delete", { p_employee: uuid.parse(employeeId), p_revision: revision == null ? null : z.number().int().positive().parse(revision), p_purge: z.boolean().parse(purge) });
+  failure(result.error, "تعذر حذف الموظف");
+  return true;
+}
+
 /** The branch page: its warehouses with stock totals and its points of sale; one warehouse's items on demand */
 export type BranchAssets = {
   warehouses: { id: string; name: string; kind: string; linked: boolean; center: string | null; items: number; value: number; low: number }[];

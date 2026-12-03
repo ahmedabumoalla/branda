@@ -1,8 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { BellRing, Check, CheckCircle2, Mail, Copy, Eye, KeyRound, LogIn, PencilLine, Plus, RefreshCw, Search, ShieldCheck, UserRoundX, UsersRound } from "lucide-react";
+import { BellRing, Check, CheckCircle2, Mail, Copy, Eye, KeyRound, LogIn, PencilLine, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRoundX, UsersRound } from "lucide-react";
 import { AldeemDialog as Modal } from "./dialog";
+import { EmployeeDeleteDialog } from "./employee-delete";
 import { EmployeeDetails } from "@/components/erp/hr/employee-details";
 import { writeErpHr } from "@/app/actions/erp-hr";
 import { enableAldeemEmployeePortalAction, readAldeemEmployeePageAccessAction, readAldeemEmployeeProfileAction, readAldeemEmployeeRegisterAction, revokeAldeemEmployeePortalAction, saveAldeemEmployeeAccessAction, setAldeemEmployeeEmailLoginAction } from "@/app/actions/aldeem-people";
@@ -30,6 +31,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
   const [error, setError] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [accessId, setAccessId] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<AldeemRegisterRow | null>(null);
   const [reload, setReload] = useState(0);
   const today = riyadhToday();
   const { can, owner } = usePageCan("employee-management");
@@ -115,6 +117,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
               <td><div className={styles.rowActions}>
                 <button type="button" className={p.action} onClick={() => setPreviewId(row.id)} aria-label={`عرض ${row.name}`}><Eye size={15} aria-hidden="true" />عرض</button>
                 {data?.canWrite && owner && <button type="button" className={p.action} onPointerEnter={() => void cachedAldeem(`people:access:${row.id}`, () => readEmployeeAccess(row.id))} onClick={() => setAccessId(row.id)} aria-label={`صلاحيات ${row.name}`}><KeyRound size={15} aria-hidden="true" />الصلاحيات</button>}
+                {data?.canWrite && can("delete") && <button type="button" className={`${p.action} ${p.actionDanger}`} onClick={() => setDeleting(row)} aria-label={`حذف ${row.name}`}><Trash2 size={15} aria-hidden="true" />حذف</button>}
               </div></td>
             </tr>;
           })}</tbody>
@@ -131,6 +134,8 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
       onClose={() => setPreviewId(null)} onOpen={route => { setPreviewId(null); open(route); }} onAccess={() => { setAccessId(previewId); setPreviewId(null); }} />}
     {access && <AccessDialog key={access.id} row={access} department={unit(access.departmentId)} manager={(access.managerId && data?.managers[access.managerId]?.trim()) || ""}
       onClose={() => setAccessId(null)} onChanged={() => { invalidateAldeem("people:"); setReload(value => value + 1); }} />}
+    {deleting && <EmployeeDeleteDialog key={deleting.id} id={deleting.id} name={deleting.name} onClose={() => setDeleting(null)}
+      onDeleted={() => { setDeleting(null); invalidateAldeem("people:"); setReload(value => value + 1); }} />}
   </div>;
 }
 

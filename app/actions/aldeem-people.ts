@@ -1,7 +1,7 @@
 "use server";
 import { actionResult } from "@/lib/platform/action-result";
 import {
-  deleteJobRole, enableEmployeePortal, readBranchAssets, readBranchStock, readEmployeePageAccess, readJobRoles, saveEmployeeAccess, saveJobRole, readEmployeePreview, readWarehouseAccess, readBranchDetail, readBranchDirectory, readEmployeeProfile, readEmployeeRegister, readOrgDirectory, readLevelRoles, readPortalState, requestEmployeeCode, revokeEmployeePortal, setEmployeeEmailLogin, setLevelRole, signInEmployeeWithPassword, verifyEmployeeCode,
+  deleteEmployee, deleteJobRole, enableEmployeePortal, readEmployeeLinks, unlinkEmployee, readBranchAssets, readBranchStock, readEmployeePageAccess, readJobRoles, saveEmployeeAccess, saveJobRole, readEmployeePreview, readWarehouseAccess, readBranchDetail, readBranchDirectory, readEmployeeProfile, readEmployeeRegister, readOrgDirectory, readLevelRoles, readPortalState, requestEmployeeCode, revokeEmployeePortal, setEmployeeEmailLogin, setLevelRole, signInEmployeeWithPassword, verifyEmployeeCode,
 } from "@/lib/data/aldeem-people";
 import type { AldeemPortalRole } from "@/lib/aldeem/people";
 
@@ -83,4 +83,13 @@ export async function readAldeemBranchAssetsAction(branchId: string) {
 }
 export async function readAldeemBranchStockAction(branchId: string, warehouseId: string) {
   return actionResult(() => readBranchStock(branchId, warehouseId), "تعذر تحميل مخزون المستودع");
+}
+export async function readAldeemEmployeeLinksAction(employeeId: string) {
+  return actionResult(() => readEmployeeLinks(employeeId), "تعذر قراءة ارتباطات الموظف");
+}
+export async function unlinkAldeemEmployeeAction(employeeId: string, key: string) {
+  return actionResult(() => unlinkEmployee(employeeId, key), "تعذر إزالة الارتباط");
+}
+export async function deleteAldeemEmployeeAction(employeeId: string, revision: number | null, purge: boolean) {
+  return actionResult(() => deleteEmployee(employeeId, revision, purge), "تعذر حذف الموظف");
 }
