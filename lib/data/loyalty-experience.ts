@@ -17,6 +17,7 @@ import { defaultLoyaltyExperience, type LoyaltyExperienceInput } from "@/lib/loy
 import { resolveBranchGoogleMapsUrl } from "@/lib/maps/resolve-branch-location";
 import type { WalletMember } from "@/lib/wallet/types";
 import { standaloneLogoVariant } from "@/lib/menu/logo-variants";
+import { TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
 import { loadPublicLoyaltyBrandSnapshot } from "@/lib/data/loyalty-brand-snapshot";
 import { resolvePublishedStoragePathToUrl, storageBucketForLogo } from "@/lib/storage/resolve-storage-url";
@@ -71,7 +72,7 @@ export const getLoyaltyBrand = cache(async (slug: string) => {
     || settings?.logoDataUrl
     || (appearance.logoPath ? await resolvePublishedStoragePathToUrl(storageBucketForLogo(), appearance.logoPath) : appearance.logoUrl)
     || (slug === "rast" ? "/menu-logos/kawakib-transparent-20261008.png" : null);
-  return { cafeId: String(cafe.id), identity: { businessCategory: appearance.businessCategory, slug: String(cafe.slug), name: String(cafe.name), nameEn: String(cafe.name_en ?? ""), logoUrl, logoDisplayUrl: logoUrl ? `/api/wallet/brand/${encodeURIComponent(slug)}/logo?v=brand-stamps-v1` : null, ...(slug === "rast" && !program.autoLogo ? {} : { cardBackground: program.cardBackground, cardForeground: program.cardForeground, cardAccent: program.cardAccent }) }, program };
+  return { cafeId: String(cafe.id), identity: { businessCategory: appearance.businessCategory, slug: String(cafe.slug), name: tripleCDisplayName(cafe.slug, String(cafe.name)), nameEn: String(cafe.name_en || (cafe.slug === TRIPLE_C_SLUG ? "TRIPLE C" : "")), logoUrl, logoDisplayUrl: logoUrl ? `/api/wallet/brand/${encodeURIComponent(slug)}/logo?v=brand-stamps-v1` : null, ...(slug === "rast" && !program.autoLogo ? {} : { cardBackground: program.cardBackground, cardForeground: program.cardForeground, cardAccent: program.cardAccent }) }, program };
 });
 
 export async function getLoyaltyMembership(slug: string, branchId?: string) {
@@ -123,7 +124,7 @@ async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<
       experience: { ...experience, nearbyMessage: periodMessage ?? branch.nearbyMessage, latitude: branch.latitude, longitude: branch.longitude },
       branchLocations: scheduledLocations };
   }
-  return { ...view, currency, defaultLanguage, cafeNameEn: brand.identity.nameEn, card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: brand.identity.logoUrl,
+  return { ...view, currency, defaultLanguage, cafeName: tripleCDisplayName(view.cafeSlug, view.cafeName), cafeNameEn: brand.identity.nameEn, card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: brand.identity.logoUrl,
     experience: periodMessage === null ? experience : { ...experience, nearbyMessage: periodMessage }, branchLocations: scheduledLocations };
 }
 

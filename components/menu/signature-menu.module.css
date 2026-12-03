@@ -724,6 +724,34 @@
   .menu[data-signature="salam"] .heroCenter h1 { font-size: clamp(35px,8vw,48px); }
 }
 
+.menu[data-signature="triple-c"] {
+  --brand: #33251d; --tone: #755234; --accent: #e0bd88; --surface: #f7f0e4; --text: #34271f; --muted: #705b48; --edge: #d9cbb5; --white: #fff5df; --panel: #3b2d24;
+  background: var(--surface); color: var(--text); color-scheme: light;
+  inline-size: 100%; min-inline-size: 0; max-inline-size: 100%;
+}
+.menu[data-signature="triple-c"] :is(.toolbar,.filters,.search,.categories,.order) { min-width: 0; max-width: 100%; }
+.menu[data-signature="triple-c"] .toolbar { background: var(--surface); }
+.menu[data-signature="triple-c"] .productPhoto img { object-fit: contain; transform: none; }
+.menu[data-signature="triple-c"] .productInfo { gap: 5px; }
+.menu[data-signature="triple-c"] .productInfo strong { min-height: 0; }
+.productCalories { color: var(--muted); font-size: 12px; }
+@media (max-width: 640px) {
+  .menu[data-signature="triple-c"] .filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(95px,.7fr); }
+  .menu[data-signature="triple-c"] .order select { width: 100%; min-width: 0; }
+}
+.menu[data-signature="triple-c"] .mark img { filter: none; mix-blend-mode: normal; }
+.menu[data-signature="triple-c"] .heading h2 { font-weight: 550; }
+.menu[data-signature="triple-c"] .heading .eyebrow { display: none; }
+.menu[data-signature="triple-c"] .catalogCount { color: var(--tone); }
+.menu[data-signature="triple-c"] .categories button { border-radius: 3px; }
+.menu[data-signature="triple-c"] .price { flex-shrink: 0; color: var(--tone); }
+.menu[data-signature="triple-c"] .footer { background: var(--surface); color: var(--brand); border-top: 1px solid var(--edge); }
+.menu[data-signature="triple-c"] .footer a { color: var(--brand); }
+.menu[data-signature="triple-c"].loading { background: var(--surface); color: var(--text); }
+.menu[data-signature="triple-c"] .loadingCenter p, .menu[data-signature="triple-c"] .loadingCenter .signature { color: var(--tone); }
+.menu[data-signature="triple-c"] .loadingLine { background: var(--edge); }
+.menu[data-signature="triple-c"] .loadingLine::after { background: var(--tone); }
+.menu[data-signature="triple-c"] :is(a,button,input,select):focus-visible { outline: 3px solid #a36515; outline-offset: 2px; }
 .menu[data-signature="game-over"] {
   --brand:#141419; --tone:#adb0bb; --accent:#eac88c; --surface:#101014;
   --text:#f6f5f4; --muted:#bbbcc6; --edge:#3a3b43; --white:#fff;

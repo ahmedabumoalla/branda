@@ -105,7 +105,17 @@ async function main() {
   check(!replacedRender.includes('--hulm-photo-scale'), 'Actual replacement card is not accidentally zoomed');
 
   await checkDefaultPresentation();
-  equal(Object.keys(signatureBrands).length, 18, 'Eighteen bespoke brand identities are registered alongside the automatic new-account default');
+  equal(Object.keys(signatureBrands).length, 19, 'Nineteen bespoke brand identities are registered alongside the automatic new-account default');
+  const tripleSlug = 'brand-18f326017591';
+  const tripleProps = {
+    brand: signatureBrand(tripleSlug), loyalty,
+    menu: { ...menu, slug: tripleSlug, name: 'تريبل سي', categories: [{ ...menu.categories[0], name: 'القهوة الساخنة' }], products: [{ ...product, calories: 0 }] },
+  };
+  const tripleHtml = render(tripleProps);
+  check(tripleHtml.includes('media="(orientation: portrait)"') && tripleHtml.includes('entrance-tall.webp') && tripleHtml.includes('entrance-wide.webp'), 'Triple C selects its venue photograph for each entrance orientation');
+  check(tripleHtml.includes('بطاقة ولاء تريبل سي') && !tripleHtml.includes('بطاقتك معك في كل زيارة') && !tripleHtml.includes('لأنك من أهل'), 'Triple C uses only the approved loyalty title');
+  check(tripleHtml.includes('/brand-assets/triple-c/hot.webp') && tripleHtml.includes('0 سعرة حرارية'), 'Triple C keeps category artwork on the named section and includes zero calorie values');
+  check(!render({ ...tripleProps, loyalty: null }).includes('href="#signature-loyalty"'), 'Triple C only offers its loyalty anchor when the program is enabled');
   const gameSlug = 'brand-58afc6014928';
   const gameMenu = { ...menu, slug: gameSlug, logoUrl: '/menu-art/game-over/logo.webp' };
   const gameProps = { menu: gameMenu, brand: signatureBrand(gameSlug), loyalty };

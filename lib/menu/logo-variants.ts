@@ -1,8 +1,10 @@
 import { createHash } from "node:crypto";
 import { HEKAYA_ID, HEKAYA_LOGO } from "@/lib/menu/hekaya";
+import { TRIPLE_C_LOGO } from "@/lib/loyalty/triple-c-card";
 
 /** Only substitute the reviewed source asset, never a subsequently uploaded logo */
 export function standaloneLogoVariant(cafeId: string, source: string | null | undefined) {
+  if (cafeId === "a76998ed-758f-4ac5-9333-e75c0b8d47b2" && (!source || source === "a76998ed-758f-4ac5-9333-e75c0b8d47b2/identity/triple-c-bbd230cebef445e3.webp")) return TRIPLE_C_LOGO;
   if (!source) return null;
   const sourceHash = createHash("sha256").update(source).digest("hex");
   if (cafeId === HEKAYA_ID && sourceHash === "b8a15315bc034981841085ae1b03b727552d33c3d0b92c5601d6f244fe8af9bf") {

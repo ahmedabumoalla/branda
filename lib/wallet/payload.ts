@@ -5,6 +5,7 @@ import type { WalletMember } from "./types";
 import { walletArtifactKey } from "./artifact-cache";
 import { isMqas77Wallet, MQAS77_WALLET_COLORS, MQAS77_WALLET_VERSION, MQAS77_WALLET_NAME } from "./mqas77-design";
 import { DHAM_WALLET_COLORS, isDhamWallet } from "./dham-design";
+import { TRIPLE_C_CARD_COLORS, TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
 import { normalizeWalletLocations, walletLocationText } from "./branch-locations";
 import { describePointsRewards, nextPointsReward } from "@/lib/loyalty/reward-path";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
@@ -25,6 +26,7 @@ export function googleObjectId(issuerId: string, member: { card: Pick<WalletMemb
 }
 
 export function walletColors(member: WalletMember) {
+  if (member.cafeSlug === TRIPLE_C_SLUG && !member.branchId) return TRIPLE_C_CARD_COLORS;
   if ((isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo)) return MQAS77_WALLET_COLORS;
   if (isDhamWallet(member.cafeSlug)) return DHAM_WALLET_COLORS;
   if (member.cafeSlug === "rast" && !member.program.autoLogo) return { background: "#3b1420", foreground: "#f8f2e8", accent: "#d8b67a" };

@@ -1,0 +1,71 @@
+.tools { display: flex; align-items: center; gap: 8px; }
+.tools > button {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0;
+  background: transparent; color: var(--brand); border: 1px solid var(--edge); border-radius: 50%;
+}
+.tools > button svg { width: 18px; height: 18px; stroke-width: 1.6; }
+.tools > button:hover { background: #e9dfcc; }
+
+.cover {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto minmax(0, 1fr);
+  justify-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #503821;
+  color: #fff4dc;
+}
+.coverPhoto, .cover::after { position: absolute; inset: 0; pointer-events: none; }
+.coverPhoto { z-index: -2; }
+.coverPhoto img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: center; }
+.cover::after {
+  content: "";
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at 50% 49%, #ffe7b85c, transparent 45%),
+    linear-gradient(180deg, #24150e30, transparent 35%, transparent 58%, #21140cdb);
+}
+.coverIdentity {
+  grid-row: 2;
+  display: grid;
+  justify-items: center;
+  gap: clamp(6px, 1.5vh, 18px);
+  margin: 0;
+  color: #301e10;
+  text-shadow: 0 1px 1px #fff5d7, 0 0 14px #ffe0a8;
+}
+.coverIdentity img {
+  width: clamp(90px, min(29vw, 21vh), 200px);
+  height: auto;
+  filter: drop-shadow(0 1px 1px #fff6df) drop-shadow(0 0 8px #ffdfa3);
+}
+.coverIdentity span {
+  font: 500 clamp(40px, min(12vw, 10vh), 100px)/1 Georgia, serif;
+  letter-spacing: .045em;
+}
+.intro {
+  grid-row: 3;
+  align-self: end;
+  padding: 12px var(--gutter) max(clamp(22px, 6vh, 60px), calc(env(safe-area-inset-bottom) + 14px));
+  text-align: center;
+}
+.intro p { margin: 0 0 8px; color: #fff6e4; }
+.coverActions { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.coverActions a {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 8px 16px; border-radius: 8px;
+  background: #fff1d8; color: #352316; text-decoration: none;
+}
+.coverActions a + a { color: #fff6e4; background: #362518e8; border: 1px solid #ddc5a1; }
+
+.categoryPhoto {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 320px;
+  object-fit: contain;
+  margin: 0 auto 16px;
+  border-radius: 10px;
+}

@@ -11,6 +11,8 @@ import { loyaltyCommunityName, loyaltyTheme } from "./loyalty-theme";
 import { brandStampStyle } from "@/lib/loyalty/brand-stamp-artwork";
 import { isFawaselStore } from "@/lib/commerce/fawasel-profile";
 import { FawaselLoyaltyCard } from "@/components/store/fawasel-loyalty-card";
+import { TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
+import { TripleCStampCard } from "@/components/loyalty/triple-c-stamp-card";
 import { DHAM_MAX_STAMPS, DHAM_WALLET_COLORS, DHAM_WALLET_VERSION, isDhamWallet } from "@/lib/wallet/dham-design";
 
 type Props = {
@@ -35,6 +37,7 @@ export function RastStampCard({ language = "ar", identity, customerName, stamps,
   const cardDetails = milestone
     ? <><div className={s.cardReward}><Gift aria-hidden="true" /><div><span>{milestone.status}</span><strong>{milestone.label}</strong></div></div>{details}</>
     : details;
+  if (identity.slug === TRIPLE_C_SLUG && !identity.branchId) return <TripleCStampCard language={language} customerName={customerName} stamps={stamps} required={required} rewardName={loyaltyText(rewardName, language)} cardCode={cardCode} displayNumber={displayNumber} preview={preview} details={cardDetails} />;
   if (isFawaselStore(identity.slug)) return <FawaselLoyaltyCard language={language} background={identity.cardBackground} foreground={identity.cardForeground} accent={identity.cardAccent} stampStyle={brandStampStyle(identity.slug, stampStyle)} stampLogo={stampLogo} logoUrl={logoUrl} customerName={customerName} stamps={stamps} required={required} rewardName={rewardName} cardCode={cardCode} displayNumber={displayNumber} preview={preview} details={cardDetails} />;
   const goal = Math.max(1, Math.min(100, Math.trunc(required)));
   const collected = Math.max(0, Math.min(goal, Math.trunc(stamps)));

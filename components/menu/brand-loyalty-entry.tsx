@@ -30,11 +30,12 @@ export type BrandLoyaltyEntryProps = {
   description?: string;
   source?: "menu" | "salon";
   logoEmphasis?: boolean;
+  titleOnly?: boolean;
   palette?: BrandLoyaltyEntryPalette;
 };
 
 /** Presentation only: callers retain their existing loyalty entitlement gate. */
-export function BrandLoyaltyEntry({ slug, name, logoUrl, id, className, eyebrow, description, source = "menu", logoEmphasis = false, palette }: BrandLoyaltyEntryProps) {
+export function BrandLoyaltyEntry({ slug, name, logoUrl, id, className, eyebrow, description, source = "menu", logoEmphasis = false, titleOnly = false, palette }: BrandLoyaltyEntryProps) {
   const style = {
     "--loyalty-entry-background": palette?.background || "#701e32",
     "--loyalty-entry-foreground": palette?.foreground || "#fffaf1",
@@ -56,7 +57,7 @@ export function BrandLoyaltyEntry({ slug, name, logoUrl, id, className, eyebrow,
         </>}
         <span className={s.cardCaption}>بطاقة الولاء</span>
       </span></span>
-      <span className={s.copy}><span className={s.eyebrow}>{eyebrow || `لأنك من أهل ${name}`}</span><span className={s.title}>بطاقتك معك في كل زيارة</span><span className={s.description}>{description || "حمّل بطاقة الولاء وخلّ لحظاتك معنا أقرب"}</span></span>
+      <span className={s.copy}>{titleOnly ? <span className={s.title}>بطاقة ولاء {name}</span> : <><span className={s.eyebrow}>{eyebrow || `لأنك من أهل ${name}`}</span><span className={s.title}>بطاقتك معك في كل زيارة</span><span className={s.description}>{description || "حمّل بطاقة الولاء وخلّ لحظاتك معنا أقرب"}</span></>}</span>
       <LoyaltyLinkContent className={s.action} label="حمّل بطاقتك" />
     </Link>
   </section>;

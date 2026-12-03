@@ -3,6 +3,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { mapLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
 import { mapLoyaltyProgramSnapshot } from "@/lib/data/loyalty-cards";
 import { standaloneLogoVariant } from "@/lib/menu/logo-variants";
+import { TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { resolvePublishedStoragePathToUrl, storageBucketForLogo } from "@/lib/storage/resolve-storage-url";
 
 type Snapshot = {
@@ -44,7 +45,7 @@ export async function loadPublicLoyaltyBrandSnapshot(slug: string) {
   return {
     cafeId: String(cafe.id),
     identity: {
-      businessCategory: appearance.businessCategory, slug: String(cafe.slug), name: String(cafe.name), nameEn: String(cafe.name_en ?? ""),
+      businessCategory: appearance.businessCategory, slug: String(cafe.slug), name: tripleCDisplayName(cafe.slug, String(cafe.name)), nameEn: String(cafe.name_en || (cafe.slug === TRIPLE_C_SLUG ? "TRIPLE C" : "")),
       logoUrl, logoDisplayUrl: logoUrl ? `/api/wallet/brand/${encodeURIComponent(cafe.slug)}/logo?v=brand-stamps-v1` : null,
       ...(cafe.slug === "rast" && !program.autoLogo ? {} : { cardBackground: program.cardBackground, cardForeground: program.cardForeground, cardAccent: program.cardAccent }),
     },

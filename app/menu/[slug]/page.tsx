@@ -51,6 +51,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<Record<
 
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const { slug } = await params;
+  if (slug === "brand-18f326017591") return { themeColor: "#33251d", width: "device-width", initialScale: 1 };
   if (slug === "brand-58afc6014928") return { themeColor: "#101014", width: "device-width", initialScale: 1 };
   if (slug === "brand-a8d0bcc4c29a") return { themeColor: "#fdd703", width: "device-width", initialScale: 1 };
   if (slug === "brand-c2ff1a434dc9") return { themeColor: "#201512", width: "device-width", initialScale: 1 };
@@ -92,7 +93,7 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
     ...(showcase ? { robots: { index: false, follow: false }, alternates: { canonical: `/menu/${slug}` } } : {}),
   };
   return {
-    ...((menu.slug === "brand-10620d3a586c" || menu.slug === "brand-58afc6014928") && menu.logoUrl ? { icons: { icon: menu.logoUrl } } : {}),
+    ...((menu.slug === "brand-10620d3a586c" || menu.slug === "brand-58afc6014928" || menu.slug === "brand-18f326017591") && menu.logoUrl ? { icons: { icon: menu.logoUrl } } : {}),
     title: `${menu.name}${menu.branch ? ` | ${menu.branch.name}` : ""} | ${menu.businessCategory === "gifts_flowers" ? "المنتجات والخدمات" : menu.businessCategory === "butcher_shops" ? "المنتجات" : "المنيو"}`,
     description: menu.businessCategory === "gifts_flowers" ? `اكتشف منتجات وخدمات ${menu.name} واختر هديتك بتفاصيلها` : menu.businessCategory === "butcher_shops" ? `اكتشف منتجات ${menu.name} والأصناف والأسعار والتفاصيل` : `اكتشف منيو ${menu.name} الأصناف والأسعار والمكونات والتفاصيل`,
     ...(showcase ? { robots: { index: false, follow: false }, alternates: { canonical: `/menu/${slug}` } } : {}),

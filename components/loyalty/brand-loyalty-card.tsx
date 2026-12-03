@@ -2,8 +2,14 @@ import { Coffee } from "lucide-react";
 import { SecureQrCode } from "@/components/loyalty/secure-qr-code";
 import type { LoyaltyIdentity, LoyaltyMemberCard } from "@/lib/loyalty/experience-types";
 import s from "./brand-loyalty.module.css";
+import { TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
+import { TripleCStampCard } from "./triple-c-stamp-card";
 
 export function BrandLoyaltyCard({ identity, member }: { identity: LoyaltyIdentity; member: LoyaltyMemberCard }) {
+  if (identity.slug === TRIPLE_C_SLUG && !identity.branchId) {
+    const preview = member.cardCode === "PREVIEW";
+    return <TripleCStampCard {...member} customerName={preview ? undefined : member.customerName} cardCode={preview ? undefined : member.cardCode} preview={preview} />;
+  }
   return <article className={s.card} aria-label={`بطاقة ${identity.name}، ${member.stamps} من ${member.required} أختام`}>
     <div className={s.cardTop}>
       <div><span className={s.cardEyebrow}>لأهل {identity.name}</span><h2>{member.customerName || "بطاقة الولاء"}</h2></div>

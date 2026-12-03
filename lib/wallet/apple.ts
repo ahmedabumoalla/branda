@@ -14,6 +14,7 @@ import { walletBrandLogo } from "./logo";
 import { createWalletArtifactCache, walletArtifactKey } from "./artifact-cache";
 import { isMqas77Wallet, MQAS77_WALLET_VERSION, MQAS77_WALLET_NAME } from "./mqas77-design";
 import { mqas77Emblem } from "./mqas77-assets";
+import { TRIPLE_C_CARD_VERSION, TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
 import { DHAM_WALLET_TAGLINE, DHAM_WALLET_VERSION, isDhamWallet } from "./dham-design";
 import { APPLE_ICON_SIZE, APPLE_ICON_VERSION, appleIconBackground } from "./apple-icon";
 export { walletBrandLogo, walletStampLogo } from "./logo";
@@ -73,9 +74,9 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     serialNumber: member.card.cardCode, organizationName: member.cafeName, description: `${member.cafeName} - ${member.program.cardTitle}`,
     backgroundColor: rgb(colors.background), foregroundColor: rgb(colors.foreground), labelColor: rgb(colors.foreground), sharingProhibited: true, suppressStripShine: true,
     // DHAM's logo already reads DHAM: the line beside it is the brand's own second line.
-    logoText: mqas77 ? MQAS77_WALLET_NAME : isDhamWallet(member.cafeSlug) ? DHAM_WALLET_TAGLINE : member.cafeName,
+    logoText: member.cafeSlug === TRIPLE_C_SLUG && !member.branchId ? "TRIPLE C" : mqas77 ? MQAS77_WALLET_NAME : isDhamWallet(member.cafeSlug) ? DHAM_WALLET_TAGLINE : member.cafeName,
     ...(mqas77 ? { labelColor: rgb("#fff4df") } : {}),
-    userInfo: { artworkVersion: member.program.pointsProgram?.mode === "points" ? POINTS_MAP_VERSION : mqas77 ? MQAS77_WALLET_VERSION : isDhamWallet(member.cafeSlug) ? DHAM_WALLET_VERSION : `${WALLET_ART_VERSION}:apple-burgundy-v1`, iconVersion: APPLE_ICON_VERSION },
+    userInfo: { artworkVersion: member.program.pointsProgram?.mode === "points" ? POINTS_MAP_VERSION : member.cafeSlug === TRIPLE_C_SLUG && !member.branchId ? TRIPLE_C_CARD_VERSION : mqas77 ? MQAS77_WALLET_VERSION : isDhamWallet(member.cafeSlug) ? DHAM_WALLET_VERSION : `${WALLET_ART_VERSION}:apple-burgundy-v1`, iconVersion: APPLE_ICON_VERSION },
     ...(options.standaloneSample ? {} : { webServiceURL: `${config.baseUrl}/api/wallet/apple`, authenticationToken: appleAuthToken(member.card.cardCode) }),
   });
   const style = new PassType("storeCard");
