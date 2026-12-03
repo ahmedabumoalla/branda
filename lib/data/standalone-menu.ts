@@ -5,8 +5,8 @@ import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { signatureBrand } from "@/lib/menu/signature-brands";
 import { salamProductPhoto, SALAM_SLUG } from "@/lib/menu/salam-juice";
 import { gameOverPhoto } from "@/lib/menu/game-over-photos";
-import { TRIPLE_C_SLUG, tripleCCatalog } from "@/lib/menu/triple-c-catalog";
-import { tripleCUploadedPhoto } from "@/lib/menu/triple-c-photos";
+import { TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
+import { tripleCPhotoAlt } from "@/lib/menu/triple-c-photos";
 import { karamDishPhoto, KARAM_SLUG } from "@/lib/menu/karam-photos";
 import { usesDefaultSignatureMenu } from "@/lib/menu/default-signature";
 import { resolveBranchMenuSource } from "@/lib/menu/branch-source";
@@ -114,7 +114,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   const tripleC = slug === TRIPLE_C_SLUG;
   for (const product of mapped) {
     for (const path of [product.imageAssetId, ...product.imageGallery!.map((item) => item.imageAssetId), ...product.media!.map((item) => item.assetId)]) {
-      if (path && isOwnedMenuAsset(path, cafe.id) && !(tripleC && tripleCUploadedPhoto(path, product.name))) paths.add(path);
+      if (path && isOwnedMenuAsset(path, cafe.id)) paths.add(path);
     }
   }
   const settings = settingsResult.data;
@@ -155,15 +155,18 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
       return safeMediaUrl(identity?.background_url);
     })(),
   ]);
-  const resolve = (path?: string, url?: string | null) =>
-    (tripleC && tripleCUploadedPhoto(path, "")?.url) || (path ? signed.get(path) : null) || safeMediaUrl(url);
+  const resolve = (path?: string, url?: string | null) => (path ? signed.get(path) : null) || safeMediaUrl(url);
+  const menuImage = (path: string | undefined, url: string | null | undefined, alt: string) => ({
+    url: resolve(path, url),
+    alt: tripleC && path && signed.has(path) ? tripleCPhotoAlt(path, alt) : alt,
+  });
   const products: StandaloneMenuProduct[] = mapped.map((product) => {
     const salamPhoto = salamProductPhoto(slug, product.id);
     const karamPhoto = karamDishPhoto(slug, product.id);
     const images = [
-      (tripleC && tripleCUploadedPhoto(product.imageAssetId, product.name)) || { url: resolve(product.imageAssetId, product.imageDataUrl), alt: product.name },
-      ...product.imageGallery!.map((item) => ({ url: resolve(item.imageAssetId, item.imageDataUrl), alt: item.alt || product.name })),
-      ...product.media!.filter((item) => item.type === "image").map((item) => ({ url: resolve(item.assetId, item.url), alt: item.alt || product.name })),
+      menuImage(product.imageAssetId, product.imageDataUrl, product.name),
+      ...product.imageGallery!.map((item) => menuImage(item.imageAssetId, item.imageDataUrl, item.alt || product.name)),
+      ...product.media!.filter((item) => item.type === "image").map((item) => menuImage(item.assetId, item.url, item.alt || product.name)),
     ].filter((item): item is { url: string; alt: string } => Boolean(item.url));
     const videos = product.media!.filter((item) => item.type === "video")
       .map((item) => ({ url: resolve(item.assetId, item.url), alt: item.alt || product.name }))
@@ -197,21 +200,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   });
   const rawPalette = identity?.palette;
   const palette = rawPalette && typeof rawPalette === "object" && !Array.isArray(rawPalette) ? Object.fromEntries(Object.entries(rawPalette).filter((entry): entry is [string, string] => typeof entry[1] === "string" && /^#[a-f\d]{6}$/i.test(entry[1]))) : {};
-  let openingMenu: ReturnType<typeof tripleCCatalog> | null = null;
-  if (tripleC && !branchRows?.length && !categories.length && !rawRows.length) {
-    // The owner may have hidden or deleted the catalogue. Only use the opening
-    // selection when this tenant has never had any categories or products.
-    const [storedCategories, storedProducts] = await Promise.all([
-      admin.from("menu_categories").select("id").eq("cafe_id", cafe.id).limit(1),
-      admin.from("menu_products").select("id").eq("cafe_id", cafe.id).limit(1),
-    ]);
-    if (storedCategories.error) throw storedCategories.error;
-    if (storedProducts.error) throw storedProducts.error;
-    if (!storedCategories.data.length && !storedProducts.data.length) openingMenu = tripleCCatalog();
-  }
   return { ...(defaultPresentation ? { presentation: "signature" as const, appearance: { palette, heroUrl } } : {}), branch: chosenBranch ? branchDto(chosenBranch) : null, branches: publicBranches.map(branchDto), businessCategory: cafe.business_category, cafeId: cafe.id, name: cafe.name, slug: cafe.slug, logoUrl, description: settings?.description ?? null, categories, products, highlights, loyaltyEnabled: featureCodesAllow(features, "loyalty"),
     currencyCode: currency.currencyCode, currencyLabel: currency.currencyLabel,
-    ...(openingMenu ?? {}),
-    ...(tripleC && cafe.name === "TRTIPLE C" ? { name: "تريبل سي" } : {}),
     contacts: { ...menuContacts(cafe.id, settings?.instagram), feedbackEnabled: Boolean(normalizeBrandPhone(settings?.whatsapp ?? "", await getBrandPhoneCountry(cafe.id)) && isGreenApiConfigured()) } };
 });

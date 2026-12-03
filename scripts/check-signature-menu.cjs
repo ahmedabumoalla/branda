@@ -618,9 +618,11 @@ async function checkRouteIsolation() {
 }
 
 async function checkMediaCacheBoundary() {
-  const cafeId = 'tenant-current', imagePath = `${cafeId}/product/photo.webp`;
-  const fixture = { id: 'product', cafe_id: cafeId, category_id: 'category', name: 'Dish', description: '', price: 18, price_options: [], ingredients: [], available: true, image_storage_path: imagePath, image_url: null, image_gallery: [], gallery_storage_paths: [], media: [], promo: null, deleted_at: null };
   for (const slug of [...Object.keys(signatureBrands), 'brand-not-in-any-registry']) {
+    const tripleC = slug === 'brand-18f326017591';
+    const cafeId = tripleC ? 'a76998ed-758f-4ac5-9333-e75c0b8d47b2' : 'tenant-current';
+    const imagePath = `${cafeId}/product/photo.webp`;
+    const fixture = { id: 'product', cafe_id: cafeId, category_id: 'category', name: 'Dish', description: '', price: 18, price_options: [], ingredients: [], available: true, image_storage_path: imagePath, image_url: null, image_gallery: [], gallery_storage_paths: [], media: [], promo: null, deleted_at: null };
     for (const test of ['allowed', 'no-feature', 'paused-brand', 'hidden-category', 'unavailable', 'foreign-image', ...(slug === 'brand-not-in-any-registry' ? ['owned-identity', 'foreign-identity', 'background-error'] : [])]) {
       const signed = [], queries = [], identityMedia = [];
       const identityOwner = test === 'foreign-identity' ? 'another-tenant' : cafeId;
@@ -631,6 +633,12 @@ async function checkMediaCacheBoundary() {
         menu_categories: [{ id: 'category', cafe_id: cafeId, visible: test !== 'hidden-category', deleted_at: null, name: 'Food' }],
         menu_products: [{ ...fixture, available: test !== 'unavailable', image_storage_path: test === 'foreign-image' ? 'other-tenant/private.webp' : imagePath }],
       };
+      // Keep identical display names: the stored object identifies the photo's provenance.
+      const triplePhotos = tripleC && test === 'allowed' ? [
+        { id: 'generated', file: 'margherita-18243b66a685df93.webp', alt: 'صورة توضيحية لصنف Dish' },
+        { id: 'supplied', file: 'spanish-latte-d7461ff86817829a.webp', alt: 'Dish' },
+      ] : [];
+      for (const photo of triplePhotos) tables.menu_products.push({ ...fixture, id: photo.id, image_storage_path: `${cafeId}/triple-c-menu/${photo.file}` });
       const client = { from(table) { queries.push(table); let rows = [...tables[table]]; const q = { select() { return q; }, eq(key, value) { rows = rows.filter(r => r[key] === value); return q; }, is(key, value) { rows = rows.filter(r => (r[key] ?? null) === value); return q; }, not(key, _op, value) { rows = rows.filter(r => (r[key] ?? null) !== value); return q; }, order() { return q; }, range(start, end) { rows = rows.slice(start, end + 1); return q; }, single() { return this.maybeSingle(); }, maybeSingle() { return Promise.resolve({ data: rows[0] ?? null, error: null }); }, then(resolve, reject) { return Promise.resolve({ data: rows, error: null }).then(resolve, reject); } }; return q; } };
       client.storage = { from(bucket) { return { async createSignedUrl(path) { identityMedia.push({bucket,path}); return test === 'background-error' ? {data:null,error:{message:'Missing object'}} : {data:{signedUrl:'https://test.example/'+path},error:null}; } }; } };
       const read = load('lib/data/standalone-menu.ts', {
@@ -645,8 +653,12 @@ async function checkMediaCacheBoundary() {
       }).getStandaloneMenu;
       const result = await read(slug);
       if (test === 'allowed' && slug === 'brand-not-in-any-registry') { equal(result.presentation, 'signature', 'Server marks a newly created generic account automatically'); equal(result.logoUrl, null, 'No uploaded logo produces the account name, not Branda logo'); }
-      if (test === 'allowed' || test.endsWith('-identity') || test === 'background-error') equal(signed, [imagePath], 'Authorized published tenant uses stable signing');
+      if (test === 'allowed' || test.endsWith('-identity') || test === 'background-error') equal([...signed].sort(), [imagePath, ...triplePhotos.map(photo => `${cafeId}/triple-c-menu/${photo.file}`)].sort(), 'Authorized published tenant uses stable signing');
       else equal(signed, [], `${test} never reaches cached private media signing`);
+      for (const photo of triplePhotos) {
+        const item = result.products.find(product => product.id === photo.id);
+        equal(item?.images, [{ url: `https://test.example/${cafeId}/triple-c-menu/${photo.file}`, alt: photo.alt }], 'Triple C uses the signed object URL with its original or illustration label');
+      }
       if (test.endsWith('-identity')) {
         equal(result.appearance.palette, {primary:'#123456'}, 'Only valid hex colors leave the server identity reader');
         equal(identityMedia.map(m=>m.path).sort(), test === 'owned-identity' ? [`${cafeId}/hero.webp`,`${cafeId}/logo.webp`] : [], 'Logo and background signing enforce tenant ownership independently');
