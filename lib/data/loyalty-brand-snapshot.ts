@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mapLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
-import { mapLoyaltyProgramSnapshot } from "@/lib/data/loyalty-cards";
+import { IBN_RADI_SLUG, mapLoyaltyProgramSnapshot } from "@/lib/data/loyalty-cards";
 import { standaloneLogoVariant } from "@/lib/menu/logo-variants";
 import { TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { resolvePublishedStoragePathToUrl, storageBucketForLogo } from "@/lib/storage/resolve-storage-url";
@@ -14,7 +14,7 @@ type Snapshot = {
   program: Record<string, unknown> | null;
 };
 
-/** One fresh database statement, never a persistent authorization or membership cache. */
+/** Fresh public identity after the snapshot's visibility and entitlement checks. */
 export async function loadPublicLoyaltyBrandSnapshot(slug: string) {
   const { data, error } = await createAdminClient().rpc("get_loyalty_brand_read_snapshot", { p_slug: slug });
   if (error) throw new Error("تعذر تحميل برنامج الولاء");
@@ -25,7 +25,15 @@ export async function loadPublicLoyaltyBrandSnapshot(slug: string) {
   const { cafe, settings } = snapshot;
   if (!cafe?.id || !cafe.slug) throw new Error("تعذر تحميل هوية برنامج الولاء");
   const appearance = mapLoyaltyBrandAppearance(cafe.slug, cafe.business_category, snapshot.appearance);
-  const program = mapLoyaltyProgramSnapshot(snapshot.program, cafe.slug, appearance);
+  let programRow = snapshot.program;
+  // The public snapshot omits the optional program colors. Only Ibn Radi uses them for its card.
+  if (cafe.slug === IBN_RADI_SLUG && programRow && !("card_background" in programRow)) {
+    const { data: cardColors, error: colorsError } = await createAdminClient().from("cafe_loyalty_programs")
+      .select("card_background,card_foreground,card_accent").eq("cafe_id", cafe.id).maybeSingle();
+    if (colorsError) throw new Error("تعذر تحميل ألوان بطاقة الولاء");
+    programRow = { ...programRow, ...cardColors };
+  }
+  const program = mapLoyaltyProgramSnapshot(programRow, cafe.slug, appearance);
   const source = settings?.logo_storage_path || settings?.logo_url || appearance.logoPath || appearance.logoUrl;
   let logoUrl = standaloneLogoVariant(cafe.id, source);
   if (!logoUrl) {
