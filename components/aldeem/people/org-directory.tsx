@@ -19,7 +19,7 @@ const copy: Record<OrganizationKind, { title: string; singular: string; eyebrow:
   department: { title: "الأقسام الوظيفية", singular: "القسم", eyebrow: "هيكل المنشأة", description: "أقسام الديم ومديروها ومن يعمل في كل قسم، وكل قسم تضيفه هنا يظهر مباشرة في ملف الموظف", add: "إضافة قسم", empty: "ابدأ بإضافة أول قسم مثل إدارة المستودعات أو المبيعات", icon: Network },
   designation: { title: "التسلسل الوظيفي", singular: "المسمى الوظيفي", eyebrow: "المسميات والارتباط", description: "المسميات الوظيفية وارتباط كل مسمى بقسمه، وتُختار في ملف الموظف حسب القسم", add: "إضافة مسمى وظيفي", empty: "أضف المسميات مثل مسؤول المستودع أو كاشير أول", icon: Briefcase },
   type: { title: "أنواع الوظائف", singular: "نوع الوظيفة", eyebrow: "طبيعة التعاقد", description: "دوام كامل وجزئي وتعاقد وتدريب، وتُستخدم في ملفات الموظفين والتقارير", add: "إضافة نوع وظيفة", empty: "أضف أنواع الوظائف مثل دوام كامل أو دوام جزئي", icon: Layers3 },
-  level: { title: "المستويات الوظيفية", singular: "المستوى الوظيفي", eyebrow: "الصلاحيات حسب المستوى", description: "اربط كل مستوى بدور من الأدوار الوظيفية، فيحصل كل موظف على صلاحيات الدور بمجرد اختيار مستواه", add: "إضافة مستوى", empty: "أضف المستويات مثل إداري أو مشرف أو تشغيلي", icon: ShieldCheck },
+  level: { title: "المستويات الوظيفية", singular: "المستوى الوظيفي", eyebrow: "الصلاحيات حسب المستوى", description: "اربط كل مستوى بدور من الأدوار الوظيفية، فيأخذه كل موظف في هذا المستوى لم تحدد له دورًا خاصًا", add: "إضافة مستوى", empty: "أضف المستويات مثل إداري أو مشرف أو تشغيلي", icon: ShieldCheck },
 };
 
 type Draft = { id: string | null; revision: number; name: string; abbreviation: string; description: string; active: boolean; parentId: string | null; managerIds: string[] };
@@ -129,7 +129,7 @@ export function AldeemOrgDirectory({ kind }: { kind: OrganizationKind }) {
               <option value="">بدون دور</option>
               {roles.roles.filter(role => role.active || role.id === roles.links[unit.id]).map(role => <option key={role.id} value={role.id}>{role.name}</option>)}
             </select>
-            {!roles.roles.length && <small>أنشئ دورًا من تبويب الأدوار والصلاحيات أولًا</small>}
+            {!roles.roles.length && <small>أنشئ دورًا من تبويب الأدوار الوظيفية أولًا</small>}
           </label>}
           <div className={s.people}>
             {unit.members ? <><div className={s.avatars} aria-hidden="true">{unit.names.map((name, index) => <span key={index}>{name.slice(0, 1)}</span>)}</div>

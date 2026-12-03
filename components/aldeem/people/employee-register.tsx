@@ -176,7 +176,7 @@ export async function readEmployeeAccess(id: string): Promise<{ ok: true; data: 
 }
 
 /** «الصلاحيات»: the employee's job role, extra buttons on top of it, and (for the owner) their own sign-in.
- *  The database turns role + ticks into the employee's personal role and action keys, capped by their level's role */
+ *  The database turns role + ticks into the employee's personal role and action keys; without a role of their own the level's role applies */
 export function AccessDialog({ row, department, manager, onClose, onChanged }: { row: AldeemRegisterRow; department: string; manager: string; onClose: () => void; onChanged: () => void }) {
   const { owner } = usePageCan("employee-roles");
   const [access, setAccess] = useState<EmployeePageAccess | null>(null);
@@ -209,7 +209,9 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
   }, [row.id, apply]);
 
   const chosen = roles.find(item => item.id === roleId) ?? null;
-  const locked = (chosen?.actions ?? (roleId && access?.role?.id === roleId ? access.role.actions : {})) as PageActions;
+  // Without a role of their own the employee takes their level's role
+  const fromLevel = !roleId && !!access?.levelRoleActions;
+  const locked = (chosen?.actions ?? (roleId && access?.role?.id === roleId ? access.role.actions : fromLevel ? access?.levelRoleActions : {}) ?? {}) as PageActions;
   // Ticks already given by the role are not stored again as personal ticks
   const extra = (): PageActions => Object.fromEntries(Object.entries(actions).map(([section, list]) => {
     const fromRole = locked[section] ?? [];
@@ -294,7 +296,7 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
 
       <form className={styles.access} onSubmit={event => { event.preventDefault(); void run("pages"); }}>
         <div className={styles.accessHead}><h3>الدور الوظيفي والأزرار المسموحة</h3>
-          <p>اختر دوره الوظيفي لتُفتح له أزراره، ثم أضف أي زر خاص به فوق الدور. ما لا يُحدد لا يظهر له ولا يقبله النظام منه{access?.levelRole ? ` · سقف المستوى: ${access.levelRole}` : ""}</p></div>
+          <p>اختر دوره الوظيفي لتُفتح له أزراره، ثم أضف أي زر خاص به فوق الدور. ما لا يُحدد لا يظهر له ولا يقبله النظام منه{access?.levelRole ? ` · إن لم تختر له دورًا يأخذ دور مستواه ${access.levelRole}` : ""}</p></div>
         {self && <p className={p.error} role="status">لا يعدل الموظف صلاحياته بنفسه، يعدلها المالك أو من يملك هذا الحق</p>}
         <label className={styles.jobRole}>الدور الوظيفي
           <select value={roleId} disabled={busy || self} onChange={event => {
@@ -302,13 +304,13 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
             const next = roles.find(item => item.id === event.target.value);
             if (next && !login?.active) setRole(next.portalRole);
           }}>
-            <option value="">بدون دور، صلاحيات خاصة فقط</option>
+            <option value="">{access?.levelRole ? `دور المستوى: ${access.levelRole}` : "بدون دور، صلاحيات خاصة فقط"}</option>
             {roles.filter(item => item.active || item.id === roleId).map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
           {chosen?.description && <small>{chosen.description}</small>}
         </label>
         {!access ? <div className={p.skeleton} style={{ height: 160 }} aria-busy="true" />
-          : <PageActionsEditor value={actions} onChange={setActions} locked={locked} capped={new Set(access.capped)} levelRole={access.levelRole} disabled={busy || self} />}
+          : <PageActionsEditor value={actions} onChange={setActions} locked={locked} lockedLabel={fromLevel ? "من دور المستوى" : "من الدور"} disabled={busy || self} />}
         <div className={p.formActions}><button className={p.primary} disabled={busy || self}>{working ? "جار الحفظ" : "حفظ الدور والصلاحيات"}</button></div>
       </form>
     </div>

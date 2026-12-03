@@ -1,8 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { KeyRound, ShieldCheck, UsersRound } from "lucide-react";
-import { AldeemOperationalWorkspace } from "@/components/aldeem/operational-workspace";
+import { ShieldCheck, UsersRound } from "lucide-react";
 import { AldeemOrgDirectory } from "./org-directory";
 import { AldeemBranchDirectory } from "./branch-directory";
 import { AldeemEmployeesSection } from "./employees-section";
@@ -16,7 +15,7 @@ export { ALDEEM_PEOPLE_SECTIONS, isAldeemPeopleSection } from "@/lib/aldeem/peop
 
 /** The Aldeem people pages: each opens its records at once in the Aldeem design */
 export function AldeemPeopleSection({ section }: { section: typeof ALDEEM_PEOPLE_SECTIONS[number] }) {
-  const [tab, setTab] = useState<"jobs" | "roles" | "levels">("jobs");
+  const [tab, setTab] = useState<"jobs" | "levels">("jobs");
   const { owner } = usePageCan("employee-roles");
   if (section === "employee-management") return <AldeemEmployeesSection />;
   if (section === "employee-departments") return <AldeemOrgDirectory kind="department" />;
@@ -24,16 +23,16 @@ export function AldeemPeopleSection({ section }: { section: typeof ALDEEM_PEOPLE
   if (section === "employee-types") return <AldeemOrgDirectory kind="type" />;
   if (section === "branch-management") return <AldeemBranchDirectory />;
   if (section === "employee-warehouse-access") return <AldeemWarehouseAccess />;
-  // Delegates manage job roles only; the technical ERP roles and level caps stay with the owner
+  // Delegates manage job roles only; levels stay with the owner. The technical ERP roles are the database's own
+  // translation of each employee's ticks (one per employee) and are not edited by hand, so they have no tab
   if (!owner) return <AldeemJobRoles />;
   return <div dir="rtl">
     <div className={s.page} style={{ paddingBottom: 0 }}>
       <nav className={s.tabs} aria-label="الأدوار الوظيفية">
         <button type="button" aria-current={tab === "jobs" ? "page" : undefined} onClick={() => setTab("jobs")}><UsersRound size={16} aria-hidden="true" />الأدوار الوظيفية</button>
-        <button type="button" aria-current={tab === "roles" ? "page" : undefined} onClick={() => setTab("roles")}><KeyRound size={16} aria-hidden="true" />الصلاحيات التقنية</button>
         <button type="button" aria-current={tab === "levels" ? "page" : undefined} onClick={() => setTab("levels")}><ShieldCheck size={16} aria-hidden="true" />المستويات الوظيفية</button>
       </nav>
     </div>
-    {tab === "jobs" ? <AldeemJobRoles key="jobs" /> : tab === "roles" ? <AldeemOperationalWorkspace key="roles" section="employee-roles" recordsRequested /> : <AldeemOrgDirectory key="levels" kind="level" />}
+    {tab === "jobs" ? <AldeemJobRoles key="jobs" /> : <AldeemOrgDirectory key="levels" kind="level" />}
   </div>;
 }

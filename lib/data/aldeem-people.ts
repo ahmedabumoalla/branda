@@ -219,7 +219,7 @@ export async function readWarehouseAccess(): Promise<AldeemWarehouseAccess> {
 }
 
 /** The owner's «الصلاحيات» window: the saved ticks per page and which of them the employee's level role caps */
-export type EmployeePageAccess = { actions: Record<string, string[]>; capped: string[]; levelRole: string | null; revision: number; self: boolean; role: { id: string; name: string; actions: Record<string, string[]>; active: boolean; portalRole: string } | null };
+export type EmployeePageAccess = { actions: Record<string, string[]>; capped: string[]; levelRole: string | null; levelRoleActions?: Record<string, string[]> | null; revision: number; self: boolean; role: { id: string; name: string; actions: Record<string, string[]>; active: boolean; portalRole: string } | null };
 export async function readEmployeePageAccess(employeeId: string): Promise<EmployeePageAccess> {
   const { client } = await ownerContext();
   const result = await client.rpc("aldeem_employee_page_access", { p_employee: uuid.parse(employeeId) });
