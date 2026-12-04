@@ -14,6 +14,7 @@ import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
+import { heldForTeam, resumeAfterTeam } from "@/lib/whatsapp/agent/hold";
 
 // A personal chat: a phone number, or a WhatsApp account with a username whose number is hidden (@lid)
 const PERSONAL_CHAT = /^(?:[1-9]\d{5,15}@c\.us|\d{6,25}@lid)$/;
@@ -158,7 +159,8 @@ const teamAnswerDeps = (kind = "text", shown?: string): TeamAnswerDeps => ({
   send: (target, text) => sendFromPrimary(target, text),
   record: (target, providerId, text) => createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: providerId, role: "team", kind, body: shown ?? text }),
   pause: (target, hours) => pauseChat(target, hours),
-  resume: target => createAdminClient().from("whatsapp_agent_chats").update({ paused_until: null, updated_at: new Date().toISOString() }).eq("chat_id", target),
+  // The team answered: the hand-off closes and the agent carries on an hour later
+  resume: target => resumeAfterTeam(target),
   say: line => sendFromPrimary(BRANDA_TEAM_CHAT_ID, line).catch(() => null),
 });
 
@@ -243,7 +245,8 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     const reengage = isReengageText(message?.body) || (message?.kind === "video" && await reengagedRecently(chatId).catch(() => false));
     const body = message?.body || (reengage ? "[مقطع: باقي لك ثلاث خطوات]" : null);
     await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body }, { onConflict: "provider_id", ignoreDuplicates: true });
-    if (!reengage) await pauseChat(chatId, settings.pause_hours);
+    // The team wrote to the customer itself: the agent carries on an hour later (user's word of 2026-12-05)
+    if (!reengage) await resumeAfterTeam(chatId);
     return null;
   }
   if (event.typeWebhook !== "incomingMessageReceived") return null;
@@ -469,6 +472,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
   // A number that is not linked cannot answer: nothing is asked of the model for an answer that could not leave.
   if (!await lineReady(line)) return "line_down";
   if (chat.paused_until && new Date(chat.paused_until) > new Date()) return "paused";
+  // Handed to the team and not answered yet: silent, whoever writes and however often
+  if (await heldForTeam(chatId, (chat as { escalated_at?: string | null }).escalated_at)) return "held";
   if (chat.last_in_at && Date.now() - new Date(chat.last_in_at).getTime() < DEBOUNCE_MS - 1_000) return "typing";
 
   const token = randomUUID();
@@ -685,12 +690,18 @@ export async function answerWaitingChats(limit = 6) {
   if (!settings?.enabled) return { checked: 0 };
   const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
   const quiet = new Date(Date.now() - 45_000).toISOString();
-  const { data } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at,last_reply_at,paused_until")
+  const { data } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at,last_reply_at,paused_until,escalated_at")
     .gte("last_in_at", since).lte("last_in_at", quiet).order("last_in_at", { ascending: true }).limit(50);
-  const waiting = (data ?? []).filter(chat =>
+  const candidates = (data ?? []).filter(chat =>
     (!settings.only_chats.length || settings.only_chats.includes(chat.chat_id)) &&
     (!chat.last_reply_at || chat.last_reply_at < chat.last_in_at) && (!chat.paused_until || new Date(chat.paused_until) < new Date()),
-  ).slice(0, limit);
+  );
+  // Held chats never take a slot from a customer the agent may answer
+  const waiting: typeof candidates = [];
+  for (const chat of candidates) {
+    if (waiting.length >= limit) break;
+    if (!await heldForTeam(chat.chat_id, chat.escalated_at)) waiting.push(chat);
+  }
   const results = await Promise.allSettled(waiting.map(chat => answerChat(chat.chat_id, false)));
   return { checked: waiting.length, results: results.map(result => result.status === "fulfilled" ? result.value : "error") };
 }

@@ -7,6 +7,7 @@ import { BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
 import { accountPhone, customerOrigin, hasArabicDialect, type CustomerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
 import { canStartChats, lineOfChat, primaryChatFor, primaryChatHistory, primaryMessageText, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
+import { heldForTeam } from "@/lib/whatsapp/agent/hold";
 
 /**
  * Accounts their owners registered on the site and that wait for activation. The agent knows them and helps
@@ -148,8 +149,10 @@ async function contactSignup(signup: PendingSignup, reminder: boolean): Promise<
   const origin = customerOrigin(`${signup.phone}@c.us`);
   if (!origin.servable) return "not_served";
   // The owner already wrote after registering, or the team is in the chat: the conversation is live and needs no opener.
-  const { data: chats } = await db.from("whatsapp_agent_chats").select("paused_until,last_in_at").in("chat_id", chatForms(signup.phone));
+  const { data: chats } = await db.from("whatsapp_agent_chats").select("chat_id,paused_until,last_in_at,escalated_at").in("chat_id", chatForms(signup.phone));
   const now = Date.now();
+  // A question waiting for the team keeps every automatic message away from this owner
+  for (const chat of chats ?? []) if (await heldForTeam(chat.chat_id, chat.escalated_at)) return "talking";
   if ((chats ?? []).some(chat => (chat.paused_until && Date.parse(chat.paused_until) > now) || (chat.last_in_at && Date.parse(chat.last_in_at) > Date.parse(signup.createdAt)))) return "talking";
 
   const at = new Date().toISOString();

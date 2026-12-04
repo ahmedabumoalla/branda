@@ -60,9 +60,9 @@ export async function deliverTeamAnswer(deps: TeamAnswerDeps, target: string, wo
     await deps.say(text ? `✅ وصل ردك للعميل ${customer}\nوالوكيل ساكت عنه ${pauseLabel(pauseHours)}` : `تمام، الوكيل ساكت عن العميل ${customer} ${pauseLabel(pauseHours)}`);
   } else {
     await deps.resume(target);
-    await deps.say(!text ? `تمام، الوكيل يكمل مع العميل ${customer}`
-      : order === "continue" ? `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه`
-        : `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه. لو تبغاه يسكت عنه اكتب «اسكت» في آخر ردك`);
+    await deps.say(!text ? `تمام، الوكيل يكمل مع العميل ${customer} بعد ساعة`
+      : order === "continue" ? `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه بعد ساعة`
+        : `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه بعد ساعة. لو تبغاه يسكت عنه اكتب «اسكت» في آخر ردك`);
   }
   return text ? "delivered" : "order_only";
 }

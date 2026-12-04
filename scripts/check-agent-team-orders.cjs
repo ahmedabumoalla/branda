@@ -59,7 +59,7 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     const x = await run('خلاص الفريق بيزبط موقع الفرع كمل محادثتك');
     assert.deepEqual(x.sent, ['خلاص الفريق بيزبط موقع الفرع'], 'the customer never reads the order');
     assert.equal(x.paused.length, 0); assert.equal(x.resumed.length, 1, 'the agent goes on with the customer');
-    assert.match(x.said[0], /وصل ردك للعميل \+971500000001\nوالوكيل يكمل معه$/); checks++;
+    assert.match(x.said[0], /وصل ردك للعميل \+971500000001\nوالوكيل يكمل معه بعد ساعة$/); checks++;
   }
   {
     const x = await run('بكلمه أنا اسكت');
@@ -71,7 +71,7 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     // Without either word the agent goes on, and the team is reminded of the word that silences it
     const x = await run('السعر 75 ريال');
     assert.deepEqual(x.sent, ['السعر 75 ريال']); assert.equal(x.paused.length, 0); assert.equal(x.resumed.length, 1);
-    assert.match(x.said[0], /والوكيل يكمل معه\. لو تبغاه يسكت عنه اكتب «اسكت» في آخر ردك$/); checks++;
+    assert.match(x.said[0], /والوكيل يكمل معه بعد ساعة\. لو تبغاه يسكت عنه اكتب «اسكت» في آخر ردك$/); checks++;
   }
   {
     // The order alone sends the customer nothing
@@ -129,7 +129,7 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     assert.match(run_, /وصلتني رسالتك لكن ما أقدر أقراها بهالشكل/, 'a team message the agent cannot read is answered, never dropped');
     // A message typed by hand inside the customer's own chat still pauses the agent: nothing can be added to it
     // A hand-written message pauses the agent, except the idle-owner reminder and its clip (user's word of 2026-12-04)
-    assert.match(run_, /event\.typeWebhook === "outgoingMessageReceived"[\s\S]{0,1200}if \(!reengage\) await pauseChat\(chatId, settings\.pause_hours\);/); checks++;
+    assert.match(run_, /event\.typeWebhook === "outgoingMessageReceived"[\s\S]{0,1200}if \(!reengage\) await resumeAfterTeam\(chatId\);/, "the team wrote by hand: the hand-off closes and the agent resumes an hour later"); checks++;
     assert.match(run_, /const REENGAGE = \/باقي لك ثلاث خطوات\|حسابك في برندة جاهز\//); checks++;
     assert.match(run_, /reengaged \? REENGAGE_CONTEXT : ""/); checks++;
     assert.match(run_, /isNew && !reengaged \? "هذه محادثة جديدة: ابدأ بالترحيب"/); checks++;
