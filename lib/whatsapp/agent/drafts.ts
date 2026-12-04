@@ -111,6 +111,21 @@ async function announceDraft(draft: DraftRow, intro?: string) {
   }
 }
 
+/** The morning message re-sends every request still waiting, each as its own message the team can quote */
+export async function announcePendingDrafts() {
+  const { data, error } = await createAdminClient().from("whatsapp_agent_drafts").select("*").eq("status", "pending").order("created_at", { ascending: true }).limit(20);
+  if (error) throw new Error("AGENT_DRAFTS_UNREADABLE");
+  for (const draft of (data ?? []) as DraftRow[]) await announceDraft(draft, "طلب حساب ينتظر موافقتك ⏳");
+  return (data ?? []).length;
+}
+
+/** Requests waiting for the team, for the reports */
+export async function pendingDraftCount() {
+  const { count, error } = await createAdminClient().from("whatsapp_agent_drafts").select("id", { count: "exact", head: true }).eq("status", "pending");
+  if (error) throw new Error("AGENT_DRAFTS_UNREADABLE");
+  return count ?? 0;
+}
+
 /** Turns a customer's free month request into a draft. Nothing is created until an administrator approves. */
 export async function createDraftFromLead(chatId: string, decision: AgentDecision, customerName: string | null, brandPhone: string | null = null) {
   const db = createAdminClient();
@@ -229,7 +244,6 @@ async function hasOpenCustomerNotice() {
  */
 export async function handleTeamDraftMessage(text: string, quoted: string | null): Promise<boolean> {
   const db = createAdminClient();
-  await expireDrafts();
   let draft: DraftRow | null = null;
   if (quoted) {
     const { data } = await db.from("whatsapp_agent_drafts").select("*").eq("notice_provider_id", quoted).maybeSingle();
@@ -377,6 +391,7 @@ export async function rejectDraft(id: string, adminId: string) {
   return Boolean(updated.data?.length);
 }
 
+/** User's word of 2026-12-05: a request waits for the team's answer, however long it takes. Kept for an explicit call only */
 export async function expireDrafts() {
   await createAdminClient().from("whatsapp_agent_drafts").update({ status: "expired", updated_at: new Date().toISOString() })
     .eq("status", "pending").lt("expires_at", new Date().toISOString());

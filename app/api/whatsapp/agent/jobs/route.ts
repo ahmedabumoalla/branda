@@ -1,10 +1,10 @@
 import { timingSafeEqual } from "node:crypto";
 import { answerWaitingChats } from "@/lib/whatsapp/agent/run";
-import { expireDrafts, processApprovedDrafts } from "@/lib/whatsapp/agent/drafts";
+import { processApprovedDrafts } from "@/lib/whatsapp/agent/drafts";
 import { runOutreach } from "@/lib/whatsapp/agent/outreach";
 import { runSignupContact } from "@/lib/whatsapp/agent/signups";
 import { sendAppointmentReminders } from "@/lib/whatsapp/agent/appointment-reminders";
-import { sendAgentReportIfDue } from "@/lib/whatsapp/agent/report";
+import { sendAgentMorningIfDue, sendAgentReportIfDue } from "@/lib/whatsapp/agent/report";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -22,11 +22,12 @@ export async function GET(request: Request) {
   const reminders = await step(() => sendAppointmentReminders());
   // The team's report at noon and at midnight, Riyadh time (user's word of 2026-12-05)
   const report = await step(() => sendAgentReportIfDue());
+  // At 10 in the morning: open questions and every request still waiting for approval (user's word of 2026-12-05)
+  const morning = await step(() => sendAgentMorningIfDue());
   // An owner who just registered is still on the phone: one first message or one reminder a run, before the backstop for answers.
   const signups = await step(() => runSignupContact());
   const answers = await step(() => answerWaitingChats());
-  await step(() => expireDrafts());
   const drafts = await step(() => processApprovedDrafts());
   const outreach = await step(() => runOutreach());
-  return Response.json({ answers, drafts, signups, outreach, reminders, report }, { headers });
+  return Response.json({ answers, drafts, signups, outreach, reminders, report, morning }, { headers });
 }

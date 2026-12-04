@@ -47,6 +47,14 @@ function load(file, db, extra = {}) {
   return exports;
 }
 
+const signup = { cafeId: 'cafe-1', name: 'كوفي التجربة', phone: '966500000009', activity: 'مقهى', ownerName: 'أبو محمد', hasLogo: true, hasLocation: false, hold: false, gaveUpAt: null };
+function waitingMocks({ drafts = 0, signups = [], announced = [] } = {}) {
+  return {
+    '@/lib/whatsapp/agent/drafts': { pendingDraftCount: async () => drafts, announcePendingDrafts: async () => { announced.push(drafts); return drafts; } },
+    '@/lib/whatsapp/agent/signups': { pendingSignups: async () => signups },
+  };
+}
+
 (async () => {
   let checks = 0;
   const chat = 'c-1';
@@ -70,7 +78,7 @@ function load(file, db, extra = {}) {
   }
   // The report slot: noon and midnight Riyadh, first half hour only, covering the previous 12 hours
   {
-    const report = load('lib/whatsapp/agent/report.ts', fakeDb({}), { '@/lib/whatsapp/green-api': { BRANDA_TEAM_CHAT_ID: 'team@c.us' }, '@/lib/whatsapp/agent/primary': { sendFromPrimary: async () => 'id' } });
+    const report = load('lib/whatsapp/agent/report.ts', fakeDb({}), { '@/lib/whatsapp/green-api': { BRANDA_TEAM_CHAT_ID: 'team@c.us' }, '@/lib/whatsapp/agent/primary': { sendFromPrimary: async () => 'id' }, ...waitingMocks() });
     const at = iso => report.agentReportSlot(Date.parse(iso));
     assert.equal(at('2026-12-05T08:59:00Z'), null, '11:59 Riyadh');
     const noon = at('2026-12-05T09:00:00Z');
@@ -89,12 +97,38 @@ function load(file, db, extra = {}) {
   {
     const tables = { whatsapp_agent_messages: [], whatsapp_agent_chats: [], cafes: [] };
     const db = fakeDb(tables); const sent = []; let fail = false;
-    const report = load('lib/whatsapp/agent/report.ts', db, { '@/lib/whatsapp/green-api': { BRANDA_TEAM_CHAT_ID: 'team@c.us' }, '@/lib/whatsapp/agent/primary': { sendFromPrimary: async (to, text) => { if (fail) return null; sent.push([to, text]); return 'id'; } } });
+    const report = load('lib/whatsapp/agent/report.ts', db, { '@/lib/whatsapp/green-api': { BRANDA_TEAM_CHAT_ID: 'team@c.us' }, '@/lib/whatsapp/agent/primary': { sendFromPrimary: async (to, text) => { if (fail) return null; sent.push([to, text]); return 'id'; } }, ...waitingMocks() });
     const now = Date.parse('2026-12-05T09:05:00Z');
     fail = true; assert.equal(await report.sendAgentReportIfDue(now), 'not_sent'); assert.equal(tables.whatsapp_agent_messages.length, 0, 'claim released'); fail = false;
     assert.equal(await report.sendAgentReportIfDue(now), 'sent'); assert.equal(sent.length, 1); assert.equal(sent[0][0], 'team@c.us');
     assert.equal(await report.sendAgentReportIfDue(now + 60_000), 'sent_before'); assert.equal(sent.length, 1); checks++;
     assert.equal(await report.sendAgentReportIfDue(Date.parse('2026-12-05T12:00:00Z')), 'not_due'); checks++;
+  }
+  // 10 in the morning: open questions, then every waiting request as its own message; nothing on an empty morning; once a day
+  {
+    const tables = { whatsapp_agent_messages: [], whatsapp_agent_chats: [{ chat_id: '966500000001@c.us', customer_name: 'محل', escalated_at: '2026-12-05T05:00:00Z' }], cafes: [] };
+    const db = fakeDb(tables); const sent = []; const announced = [];
+    const held = { ...signup, cafeId: 'cafe-2', hold: true };
+    const report = load('lib/whatsapp/agent/report.ts', db, { '@/lib/whatsapp/green-api': { BRANDA_TEAM_CHAT_ID: 'team@c.us' }, '@/lib/whatsapp/agent/primary': { sendFromPrimary: async (to, text) => { sent.push([to, text]); return 'id'; } }, ...waitingMocks({ drafts: 2, signups: [signup, held], announced }) });
+    assert.equal(report.agentMorningSlot(Date.parse('2026-12-05T06:59:00Z')), null, '09:59 Riyadh');
+    assert.equal(report.agentMorningSlot(Date.parse('2026-12-05T07:00:00Z')).key, 'agent-morning:2026-12-05');
+    assert.equal(report.agentMorningSlot(Date.parse('2026-12-05T07:30:00Z')), null); checks++;
+    const at = Date.parse('2026-12-05T07:02:00Z');
+    assert.equal(await report.sendAgentMorningIfDue(at), 'sent');
+    assert.match(sent[0][1], /استفسارات مفتوحة: 1/); assert.match(sent[0][1], /براندات تنتظر موافقتك: 3/, 'two requests and one signup, the held one left out');
+    assert.match(sent[0][1], /جيب لوقو العميل صح/); assert.deepEqual(announced, [2], 'every waiting request re-sent');
+    assert.equal(sent.length, 2, 'the header and one signup notice'); assert.match(sent[1][1], /^حساب ينتظر التفعيل: «كوفي التجربة»\nالجوال: \+966500000009/); checks++;
+    assert.equal(await report.sendAgentMorningIfDue(at + 60_000), 'sent_before'); assert.equal(sent.length, 2); checks++;
+    const empty = load('lib/whatsapp/agent/report.ts', fakeDb({ whatsapp_agent_messages: [], whatsapp_agent_chats: [], cafes: [] }), { '@/lib/whatsapp/green-api': { BRANDA_TEAM_CHAT_ID: 'team@c.us' }, '@/lib/whatsapp/agent/primary': { sendFromPrimary: async () => { throw new Error('nothing to send'); } }, ...waitingMocks() });
+    assert.equal(await empty.sendAgentMorningIfDue(at), 'nothing_waiting'); checks++;
+    // The signup notice is the one the activation handler reads: its head and its «الجوال:» line
+    const signupsSource = fs.readFileSync('lib/whatsapp/agent/signups.ts', 'utf8');
+    assert.match(signupsSource, /const NOTICE_HEAD = \/\^\(تسجيل ذاتي جديد ينتظر تفعيل الحساب\|حساب ينتظر التفعيل\)\//);
+    assert.match(signupsSource, /notice\.match\(\/الجوال:\\s\*/); checks++;
+    // Requests wait for the team: nothing expires them on a schedule or when the team writes
+    assert.doesNotMatch(fs.readFileSync('app/api/whatsapp/agent/jobs/route.ts', 'utf8'), /expireDrafts/);
+    assert.doesNotMatch(fs.readFileSync('lib/whatsapp/agent/drafts.ts', 'utf8'), /await expireDrafts\(\)/); checks++;
+    assert.match(fs.readFileSync('app/api/whatsapp/agent/jobs/route.ts', 'utf8'), /const morning = await step\(\(\) => sendAgentMorningIfDue\(\)\);/); checks++;
   }
   // Wiring: replies, the backstop, follow-ups and signup openers all respect the hold; manual and quoted answers resume after an hour
   {
