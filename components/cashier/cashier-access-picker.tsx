@@ -12,7 +12,7 @@ export function CashierAccessPicker() {
     <section className={styles.pickerPanel} aria-labelledby="cashier-access-title">
       <div className={styles.loginToolbar}><BarndaksaLogo width={150} height={60} /><CashierLanguageSwitch /></div>
       <p className={styles.kicker}>{t("مساحة فريق العلامة")}</p>
-      <h1 id="cashier-access-title">{t("دخول الكاشيرات")}</h1>
+      <h1 id="cashier-access-title">{t("دخول الموظفين")}</h1>
       <p className={styles.hint}>{t("اختر نوع حسابك للدخول إلى مساحة عملك")}</p>
       <CashierSystemSwitch />
       <Link className={styles.switchLink} href="/login">{t("دخول إدارة العلامة")}</Link>

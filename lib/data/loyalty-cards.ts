@@ -327,7 +327,7 @@ export async function getOwnerLoyaltyCardsDashboard(): Promise<LoyaltyCardsDashb
       const cashier = Array.isArray(row.cafe_cashiers) ? row.cafe_cashiers[0] : row.cafe_cashiers;
       return {
         id: String(row.id),
-        cashierName: cashier?.full_name ? String(cashier.full_name) : "كاشير",
+        cashierName: cashier?.full_name ? String(cashier.full_name) : "موظف",
         actionType: String(row.action_type),
         targetType: String(row.target_type ?? ""),
         targetId: String(row.target_id ?? ""),
@@ -389,7 +389,7 @@ export async function getOwnerCashierOperations(): Promise<CashierOperationsDash
         : row.cafe_cashiers;
       return {
         id: String(row.id),
-        cashierName: cashier?.full_name ? String(cashier.full_name) : "موظف الكاشير",
+        cashierName: cashier?.full_name ? String(cashier.full_name) : "الموظف",
         actionType: String(row.action_type),
         targetType: String(row.target_type ?? ""),
         targetId: String(row.target_id ?? ""),

@@ -7,7 +7,7 @@ import { ExternalLink, PlayCircle, ScanLine, Settings2, Smartphone, X } from "lu
  * owner lands after creating the account and can return any time (user decision 2026-11-22). */
 export const tutorialVideos = [
   { id: "setup", icon: Settings2, title: "كيف تضبط حسابك", text: "إعداد برنامج الولاء وبطاقتك من البداية", src: "/guides/owner-loyalty-setup-20261118.mp4" },
-  { id: "cashier", icon: ScanLine, title: "كيف يسجل الموظف الختم", text: "دخول الكاشير وتسجيل الأختام وصرف المكافآت", src: "/guides/cashier-loyalty-20261118.mp4" },
+  { id: "cashier", icon: ScanLine, title: "كيف يسجل الموظف الختم", text: "دخول الموظف وتسجيل الأختام وصرف المكافآت", src: "/guides/cashier-loyalty-20261118.mp4" },
   { id: "customer", icon: Smartphone, title: "كيف يحمل العميل البطاقة", text: "التسجيل وإضافة البطاقة إلى محفظة الجوال", src: "/guides/customer-loyalty-card-20261119.mp4" },
 ] as const;
 

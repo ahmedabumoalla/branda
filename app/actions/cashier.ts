@@ -32,7 +32,7 @@ export async function startOwnerCashierAction() {
 export async function loginCashierAction(email: string, password: string) {
   const result = await loginCashierWithPassword(email, password);
   if (!result) {
-    return { ok: false as const, message: "بيانات الكاشير غير صحيحة أو الحساب معطل" };
+    return { ok: false as const, message: "بيانات الموظف غير صحيحة أو الحساب معطل" };
   }
   redirect(await getCashierLandingPath());
 }

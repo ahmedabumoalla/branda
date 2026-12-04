@@ -201,7 +201,7 @@ export function OperationalCashierPageClient({
       await navigator.clipboard.writeText(`${window.location.origin}${loginPath}`);
       setMessage("تم نسخ رابط الدخول");
     } catch {
-      setMessage("تعذر نسخ الرابط افتح بوابة الكاشير وانسخ الرابط من شريط العنوان");
+      setMessage("تعذر نسخ الرابط افتح صفحة دخول الموظفين وانسخ الرابط من شريط العنوان");
     }
   }
 
@@ -237,7 +237,7 @@ export function OperationalCashierPageClient({
       setEmployeeNumber("");
       setPhone("");
       setIsAdding(false);
-      setMessage("تم إنشاء حساب الموظف شارك رابط الكاشير معه ويدخل برقم جواله ورمز التحقق الذي يصله على واتساب");
+      setMessage("تم إنشاء حساب الموظف شارك رابط دخول الموظفين معه ويدخل برقم جواله ورمز التحقق الذي يصله على واتساب");
     } catch {
       setFormError("تعذر إنشاء الحساب تحقق من البيانات وأن رقم واتساب غير مستخدم لحساب موظف جديد");
     } finally {
@@ -410,7 +410,7 @@ export function OperationalCashierPageClient({
               <label className="block text-sm font-black">صلاحيات الموظف<select value={permission} onChange={(event) => setPermission(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] bg-white px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]">
                 <option value="loyalty">الولاء والمكافآت فقط</option><option value="pager">استدعاء الطلبات فقط</option><option value="both">الولاء والمكافآت واستدعاء الطلبات</option>
               </select><span className={styles.fieldHint}>{permission === "loyalty" ? "يقرأ بطاقات العملاء ويسجل الأختام ويصرف المكافآت" : permission === "pager" ? "يشغّل استدعاء الطلبات من دون صلاحية الولاء" : "يجمع بين تشغيل الولاء والمكافآت واستدعاء الطلبات"}</span></label>
-              <label className="block text-sm font-black">محطة الاستدعاء <span className="text-[#806A5E]">اختياري</span><input value={station} maxLength={80} onChange={(event) => setStation(event.target.value)} placeholder="الكاشير أو البار أو المطعم الداخلي" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]" /></label>
+              <label className="block text-sm font-black">محطة الاستدعاء <span className="text-[#806A5E]">اختياري</span><input value={station} maxLength={80} onChange={(event) => setStation(event.target.value)} placeholder="الاستقبال أو البار أو المطعم الداخلي" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]" /></label>
               </> : null}
             </fieldset>
             <button type="submit" disabled={pendingId === "create"} className="mt-6 min-h-12 w-full rounded-2xl bg-[#6B3A25] px-4 font-black text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3A25] disabled:opacity-60">{pendingId === "create" ? "جارٍ الحفظ" : detailsMode ? "حفظ البيانات" : editingId ? "حفظ الصلاحيات" : "إنشاء الحساب وإرسال رابط الدخول"}</button>

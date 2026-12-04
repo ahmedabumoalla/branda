@@ -260,8 +260,8 @@ try {
   ok(requestedHtml.includes("تأكيد الحجز") && requestedHtml.includes("حفظ السعر") && requestedHtml.includes("اقتراح موعد بديل") && requestedHtml.includes(types.salonTime(baseBooking.requestedStart)) && !requestedHtml.includes("استدعاء العميل"), "cashier sees requested time before confirmation without recall controls");
   const awaitingHtml = renderToStaticMarkup(React.createElement(cashierUi.SalonCashier, { identity: { name: "صالون الاختبار", slug: "salon-test" }, initial: { bookings: [{ ...baseBooking, status: "proposed", proposedStart: "2030-05-11T11:30:00Z" }], total: 1, page: 0 } }));
   ok(awaitingHtml.includes("بانتظار موافقة العميل") && !awaitingHtml.includes("استدعاء العميل") && !awaitingHtml.includes("إنهاء الخدمة"), "pending confirmed-time proposal cannot be called or completed");
-  await reject(() => data.getSalonBookings({ status: "reviews" }, "staff", true), /الكاشير/);
-  await reject(() => data.getSalonBookings({ status: "completed" }, "staff", true), /الكاشير/);
+  await reject(() => data.getSalonBookings({ status: "reviews" }, "staff", true), /الموظف/);
+  await reject(() => data.getSalonBookings({ status: "completed" }, "staff", true), /الموظف/);
   const portalUi = await load("components/salon/booking-portal.tsx", { ...currencyImports, "./salon-theme": salonTheme, "next/navigation": { useRouter: () => ({ refresh() {} }) }, "@/app/actions/salon": {}, "@/lib/salon/types": types });
   for (const code of ["IQD", "SAR"]) {
     const priceHtml = renderToStaticMarkup(React.createElement(portalUi.BookingPortal, { token, booking: { ...baseBooking, currencyCode: code }, brandName: "صالون الاختبار", slug: "salon-test", loyaltyEnabled: false }));

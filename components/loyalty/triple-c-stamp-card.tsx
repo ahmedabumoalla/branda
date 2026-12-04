@@ -41,8 +41,8 @@ export function TripleCStampCard({ language = "ar", customerName, stamps, requir
     </div>
     {details}
     {cardCode && <div className={s.member}>
-      <RastQrCode value={cardCode} label={en ? "Show this code to collect stamps" : "رمز بطاقتك لجمع الأختام عند الكاشير"} />
-      <div><strong>{en ? "Collect your stamp" : "اجمع ختمك"}</strong><p>{en ? "Show this code to the cashier" : "اعرض هذا الرمز عند الكاشير"}</p><bdi>{displayNumber || cardCode}</bdi></div>
+      <RastQrCode value={cardCode} label={en ? "Show this code to collect stamps" : "رمز بطاقتك لجمع الأختام عند الموظف"} />
+      <div><strong>{en ? "Collect your stamp" : "اجمع ختمك"}</strong><p>{en ? "Show this code to the cashier" : "اعرض هذا الرمز للموظف"}</p><bdi>{displayNumber || cardCode}</bdi></div>
     </div>}
   </article>;
 }

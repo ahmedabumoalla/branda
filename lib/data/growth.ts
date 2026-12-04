@@ -489,9 +489,9 @@ export async function getOwnerGrowthDashboard(period: GrowthPeriod): Promise<Gro
       },
       {
         key: "cashierActivity",
-        label: "نشاط الكاشير",
+        label: "نشاط الموظف",
         value: cashierActivity.value,
-        hint: "سجلات نشاط الكاشير المتاحة",
+        hint: "سجلات نشاط الموظف المتاحة",
       },
     ],
     comparisons: [

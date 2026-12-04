@@ -46,7 +46,7 @@ export function assessBrand(row: BrandMonitorRow, now = Date.now()): BrandAssess
   if (!row.hasLogo) reasons.push("بدون شعار");
   if (!row.loyaltyEnabled) reasons.push("الولاء غير مفعّل");
   else if (!row.rewardSet) reasons.push("ما ضبط المكافأة");
-  if (row.staff === 0 && !row.cashierLastLogin) reasons.push("ما أضاف كاشير ولا فتح الكاشير");
+  if (row.staff === 0 && !row.cashierLastLogin) reasons.push("ما أضاف موظفًا ولا فتح صفحة الموظف");
   if (row.cards === 0) reasons.push("ما عنده عملاء ولاء");
   else if (usage > 72 * HOUR) reasons.push("ما سجل أختام من أكثر من ٣ أيام");
 

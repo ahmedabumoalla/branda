@@ -52,7 +52,7 @@ const operationsMetricLabels: Record<OperationsMetricKey, string> = {
   visits: "الزيارات",
   appInstallClicks: "تحميل التطبيق",
   brandLogins: "دخول العلامة",
-  cashierLogins: "دخول الكاشير",
+  cashierLogins: "دخول الموظف",
   loyaltyScans: "عمليات الولاء",
   rewardRedemptions: "المكافآت",
   orders: "الطلبات",
@@ -117,7 +117,7 @@ function brandSummaryTable(brands: AdminOperationsCenterBrand[]) {
         <th>الزيارات</th>
         <th>تحميل التطبيق</th>
         <th>دخول العلامة</th>
-        <th>دخول الكاشير</th>
+        <th>دخول الموظف</th>
         <th>عمليات الولاء</th>
         <th>المكافآت</th>
         <th>الطلبات</th>
@@ -179,8 +179,8 @@ function brandDetailsSections(brand: AdminOperationsCenterBrand) {
       { title: "الإيميل", value: (row) => row.actorEmail },
       { title: "التاريخ", value: (row) => row.createdAt },
     ]),
-    simpleTable("تسجيل دخول الكاشير", brand.details.cashierLogins, [
-      { title: "الكاشير", value: (row) => row.cashierName },
+    simpleTable("تسجيل دخول الموظف", brand.details.cashierLogins, [
+      { title: "الموظف", value: (row) => row.cashierName },
       { title: "الإيميل", value: (row) => row.cashierEmail },
       { title: "التاريخ", value: (row) => row.createdAt },
     ]),
@@ -188,14 +188,14 @@ function brandDetailsSections(brand: AdminOperationsCenterBrand) {
       { title: "العميل", value: (row) => row.customerName },
       { title: "البطاقة", value: (row) => row.cardCode },
       { title: "العملية", value: (row) => row.eventType },
-      { title: "الكاشير", value: (row) => row.cashierName },
+      { title: "الموظف", value: (row) => row.cashierName },
       { title: "المبلغ", value: (row) => row.invoiceAmount },
       { title: "التاريخ", value: (row) => row.createdAt },
     ]),
     simpleTable("المكافآت المصروفة", brand.details.rewardRedemptions, [
       { title: "المكافأة", value: (row) => row.rewardTitle },
       { title: "العميل", value: (row) => row.customerName },
-      { title: "الكاشير", value: (row) => row.cashierName },
+      { title: "الموظف", value: (row) => row.cashierName },
       { title: "الكود", value: (row) => row.scannedCode },
       { title: "التاريخ", value: (row) => row.createdAt },
     ]),

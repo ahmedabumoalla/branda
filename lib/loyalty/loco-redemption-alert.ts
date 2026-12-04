@@ -65,7 +65,7 @@ export async function notifyLocoRewardRedeemed(input: { cafeId: string; rewardCo
     const message = locoRewardRedeemedMessage({
       brandName: String(cafe.data.name), customerName: customer?.full_name?.trim() || "عميل الولاء",
       customerPhone: localPhone(customer?.phone), rewardTitle: String(reward.reward_title ?? "مكافأة"),
-      redeemedBy: input.redeemedBy.trim() || "موظف الكاشير", redeemedAt: reward.redeemed_at ? new Date(String(reward.redeemed_at)) : new Date(),
+      redeemedBy: input.redeemedBy.trim() || "الموظف", redeemedAt: reward.redeemed_at ? new Date(String(reward.redeemed_at)) : new Date(),
     });
 
     // One notice per reward: the deterministic event id is claimed before sending

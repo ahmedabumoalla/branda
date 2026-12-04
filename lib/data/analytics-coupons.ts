@@ -19,7 +19,7 @@ async function context() {
     await assertRastLoyaltyEntitlement(session.cafeId);
     return { db, session };
   } catch {
-    throw new AnalyticsCouponError("سجل دخولك إلى الكاشير بحساب لديه صلاحية الولاء", "unauthorized");
+    throw new AnalyticsCouponError("سجل دخولك إلى صفحة الموظف بحساب لديه صلاحية الولاء", "unauthorized");
   }
 }
 

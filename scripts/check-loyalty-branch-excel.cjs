@@ -69,7 +69,7 @@ async function main() {
   assert.equal(branches.getCell("G6").value.toISOString(), "2026-11-02T00:30:00.000Z");
   assert.equal(people.getCell("D6").value.toISOString(), "2026-11-02T23:30:00.000Z");
   assert.equal(people.getCell("G7").value, "غير مسجل");
-  assert.equal(people.getCell("E7").value, "موظف الكاشير");
+  assert.equal(people.getCell("E7").value, "الموظف");
   assert.equal(people.getCell("M6").value, "إضافة ختم");
   assert.equal(people.getCell("N6").value, "2 دقيقة");
   assert.equal(people.getCell("O6").value, 2);

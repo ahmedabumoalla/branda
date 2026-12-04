@@ -109,9 +109,9 @@ export function ReadOperationsPage({ initialData, initialError = "" }: { initial
 
   return <section dir="rtl" className={styles.workspace} aria-labelledby="read-operations-title">
     <header className={styles.header}>
-      <div><span className={styles.eyebrow}>الولاء والمكافآت</span><h1 id="read-operations-title">سجل قراءات الكاشير</h1>
+      <div><span className={styles.eyebrow}>الولاء والمكافآت</span><h1 id="read-operations-title">سجل قراءات الموظف</h1>
         <p>يعرض السجل الأختام المسجلة ومبالغ الفواتير والنقاط المكتسبة</p>
-        <p>القراءات التي لم تصل للنظام تظهر في سجل الجهاز داخل صفحة الكاشير</p></div>
+        <p>القراءات التي لم تصل للنظام تظهر في سجل الجهاز داخل صفحة الموظف</p></div>
       <button type="button" className={styles.secondary} disabled={busy} onClick={() => void refresh(page, status)}><RefreshCw size={17} aria-hidden="true" />{busy ? "جاري التحديث" : "تحديث السجل"}</button>
     </header>
 
@@ -135,10 +135,10 @@ export function ReadOperationsPage({ initialData, initialError = "" }: { initial
         <p>{error ? "التحديث التلقائي متوقف حدّث السجل للمحاولة مجددًا" : hasPending ? polls >= 12 ? "توقف التحديث التلقائي اضغط تحديث السجل للمتابعة" : "يتحدث السجل تلقائيًا أثناء المزامنة" : "تظهر هنا العمليات التي وصلت إلى النظام"}<small>الوقت بتوقيت السعودية</small></p>
       </div>
       {!data ? <div className={styles.empty}><ClipboardList aria-hidden="true" /><h2>السجل غير متاح الآن</h2><p>اضغط تحديث السجل لإعادة تحميل العمليات</p></div>
-        : data.items.length === 0 ? <div className={styles.empty}><ClipboardList aria-hidden="true" /><h2>{status ? "لا توجد عمليات بهذه الحالة" : "لم تصل عمليات قراءة بعد"}</h2><p>تظهر العمليات بعد تسجيلها من الكاشير ووصولها إلى النظام</p></div>
+        : data.items.length === 0 ? <div className={styles.empty}><ClipboardList aria-hidden="true" /><h2>{status ? "لا توجد عمليات بهذه الحالة" : "لم تصل عمليات قراءة بعد"}</h2><p>تظهر العمليات بعد تسجيلها من الموظف ووصولها إلى النظام</p></div>
           : <div className={styles.tableScroll} role="region" aria-label="تفاصيل عمليات القراءة" tabIndex={0}><table>
             <caption className={styles.srOnly}>عمليات تسجيل الأختام ونقاط الفواتير وحالة المزامنة</caption>
-            <thead><tr><th scope="col">الوقت والكاشير</th><th scope="col">العميل والقراءة</th><th scope="col">الحالة</th><th scope="col">التفاصيل</th><th scope="col">المحاولات</th></tr></thead>
+            <thead><tr><th scope="col">الوقت والموظف</th><th scope="col">العميل والقراءة</th><th scope="col">الحالة</th><th scope="col">التفاصيل</th><th scope="col">المحاولات</th></tr></thead>
             <tbody>{data.items.map((item) => <tr key={`${item.kind}-${item.requestId}`}>
               <td><time dateTime={item.createdAt}>{formatDate(item.createdAt)}</time><small>{item.cashierName || "غير متاح"}</small></td>
               <td><strong>{item.customerName || "لم يُحدد العميل بعد"}</strong><small><bdi dir="ltr">{item.identifierHint}</bdi></small></td>

@@ -32,7 +32,7 @@ const data = { summary, asOf: now, total: 1, page: 1, pageSize: 25,
 };
 const { BranchCustomersReport } = load("components/loyalty/branch-customers-report.tsx");
 const html = renderToStaticMarkup(React.createElement(BranchCustomersReport, { initial: { ok: true, data }, filters }));
-for (const phrase of ["تفاصيل عملاء الفرع", "عميل الاختبار", "لم يسجل تحميل", "إضافة من الكاشير", "إنشاء رابط جوجل لا يؤكد حفظ البطاقة", "سجل عمليات الفرع", "موظفو الفرع"]) assert(html.includes(phrase), phrase);
+for (const phrase of ["تفاصيل عملاء الفرع", "عميل الاختبار", "لم يسجل تحميل", "إضافة من الموظف", "إنشاء رابط جوجل لا يؤكد حفظ البطاقة", "سجل عمليات الفرع", "موظفو الفرع"]) assert(html.includes(phrase), phrase);
 assert(html.includes(`/api/loyalty/branches/export?branch=${branchId}`));
 const errorHtml = renderToStaticMarkup(React.createElement(BranchCustomersReport, { initial: { ok: false, message: "تعذر التحميل" }, filters }));
 assert(errorHtml.includes('role="alert"'));

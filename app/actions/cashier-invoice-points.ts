@@ -26,7 +26,7 @@ function refreshWallet(code: string) {
 async function pointsSession(scope: Scope) {
   const session = await requireCashierPermission("loyalty");
   if (session.cafeId !== scope.cafeId || session.cashierId !== scope.cashierId) {
-    throw new Error("تغيرت جلسة الكاشير افتح القارئ مجددًا");
+    throw new Error("تغيرت جلسة الموظف افتح القارئ مجددًا");
   }
   await assertRastLoyaltyEntitlement(session.cafeId);
   return session;

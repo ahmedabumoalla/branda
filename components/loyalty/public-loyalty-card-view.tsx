@@ -67,7 +67,7 @@ function publicCardDesign(input: {
     cardTitle: input.cardTitle,
     subtitle: input.cardSubtitle,
     rewardTitle: input.rewardName,
-    supportingText: "اعرض البطاقة عند الكاشير",
+    supportingText: "اعرض البطاقة للموظف",
     stampLabel: "ختم",
     terms: "",
     stampsRequired: input.required,
@@ -200,7 +200,7 @@ export function PublicLoyaltyCardView({
             </div>
 
             <p className="mt-4 text-sm font-bold leading-7 text-[#5F6870]">
-              {"اعرض هذه البطاقة للكاشير عند كل عملية البطاقة تستخدم نفس تصميم الولاء المحفوظ في لوحة الديمو"}
+              {"اعرض هذه البطاقة للموظف عند كل عملية البطاقة تستخدم نفس تصميم الولاء المحفوظ في لوحة الديمو"}
             </p>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-3">

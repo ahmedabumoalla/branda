@@ -12,7 +12,7 @@ export function CashierGuideButton() {
   const { t } = useCashierLanguage();
   return <>
     <button type="button" className={s.trigger} aria-haspopup="dialog" onClick={() => setOpen(true)}>
-      <PlayCircle size={18} aria-hidden="true" />{t("شرح استخدام الكاشير")}
+      <PlayCircle size={18} aria-hidden="true" />{t("شرح استخدام صفحة الموظف")}
     </button>
     {open && <CashierGuideDialog close={() => setOpen(false)} />}
   </>;
@@ -42,7 +42,7 @@ export function CashierGuideDialog({ close }: { close: () => void }) {
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <div className={s.surface}>
       <header className={s.header}>
-        <h2 id={titleId}>{t("شرح استخدام الكاشير")}</h2>
+        <h2 id={titleId}>{t("شرح استخدام صفحة الموظف")}</h2>
         <button type="button" onClick={close} aria-label={t("إغلاق الشرح")} autoFocus><X size={20} aria-hidden="true" /></button>
       </header>
       <video ref={video} src={cashierGuidePath} controls playsInline preload="none" className={s.video}

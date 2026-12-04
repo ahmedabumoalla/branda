@@ -674,7 +674,7 @@ async function pushLoyaltySheet(db: Db, brand: OwnedBrand, phone: string, files:
     const identity = await brandIdentity(db, brand);
     const sheet = await renderLoyaltyPrintSheet({ brandName: brand.name, logo: identity.logo, palette: identity.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(brand.slug)}?source=qr` });
     const caption = hasArabicDialect(customerOrigin(`${phone}@c.us`).country)
-      ? "تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الكاشير وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم"
+      ? "تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الموظف وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم"
       : "Your loyalty QR design in your brand's look, ready to print. Place it at the cashier so your customers scan it and add their card to their phone wallet";
     files.push({ bytes: new Uint8Array(sheet.png), name: "branda-loyalty-qr.png", mime: "image/png", caption });
     files.push({ bytes: new Uint8Array(sheet.pdf), name: "branda-loyalty-qr-print.pdf", mime: "application/pdf", caption: "" });

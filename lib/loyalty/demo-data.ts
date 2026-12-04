@@ -7,7 +7,7 @@ export const loyaltyDashboardDemoState: LoyaltyDashboardDemoState = {
     cardTitle: "\u0628\u0637\u0627\u0642\u0629 \u0627\u0644\u0648\u0644\u0627\u0621",
     subtitle: "\u0627\u062c\u0645\u0639 \u0627\u0644\u0623\u062e\u062a\u0627\u0645 \u0648\u0627\u0633\u062a\u0628\u062f\u0644 \u0645\u0643\u0627\u0641\u0623\u062a\u0643 \u0628\u0633\u0647\u0648\u0644\u0629",
     rewardTitle: "\u0645\u0634\u0631\u0648\u0628 \u0645\u062c\u0627\u0646\u064a \u0639\u0646\u062f \u0627\u0643\u062a\u0645\u0627\u0644 \u0627\u0644\u0628\u0637\u0627\u0642\u0629",
-    supportingText: "بطاقة رقمية واضحة للعميل والكاشير مع باركود ورمز QR",
+    supportingText: "بطاقة رقمية واضحة للعميل والموظف مع باركود ورمز QR",
     stampLabel: "\u062e\u062a\u0645",
     terms: "تطبق شروط العلامة على المكافآت والاستبدال",
     stampsRequired: 8,

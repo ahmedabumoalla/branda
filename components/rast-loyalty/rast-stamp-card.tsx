@@ -62,7 +62,7 @@ export function RastStampCard({ language = "ar", identity, customerName, stamps,
     </ol>}
     <div className={s.cardReward}><Gift aria-hidden="true" /><div><span>{en ? "Reward for a full card" : "عند اكتمال الأختام"}</span><strong>{loyaltyText(rewardName, language)}</strong></div></div>
     {cardDetails}
-    {cardCode ? <div className={s.memberQr}><RastQrCode value={cardCode} label={en ? "Show this code to collect stamps" : "رمز بطاقتك لجمع الأختام عند الكاشير"} /><div><strong>{en ? "Collect your stamp" : "ختمك يبدأ من هنا"}</strong><p>{en ? "Show this code to the cashier" : "اعرض الرمز للكاشير عند زيارتك"}</p><span dir="ltr">{displayNumber || cardCode}</span></div></div> : null}
+    {cardCode ? <div className={s.memberQr}><RastQrCode value={cardCode} label={en ? "Show this code to collect stamps" : "رمز بطاقتك لجمع الأختام عند الموظف"} /><div><strong>{en ? "Collect your stamp" : "ختمك يبدأ من هنا"}</strong><p>{en ? "Show this code to the cashier" : "اعرض الرمز للموظف عند زيارتك"}</p><span dir="ltr">{displayNumber || cardCode}</span></div></div> : null}
     <div className={s.cardFoot}><span>{identity.slug === "rast" ? "KAWAKIB COFFEE" : loyaltyText(identity.name, language)}</span><span>{en ? "Every visit counts" : "لحظاتك لها مكافأة"}</span></div>
   </section>;
 }

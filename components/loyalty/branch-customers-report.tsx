@@ -10,7 +10,7 @@ import s from "./branch-customers-report.module.css";
 const dates = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" });
 const date = (value: string | null) => value ? dates.format(new Date(value)) : "غير مسجل";
 const count = (value: number) => new Intl.NumberFormat("ar-SA-u-nu-latn").format(value);
-const source = (value: string) => value === "cashier" ? "إضافة من الكاشير" : value === "registration" ? "تسجيل العميل" : "غير مسجل";
+const source = (value: string) => value === "cashier" ? "إضافة من الموظف" : value === "registration" ? "تسجيل العميل" : "غير مسجل";
 
 export function BranchCustomersReport({ initial, filters }: { initial: LoyaltyBranchReportResult; filters: BranchReportFilters }) {
   const [result, setResult] = useState(initial);
@@ -37,7 +37,7 @@ export function BranchCustomersReport({ initial, filters }: { initial: LoyaltyBr
   const exportQuery = new URLSearchParams({ branch: applied.branchId, from: applied.from, to: applied.to, search: applied.search });
   return <main className={s.page} dir="rtl">
     <header className={s.header}><div><Link href="/dashboard/loyalty/branches">العودة إلى الفروع</Link><h1>تفاصيل عملاء الفرع</h1><p>{branch?.name ?? "متابعة عملاء الفرع وبطاقاتهم"}</p></div><div className={s.actions}><a href={`/api/loyalty/branches/export?${exportQuery}`} className={s.primary}>تصدير تقرير الفرع</a><Link className={s.secondary} href={`/dashboard/read-operations?branch=${encodeURIComponent(filters.branchId)}`}>سجل عمليات الفرع</Link></div></header>
-    <p className={s.note}>إصدار البطاقة يشمل إضافة العميل من الكاشير حتى لو لم يحمّلها وتُحسب بطاقات باركود الفرع أيضًا كل بطاقة تُحسب مرة واحدة ضمن الإصدار ومرة واحدة ضمن التحميل أو الحفظ</p>
+    <p className={s.note}>إصدار البطاقة يشمل إضافة العميل من الموظف حتى لو لم يحمّلها وتُحسب بطاقات باركود الفرع أيضًا كل بطاقة تُحسب مرة واحدة ضمن الإصدار ومرة واحدة ضمن التحميل أو الحفظ</p>
     <form className={s.filters} onSubmit={submit}><label>العميل<input type="search" value={draft.search} maxLength={80} placeholder="ابحث عن العميل" onChange={event => setDraft({ ...draft, search: event.target.value })} /></label><label>من تاريخ<input type="date" value={draft.from} onChange={event => setDraft({ ...draft, from: event.target.value })} /></label><label>إلى تاريخ<input type="date" value={draft.to} min={draft.from || undefined} onChange={event => setDraft({ ...draft, to: event.target.value })} /></label><button className={s.primary} disabled={pending}>{pending ? "جار التحميل" : "عرض النتائج"}</button><button type="button" className={s.secondary} disabled={pending} onClick={() => { const next = { ...filters, from: "", to: "", search: "", page: 1 }; setDraft(next); void load(next); }}>كل الفترات</button></form>
     {error && <p role="alert" className={s.error}>{error}{data ? " النتائج السابقة ظاهرة حتى ينجح التحديث" : ""}</p>}
     {data && <div aria-busy={pending}>

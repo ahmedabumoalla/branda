@@ -61,6 +61,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - Remove decorative dots and unnecessary commas from short interface phrases across the platform
 - Keep punctuation only when it carries meaning, such as list separators, questions, decimal values, currency abbreviations, email addresses and URLs
 - Apply this rule to new and edited Arabic interface copy and shared system messages without rewriting customer-authored content
+- User's word of 2026-12-05: for loyalty and menu brands the cashier is «الموظف» everywhere (the page is «إدارة الموظفين», the sign in «دخول الموظف»). Brands with finance enabled, such as MIND and Khayal Aldeem, keep «كاشير» on their POS and sales cashier pages, and priced-at-sale products keep «يحدد الكاشير السعر». A number no brand registered as staff is told so on the staff sign in
 
 ## WhatsApp numbers
 

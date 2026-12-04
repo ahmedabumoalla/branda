@@ -17,7 +17,7 @@ export function stampCardLinkMessage(job: Pick<CardLinkJob, "cafeId" | "profileI
   const link = `https://barndaksa.com/loyalty/${job.brandSlug}/access?token=${encodeURIComponent(token)}${options.cardId ? "&card=" + encodeURIComponent(options.cardId) : ""}`;
   const name = job.brandName.replace(/[\r\n\u0000-\u001f]/g, " ").trim().slice(0, 180);
   if (options.rating) return [ `يا هلا فيك في ${name}`, job.cardCreated ? "بطاقة الولاء جاهزة باسمك" : "تم تحديث رصيدك في بطاقة الولاء", "افتح الرابط لعرض بطاقتك وتحميلها إلى المحفظة", link, serviceRatingQuestion ].join("\n\n");
-  return [ `يا هلا فيك في ${name}`, job.cardCreated ? "بطاقة الولاء جاهزة وسجّلنا فيها أول ختم لك" : "تم تسجيل ختمك في بطاقة الولاء", "افتح الرابط لعرض بطاقتك وتحميلها إلى المحفظة", link, "في زيارتك القادمة اعرض بطاقتك للكاشير لتسجيل ختمك" ].join("\n\n");
+  return [ `يا هلا فيك في ${name}`, job.cardCreated ? "بطاقة الولاء جاهزة وسجّلنا فيها أول ختم لك" : "تم تسجيل ختمك في بطاقة الولاء", "افتح الرابط لعرض بطاقتك وتحميلها إلى المحفظة", link, "في زيارتك القادمة اعرض بطاقتك للموظف لتسجيل ختمك" ].join("\n\n");
 }
 export function rewardNoticeMessage(job: CardLinkJob) {
   if (!/^[a-z0-9-]{1,80}$/.test(job.brandSlug) || !canonicalBrandMobile.test(job.phone)) throw new Error("invalid_card_link_job");
@@ -25,7 +25,7 @@ export function rewardNoticeMessage(job: CardLinkJob) {
   const link = `https://barndaksa.com/loyalty/${job.brandSlug}/access?token=${encodeURIComponent(token)}&card=${encodeURIComponent(job.cardId)}`;
   const clean = (value: unknown, max: number) => String(value ?? "").replace(/[\r\n\u0000-\u001f]/g, " ").trim().slice(0, max);
   const name = clean(job.brandName, 180), reward = clean(job.rewardName, 120);
-  return [ `مبروك، استحقيت مكافأة من ${name}`, reward ? `مكافأتك: ${reward}` : "مكافأتك جاهزة في بطاقة الولاء", "حمّل بطاقتك من الرابط واعرضها للكاشير عند الاستلام", link, serviceRatingQuestion ].join("\n\n");
+  return [ `مبروك، استحقيت مكافأة من ${name}`, reward ? `مكافأتك: ${reward}` : "مكافأتك جاهزة في بطاقة الولاء", "حمّل بطاقتك من الرابط واعرضها للموظف عند الاستلام", link, serviceRatingQuestion ].join("\n\n");
 }
 export async function dispatchStampCardLinks(limit = 2) {
   const result = { processed: 0, queued: 0, rejected: 0, unknown: 0, skipped: 0, deferred: 0, limited: 0 };

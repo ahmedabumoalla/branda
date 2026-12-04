@@ -846,7 +846,7 @@ export async function cashierScanLoyalty(input: {
   const token = session.token;
   const currentCafeId = session.cafeId;
   if (input.cafeId && input.cafeId !== currentCafeId) {
-    throw new Error("جلسة الكاشير لا تطابق العلامة التجارية");
+    throw new Error("جلسة الموظف لا تطابق العلامة التجارية");
   }
 
   await assertRastLoyaltyEntitlement(currentCafeId);

@@ -77,7 +77,7 @@ export async function scanLoyaltyExperienceAction(input: { value: string; reques
   const parsed = z.object({ value: z.string().trim().min(1).max(500), requestId: z.string().uuid(), kind: z.enum(["stamp", "redeem"]), stampByPhone: z.boolean().optional(), expectedScope: z.object({ cafeId: z.string().uuid(), cashierId: z.string().uuid() }).strict().optional() }).parse(input);
   const session = await requireCashierPermission("loyalty");
   if (parsed.expectedScope && (parsed.expectedScope.cafeId !== session.cafeId || parsed.expectedScope.cashierId !== session.cashierId)) {
-    throw new Error("تغيرت جلسة كاشير الولاء افتح القارئ مجددًا");
+    throw new Error("تغيرت جلسة موظف الولاء افتح القارئ مجددًا");
   }
   const token = session.token;
   if (!featureCodesAllow(await getPublicCafeFeatureCodesBySlug(session.cafeSlug), "loyalty")) {

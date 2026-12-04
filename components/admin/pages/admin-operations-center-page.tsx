@@ -205,7 +205,7 @@ export function DetailRows({
     if (!brand.details.cashierLogins.length) return <EmptyState />;
     return (
       <TableFrame>
-        <Head labels={["اسم الكاشير", "الإيميل", "الوقت والتاريخ"]} />
+        <Head labels={["اسم الموظف", "الإيميل", "الوقت والتاريخ"]} />
         <tbody className="divide-y divide-white/10">
           {brand.details.cashierLogins.map((row) => (
             <tr key={row.id}>
@@ -223,7 +223,7 @@ export function DetailRows({
     if (!brand.details.loyaltyScans.length) return <EmptyState />;
     return (
       <TableFrame>
-        <Head labels={["العميل", "كود البطاقة", "العملية", "الكاشير", "الفاتورة", "المبلغ", "الوقت والتاريخ"]} />
+        <Head labels={["العميل", "كود البطاقة", "العملية", "الموظف", "الفاتورة", "المبلغ", "الوقت والتاريخ"]} />
         <tbody className="divide-y divide-white/10">
           {brand.details.loyaltyScans.map((row) => (
             <tr key={row.id}>
@@ -245,7 +245,7 @@ export function DetailRows({
     if (!brand.details.rewardRedemptions.length) return <EmptyState />;
     return (
       <TableFrame>
-        <Head labels={["المكافأة", "النوع", "العميل", "الكاشير", "الكود", "الوقت والتاريخ"]} />
+        <Head labels={["المكافأة", "النوع", "العميل", "الموظف", "الكود", "الوقت والتاريخ"]} />
         <tbody className="divide-y divide-white/10">
           {brand.details.rewardRedemptions.map((row) => (
             <tr key={row.id}>
@@ -517,7 +517,7 @@ export function AdminOperationsCenterPage({ data, configError }: Props) {
       <div className="hidden max-w-full overflow-hidden rounded-[16px] border border-white/10 md:block">
         <div className="max-w-full overflow-x-auto overscroll-x-contain">
           <table className="w-full min-w-[980px] table-auto text-right text-sm">
-            <Head labels={["العلامة", "الرابط", "الحالة", "الزيارات", "طلبات", "الكاشير", "الولاء", "تقرير"]} />
+            <Head labels={["العلامة", "الرابط", "الحالة", "الزيارات", "طلبات", "الموظف", "الولاء", "تقرير"]} />
             <tbody className="divide-y divide-white/10 bg-[#0f0c0a]/70">
               {filteredBrands.map((brand) => {
                 const visits = brand.metrics.find((item) => item.key === "visits")?.value ?? 0;

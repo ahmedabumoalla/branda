@@ -117,7 +117,7 @@ export function buildLoyaltyCardDesign(input: {
     cardTitle: String(program.cardTitle || fallbackProgram.cardTitle),
     subtitle: safeCardSubtitle(String(program.cardSubtitle || fallbackProgram.cardSubtitle)),
     rewardTitle: String(program.rewardName || fallbackProgram.rewardName),
-    supportingText: "اعرض البطاقة عند الكاشير",
+    supportingText: "اعرض البطاقة للموظف",
     stampLabel: String(program.stampLabel || fallbackProgram.stampLabel),
     terms: String(program.terms || ""),
     stampsRequired: required,

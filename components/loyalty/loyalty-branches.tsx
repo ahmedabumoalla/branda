@@ -59,8 +59,8 @@ export function LoyaltyBranches({ initial, error }: { initial: LoyaltyBranchesDa
   }
   async function assign(cashier: string, branch: string) {
     if (busy) return; setBusy(true); setNotice(null);
-    try { const result = await assignLoyaltyCashierBranchAction(cashier, branch || null); if (result.ok) { setData(result.data); setNotice({ text: "تم تحديث فرع الكاشير" }); } else setNotice({ text: result.message, error: true }); }
-    catch { setNotice({ text: "تعذر حفظ فرع الكاشير حاول مرة أخرى", error: true }); }
+    try { const result = await assignLoyaltyCashierBranchAction(cashier, branch || null); if (result.ok) { setData(result.data); setNotice({ text: "تم تحديث فرع الموظف" }); } else setNotice({ text: result.message, error: true }); }
+    catch { setNotice({ text: "تعذر حفظ فرع الموظف حاول مرة أخرى", error: true }); }
     finally { setBusy(false); }
   }
   return <div className={styles.page} dir="rtl">
@@ -93,7 +93,7 @@ export function LoyaltyBranches({ initial, error }: { initial: LoyaltyBranchesDa
         <p>رمز العميل يظهر بعد إصدار البطاقة</p>
       </div><p className={styles.hint}>معاينة للهوية والألوان يختلف ترتيب الحقول قليلًا بين محفظة آبل وجوجل</p></aside>
     </form>}
-    {!editing && !data.branches.length && !error && <section className={styles.empty}><Store size={34} /><h2>ابدأ بإضافة أول فرع</h2><p>أضف شعاره وموقعه ثم اربط الكاشير به ليصدر بطاقات الفرع</p></section>}
+    {!editing && !data.branches.length && !error && <section className={styles.empty}><Store size={34} /><h2>ابدأ بإضافة أول فرع</h2><p>أضف شعاره وموقعه ثم اربط الموظف به ليصدر بطاقات الفرع</p></section>}
     <div className={styles.branchGrid}>{data.branches.map(branch => {
       const path = branchEnrollmentPath(data.slug, branch.id), link = `https://barndaksa.com${path}`, ready = branch.active && branch.enabled;
       return <article className={styles.branch} key={branch.id}>
@@ -105,7 +105,7 @@ export function LoyaltyBranches({ initial, error }: { initial: LoyaltyBranchesDa
         <button className={styles.secondary} disabled={busy} onClick={() => { setEditing({ ...branch }); setMapsUrl(""); setNotice(null); }}>تعديل الهوية والموقع</button>
       </article>;
     })}</div>
-    <section className={styles.cashiers}><h2>ربط الكاشير بالفروع</h2><p>البطاقات الجديدة الصادرة من الكاشير تحمل شعار الفرع المحدد هنا</p>{!data.cashiers.length && <p>أضف الكاشير من إدارة الكاشير ثم اربطه بفرعه هنا</p>}
+    <section className={styles.cashiers}><h2>ربط الموظف بالفروع</h2><p>البطاقات الجديدة الصادرة من الموظف تحمل شعار الفرع المحدد هنا</p>{!data.cashiers.length && <p>أضف الموظف من إدارة الموظفين ثم اربطه بفرعه هنا</p>}
       {data.cashiers.map(cashier => <label key={cashier.id} className={styles.cashier}><span>{cashier.name}<small>{cashier.active ? "نشط" : "متوقف"}</small></span><select disabled={busy || Boolean(error)} value={cashier.branchId ?? ""} onChange={e => void assign(cashier.id, e.target.value)}><option value="">غير مرتبط بفرع</option>{data.branches.filter(b => b.active && b.enabled || b.id === cashier.branchId).map(b => <option key={b.id} value={b.id} disabled={!b.active || !b.enabled}>{b.name}{!b.active || !b.enabled ? " — متوقف" : ""}</option>)}</select></label>)}
     </section>
   </div>;

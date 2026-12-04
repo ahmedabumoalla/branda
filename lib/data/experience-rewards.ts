@@ -783,7 +783,7 @@ export async function redeemCashierExperienceReward(rewardCode: string) {
     await sendBarndaksaEmail({
       to: customerEmail,
       subject: "تم صرف مكافأة توثيق التجربة",
-      text: `تم صرف مكافأتك من الكاشير: ${items.map((item) => `${item.productName} × ${item.quantity}`).join("، ")}`,
+      text: `تم صرف مكافأتك من الموظف: ${items.map((item) => `${item.productName} × ${item.quantity}`).join("، ")}`,
       html: `<div dir="rtl"><h2>تم صرف المكافأة</h2><p>${escapeEmailHtml(items.map((item) => `${item.productName} × ${item.quantity}`).join("، "))}</p></div>`,
     }).catch(() => undefined);
   }

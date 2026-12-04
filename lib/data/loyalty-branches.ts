@@ -81,6 +81,6 @@ export async function saveLoyaltyBranch(input: unknown) {
 export async function assignLoyaltyCashierBranch(cashierId: string, branchId: string | null) {
   const cafe = await ownerContext();
   const { error } = await (await createClient()).rpc("assign_loyalty_cashier_branch", { p_cafe: cafe.id, p_cashier: uuid.parse(cashierId), p_branch: branchId === null ? null : uuid.parse(branchId) });
-  if (error) throw new Error("تعذر ربط الكاشير بالفرع");
+  if (error) throw new Error("تعذر ربط الموظف بالفرع");
   return getOwnerLoyaltyBranches();
 }

@@ -158,7 +158,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
           <details className={styles.help}><summary>{t("مساعدة الدخول")}</summary>
             <p className={styles.hint}>{mode === "whatsapp" ? t("للحسابات الجديدة أدخل رقم واتساب المسجل لدى الفرع") : t("الحسابات السابقة تدخل بالبريد وكلمة المرور المعتادة")}</p>
             <CashierSystemSwitch active="loyalty" compact />
-            <div className={styles.helpLinks}><Link href="/cashier/login" className={styles.switchLink}>{t("اختيار نوع الكاشير")}</Link><Link href="/login" className={styles.switchLink}>{t("العودة إلى تسجيل الدخول العام")}</Link></div>
+            <div className={styles.helpLinks}><Link href="/cashier/login" className={styles.switchLink}>{t("اختيار نوع الدخول")}</Link><Link href="/login" className={styles.switchLink}>{t("العودة إلى تسجيل الدخول العام")}</Link></div>
           </details>
         </div>
       </section>

@@ -13,6 +13,7 @@ import { cashierSessionCookie } from "@/lib/data/cashier";
 
 const CHALLENGE_COOKIE = "barndaksa_staff_otp";
 export type CashierOtpResult = { ok: boolean; message: string; retryAfterSeconds?: number };
+const unregisteredStaffPhone = "هذا الرقم غير مسجل كموظف لدى أي براند مسجل في برندة يجب تسجيل الرقم من إدارة الموظفين ثم إضافة موظف";
 const unavailable = (): CashierOtpResult => ({ ok: false, message: "تعذر إرسال رمز واتساب حاول مجددًا بعد قليل" });
 function hash(value: string) {
   return createHmac("sha256", getSupabaseServiceRoleKey()).update(`staff-otp:v1:${value}`).digest("hex");
@@ -37,27 +38,26 @@ export async function requestCashierOtp(phone: string): Promise<CashierOtpResult
     });
     if (started.error) return unavailable();
     if (!started.data?.ok) return { ok: false, message: "انتظر قليلًا قبل طلب رمز آخر أو حاول لاحقًا إذا بلغت حد المحاولات", retryAfterSeconds: 60 };
-    // Unknown and legacy numbers receive the same response without a message or login access.
-    if (started.data.brandName) {
-      const cafeId = z.uuid().parse(started.data.cafeId);
-      if (cafeId === MERAM_CAFE_ID) {
-        const sender = await selectBrandOtpSender(cafeId);
-        if (!sender) return unavailable();
-        const result = await sendGreenApiCustomerMessage(sender, {
-          phone: parsed.data!,
-          message: `رمز التحقق لعلامة ميرام: ${code}\nصالح لمدة 5 دقائق\nلا تشارك الرمز مع أي شخص\nإذا لم تطلبه فتجاهل الرسالة`,
-        }, 25_000, "otp");
-        if (result.status !== "queued") return unavailable();
-      } else {
-        await sendGreenApiCashierOtp({ phoneNormalized: parsed.data!, brandName: String(started.data.brandName), code });
-      }
-      const marked = await admin.rpc("mark_staff_otp_sent", { p_id: id, p_session_hash: sessionHash });
-      if (marked.error || marked.data !== true) return unavailable();
+    // User's word of 2026-12-05: a number no brand registered as staff is told so, and where the owner adds it
+    if (!started.data.brandName) return { ok: false, message: unregisteredStaffPhone };
+    const cafeId = z.uuid().parse(started.data.cafeId);
+    if (cafeId === MERAM_CAFE_ID) {
+      const sender = await selectBrandOtpSender(cafeId);
+      if (!sender) return unavailable();
+      const result = await sendGreenApiCustomerMessage(sender, {
+        phone: parsed.data!,
+        message: `رمز التحقق لعلامة ميرام: ${code}\nصالح لمدة 5 دقائق\nلا تشارك الرمز مع أي شخص\nإذا لم تطلبه فتجاهل الرسالة`,
+      }, 25_000, "otp");
+      if (result.status !== "queued") return unavailable();
+    } else {
+      await sendGreenApiCashierOtp({ phoneNormalized: parsed.data!, brandName: String(started.data.brandName), code, role: "staff" });
     }
+    const marked = await admin.rpc("mark_staff_otp_sent", { p_id: id, p_session_hash: sessionHash });
+    if (marked.error || marked.data !== true) return unavailable();
     (await cookies()).set(CHALLENGE_COOKIE, `${id}.${secret}`, {
       httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 10 * 60,
     });
-    return { ok: true, message: "إذا كان الرقم مسجلًا لحساب موظف جديد فسيصلك رمز واتساب صالح لخمس دقائق", retryAfterSeconds: 60 };
+    return { ok: true, message: "أرسلنا رمز التحقق على واتساب وهو صالح لخمس دقائق", retryAfterSeconds: 60 };
   } catch { return unavailable(); }
 }
 

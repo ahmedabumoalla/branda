@@ -79,7 +79,7 @@ form.props.onSubmit({ preventDefault() {} }); await Promise.resolve(); await Pro
 assert.equal(createCalls.length, 1);
 assert.equal(createCalls[0].canUseLoyalty, true);
 assert.equal(createCalls[0].canUsePager, false);
-assert(text(render()).includes("شارك رابط الكاشير معه ويدخل برقم جواله ورمز التحقق"));
+assert(text(render()).includes("شارك رابط دخول الموظفين معه ويدخل برقم جواله ورمز التحقق"));
 checks++;
 let toggles = [];
 render = harness({ ...fixture, cashiers: [employee, { ...employee, id: "owner", fullName: "المالك", ownerUserId: "owner-user" }] }, { setLoyaltyCashierStatusAction: async (...args) => { toggles.push(args); } });

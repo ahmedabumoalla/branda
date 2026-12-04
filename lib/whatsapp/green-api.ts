@@ -363,11 +363,13 @@ export async function sendGreenApiCashierOtp(input: {
   phoneNormalized: string;
   brandName?: string;
   code: string;
+  /** User's word of 2026-12-05: loyalty and menu staff are «الموظف», finance brands keep «الكاشير» */
+  role?: "staff" | "cashier";
 }): Promise<{ providerMessageId: string }> {
   if (!supportedMobile.test(input.phoneNormalized) || !/^\d{6}$/.test(input.code)) throw new Error("OTP_INPUT_INVALID");
   const sender = cashierStandbySender();
   if (!sender || !await probeSenderReady(sender)) throw new Error("OTP_SENDERS_UNAVAILABLE");
-  const message = `رمز دخول الكاشير${input.brandName ? ` لعلامة ${input.brandName}` : ""}: ${input.code}\nلا تشارك الرمز مع أي شخص`;
+  const message = `رمز دخول ${input.role === "staff" ? "الموظف" : "الكاشير"}${input.brandName ? ` لعلامة ${input.brandName}` : ""}: ${input.code}\nلا تشارك الرمز مع أي شخص`;
   const result = await postCustomerText(sender, { phone: await whatsappChatPhone(sender, input.phoneNormalized), message }, greenApiTimeoutMs());
   if (result.status === "queued" && result.providerMessageId) return { providerMessageId: result.providerMessageId };
   throw new Error(result.status === "rejected" ? "OTP_SEND_REJECTED" : "OTP_SEND_OUTCOME_UNKNOWN");

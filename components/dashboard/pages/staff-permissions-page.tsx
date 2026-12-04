@@ -123,15 +123,15 @@ function MemberCard({ member, onNotice }: { member: BrandStaffMember; onNotice: 
           </div>
         </div>
         <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-          {isCashier && <span className="rounded-full bg-[#F6EDE2] px-2.5 py-1 text-[11px] font-semibold text-[#5B4336]">كاشير</span>}
-          {member.cashierActive === false && <span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700">الكاشير موقوف</span>}
+          {isCashier && <span className="rounded-full bg-[#F6EDE2] px-2.5 py-1 text-[11px] font-semibold text-[#5B4336]">موظف</span>}
+          {member.cashierActive === false && <span className="rounded-full bg-red-50 px-2.5 py-1 text-[11px] font-semibold text-red-700">الموظف موقوف</span>}
           {member.canLogin && <span className="rounded-full bg-emerald-50 px-2.5 py-1 text-[11px] font-semibold text-emerald-800">يدخل للوحة التحكم</span>}
         </div>
       </header>
-      {isCashier && <p className="mb-3 rounded-xl bg-[#FBF6EF] px-3 py-2 text-xs leading-5 text-[#6B5446]">صلاحيات الكاشير الحالية تبقى كما هي ويدخل لها من صفحة دخول الكاشير</p>}
+      {isCashier && <p className="mb-3 rounded-xl bg-[#FBF6EF] px-3 py-2 text-xs leading-5 text-[#6B5446]">صلاحيات الموظف الحالية تبقى كما هي ويدخل لها من صفحة دخول الموظف</p>}
       {needsPhone && access.canLogin && (
         <div className="mb-3">
-          <label htmlFor={`${member.key}-phone`} className="mb-1.5 block text-xs font-semibold text-[#5B4336]">رقم جوال الكاشير للدخول</label>
+          <label htmlFor={`${member.key}-phone`} className="mb-1.5 block text-xs font-semibold text-[#5B4336]">رقم جوال الموظف للدخول</label>
           <input id={`${member.key}-phone`} type="tel" inputMode="tel" dir="ltr" maxLength={30} value={phone} onChange={event => setPhone(event.target.value)} placeholder="05XXXXXXXX" aria-describedby={`${member.key}-phone-country`}
             className="h-11 w-full rounded-xl border border-[#E4D6C6] bg-white px-3 text-right text-sm outline-none focus:border-[#B0894A]" />
           <p id={`${member.key}-phone-country`} className="mt-1 text-xs text-[#806A5E]" role="status">{inferEnteredPhoneCountry(phone) ? `دولة الرقم ${getBrandCountry(inferEnteredPhoneCountry(phone)!).name}` : "الرقم المحلي يتبع دولة الحساب أو أدخل الرقم مع مفتاح الدولة"}</p>
@@ -182,7 +182,7 @@ function AddEmployee({ onNotice }: { onNotice: (notice: Notice) => void }) {
         <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#3A2117] text-[#FFD77E]"><UserPlus className="h-5 w-5" aria-hidden="true" /></span>
         <div>
           <h2 className="text-[15px] font-bold text-[#311912]">إضافة موظف</h2>
-          <p className="text-xs text-[#806A5E]">موظف غير كاشير يدخل إلى الأقسام التي تحددها له</p>
+          <p className="text-xs text-[#806A5E]">موظف لوحة التحكم يدخل إلى الأقسام التي تحددها له</p>
         </div>
       </div>
       <fieldset disabled={pending} className="space-y-2.5">
@@ -231,8 +231,8 @@ export function StaffPermissionsPage({ brandName, initial }: { brandName: string
             {data.employees.map(member => <MemberCard key={`${member.key}:${version}`} member={member} onNotice={setNotice} />)}
           </section>
           <section className="space-y-3" aria-labelledby="staff-cashiers-title">
-            <h2 id="staff-cashiers-title" className="text-sm font-bold text-[#5B4336]">الكاشيرات من إدارة الكاشير ({data.cashiers.length})</h2>
-            {data.cashiers.length === 0 && <p className="rounded-xl border border-dashed border-[#E4D6C6] p-4 text-sm text-[#806A5E]">لا يوجد كاشير مضاف</p>}
+            <h2 id="staff-cashiers-title" className="text-sm font-bold text-[#5B4336]">الموظفين من إدارة الموظفين ({data.cashiers.length})</h2>
+            {data.cashiers.length === 0 && <p className="rounded-xl border border-dashed border-[#E4D6C6] p-4 text-sm text-[#806A5E]">لا يوجد موظف مضاف</p>}
             {data.cashiers.map(member => <MemberCard key={`${member.key}:${version}`} member={member} onNotice={setNotice} />)}
           </section>
         </div>

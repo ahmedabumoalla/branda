@@ -23,7 +23,7 @@ export type RastMembership = CustomerLoyaltyCardView & { rewards: CustomerReward
 function rewardExpiry(value: string | null, en: boolean) {
   if (!value) return en ? "No expiry date" : "بدون تاريخ انتهاء محدد";
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return en ? "Ask the cashier about expiry" : "راجع الكاشير لمعرفة الصلاحية";
+  if (!Number.isFinite(date.getTime())) return en ? "Ask the cashier about expiry" : "راجع الموظف لمعرفة الصلاحية";
   return `${en ? "Valid until" : "صالحة حتى"} ${new Intl.DateTimeFormat(en ? "en-GB" : "ar-SA", { calendar: "gregory", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" }).format(date)}`;
 }
 
@@ -78,7 +78,7 @@ export function RastMemberCard({ language = "ar", firstLanguage = "ar", identity
         <h1>{en ? "Welcome back" : "يا هلا برجعتك"} <span className={s.memberName}><bdi>{member.card.customerName}</bdi></span></h1>
         <p className={s.intro}>{points?.credit ? (en ? "Use your points for an invoice discount" : "استخدم نقاطك للخصم من الفاتورة") : en ? (points ? `${balance} points` : member.rewards.length ? "Your reward is ready to redeem" : `${remaining} ${remaining === 1 ? "stamp" : "stamps"} to your next reward`) : points ? pointsProgressText(points.milestones, balance) : member.rewards.length ? "لك مكافأة بانتظارك خلّ زيارتك الجاية أحلى" : remaining === 1 ? "باقي ختم واحد ومكافأتك تنتظرك" : `باقي ${remaining} أختام على مكافأتك نشوفك على خير`}</p>
         <div className={s.walletSection}>
-          <h2>{en ? "Add your loyalty card" : identity.slug === "taza" ? "حمّل بطاقة الولاء من هنا" : "خلّ بطاقتك قريبة"}</h2><p>{en ? "Save your card to your mobile wallet and show it to the cashier" : identity.slug === "taza" ? "اضغط على محفظة جوالك بالأسفل ثم اختر إضافة لحفظ بطاقتك واعرضها عند الكاشير في كل زيارة" : "أضفها لمحفظة جوالك واعرضها عند الكاشير"}</p>
+          <h2>{en ? "Add your loyalty card" : identity.slug === "taza" ? "حمّل بطاقة الولاء من هنا" : "خلّ بطاقتك قريبة"}</h2><p>{en ? "Save your card to your mobile wallet and show it to the cashier" : identity.slug === "taza" ? "اضغط على محفظة جوالك بالأسفل ثم اختر إضافة لحفظ بطاقتك واعرضها عند الموظف في كل زيارة" : "أضفها لمحفظة جوالك واعرضها عند الموظف"}</p>
           <div className={s.walletButtons}>
             {([{ id: "apple", name: "Apple Wallet", available: walletAvailability.apple }, { id: "google", name: "Google Wallet", available: walletAvailability.google }] as const).map((wallet) => wallet.available ? <WalletDownloadLink language={language} firstLanguage={firstLanguage} key={wallet.id} provider={wallet.id} cardCode={member.card.cardCode} /> : <button key={wallet.id} type="button" className={s.walletButton} disabled aria-describedby="wallet-unavailable"><Wallet aria-hidden="true" /><span><small>{en ? "Currently unavailable" : "غير متاحة حاليًا"}</small><strong dir="ltr">{wallet.name}</strong></span></button>)}
           </div>
@@ -90,14 +90,14 @@ export function RastMemberCard({ language = "ar", firstLanguage = "ar", identity
       <div className={s.memberCardColumn}>
         {points ? <>
           <PointsRewardPath language={language} balance={balance} credit={points.credit} milestones={points.milestones} />
-          <div className={`${s.memberQr} ${s.pointsQr}`}><RastQrCode value={member.card.cardCode} label={en ? "Your code to earn and redeem points at the checkout" : "رمز بطاقتك لجمع النقاط واستبدالها عند الكاشير"} /><div><strong>{en ? "Show your card at the checkout" : "اعرض بطاقتك للكاشير"}</strong><p>{en ? "Earn points on your purchase or spend them on a reward" : "اجمع نقاط الفاتورة أو اختر مكافأة لخصم تكلفتها من رصيدك"}</p><span dir="ltr">{member.card.displayNumber || member.card.cardCode}</span></div></div>
+          <div className={`${s.memberQr} ${s.pointsQr}`}><RastQrCode value={member.card.cardCode} label={en ? "Your code to earn and redeem points at the checkout" : "رمز بطاقتك لجمع النقاط واستبدالها عند الموظف"} /><div><strong>{en ? "Show your card at the checkout" : "اعرض بطاقتك للموظف"}</strong><p>{en ? "Earn points on your purchase or spend them on a reward" : "اجمع نقاط الفاتورة أو اختر مكافأة لخصم تكلفتها من رصيدك"}</p><span dir="ltr">{member.card.displayNumber || member.card.cardCode}</span></div></div>
         </> : <RastStampCard language={language} identity={identity} customerName={member.card.customerName} stamps={member.card.stampsInCycle} required={member.program.purchasesRequired} rewardName={member.program.rewardName} cardCode={member.card.cardCode} displayNumber={member.card.displayNumber} stampStyle={member.program.stampStyle}
           milestone={stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, language)} />}
         {(!points || member.rewards.length > 0) && <section className={s.rewards} aria-labelledby="rast-rewards-title">
           <div className={s.rewardHeading}><h2 id="rast-rewards-title">{en ? "Your rewards" : points ? "مكافآت الأختام السابقة" : "مكافآتك"}</h2><span>{member.rewards.length} {en ? "available" : "متاحة"}</span></div>
           {member.rewards.length === 0 ? <div className={s.emptyRewards}><Gift aria-hidden="true" /><p>{en ? "Your first reward starts with your first visit" : "أول مكافأة تبدأ بأول زيارة"}<br /><span>{en ? "Collect stamps each time you visit" : "اجمع أختامك وخلّ الباقي علينا"}</span></p></div> : member.rewards.map((reward) => <article key={reward.id} className={s.reward}>
             <button type="button" aria-expanded={openReward === reward.id} aria-controls={`reward-${reward.id}`} className={s.rewardToggle} onClick={() => setOpenReward((value) => value === reward.id ? null : reward.id)}><Gift aria-hidden="true" /><span><strong>{translateReward(reward.rewardTitle)}</strong><small><Clock3 aria-hidden="true" />{rewardExpiry(reward.expiresAt, en)}</small></span><ChevronDown aria-hidden="true" /></button>
-            {openReward === reward.id ? <div id={`reward-${reward.id}`} className={s.rewardDetails}><RewardDetailsCopy translate={translateReward} language={language} reward={reward} /><RastQrCode value={reward.qrPayload || reward.rewardCode} label={en ? "Reward redemption code" : `رمز استبدال ${reward.rewardTitle}`} /><strong dir="ltr">{reward.rewardCode}</strong><p>{en ? "Show this code to the cashier to redeem your reward once" : "اعرض رمز المكافأة للكاشير لاستبدالها مرة واحدة"}</p></div> : null}
+            {openReward === reward.id ? <div id={`reward-${reward.id}`} className={s.rewardDetails}><RewardDetailsCopy translate={translateReward} language={language} reward={reward} /><RastQrCode value={reward.qrPayload || reward.rewardCode} label={en ? "Reward redemption code" : `رمز استبدال ${reward.rewardTitle}`} /><strong dir="ltr">{reward.rewardCode}</strong><p>{en ? "Show this code to the cashier to redeem your reward once" : "اعرض رمز المكافأة للموظف لاستبدالها مرة واحدة"}</p></div> : null}
           </article>)}
         </section>}
       </div>

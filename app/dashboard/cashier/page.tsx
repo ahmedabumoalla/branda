@@ -34,7 +34,7 @@ export default async function DashboardCashierPage() {
   try {
     const features = await getOwnerFeatureCodes();
     if (!featureCodesAllow(features, "cashier")) {
-      return <DashboardFeatureBlockedState title="الكاشير" />;
+      return <DashboardFeatureBlockedState title="إدارة الموظفين" />;
     }
 
     const dashboard = await getOwnerCashierOperations();

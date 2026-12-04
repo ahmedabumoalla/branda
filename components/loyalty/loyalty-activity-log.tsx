@@ -21,7 +21,7 @@ const reasonLabels: Record<string, string> = {
   card_unavailable: "البطاقة غير متاحة لهذه العملية",
   reward_unavailable: "المكافأة غير متاحة للاستبدال",
   request_conflict: "تعارض الطلب مع عملية أخرى؛ لم يُنفّذ من جديد",
-  operation_failed: "تعذر إتمام العملية يمكن إعادة المحاولة من الكاشير",
+  operation_failed: "تعذر إتمام العملية يمكن إعادة المحاولة من الموظف",
   request_replayed: "سبق تنفيذ هذا الطلب؛ لم تُحتسب العملية مرة أخرى",
   recent_scan: "سُجلت عملية حديثة للبطاقة؛ أُوقف التكرار خلال المدة المسموحة",
 };
@@ -108,7 +108,7 @@ function EventDetails({ event, onClose, canVoid, onVoided }: { event: LoyaltyAct
     <dl className={s.detailGrid}>
       <div><dt>الفرع</dt><dd>{event.branchName || "الفرع غير مسجل"}</dd></div>
       <div><dt>الموظف المنفّذ</dt><dd>{actorName(event)}</dd></div>
-      <div><dt>صفة المنفّذ</dt><dd>{event.actorType === "cashier" ? "موظف الكاشير" : event.actorType === "owner" ? "مالك الحساب" : "غير مسجلة"}</dd></div>
+      <div><dt>صفة المنفّذ</dt><dd>{event.actorType === "cashier" ? "الموظف" : event.actorType === "owner" ? "مالك الحساب" : "غير مسجلة"}</dd></div>
       <div><dt>العميل</dt><dd>{event.customerName || "غير مسجل"}</dd></div>
       <div><dt>نهاية رقم البطاقة</dt><dd>{event.cardSuffix ? <bdi>{event.cardSuffix}</bdi> : "غير مسجلة"}</dd></div>
       <div><dt>الأختام المضافة أو الملغاة</dt><dd><bdi>{event.stampsDelta > 0 ? "+" : ""}{count(event.stampsDelta)}</bdi></dd></div>
@@ -221,7 +221,7 @@ export function LoyaltyActivityLog({ initialResult, initialFilters }: Props) {
 
     {summary ? <>
       <div className={s.metrics} aria-label="إجماليات جميع العمليات المطابقة للفلاتر">
-        <div className={s.metric}><span className={s.metricLabel}><CreditCard aria-hidden="true" />البطاقات الصادرة</span><strong className={s.metricValue}>{count(summary.issuedCards)}</strong><span className={s.metricNote}>تشمل من أضافهم الكاشير ولم يحمّلوا البطاقة</span></div>
+        <div className={s.metric}><span className={s.metricLabel}><CreditCard aria-hidden="true" />البطاقات الصادرة</span><strong className={s.metricValue}>{count(summary.issuedCards)}</strong><span className={s.metricNote}>تشمل من أضافهم الموظف ولم يحمّلوا البطاقة</span></div>
         <div className={s.metric}><span className={s.metricLabel}><CreditCard aria-hidden="true" />بطاقات آبل المحمّلة أو المحفوظة</span><strong className={s.metricValue}>{count(summary.downloadedCards)}</strong><span className={s.metricNote}>تحميل أو تثبيت مسجّل دون تكرار البطاقة</span></div>
         <div className={s.metric}><span className={s.metricLabel}><ScanLine aria-hidden="true" />قراءات ناجحة</span><strong className={s.metricValue}>{count(summary.scans)}</strong><span className={s.metricNote}>بطاقات ومكافآت خلال الفترة</span></div>
         <div className={s.metric}><span className={s.metricLabel}><Stamp aria-hidden="true" />الأختام المضافة</span><strong className={s.metricValue}>{count(summary.stamps)}</strong><span className={s.metricNote}>{count(summary.rewardsIssued)} مكافأة صدرت</span></div>
@@ -235,7 +235,7 @@ export function LoyaltyActivityLog({ initialResult, initialFilters }: Props) {
     {data ? <section className={s.team} aria-labelledby="loyalty-team-title">
       <div className={s.sectionHeading}><h3 id="loyalty-team-title">نشاط الموظفين</h3><p>يتبع الفترة والفلاتر العامة · اختر موظفًا لعرض عملياته</p></div>
       {employees.length ? <div className={s.employees}>{visibleEmployees.map((employee) => <button key={employee.id} type="button" className={s.employeeCard} aria-pressed={applied.cashierId === employee.id} disabled={pending} onClick={() => selectEmployee(employee.id)}>
-        <span className={s.employeeIdentity}><span className={s.avatar} aria-hidden="true">{Array.from(employee.name.trim())[0] || "—"}</span><span><span className={s.employeeName}>{employee.name}</span><span className={s.employeeSubtitle}>{employee.active ? "موظف كاشير" : "حساب غير نشط"}{applied.cashierId === employee.id ? " · محدد حاليًا" : ""}</span></span></span>
+        <span className={s.employeeIdentity}><span className={s.avatar} aria-hidden="true">{Array.from(employee.name.trim())[0] || "—"}</span><span><span className={s.employeeName}>{employee.name}</span><span className={s.employeeSubtitle}>{employee.active ? "موظف" : "حساب غير نشط"}{applied.cashierId === employee.id ? " · محدد حاليًا" : ""}</span></span></span>
         <span className={s.employeeStats}><span><strong>{count(employee.scans)}</strong>قراءة ناجحة</span><span><strong>{count(employee.stamps)}</strong>ختم</span><span><strong>{count(employee.redemptions)}</strong>استبدال</span></span>
         <span className={s.employeeFoot}>{employee.lastActivityAt ? `آخر عملية: ${dateLabel(employee.lastActivityAt)} ${timeLabel(employee.lastActivityAt)}` : "لا توجد عمليات خلال الفترة المحددة"}</span>
         {employee.denied || employee.failed || employee.duplicates ? <span className={s.employeeFoot}>{count(employee.denied)} مرفوضة · {count(employee.failed)} متعذرة · {count(employee.duplicates)} مكررة</span> : null}
@@ -265,7 +265,7 @@ export function LoyaltyActivityLog({ initialResult, initialFilters }: Props) {
         <div className={s.tableWrap}><table className={s.table}><caption className={s.srOnly}>عمليات الولاء مرتبة من الأحدث إلى الأقدم؛ كل الأوقات بتوقيت الرياض</caption><thead><tr><th scope="col">العملية</th><th scope="col">الفرع</th><th scope="col">الموظف</th><th scope="col">العميل والبطاقة</th><th scope="col">التاريخ والوقت</th><th scope="col">النتيجة</th><th scope="col"><span className={s.srOnly}>التفاصيل</span></th></tr></thead><tbody>{data.events.map((event) => <tr key={event.id}>
           <td><span className={s.eventType}><EventIcon kind={event.kind} />{eventLabel(event)}</span><span className={s.cellSub}>{event.kind === "redeem" ? event.rewardName || "المكافأة المسجلة" : event.kind === "stamp" && event.outcome === "success" ? `${count(event.stampsDelta)} ختم${event.rewardsDelta > 0 ? " · صدرت مكافأة" : ""}` : event.origin === "historical" ? "من السجل السابق" : "سجل تفصيلي"}</span></td>
           <td><span className={s.cellTitle}>{event.branchName || "غير مسجل"}</span></td>
-          <td><span className={s.cellTitle}>{actorName(event)}</span><span className={s.cellSub}>{event.actorType === "owner" ? "مالك الحساب" : event.actorType === "cashier" ? "موظف الكاشير" : "الصفة غير مسجلة"}</span></td>
+          <td><span className={s.cellTitle}>{actorName(event)}</span><span className={s.cellSub}>{event.actorType === "owner" ? "مالك الحساب" : event.actorType === "cashier" ? "الموظف" : "الصفة غير مسجلة"}</span></td>
           <td><span className={s.cellTitle}>{event.customerName || "عميل غير محدد"}</span><span className={s.cellSub}>{event.cardSuffix ? <>بطاقة تنتهي بـ <bdi>{event.cardSuffix}</bdi></> : "البطاقة غير محددة"}</span></td>
           <td><time dateTime={event.occurredAt} className={s.date}>{dateLabel(event.occurredAt)}<span className={s.cellSub}>{timeLabel(event.occurredAt)}</span></time></td>
           <td><Outcome outcome={event.outcome} /></td>

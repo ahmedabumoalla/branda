@@ -14,8 +14,8 @@ const guides: { id: string; src: string; title: Pair; text: Pair }[] = [
     title: ["تجهيز حسابك وبطاقة الولاء", "Setting up your account and loyalty card"],
     text: ["كيف تضبط المكافأة وعدد الأختام وتجهز بطاقتك من لوحة التحكم", "How to set the reward and the stamps and prepare your card from the dashboard"] },
   { id: "cashier", src: "/guides/cashier-loyalty-20261118.mp4",
-    title: ["كيف يسجل الكاشير الختم", "How the cashier adds a stamp"],
-    text: ["أضف الموظف من إدارة الكاشير ثم يفتح رابط الكاشير ويسجل الأختام ويصرف المكافآت", "Add your employee under cashier management, then they open the cashier link, add stamps and redeem rewards"] },
+    title: ["كيف يسجل الموظف الختم", "How the cashier adds a stamp"],
+    text: ["أضف الموظف من إدارة الموظفين ثم يفتح رابط دخول الموظفين ويسجل الأختام ويصرف المكافآت", "Add your employee under cashier management, then they open the cashier link, add stamps and redeem rewards"] },
   { id: "customer", src: "/guides/customer-loyalty-card-20261119.mp4",
     title: ["كيف يحمل العميل بطاقته", "How a customer gets the card"],
     text: ["يمسح العميل باركود الولاء ويسجل برقم جواله ويضيف البطاقة إلى محفظة جواله", "The customer scans your loyalty code, signs up with a mobile number and adds the card to the phone wallet"] },
@@ -38,7 +38,7 @@ export function GuidesPage() {
       <section className={s.intro}>
         <span className={s.eyebrow}>{t(["برندة", "BRANDA"])}</span>
         <h1>{t(["ابدأ حسابك في ثلاثة مقاطع", "Start your account in three short videos"])}</h1>
-        <p>{t(["كل مقطع دقيقة تقريبًا: تجهيز الحساب ثم عمل الكاشير ثم تجربة العميل", "Each video is about a minute: your account, then the cashier, then your customer"])}</p>
+        <p>{t(["كل مقطع دقيقة تقريبًا: تجهيز الحساب ثم عمل الموظف ثم تجربة العميل", "Each video is about a minute: your account, then the cashier, then your customer"])}</p>
       </section>
 
       <ol className={s.list}>{guides.map((guide, index) => <li key={guide.id} className={s.card}>

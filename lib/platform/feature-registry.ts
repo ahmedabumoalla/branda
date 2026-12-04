@@ -208,9 +208,9 @@ export const platformFeatureRegistry: readonly PlatformFeatureDefinition[] = [
   },
   {
     id: "cashier",
-    titleAr: "الكاشير",
+    titleAr: "إدارة الموظفين",
     titleEn: "Cashier",
-    descriptionAr: "أدوات تشغيل الكاشير أو بوابة الدخول حسب نوع النشاط",
+    descriptionAr: "إضافة الموظفين ودخولهم لتسجيل الأختام وصرف المكافآت حسب نوع النشاط",
     category: "operations",
     route: "/dashboard/cashier",
     sidebarVisible: true,

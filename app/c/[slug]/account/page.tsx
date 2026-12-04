@@ -507,7 +507,7 @@ function ExperienceRewardQrCode({ code }: { code: string }) {
         {code}
       </p>
       <p className="mt-2 text-center text-[11px] font-black text-[#806A5E]">
-        QR آمن للصرف من الكاشير أو لوحة العلامة فقط
+        QR آمن للصرف من الموظف أو لوحة العلامة فقط
       </p>
     </div>
   );
@@ -565,7 +565,7 @@ function ExperienceProofPanel({
             </h2>
             <p className="mt-2 text-sm font-bold leading-7 text-[var(--ci-muted-fg,#806A5E)]">
               هنا تظهر مكافآت العلامة بعد اعتماد توثيق تجربتك ويتم تحديثها
-              تلقائيًا ومع كل مكافأة QR خاص يستخدم مرة واحدة فقط عند الكاشير أو
+              تلقائيًا ومع كل مكافأة QR خاص يستخدم مرة واحدة فقط عند الموظف أو
               لوحة العلامة
             </p>
           </div>

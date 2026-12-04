@@ -12,7 +12,7 @@ function previewStore() {
     id: `preview-${index}`, cafeId: "preview", invoiceNumber: String(1048 - index), phone: "05••••••01",
     status: index < 3 ? "waiting" : "ready", createdAt: `2026-11-13T13:${String(20 - index * 2).padStart(2, "0")}:00Z`,
     readyAt: index < 3 ? null : "2026-11-13T13:22:00Z", receivedAt: null,
-    createdBy: "أحمد", createdStation: "الكاشير", calledBy: index < 3 ? null : "سارة", calledStation: index < 3 ? null : "التسليم",
+    createdBy: "أحمد", createdStation: "الاستقبال", calledBy: index < 3 ? null : "سارة", calledStation: index < 3 ? null : "التسليم",
     rating: null, notes: "", ratedAt: null, messageStatus: index < 3 ? null : index === 5 ? "failed" : "provider_queued",
     lastMessageAt: index < 3 ? null : "2026-11-13T13:22:00Z", messageCount: index < 3 || index === 5 ? 0 : 1,
   }));
@@ -56,5 +56,5 @@ function previewStore() {
 export function PagerPreview() {
   const { t } = useCashierLanguage();
   const [store] = useState(previewStore);
-  return <><aside className={styles.previewNotice} dir="rtl">{t("معاينة محلية ببيانات تجريبية لا ترسل رسائل واتساب")}</aside><PagerConsole context={{ cafeId: "preview", cafeName: "فرع التجربة", actorName: "أحمد", station: "الكاشير", kind: "staff", colors: { background: "#264335", foreground: "#ffffff", accent: "#dbb96a" } }} initialPage={store.initial} actions={store.actions} /></>;
+  return <><aside className={styles.previewNotice} dir="rtl">{t("معاينة محلية ببيانات تجريبية لا ترسل رسائل واتساب")}</aside><PagerConsole context={{ cafeId: "preview", cafeName: "فرع التجربة", actorName: "أحمد", station: "الاستقبال", kind: "staff", colors: { background: "#264335", foreground: "#ffffff", accent: "#dbb96a" } }} initialPage={store.initial} actions={store.actions} /></>;
 }

@@ -229,7 +229,7 @@ export function PagerConsole({ context, initialPage, mode = "staff", actions = p
           {!nativeCompact && <Link className={styles.secondary} href="/pager/download">{t("تطبيق النافذة العائمة")}</Link>}
           {mode === "owner" && <Link className={styles.secondary} href="/dashboard/cashier"><Users size={17} aria-hidden="true" />{t("الفريق والصلاحيات")}</Link>}
           {mode === "staff" && <form action={logoutCashierAction}><button className={styles.secondary} type="submit">{t("تسجيل الخروج")}</button></form>}
-          {!pipNode && !nativeCompact && <p className={styles.hint}>{pipSupported ? t("افتح نافذة فوق التطبيقات واترك صفحة المتصفح مفتوحة أو استخدم تطبيق نداء برندة المستقل") : t("للظهور فوق الكاشير على أندرويد أو الماك نزّل تطبيق النافذة العائمة وسجّل الدخول بحسابك")}</p>}
+          {!pipNode && !nativeCompact && <p className={styles.hint}>{pipSupported ? t("افتح نافذة فوق التطبيقات واترك صفحة المتصفح مفتوحة أو استخدم تطبيق نداء برندة المستقل") : t("للظهور فوق تطبيق نقطة البيع على أندرويد أو الماك نزّل تطبيق النافذة العائمة وسجّل الدخول بحسابك")}</p>}
           <p className={styles.hint}>{t("تم الاستلام")} {data.metrics.received} / {t("إجمالي الفواتير")} {data.metrics.total}</p>
         </div>
       </details>
@@ -251,5 +251,5 @@ export function PagerConsole({ context, initialPage, mode = "staff", actions = p
   </section>;
 
   if (inlineCompact) return <dialog ref={dialogRef} className={styles.compactDialog} dir={dir} lang={locale} aria-label={t("نداء برندة في نافذة مصغرة")} onCancel={(event) => { event.preventDefault(); setInlineCompact(false); }} onClose={() => setInlineCompact(false)}>{content}</dialog>;
-  return pipNode ? <><section className={`${styles.root} ${styles.standalone}`} dir={dir} lang={locale}><div className={styles.empty}><BellRing size={36} aria-hidden="true" /><h1 className={styles.title}>{t("النداء يعمل في النافذة المصغرة")} </h1><p className={styles.muted}>{t("اترك هذه الصفحة مفتوحة أثناء العمل في تطبيق الكاشير")} </p><button type="button" className={styles.button} onClick={() => pipWindow.current?.close()}>{t("إرجاع لوحة النداء هنا")} </button></div></section>{createPortal(content, pipNode)}</> : content;
+  return pipNode ? <><section className={`${styles.root} ${styles.standalone}`} dir={dir} lang={locale}><div className={styles.empty}><BellRing size={36} aria-hidden="true" /><h1 className={styles.title}>{t("النداء يعمل في النافذة المصغرة")} </h1><p className={styles.muted}>{t("اترك هذه الصفحة مفتوحة أثناء العمل في تطبيق نقطة البيع")} </p><button type="button" className={styles.button} onClick={() => pipWindow.current?.close()}>{t("إرجاع لوحة النداء هنا")} </button></div></section>{createPortal(content, pipNode)}</> : content;
 }

@@ -263,11 +263,11 @@ function operationActor(row: DbRow | undefined) {
   return {
     actorType:
       actorType === "cashier"
-        ? "الكاشير"
+        ? "الموظف"
         : actorType === "brand_user"
           ? "لوحة العلامة"
           : "النظام",
-    actorName: text(row.actor_name, actorType === "cashier" ? "كاشير" : "مستخدم لوحة العلامة"),
+    actorName: text(row.actor_name, actorType === "cashier" ? "موظف" : "مستخدم لوحة العلامة"),
     actorEmail: text(row.actor_email),
   };
 }
@@ -280,8 +280,8 @@ function auditActor(
   const newData = row?.new_data && typeof row.new_data === "object" ? (row.new_data as DbRow) : {};
   if (text(newData.actorSource) === "cashier" || action.startsWith("cashier_")) {
     return {
-      actorType: "الكاشير",
-      actorName: text(newData.cashierName, "كاشير"),
+      actorType: "الموظف",
+      actorName: text(newData.cashierName, "موظف"),
       actorEmail: "",
     };
   }
@@ -375,7 +375,7 @@ export async function getAdminOperationsCenter(filters?: AdminOperationsCenterFi
         return {
           id: text(row.id),
           cafeId: text(row.cafe_id),
-          cashierName: text(cashier?.full_name, "كاشير"),
+          cashierName: text(cashier?.full_name, "موظف"),
           cashierEmail: text(cashier?.email),
           createdAt: text(row.created_at),
         };
@@ -429,7 +429,7 @@ export async function getAdminOperationsCenter(filters?: AdminOperationsCenterFi
           rewardSource: text(reward?.source_type),
           customerName: text(customer?.full_name, "عميل"),
           customerEmail: text(customer?.email),
-          cashierName: text(cashier?.full_name, "كاشير"),
+          cashierName: text(cashier?.full_name, "موظف"),
           cashierEmail: text(cashier?.email),
           scannedCode: text(row.scanned_code),
           createdAt: text(row.created_at),
@@ -594,9 +594,9 @@ export async function getAdminOperationsCenter(filters?: AdminOperationsCenterFi
           },
           {
             key: "cashierLogins",
-            title: "تسجيل دخول الكاشير",
+            title: "تسجيل دخول الموظف",
             value: cashierLoginCount ?? 0,
-            source: "قراءة من سجل الكاشير",
+            source: "قراءة من سجل الموظف",
             status: sourceStatus(cashierLoginCount),
           },
           {

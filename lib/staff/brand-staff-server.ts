@@ -156,17 +156,17 @@ export async function saveBrandStaffAccess(input: z.input<typeof accessSchema>):
     account = found.data as AccountRow | null;
   } else if (parsed.cashierId) {
     const cashier = await admin.from("cafe_cashiers").select("id,full_name,phone").eq("id", parsed.cashierId).eq("cafe_id", cafe.id).is("owner_user_id", null).maybeSingle();
-    if (!cashier.data) return { ok: false, message: "الكاشير غير موجود" };
+    if (!cashier.data) return { ok: false, message: "الموظف غير موجود" };
     const existing = await admin.from("brand_staff_accounts").select(accountColumns).eq("cashier_id", cashier.data.id).maybeSingle();
     account = existing.data as AccountRow | null;
     if (!account) {
       const country = await getBrandPhoneCountry(cafe.id);
       const phone = normalizeStaffPhone(cashier.data.phone, country) ?? normalizeStaffPhone(parsed.phone, country);
-      if (!phone) return { ok: false, message: "أضف رقم جوال الكاشير لتفعيل دخوله إلى لوحة التحكم" };
+      if (!phone) return { ok: false, message: "أضف رقم جوال الموظف لتفعيل دخوله إلى لوحة التحكم" };
       const created = await admin.from("brand_staff_accounts")
         .insert({ cafe_id: cafe.id, cashier_id: cashier.data.id, full_name: cashier.data.full_name, phone })
         .select(accountColumns).single();
-      if (created.error) return { ok: false, message: created.error.code === "23505" ? "رقم الجوال مضاف مسبقًا لموظف آخر" : "تعذر حفظ صلاحيات الكاشير" };
+      if (created.error) return { ok: false, message: created.error.code === "23505" ? "رقم الجوال مضاف مسبقًا لموظف آخر" : "تعذر حفظ صلاحيات الموظف" };
       account = created.data as AccountRow;
     }
   }
@@ -220,7 +220,7 @@ export async function removeBrandEmployee(accountId: string): Promise<Result> {
   const admin = createAdminClient();
   const found = await admin.from("brand_staff_accounts").select("id,user_id,cashier_id").eq("id", id.data).eq("cafe_id", cafe.id).maybeSingle();
   if (!found.data) return { ok: false, message: "الموظف غير موجود" };
-  if (found.data.cashier_id) return { ok: false, message: "الكاشير يُدار من صفحة إدارة الكاشير" };
+  if (found.data.cashier_id) return { ok: false, message: "الموظف يُدار من صفحة إدارة الموظفين" };
   // The delete trigger removes the dashboard membership in the same statement
   const removed = await admin.from("brand_staff_accounts").delete().eq("id", found.data.id);
   if (removed.error) return { ok: false, message: "تعذر حذف الموظف حاول مجددًا" };

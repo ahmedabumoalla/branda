@@ -46,7 +46,7 @@ function addSheet(book: ExcelJS.Workbook, name: string, table: string, headers: 
   sheet.getCell(1, 1).value = `${clean(snapshot.brandName)} | ${name}`;
   const generated = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "short", timeStyle: "short" }).format(new Date(snapshot.generatedAt));
   sheet.getCell(2, 1).value = `تاريخ التصدير ${generated} بتوقيت الرياض | الفترة ${snapshot.from || "من البداية"} إلى ${snapshot.to || "وقت التقرير"}`;
-  sheet.getCell(3, 1).value = "إصدار البطاقة يشمل عميل الكاشير دون تحميل | إنشاء رابط جوجل لا يثبت فتحه أو حفظ البطاقة | التفاصيل والتغطية في دليل المؤشرات";
+  sheet.getCell(3, 1).value = "إصدار البطاقة يشمل عميل الموظف دون تحميل | إنشاء رابط جوجل لا يثبت فتحه أو حفظ البطاقة | التفاصيل والتغطية في دليل المؤشرات";
   sheet.getRow(4).height = 10;
   sheet.addTable({ name: table, ref: "A5", headerRow: true, style: { theme: "TableStyleMedium4", showRowStripes: true }, columns: headers.map(name => ({ name, filterButton: true })), rows });
   sheet.eachRow((row, index) => {
@@ -93,7 +93,7 @@ export async function buildLoyaltyBranchExcel(snapshot: LoyaltyBranchExportSnaps
     branch.issuedCards, branch.downloadedCards, branch.appleInstalledCards, branch.googleSaveLinks, branch.stamps, branch.redemptions, branch.customers, branch.staff,
     ...activityCells(branch.lastActivityAt, branch.lastActivityKind, snapshot.generatedAt),
   ]), snapshot, [7, 16]);
-  const sources: Record<string, string> = { cashier: "موظف الكاشير", registration: "تسجيل العميل", unknown };
+  const sources: Record<string, string> = { cashier: "الموظف", registration: "تسجيل العميل", unknown };
   addSheet(book, "العملاء والبطاقات", "BrandaBranchCustomers", CUSTOMER_EXCEL_HEADERS, snapshot.customers.map(customer => [
     clean(customer.branchName), clean(customer.name), clean(customer.phone), dateCell(customer.issuedAt), sources[customer.source] ?? unknown, clean(customer.cashierName),
     dateCell(customer.downloadedAt), dateCell(customer.appleInstalledAt), dateCell(customer.googleSaveLinkAt), customer.stamps, customer.redemptions,
@@ -104,7 +104,7 @@ export async function buildLoyaltyBranchExcel(snapshot: LoyaltyBranchExportSnaps
     ...activityCells(employee.lastActivityAt, employee.lastActivityKind, snapshot.generatedAt),
   ]), snapshot, [7]);
   addSheet(book, "دليل المؤشرات", "BrandaBranchGuide", ["المؤشر", "طريقة الاحتساب"], [
-    ["البطاقات الصادرة", "بطاقات ولاء فعلية أُنشئت خلال الفترة وتشمل إضافة العميل من الكاشير حتى لو لم يحمّل البطاقة ويُحتسب الإصدار مرة واحدة"],
+    ["البطاقات الصادرة", "بطاقات ولاء فعلية أُنشئت خلال الفترة وتشمل إضافة العميل من الموظف حتى لو لم يحمّل البطاقة ويُحتسب الإصدار مرة واحدة"],
     ["بطاقات آبل المحملة أو المحفوظة", "عدد البطاقات المختلفة التي سُجل لها تحميل ملف آبل أو تسجيل حفظ من جهاز آبل خلال الفترة وتُحسب البطاقة مرة واحدة حتى لو تكرر الحدث والتحميل وحده لا يثبت الحفظ"],
     ["بطاقات آبل المحفوظة", "عدد البطاقات المختلفة ذات تسجيل حفظ من جهاز آبل خلال الفترة ولا يثبت أنها ما زالت محفوظة الآن"],
     ["بطاقات لها رابط حفظ جوجل", "عدد البطاقات المختلفة التي أُنشئ لها رابط حفظ جوجل خلال الفترة لا يعني أن العميل أكمل الحفظ"],

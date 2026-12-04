@@ -7,12 +7,12 @@ export const ownerCompanionGuides = {
   cashier: {
     url: "https://barndaksa.com/guides/cashier-loyalty-20261118.mp4",
     filename: "branda-loyalty-cashier.mp4",
-    caption: "٢ من ٣ — كيف يستخدم الكاشير نظام الولاء\nأضف الموظف أولًا من إدارة الكاشير في لوحة التحكم ثم يفتح رابط الكاشير الخاص به\nيوضح هذا المقطع كيف يقرأ بطاقة العميل أو يدخل رقم جواله ويسجل له ختمًا وكيف يصرف المكافأة",
+    caption: "٢ من ٣ — كيف يستخدم الموظف نظام الولاء\nأضف الموظف أولًا من إدارة الموظفين في لوحة التحكم ثم يفتح رابط دخول الموظفين الخاص به\nيوضح هذا المقطع كيف يقرأ بطاقة العميل أو يدخل رقم جواله ويسجل له ختمًا وكيف يصرف المكافأة",
   },
   customer: {
     url: "https://barndaksa.com/guides/customer-loyalty-card-20261119.mp4",
     filename: "branda-customer-loyalty-card.mp4",
-    caption: "٣ من ٣ — كيف يحمل العميل بطاقة الولاء\nشارك العميل رابط التسجيل أو باركود الولاء الخاص بعلامتك\nيوضح هذا المقطع خطوات التسجيل وتحميل البطاقة في محفظة الجوال ثم عرضها للكاشير لتسجيل الأختام",
+    caption: "٣ من ٣ — كيف يحمل العميل بطاقة الولاء\nشارك العميل رابط التسجيل أو باركود الولاء الخاص بعلامتك\nيوضح هذا المقطع خطوات التسجيل وتحميل البطاقة في محفظة الجوال ثم عرضها للموظف لتسجيل الأختام",
   },
 } as const;
 export type OwnerCompanionGuide = keyof typeof ownerCompanionGuides;
@@ -47,7 +47,7 @@ export function ownerGuidesMessage(phone: string, activation: boolean): string {
   const arabic = ARABIC_CALLING_CODES.some(code => phone.startsWith(code));
   return (arabic ? [
     activation ? "تم تفعيل حسابك في برندة ويمكنك الآن تسجيل الدخول" : "",
-    "شرح حسابك في ثلاثة مقاطع قصيرة: تجهيز الحساب وعمل الكاشير وبطاقة العميل",
+    "شرح حسابك في ثلاثة مقاطع قصيرة: تجهيز الحساب وعمل الموظف وبطاقة العميل",
     OWNER_GUIDES_LINK,
     "إذا احتجت مساعدة في أي خطوة رد علينا هنا",
   ] : [

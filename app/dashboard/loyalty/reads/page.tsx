@@ -9,8 +9,8 @@ export const dynamic = "force-dynamic";
 export default async function LoyaltyCashierReadsPage() {
   const features = await getOwnerFeatureCodes().catch(() => null);
   if (features && !featureCodesAllow(features, "loyalty")) {
-    return <DashboardFeatureBlockedState title="سجل قراءات الكاشير" />;
+    return <DashboardFeatureBlockedState title="سجل قراءات الموظف" />;
   }
   const data = features ? await getOwnerLoyaltyReads({ page: 1 }).catch(() => null) : null;
-  return <ReadOperationsPage initialData={data} initialError={data ? undefined : "تعذر تحميل سجل قراءات الكاشير حاول التحديث"} />;
+  return <ReadOperationsPage initialData={data} initialError={data ? undefined : "تعذر تحميل سجل قراءات الموظف حاول التحديث"} />;
 }

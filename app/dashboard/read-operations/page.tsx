@@ -29,7 +29,7 @@ export default async function DashboardReadOperationsPage({ searchParams }: { se
     return null;
   }), loadLoyaltyActivityAction(filters)]);
   return <div className="space-y-6">
-    {activity && <section className="px-4 pt-6 sm:px-6" dir="rtl" aria-label="عمليات كاشير الولاء"><h1 className="mb-4 text-2xl font-bold">عمليات الكاشير</h1><LoyaltyActivityLog key={filters.branchId} initialResult={activity} initialFilters={filters} /></section>}
+    {activity && <section className="px-4 pt-6 sm:px-6" dir="rtl" aria-label="عمليات موظف الولاء"><h1 className="mb-4 text-2xl font-bold">عمليات الموظف</h1><LoyaltyActivityLog key={filters.branchId} initialResult={activity} initialFilters={filters} /></section>}
     {activity ? <details className="group mx-4 rounded-2xl border border-[#e6d9ca] bg-white sm:mx-6">
       <summary className="flex min-h-12 cursor-pointer flex-wrap items-center justify-between gap-3 px-5 py-4 font-bold text-[#3a2418] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#b67a30]">
         <span className="inline-flex items-center gap-2"><ChevronDown size={18} className="group-open:rotate-180" aria-hidden="true" />قراءات البطاقات والمزامنة</span>

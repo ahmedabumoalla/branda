@@ -355,7 +355,7 @@ function LoyaltyQrPreviewCard({
             {cardCode}
           </p>
           <p className="mt-2 text-xs font-bold leading-5 text-[var(--ci-muted-fg,#806A5E)]">
-            اعرضه للكاشير عند الشراء أو صرف المكافأة
+            اعرضه للموظف عند الشراء أو صرف المكافأة
           </p>
         </div>
       ) : (

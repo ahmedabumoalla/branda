@@ -92,7 +92,7 @@ function publicLoyaltyCardDesign(input: {
     cardTitle: "بطاقة الولاء",
     subtitle: copy.kind === "events" ? "اجمع الأختام واستبدل مكافأتك بسهولة" : "اجمع الأختام واستبدل مكافأتك بسهولة",
     rewardTitle: "مشروب مجاني عند اكتمال البطاقة",
-    supportingText: "اعرض البطاقة عند الكاشير",
+    supportingText: "اعرض البطاقة للموظف",
     stampLabel: copy.loyaltyUnitLit,
     terms: "",
     stampsRequired: input.required,

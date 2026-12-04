@@ -127,7 +127,7 @@ export async function reviewSalonBooking(token: string, rating: number, review: 
 export async function getSalonBookings(input: SalonFilter = {}, mode: SalonMode = "owner", pager = false): Promise<SalonPage> {
   const ctx = await actor(mode, pager);
   const filter = z.object({ status: z.enum(["all", "active", "reviews", ...bookingStatuses]).default("all"), date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), page: z.number().int().min(0).max(100000).default(0), booking: uuid.optional() }).parse(input);
-  if (mode === "staff" && (filter.status !== "active" || filter.booking)) throw new Error("الكاشير يعرض المواعيد المؤكدة والاستدعاء فقط");
+  if (mode === "staff" && (filter.status !== "active" || filter.booking)) throw new Error("الموظف يعرض المواعيد المؤكدة والاستدعاء فقط");
   let query = createAdminClient().from("salon_bookings").select(columns, { count: "exact" }).eq("cafe_id", ctx.cafeId);
   if (filter.status === "active" && hasManagedSalonBookings(ctx.cafeId)) query = query.in("status", ["pending", "proposed", "confirmed", "in_service"]);
   else if (filter.status === "active") query = query.or("status.in.(confirmed,in_service),and(status.eq.proposed,scheduled_start.not.is.null)");
