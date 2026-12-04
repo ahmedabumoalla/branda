@@ -86,11 +86,14 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
     GREEN_API_OTP_BACKUP_API_URL: 'https://7700.api.greenapi.com', GREEN_API_OTP_BACKUP_ID_INSTANCE: '222', GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE: 'backup-secret',
   };
   const codeSender = { apiUrl: 'https://7700.api.greenapi.com', idInstance: '333', apiTokenInstance: 'notify-secret' };
-  function green({ notifySender = codeSender, notifyState = 'authorized', notifyPost = 'ok', primary = 'authorized', settings = env } = {}) {
+  // The clock is pinned: codes follow the hour (primary midnight to noon, notifications noon to midnight, Riyadh)
+  const AFTERNOON = Date.parse('2026-12-05T10:00:00Z'), MORNING = Date.parse('2026-12-05T06:00:00Z');
+  const clockAt = at => class extends Date { constructor(...a) { if (a.length) super(...a); else super(at); } static now() { return at; } };
+  function green({ notifySender = codeSender, notifyState = 'authorized', notifyPost = 'ok', primary = 'authorized', primaryPost = 'ok', settings = env, at = AFTERNOON } = {}) {
     const calls = [];
     const load = file => {
       const exports = {};
-      new Function('require', 'exports', 'process', 'fetch', 'setTimeout', transpile(file))(name => {
+      new Function('require', 'exports', 'process', 'fetch', 'setTimeout', 'Date', transpile(file))(name => {
         if (name === 'server-only') return {};
         if (name === '@/lib/whatsapp/notification-sender') return { selectNotificationSender: async () => notifySender };
         if (name.includes('owner-guide-delivery')) return { queueOwnerCompanionGuides: async () => {} };
@@ -106,8 +109,9 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
           if (notifyPost === 'malformed') return Response.json({});
           if (typeof notifyPost === 'number') return new Response('', { status: notifyPost });
         }
+        if (instance === '111' && typeof primaryPost === 'number') return new Response('', { status: primaryPost });
         return Response.json({ idMessage: `ack-${instance}` });
-      }, fn => { fn(); return 0; });
+      }, fn => { fn(); return 0; }, clockAt(at));
       return exports;
     };
     return { module: load('lib/whatsapp/green-api.ts'), calls, posts: () => calls.filter(call => call.startsWith('POST')) };
@@ -153,6 +157,56 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
       const x = green({ notifyPost });
       await assert.rejects(() => x.module[method](code), /OTP_SEND_OUTCOME_UNKNOWN/);
       assert.deepEqual(x.posts(), ['POST 333'], `no second send after ${notifyPost}`); checks++;
+    }
+  }
+  // User's word of 2026-12-05: midnight to noon the primary sends the code, noon to midnight the notifications number
+  {
+    const method = 'sendGreenApiSupabaseOtp';
+    {
+      const x = green({ at: MORNING });
+      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
+      assert.deepEqual(x.calls, ['GET 111', 'POST 111'], 'morning: the primary state then one send; the notifications number is not probed'); checks++;
+    }
+    for (const [iso, lead] of [['2026-12-04T21:00:00Z', '111'], ['2026-12-05T08:59:59Z', '111'], ['2026-12-05T09:00:00Z', '333'], ['2026-12-05T20:59:59Z', '333']]) {
+      const x = green({ at: Date.parse(iso) });
+      assert.deepEqual(await x.module[method](code), { providerMessageId: `ack-${lead}` }, `${iso} is led by ${lead}`);
+      assert.deepEqual(x.posts(), [`POST ${lead}`]); checks++;
+      assert.equal(x.module.primaryLeadsCodes(Date.parse(iso)), lead === '111'); checks++;
+    }
+    // Morning with the primary not connected: the notifications number takes the code, nothing is posted to the primary
+    for (const primary of ['notAuthorized', 'yellowCard', 'blocked']) {
+      const x = green({ at: MORNING, primary });
+      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-333' });
+      assert.deepEqual(x.posts(), ['POST 333']); checks++;
+    }
+    // Morning refusal by the primary moves on once; an uncertain outcome is never sent a second time
+    for (const status of [401, 403, 429, 466]) {
+      const x = green({ at: MORNING, primaryPost: status });
+      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-333' });
+      assert.deepEqual(x.posts(), ['POST 111', 'POST 333']); checks++;
+    }
+    for (const primaryPost of [500, 502, 408]) {
+      const x = green({ at: MORNING, primaryPost });
+      await assert.rejects(() => x.module[method](code), /OTP_SEND_OUTCOME_UNKNOWN/);
+      assert.deepEqual(x.posts(), ['POST 111'], `no second send after ${primaryPost}`); checks++;
+    }
+    // Both refuse in the morning: the code fails without a third send
+    {
+      const x = green({ at: MORNING, primaryPost: 466, notifyPost: 466 });
+      await assert.rejects(() => x.module[method](code), /OTP_SENDERS_UNAVAILABLE/);
+      assert.deepEqual(x.posts(), ['POST 111', 'POST 333']); checks++;
+    }
+    // Morning without a notifications number: the primary path as before, and the first standby is never used
+    {
+      const x = green({ at: MORNING, notifySender: null });
+      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
+      assert.ok(x.calls.every(call => !call.endsWith(' 222'))); checks++;
+    }
+    // No count limit: twenty codes in a row in each half all go out from the number of that half
+    for (const [at, lead] of [[MORNING, '111'], [AFTERNOON, '333']]) {
+      const x = green({ at });
+      for (let i = 0; i < 20; i++) assert.deepEqual(await x.module[method](code), { providerMessageId: `ack-${lead}` });
+      assert.equal(x.posts().length, 20); checks++;
     }
   }
   // The administrator's owner login and every other message never use the notifications number here

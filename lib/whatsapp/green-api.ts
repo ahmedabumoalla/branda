@@ -567,21 +567,47 @@ async function submitPrimaryMessage(sender: OtpSender, send: (sender: OtpSender)
   throw new Error("PLATFORM_SENDERS_UNAVAILABLE");
 }
 
+/** User's word of 2026-12-05: verification codes leave from the primary from midnight to noon and from the
+ * notifications number from noon to midnight, Riyadh time (UTC+3 all year), with no count limit. The other number
+ * takes over only when the number of that half is not connected or refuses */
+export function primaryLeadsCodes(now = Date.now()) {
+  return (new Date(now).getUTCHours() + 3) % 24 < 12;
+}
+
+/** One send to a sender whose state was just read as connected: a message id, null when it refused, or a throw when
+ * the outcome is uncertain, because a code that may already be queued is never sent a second time */
+async function sendCodeOnce(candidate: OtpSender, phone: string, message: string, timeoutMs: number) {
+  let outcome: Awaited<ReturnType<typeof sendGreenApiCustomerMessage>> | null = null;
+  // Everything this call can throw happens before any request, so falling back cannot duplicate a code
+  // The number was validated above; only the chat form may differ, for a Palestinian mobile
+  try { const sender = validateOtpSender(candidate); outcome = await postCustomerText(sender, { phone: await whatsappChatPhone(sender, phone), message }, timeoutMs); } catch { outcome = null; }
+  if (outcome?.status === "queued" && outcome.providerMessageId) return { providerMessageId: outcome.providerMessageId };
+  if (outcome && outcome.status !== "rejected") throw new Error("OTP_SEND_OUTCOME_UNKNOWN");
+  return null;
+}
+
 /** Customer Auth jobs use the notifications number or the primary. Never retry an uncertain submission. */
 async function sendVerificationCode(phone: string, code: string, message: string, timeoutMs: number) {
   if (!supportedMobile.test(phone) || !/^\d{6}$/.test(code)) throw new Error("OTP_INPUT_INVALID");
-  // Verification codes leave from the notifications number first (user decision 2026-11-22). Its state is read
-  // right before sending because the provider queues messages for a disconnected number.
+  // Each sender's state is read right before sending because the provider queues messages for a disconnected number
   const notify = await selectNotificationSender();
-  if (notify && await probeSenderReady(notify)) {
-    let outcome: Awaited<ReturnType<typeof sendGreenApiCustomerMessage>> | null = null;
-    // Everything this call can throw happens before any request, so falling back cannot duplicate a code
-    // The number was validated above; only the chat form may differ, for a Palestinian mobile
-    try { const sender = validateOtpSender(notify); outcome = await postCustomerText(sender, { phone: await whatsappChatPhone(sender, phone), message }, timeoutMs); } catch { outcome = null; }
-    if (outcome?.status === "queued" && outcome.providerMessageId) return { providerMessageId: outcome.providerMessageId };
-    // An uncertain outcome may already be queued: the same code is never sent twice
-    if (outcome && outcome.status !== "rejected") throw new Error("OTP_SEND_OUTCOME_UNKNOWN");
+  let primaryTried = false;
+  // Midnight to noon the primary goes first. Without a notifications number the primary path below is the only one
+  if (notify && primaryLeadsCodes()) {
+    let first: OtpSender | null = null;
+    try { first = validateOtpSender(await requireDeliveryConfig("otp")); } catch { first = null; }
+    if (first && await probeSenderReady(first)) {
+      primaryTried = true;
+      const sent = await sendCodeOnce(first, phone, message, timeoutMs);
+      if (sent) return sent;
+    }
   }
+  if (notify && await probeSenderReady(notify)) {
+    const sent = await sendCodeOnce(notify, phone, message, timeoutMs);
+    if (sent) return sent;
+  }
+  // The primary that already refused this code in its own half is not asked again
+  if (primaryTried) throw new Error("OTP_SENDERS_UNAVAILABLE");
   const primary = validateOtpSender(await requireDeliveryConfig("otp"));
   let response: Response;
   try {
