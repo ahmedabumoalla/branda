@@ -116,25 +116,48 @@ function conversation(history: HistoryItem[]): Anthropic.Beta.BetaMessageParam[]
   return messages;
 }
 
+/**
+ * The request for one reply, kept apart so its caching can be checked. Cost work of 2026-12-05 (the user keeps Opus):
+ * the instructions and the conversation so far are both cached for an hour. The chat context changes on every call
+ * (the time, the account state), so it travels at the head of the newest customer turn, after the cached prefix,
+ * instead of in the system prompt where it broke the cache for everything after it.
+ */
+export function replyRequest(history: HistoryItem[], chatContext: string) {
+  const messages = conversation(history);
+  if (!messages.length || messages[messages.length - 1].role !== "user") return null;
+  const newest = messages[messages.length - 1];
+  const context: Block = { type: "text", text: ["[سياق من نظام برندة للوكيل]", chatContext, "[نهاية السياق]"].join("\n") };
+  newest.content = [context, ...(Array.isArray(newest.content) ? newest.content : [{ type: "text", text: String(newest.content) } as Block])];
+  // The earlier turns are identical from one reply to the next: the cache point sits at their end
+  const earlier = messages.length >= 2 ? messages[messages.length - 2] : null;
+  if (earlier && Array.isArray(earlier.content) && earlier.content.length) {
+    const last = earlier.content[earlier.content.length - 1] as Block & { cache_control?: unknown };
+    earlier.content[earlier.content.length - 1] = { ...last, cache_control: { type: "ephemeral", ttl: "1h" } } as Block;
+  }
+  return {
+    system: [
+      // Kept for an hour (2026-12-05): with five minutes, 175 of 833 replies rewrote the 22,800-token instructions
+      // after a pause of 5 to 60 minutes, which was 47 percent of the agent's cost
+      { type: "text" as const, text: AGENT_INSTRUCTIONS, cache_control: { type: "ephemeral" as const, ttl: "1h" as const } },
+    ],
+    messages,
+  };
+}
+
 /** One reply for the customer's latest messages, with the decision whether the team must step in. */
 export async function decideReply(history: HistoryItem[], chatContext: string): Promise<AgentDecision | null> {
   if (!process.env.ANTHROPIC_API_KEY?.trim()) throw new Error("ANTHROPIC_API_KEY_MISSING");
-  const messages = conversation(history);
-  if (!messages.length || messages[messages.length - 1].role !== "user") return null;
+  const request = replyRequest(history, chatContext);
+  if (!request) return null;
   const client = new Anthropic({ timeout: 100_000, maxRetries: 1 });
   const response = await client.beta.messages.parse({
     model: AGENT_MODEL,
     max_tokens: 16000,
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-    system: [
-      // Kept for an hour (2026-12-05): with five minutes, 175 of 833 replies rewrote the 22,800-token instructions
-      // after a pause of 5 to 60 minutes, which was 47 percent of the agent's cost
-      { type: "text", text: AGENT_INSTRUCTIONS, cache_control: { type: "ephemeral", ttl: "1h" } },
-      { type: "text", text: chatContext },
-    ],
+    system: request.system,
     output_config: { effort: "low", format: betaZodOutputFormat(Decision) },
-    messages,
+    messages: request.messages,
   });
   // A refused or cut-off answer was still paid for
   recordAgentUsage("reply", response);
