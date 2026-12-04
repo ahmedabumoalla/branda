@@ -164,11 +164,13 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
   }
 
   const code = { phoneNormalized: phone, code: '123456', brandName: 'Example' };
-  for (const primary of ['authorized','blocked']) {
+  // User's word of 2026-12-05: staff codes follow every code's chain, the primary here (no notifications number in
+  // this fixture), and the first standby only when the primary is not connected
+  for (const [primary, lane] of [['authorized', '111'], ['blocked', '222']]) {
     const cashier = api(paused, { primary });
     await cashier.module.sendGreenApiCashierOtp(code);
     assert.equal(cashier.posts().length, 1);
-    assert.ok(cashier.calls.every(call => call.url.includes('waInstance222')));
+    assert.ok(cashier.posts()[0].url.includes(`waInstance${lane}`));
     checks++;
   }
   {
@@ -176,8 +178,8 @@ const trial = { phone, brandName: 'Example', password: 'fixture-only', startsTri
     await x.module.sendGreenApiSupabaseOtp(code);
     assert.equal(x.posts().length, 1); assert.ok(x.posts()[0].url.includes('waInstance111')); checks++;
     const y = api(paused, { primary: 'blocked' });
-    await assert.rejects(() => y.module.sendGreenApiSupabaseOtp(code));
-    assert.equal(y.posts().length, 0); assert.ok(y.calls.every(call => !call.url.includes('waInstance222'))); checks++;
+    await y.module.sendGreenApiSupabaseOtp(code);
+    assert.equal(y.posts().length, 1); assert.ok(y.posts()[0].url.includes('waInstance222'), 'the first standby is the last link of the code chain'); checks++;
   }
   {
     const x = api(paused);

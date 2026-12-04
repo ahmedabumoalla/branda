@@ -128,7 +128,9 @@ export async function decideReply(history: HistoryItem[], chatContext: string): 
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
     system: [
-      { type: "text", text: AGENT_INSTRUCTIONS, cache_control: { type: "ephemeral" } },
+      // Kept for an hour (2026-12-05): with five minutes, 175 of 833 replies rewrote the 22,800-token instructions
+      // after a pause of 5 to 60 minutes, which was 47 percent of the agent's cost
+      { type: "text", text: AGENT_INSTRUCTIONS, cache_control: { type: "ephemeral", ttl: "1h" } },
       { type: "text", text: chatContext },
     ],
     output_config: { effort: "low", format: betaZodOutputFormat(Decision) },

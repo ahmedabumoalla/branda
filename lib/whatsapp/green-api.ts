@@ -367,12 +367,8 @@ export async function sendGreenApiCashierOtp(input: {
   role?: "staff" | "cashier";
 }): Promise<{ providerMessageId: string }> {
   if (!supportedMobile.test(input.phoneNormalized) || !/^\d{6}$/.test(input.code)) throw new Error("OTP_INPUT_INVALID");
-  const sender = cashierStandbySender();
-  if (!sender || !await probeSenderReady(sender)) throw new Error("OTP_SENDERS_UNAVAILABLE");
   const message = `رمز دخول ${input.role === "staff" ? "الموظف" : "الكاشير"}${input.brandName ? ` لعلامة ${input.brandName}` : ""}: ${input.code}\nلا تشارك الرمز مع أي شخص`;
-  const result = await postCustomerText(sender, { phone: await whatsappChatPhone(sender, input.phoneNormalized), message }, greenApiTimeoutMs());
-  if (result.status === "queued" && result.providerMessageId) return { providerMessageId: result.providerMessageId };
-  throw new Error(result.status === "rejected" ? "OTP_SEND_REJECTED" : "OTP_SEND_OUTCOME_UNKNOWN");
+  return sendCodeChain(input.phoneNormalized, message, greenApiTimeoutMs());
 }
 
 export async function sendGreenApiSupabaseOtp(input: {
@@ -569,12 +565,12 @@ async function submitPrimaryMessage(sender: OtpSender, send: (sender: OtpSender)
   throw new Error("PLATFORM_SENDERS_UNAVAILABLE");
 }
 
-/** User's word of 2026-12-05: verification codes leave from the primary from midnight to noon and from the
- * notifications number from noon to midnight, Riyadh time (UTC+3 all year), with no count limit. The other number
- * takes over only when the number of that half is not connected or refuses */
-export function primaryLeadsCodes(now = Date.now()) {
-  return (new Date(now).getUTCHours() + 3) % 24 < 12;
-}
+/** User's word of 2026-12-05, later the same night, replacing the noon split: every verification code, staff codes
+ * included, leaves from the notifications number; after three failed tries from the primary; after three more from
+ * the first standby (24401). A failed try is a number that is not connected or a definite refusal. An uncertain
+ * outcome is never sent again, so a customer never receives two codes */
+const CODE_TRIES = 3;
+const CODE_RETRY_MS = 3_000;
 
 /** One send to a sender whose state was just read as connected: a message id, null when it refused, or a throw when
  * the outcome is uncertain, because a code that may already be queued is never sent a second time */
@@ -588,47 +584,29 @@ async function sendCodeOnce(candidate: OtpSender, phone: string, message: string
   return null;
 }
 
-/** Customer Auth jobs use the notifications number or the primary. Never retry an uncertain submission. */
-async function sendVerificationCode(phone: string, code: string, message: string, timeoutMs: number) {
-  if (!supportedMobile.test(phone) || !/^\d{6}$/.test(code)) throw new Error("OTP_INPUT_INVALID");
-  // Each sender's state is read right before sending because the provider queues messages for a disconnected number
-  const notify = await selectNotificationSender();
-  let primaryTried = false;
-  // Midnight to noon the primary goes first. Without a notifications number the primary path below is the only one
-  if (notify && primaryLeadsCodes()) {
-    let first: OtpSender | null = null;
-    try { first = validateOtpSender(await requireDeliveryConfig("otp")); } catch { first = null; }
-    if (first && await probeSenderReady(first)) {
-      primaryTried = true;
-      const sent = await sendCodeOnce(first, phone, message, timeoutMs);
+/** The chain above for one code. Each sender's state is read right before sending because the provider queues
+ * messages for a disconnected number */
+async function sendCodeChain(phone: string, message: string, timeoutMs: number) {
+  let notify: OtpSender | null = null;
+  try { const found = await selectNotificationSender(); notify = found ? validateOtpSender(found) : null; } catch { notify = null; }
+  let primary: OtpSender | null = null;
+  try { primary = validateOtpSender(await requireDeliveryConfig("otp")); } catch { primary = null; }
+  for (const sender of [notify, primary, cashierStandbySender()]) {
+    if (!sender) continue;
+    for (let attempt = 0; attempt < CODE_TRIES; attempt++) {
+      if (attempt) await waitForPrimaryRetry(CODE_RETRY_MS);
+      if (!await probeSenderReady(sender)) continue;
+      const sent = await sendCodeOnce(sender, phone, message, timeoutMs);
       if (sent) return sent;
     }
   }
-  if (notify && await probeSenderReady(notify)) {
-    const sent = await sendCodeOnce(notify, phone, message, timeoutMs);
-    if (sent) return sent;
-  }
-  // The primary that already refused this code in its own half is not asked again
-  if (primaryTried) throw new Error("OTP_SENDERS_UNAVAILABLE");
-  const primary = validateOtpSender(await requireDeliveryConfig("otp"));
-  let response: Response;
-  try {
-    response = await submitPrimaryMessage(primary, async sender => fetch(otpEndpoint(sender, "sendMessage"), {
-      method: "POST", headers: { "content-type": "application/json" },
-      cache: "no-store", redirect: "error",
-      signal: AbortSignal.timeout(Math.max(1000, Math.min(25_000, timeoutMs))),
-      body: JSON.stringify({ chatId: `${await whatsappChatPhone(sender, phone)}@c.us`, message, linkPreview: false }),
-    }));
-  } catch (error) { throw new Error(error instanceof Error && error.message === "PLATFORM_SENDERS_UNAVAILABLE" ? "OTP_SENDERS_UNAVAILABLE" : "OTP_SEND_OUTCOME_UNKNOWN"); }
-  if (!response.ok) {
-    throw new Error(`OTP_SEND_HTTP_${response.status}`);
-  }
-  let payload: GreenApiSendResponse;
-  try { payload = await response.json(); } catch { throw new Error("OTP_SEND_OUTCOME_UNKNOWN"); }
-  if (!payload || typeof payload.idMessage !== "string" || !payload.idMessage || payload.idMessage.length > 200) {
-    throw new Error("OTP_SEND_OUTCOME_UNKNOWN");
-  }
-  return { providerMessageId: payload.idMessage };
+  throw new Error("OTP_SENDERS_UNAVAILABLE");
+}
+
+/** Customer, owner and employee Auth codes. Never retry an uncertain submission. */
+async function sendVerificationCode(phone: string, code: string, message: string, timeoutMs: number) {
+  if (!supportedMobile.test(phone) || !/^\d{6}$/.test(code)) throw new Error("OTP_INPUT_INVALID");
+  return sendCodeChain(phone, message, timeoutMs);
 }
 
 /** Legacy pause flag never bypasses the mandatory primary attempt policy. */

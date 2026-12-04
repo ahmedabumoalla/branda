@@ -128,18 +128,23 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
       assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-333' });
       assert.deepEqual(x.calls, ['GET 333', 'POST 333'], 'state read then one send; the primary is not even probed'); checks++;
     }
-    // Not connected: nothing is posted to it, because the provider would queue the code for later
+    // User's word of 2026-12-05: the notifications number has three tries, then the primary three, then the first standby
+    // three. Not connected: nothing is posted to it, because the provider would queue the code for later
     for (const notifyState of ['notAuthorized', 'yellowCard', 'blocked']) {
       const x = green({ notifyState });
       assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
-      assert.deepEqual(x.posts(), ['POST 111']); checks++;
+      assert.deepEqual(x.calls, ['GET 333', 'GET 333', 'GET 333', 'GET 111', 'POST 111'], 'three tries on the notifications number, then the primary'); checks++;
     }
-    // Only the primary can take over when the notifications number is unavailable
     {
       const x = green({ notifySender: null });
       await x.module[method](code); assert.deepEqual(x.posts(), ['POST 111']);
+      // Both down: the first standby takes the code
       const y = green({ notifySender: null, primary: 'blocked' });
-      await assert.rejects(() => y.module[method](code)); assert.deepEqual(y.posts(), []); assert.ok(y.calls.every(call => !call.endsWith(' 222'))); checks++;
+      assert.deepEqual(await y.module[method](code), { providerMessageId: 'ack-222' });
+      assert.deepEqual(y.posts(), ['POST 222']); assert.equal(y.calls.filter(call => call === 'GET 111').length, 3); checks++;
+      const z = green({ notifyState: 'blocked', primary: 'blocked' });
+      assert.deepEqual(await z.module[method](code), { providerMessageId: 'ack-222' });
+      assert.deepEqual(z.calls, ['GET 333', 'GET 333', 'GET 333', 'GET 111', 'GET 111', 'GET 111', 'GET 222', 'POST 222']); checks++;
     }
     // A sender whose settings fail validation is refused before any request, so the code still goes out
     {
@@ -147,67 +152,44 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
       assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
       assert.deepEqual(x.posts(), ['POST 111']); checks++;
     }
-    // An explicit refusal moves on to Branda's numbers; an uncertain outcome never sends the code a second time
-    for (const status of [401, 403, 429, 466]) {
+    // A definite refusal is a failed try: three refused sends on the notifications number, then the primary; the same code each time
+    for (const status of [400, 401, 403, 429, 466]) {
       const x = green({ notifyPost: status });
       assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
-      assert.deepEqual(x.posts(), ['POST 333', 'POST 111']); checks++;
+      assert.deepEqual(x.posts(), ['POST 333', 'POST 333', 'POST 333', 'POST 111']); checks++;
     }
+    {
+      const x = green({ notifyPost: 466, primaryPost: 466 });
+      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-222' });
+      assert.deepEqual(x.posts(), ['POST 333', 'POST 333', 'POST 333', 'POST 111', 'POST 111', 'POST 111', 'POST 222']); checks++;
+    }
+    // An uncertain outcome never sends the code a second time, on any number
     for (const notifyPost of [500, 502, 408, 'timeout', 'malformed']) {
       const x = green({ notifyPost });
       await assert.rejects(() => x.module[method](code), /OTP_SEND_OUTCOME_UNKNOWN/);
       assert.deepEqual(x.posts(), ['POST 333'], `no second send after ${notifyPost}`); checks++;
     }
-  }
-  // User's word of 2026-12-05: midnight to noon the primary sends the code, noon to midnight the notifications number
-  {
-    const method = 'sendGreenApiSupabaseOtp';
-    {
-      const x = green({ at: MORNING });
-      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
-      assert.deepEqual(x.calls, ['GET 111', 'POST 111'], 'morning: the primary state then one send; the notifications number is not probed'); checks++;
-    }
-    for (const [iso, lead] of [['2026-12-04T21:00:00Z', '111'], ['2026-12-05T08:59:59Z', '111'], ['2026-12-05T09:00:00Z', '333'], ['2026-12-05T20:59:59Z', '333']]) {
-      const x = green({ at: Date.parse(iso) });
-      assert.deepEqual(await x.module[method](code), { providerMessageId: `ack-${lead}` }, `${iso} is led by ${lead}`);
-      assert.deepEqual(x.posts(), [`POST ${lead}`]); checks++;
-      assert.equal(x.module.primaryLeadsCodes(Date.parse(iso)), lead === '111'); checks++;
-    }
-    // Morning with the primary not connected: the notifications number takes the code, nothing is posted to the primary
-    for (const primary of ['notAuthorized', 'yellowCard', 'blocked']) {
-      const x = green({ at: MORNING, primary });
-      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-333' });
-      assert.deepEqual(x.posts(), ['POST 333']); checks++;
-    }
-    // Morning refusal by the primary moves on once; an uncertain outcome is never sent a second time
-    for (const status of [401, 403, 429, 466]) {
-      const x = green({ at: MORNING, primaryPost: status });
-      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-333' });
-      assert.deepEqual(x.posts(), ['POST 111', 'POST 333']); checks++;
-    }
-    for (const primaryPost of [500, 502, 408]) {
-      const x = green({ at: MORNING, primaryPost });
+    for (const primaryPost of [500, 408]) {
+      const x = green({ notifyState: 'blocked', primaryPost });
       await assert.rejects(() => x.module[method](code), /OTP_SEND_OUTCOME_UNKNOWN/);
-      assert.deepEqual(x.posts(), ['POST 111'], `no second send after ${primaryPost}`); checks++;
+      assert.deepEqual(x.posts(), ['POST 111']); checks++;
     }
-    // Both refuse in the morning: the code fails without a third send
-    {
-      const x = green({ at: MORNING, primaryPost: 466, notifyPost: 466 });
-      await assert.rejects(() => x.module[method](code), /OTP_SENDERS_UNAVAILABLE/);
-      assert.deepEqual(x.posts(), ['POST 111', 'POST 333']); checks++;
-    }
-    // Morning without a notifications number: the primary path as before, and the first standby is never used
-    {
-      const x = green({ at: MORNING, notifySender: null });
-      assert.deepEqual(await x.module[method](code), { providerMessageId: 'ack-111' });
-      assert.ok(x.calls.every(call => !call.endsWith(' 222'))); checks++;
-    }
-    // No count limit: twenty codes in a row in each half all go out from the number of that half
-    for (const [at, lead] of [[MORNING, '111'], [AFTERNOON, '333']]) {
+  }
+  // The same chain at any hour: the noon split of earlier that night is gone
+  {
+    for (const at of [MORNING, AFTERNOON]) {
       const x = green({ at });
-      for (let i = 0; i < 20; i++) assert.deepEqual(await x.module[method](code), { providerMessageId: `ack-${lead}` });
-      assert.equal(x.posts().length, 20); checks++;
+      assert.deepEqual(await x.module.sendGreenApiSupabaseOtp(code), { providerMessageId: 'ack-333' }); checks++;
     }
+    assert.equal(green().module.primaryLeadsCodes, undefined); checks++;
+    // Staff codes follow it too, with their own wording
+    const staff = green();
+    assert.deepEqual(await staff.module.sendGreenApiCashierOtp({ ...code, role: 'staff' }), { providerMessageId: 'ack-333' });
+    assert.deepEqual(staff.posts(), ['POST 333']); checks++;
+    // No count limit: twenty codes in a row all go out
+    const many = green();
+    for (let i = 0; i < 20; i++) assert.deepEqual(await many.module.sendGreenApiSupabaseOtp(code), { providerMessageId: 'ack-333' });
+    assert.equal(many.posts().length, 20); checks++;
   }
   // The administrator's owner login and every other message never use the notifications number here
   {
@@ -245,7 +227,7 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
   {
     const greenSource = fs.readFileSync('lib/whatsapp/green-api.ts', 'utf8');
     assert.match(greenSource, /\[process\.env\.GREEN_API_ID_INSTANCE\?\.trim\(\), process\.env\.GREEN_API_OTP_BACKUP_ID_INSTANCE\?\.trim\(\)\]\.includes\(sender\.idInstance\)/);
-    assert.match(greenSource, /if \(notify && await probeSenderReady\(notify\)\) \{/, 'the state is read right before a code is sent');
+    assert.match(greenSource, /if \(!await probeSenderReady\(sender\)\) continue;\s+const sent = await sendCodeOnce\(sender, phone, message, timeoutMs\);/, 'the state is read right before a code is sent');
     assert.match(fs.readFileSync('lib/auth/otp-delivery.ts', 'utf8'), /await selectBrandOtpSender\(job\.cafe_id!\)/);
     assert.match(fs.readFileSync('lib/whatsapp/company-document.ts', 'utf8'), /selectBrandCustomerSender\(cafeId\)/);
     assert.match(fs.readFileSync('lib/whatsapp/scheduled-card-link.ts', 'utf8'), /selectNotificationSender\(\)/);

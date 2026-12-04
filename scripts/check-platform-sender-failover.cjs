@@ -87,7 +87,7 @@ function context(options = {}) {
       assert.match(c.sends()[0].url,/waInstance111/);
       assert.ok(c.calls.every(call=>!call.url.includes('waInstance222')),'temporary primary failure must not touch backup');
       assert.equal(c.calls.filter(call=>call.url.includes('getStateInstance')).length,transientFailures+1);
-      assert.deepEqual(c.delays,Array(transientFailures).fill(method==='sendGreenApiOwnerWelcome'?60_000:30_000));
+      assert.deepEqual(c.delays,Array(transientFailures).fill(method==='sendGreenApiOwnerWelcome'?60_000:method==='sendGreenApiSupabaseOtp'?3_000:30_000));
       checks++;
     }
   }
@@ -148,9 +148,18 @@ function context(options = {}) {
   c=context({});const result=await c.api.sendGreenApiSubscriptionReminder({phone:'966500000001',message:'renewal'},async()=>{assert.match(c.calls.at(-1).url,/getStateInstance/);return false;});assert.equal(result.status,'skipped');assert.equal(c.sends().length,0);checks++;
   for(const method of ['sendGreenApiSupabaseOtp','sendGreenApiOwnerWelcome']) {
     for(const primaryStatus of [401,403,429,466]) {
-      c=context({primaryStatus});await assert.rejects(()=>c.api[method]({phone:'966500000001',phoneNormalized:'966500000001',code:'123456',brandName:'Fixture',password:'fixture-only',startsTrial:false}));
-      assert.deepEqual(c.sends().map(s=>s.url.includes('waInstance111')?'primary':'backup'),['primary','primary','primary']);
-      assert.deepEqual(c.sends().map(s=>s.at),method==='sendGreenApiOwnerWelcome'?[0,60_000,120_000]:[0,30_000,60_000]);
+      c=context({primaryStatus});
+      const send=()=>c.api[method]({phone:'966500000001',phoneNormalized:'966500000001',code:'123456',brandName:'Fixture',password:'fixture-only',startsTrial:false});
+      if(method==='sendGreenApiOwnerWelcome'){
+        await assert.rejects(send);
+        assert.deepEqual(c.sends().map(s=>s.url.includes('waInstance111')?'primary':'backup'),['primary','primary','primary']);
+        assert.deepEqual(c.sends().map(s=>s.at),[0,60_000,120_000]);
+      } else {
+        // User's word of 2026-12-05: three refused tries on the primary, then the first standby sends the same code
+        await send();
+        assert.deepEqual(c.sends().map(s=>s.url.includes('waInstance111')?'primary':'backup'),['primary','primary','primary','backup']);
+        assert.deepEqual(c.sends().map(s=>s.at),[0,3_000,6_000,6_000]);
+      }
       assert.equal(new Set(c.sends().map(s=>s.body)).size,1);checks++;
     }
     c=context({env:{GREEN_API_ACCESS_SENDER:'backup'}});await c.api[method]({phone:'966500000001',phoneNormalized:'966500000001',code:'123456',brandName:'Fixture',password:'fixture-only',startsTrial:false});

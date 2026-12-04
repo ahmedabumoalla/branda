@@ -49,15 +49,25 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
     assert.equal(normal.error, undefined); assert.equal(normal.sends.length, 1); assert.match(normal.sends[0].url, /waInstance111/); checks++;
     for (const state of ['notAuthorized', 'blocked', 'sleepMode', 'starting', 'yellowCard', 'suspended', 'timeout']) {
       const x = await scenario({ method, state });
-      assert.ok(x.error); assert.equal(x.sends.length, 0); assert.ok(x.calls.every(call => !call.url.includes('waInstance222'))); checks++;
+      if (method === 'sendGreenApiSupabaseOtp') {
+        // User's word of 2026-12-05: three tries on the primary, then the first standby takes the code
+        assert.equal(x.error, undefined); assert.equal(x.sends.length, 1); assert.match(x.sends[0].url, /waInstance222/);
+        assert.equal(x.calls.filter(call => call.url.includes('waInstance111')).length, 3, 'three tries on the primary first'); checks++;
+      } else { assert.ok(x.error); assert.equal(x.sends.length, 0); assert.ok(x.calls.every(call => !call.url.includes('waInstance222'))); checks++; }
     }
   }
-  for (const method of ['sendGreenApiSupabaseOtp', 'sendGreenApiOwnerWelcome']) for (const status of [401, 403, 429, 466]) {
-    const x = await scenario({ method, status }); assert.ok(x.error); assert.equal(x.sends.length, 3); assert.ok(x.calls.every(call => call.url.includes('waInstance111')));
+  for (const status of [401, 403, 429, 466]) {
+    const x = await scenario({ method: 'sendGreenApiOwnerWelcome', status }); assert.ok(x.error); assert.equal(x.sends.length, 3); assert.ok(x.calls.every(call => call.url.includes('waInstance111')));
     assert.equal(new Set(x.sends.map(s=>s.body)).size,1,'same code and recipient'); checks++;
   }
-  for (const status of [400, 408, 500, 502, 504]) {
-    const x = await scenario({ status }); assert.ok(x.error); assert.equal(x.sends.length, 1); checks++;
+  // A definite refusal is a failed try: three on the primary, three on the first standby, the same code each time
+  for (const status of [400, 401, 403, 429, 466]) {
+    const x = await scenario({ status }); assert.equal(x.error.message, 'OTP_SENDERS_UNAVAILABLE'); assert.equal(x.sends.length, 6);
+    assert.deepEqual(x.sends.map(s => /waInstance(\d+)/.exec(s.url)[1]), ['111', '111', '111', '222', '222', '222']);
+    assert.equal(new Set(x.sends.map(s=>s.body)).size,1,'same code and recipient'); checks++;
+  }
+  for (const status of [408, 500, 502, 504]) {
+    const x = await scenario({ status }); assert.equal(x.error.message, 'OTP_SEND_OUTCOME_UNKNOWN'); assert.equal(x.sends.length, 1, 'an uncertain outcome is never sent again'); checks++;
   }
   for (const ambiguous of ['timeout', 'json', 'ack']) {
     const x = await scenario({ ambiguous }); assert.equal(x.error.message, 'OTP_SEND_OUTCOME_UNKNOWN'); assert.equal(x.sends.length, 1); checks++;
@@ -70,35 +80,38 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
     const x = await scenario({ method: 'sendGreenApiOwnerWelcome', ...options });
     assert.ok(x.error); assert.equal(x.sends.length, 1, 'owner credentials must never be sent twice after submission'); checks++;
   }
+  // Staff codes follow the same chain since 2026-12-05: the primary here (no notifications number in this fixture), then the first standby
   const cashier = 'sendGreenApiCashierOtp';
-  for (const state of ['authorized', 'blocked']) {
+  for (const [state, lane] of [['authorized', '111'], ['blocked', '222']]) {
     const result = await scenario({method: cashier, state});
     assert.ifError(result.error);
     assert.equal(result.sends.length, 1);
-    assert.ok(result.calls.every(call => call.url.includes('waInstance222')));
+    assert.match(result.sends[0].url, new RegExp(`waInstance${lane}`));
     const body = JSON.parse(result.sends[0].body);
     assert.equal(body.chatId, '966500000001@c.us');
     assert.match(body.message, /123456/);
     checks++;
   }
   for (const backupState of ['notAuthorized', 'blocked', 'yellowCard']) {
-    const result = await scenario({method: cashier, backupState});
+    const result = await scenario({method: cashier, state: 'notAuthorized', backupState});
     assert.ok(result.error);
     assert.equal(result.sends.length, 0);
-    assert.ok(result.calls.every(call => call.url.includes('waInstance222')));
     checks++;
   }
-  for (const options of [{status: 429}, {status: 500}, {status: 408}, {ambiguous: 'json'}, {ambiguous: 'timeout'}, {ambiguous: 'ack'}]) {
+  for (const options of [{status: 500}, {status: 408}, {ambiguous: 'json'}, {ambiguous: 'timeout'}, {ambiguous: 'ack'}]) {
     const result = await scenario({method: cashier, ...options});
     assert.ok(result.error);
     assert.equal(result.sends.length, 1);
-    assert.ok(result.calls.every(call => call.url.includes('waInstance222')));
     checks++;
   }
   for (const overrides of [{GREEN_API_OTP_BACKUP_ID_INSTANCE: ''}, {GREEN_API_OTP_BACKUP_ID_INSTANCE: '111'}, {GREEN_API_OTP_BACKUP_API_URL: 'https://evil.example'}]) {
+    // An invalid standby is never used; the code still leaves from the primary
     const result = await scenario({method: cashier, env: {...base, ...overrides}});
-    assert.ok(result.error);
-    assert.equal(result.calls.length, 0);
+    if (overrides.GREEN_API_OTP_BACKUP_ID_INSTANCE === '111') { assert.ok(result.error, 'a standby named like the primary refuses everything'); assert.equal(result.calls.length, 0); checks++; continue; }
+    assert.ifError(result.error);
+    assert.ok(result.calls.every(call => call.url.includes('waInstance111')));
+    const broken = await scenario({method: cashier, state: 'notAuthorized', env: {...base, ...overrides}});
+    assert.ok(broken.error); assert.equal(broken.sends.length, 0); assert.ok(broken.calls.every(call => !call.url.includes('evil')));
     checks++;
   }
   const standbyOnly = await scenario({
