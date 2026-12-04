@@ -2,19 +2,22 @@ name: Speed guard watch
 # حارس السرعة, layer 3: every ten minutes, time the public pages and the catalogue (which reads the database) on the
 # live site, alert once on WhatsApp and by this run failing when a page type is slow three runs in a row, then once
 # when it recovers. GET requests only, from GitHub, so it keeps working when the platform itself is down
+# GitHub dropped most ten-minute schedules (24 runs in ten days by 2026-12-05). Each run now repeats the round every
+# ten minutes for 340 minutes, then starts the next run; the hourly schedule only restarts a broken chain
 on:
   workflow_dispatch:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '13 * * * *'
 permissions:
   contents: read
+  actions: write
 concurrency:
   group: speed-guard-watch
   cancel-in-progress: false
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
         with:
@@ -31,6 +34,7 @@ jobs:
       - name: Time the pages
         run: node scripts/speed-guard/watch.mjs
         env:
+          SPEED_GUARD_LOOP_MINUTES: '340'
           SPEED_GUARD_WA_API_URL: ${{ secrets.SPEED_GUARD_WA_API_URL }}
           SPEED_GUARD_WA_INSTANCE: ${{ secrets.SPEED_GUARD_WA_INSTANCE }}
           SPEED_GUARD_WA_TOKEN: ${{ secrets.SPEED_GUARD_WA_TOKEN }}
@@ -41,3 +45,9 @@ jobs:
         with:
           path: .speed-guard-state
           key: speed-guard-state-${{ github.run_id }}
+      # The next run starts as this one ends; a run already waiting in the group takes its place, never two at once
+      - name: Start the next watch
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
+        run: gh workflow run speed-guard-watch.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

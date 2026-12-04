@@ -28,7 +28,7 @@ export function HomeStampCard({ t }: { t: Translate }) {
 
     <article className={s.card} data-full={full} data-intro={!touched} aria-label={t("عرض توضيحي لبطاقة ولاء", "An illustration of a loyalty card")}>
       <header className={s.cardHead}>
-        <Image src="/brand/barndaksa-logo-dark.png" alt="" width={86} height={36} unoptimized />
+        <Image src="/marketing/home/branda-logo-dark.webp" alt="" width={86} height={36} unoptimized />
         <span>{t("بطاقة الولاء", "Loyalty card")}</span>
       </header>
       <div className={s.balance}>

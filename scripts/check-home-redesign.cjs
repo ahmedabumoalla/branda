@@ -13,7 +13,10 @@ const props={contacts:{whatsapp:'0508333556'},featuredBrandSlugs:homeBrands.map(
 const html=renderToStaticMarkup(React.createElement(BrandaHome,props));
 assert.equal((html.match(/data-brand=/g)||[]).length,9);
 assert(html.includes('data-brand="brand-9010051467ed"'));
-assert(html.includes('/menu-art/tea-bakery/logo-v1.png'));
+assert(html.includes('/marketing/home/tea-bakery.webp'));
+// The home page uses light copies of brand logos (speed guard 2026-12-05): no logo it loads may pass 40 KB
+for(const brand of homeBrands){if(brand.image)assert(fs.statSync('public'+brand.image).size<=40*1024||!/^\/marketing\//.test(brand.image),brand.image);}
+for(const f of fs.readdirSync('public/marketing/home'))assert(fs.statSync('public/marketing/home/'+f).size<=40*1024,f);
 assert(html.indexOf('id="clients"')<html.indexOf('id="features"'));
 const logos=html.split('class="logoViewport"')[1].split('</section>')[0];
 assert(!logos.includes('<p')&&!logos.includes('<h3')&&!logos.includes('<figcaption'),'Logos only, no visible captions');

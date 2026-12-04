@@ -46,7 +46,7 @@ export function BrandaHome({ contacts, account, accountHref = "/login", plans = 
   return <div className={`${shared.page} ${s.page}`} dir={english ? "ltr" : "rtl"} lang={english ? "en" : "ar"} data-home-design="branda-business-journey">
     <a href="#main-content" className={s.skip}>{t("انتقل للمحتوى", "Skip to content")}</a>
     <header className={s.header}><div className={s.navbar}>
-      <a href="#top" aria-label={t("برندة الرئيسية", "Branda home")}><Image src="/brand/barndaksa-logo-brown.png" alt="برندة" width={112} height={48} priority unoptimized /></a>
+      <a href="#top" aria-label={t("برندة الرئيسية", "Branda home")}><Image src="/marketing/home/branda-logo-brown.webp" alt="برندة" width={112} height={48} priority unoptimized /></a>
       <nav className={s.nav} aria-label={t("التنقل الرئيسي", "Main navigation")} id="home-navigation" data-open={menuOpen}>{nav.filter(([id]) => id !== "clients" || brands.length).map(([id, ar, en]) => <a key={id} href={`#${id}`} onClick={() => setMenuOpen(false)}>{t(ar, en)}</a>)}</nav>
       <div className={s.navActions}><button type="button" className={s.language} onClick={() => chooseInterfaceLanguage(english ? "ar" : "en")} aria-label={t("Switch to English", "التحويل إلى العربية")}><Languages size={17} strokeWidth={1.7} aria-hidden="true" />{english ? "عربي" : "EN"}</button><Link className={s.signIn} href={account?.href ?? accountHref}>{account ? t("حسابي", "My account") : t("دخول", "Sign in")}<ArrowUpRight size={16} aria-hidden="true" /></Link><button type="button" ref={menuButton} className={s.menuButton} aria-expanded={menuOpen} aria-controls="home-navigation" aria-label={t("القائمة", "Navigation")} onClick={() => setMenuOpen(value => !value)}>{menuOpen ? <X /> : <Menu />}</button></div>
     </div></header>
@@ -86,7 +86,7 @@ export function BrandaHome({ contacts, account, accountHref = "/login", plans = 
     </main>
     <footer className={s.footer}>
       <div className={s.footerTop}>
-        <div className={s.footerBrand}><Image src="/brand/barndaksa-logo-brown.png" alt="برندة" width={112} height={48} unoptimized /><p>{t("شغلك بتفاصيله في مكانه", "Your business, every detail in place")}</p></div>
+        <div className={s.footerBrand}><Image src="/marketing/home/branda-logo-brown.webp" alt="برندة" width={112} height={48} unoptimized /><p>{t("شغلك بتفاصيله في مكانه", "Your business, every detail in place")}</p></div>
         <nav className={s.footerLinks} aria-label={t("روابط المنصة", "Platform links")}><a href="#features">{t("كيف تعمل برندة", "How it works")}</a><a href="#pricing">{t("الباقات", "Plans")}</a><a href="#contact">{t("تواصل معنا", "Contact")}</a><a href="mailto:support@barndaksa.com" dir="ltr">support@barndaksa.com</a><a href={`https://wa.me/${whatsapp}?text=${encodeURIComponent(t("أرغب في روابط تنزيل تطبيق برندة", "Please send me the Branda app download links"))}`} target="_blank" rel="noopener noreferrer">{t("تطبيق برنده", "Branda app")}</a></nav>
         <nav className={s.footerLinks} aria-label={t("روابط قانونية", "Legal links")}><Link href="/terms">{t("الشروط والأحكام", "Terms and conditions")}</Link><Link href="/privacy">{t("سياسة الخصوصية", "Privacy policy")}</Link><Link href="/refund">{t("سياسة الاسترجاع والإلغاء", "Refund and cancellation policy")}</Link><a href="#top">{t("للأعلى", "Back to top")} ↑</a></nav>
       </div>

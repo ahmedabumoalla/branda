@@ -22,7 +22,7 @@ const trust = [[ShieldCheck, "متوافق مع متطلبات هيئة الزك
 
 function Icon({ name, size = 23 }: { name: string; size?: number }) { const Element = icons[name] ?? Check; return <Element size={size} strokeWidth={1.6} aria-hidden="true" />; }
 function Riyal() { return <SaudiRiyal className={s.riyal} aria-label="ريال سعودي" />; }
-function Logo({ light = false }: { light?: boolean }) { return <Image src={light ? "/brand/barndaksa-logo-dark.png" : "/brand/barndaksa-logo-brown.png"} alt="برندة" width={113} height={48} className={`${s.logo} ${light ? s.lightLogo : ""}`} unoptimized />; }
+function Logo({ light = false }: { light?: boolean }) { return <Image src={light ? "/marketing/home/branda-logo-dark.webp" : "/marketing/home/branda-logo-brown.webp"} alt="برندة" width={113} height={48} className={`${s.logo} ${light ? s.lightLogo : ""}`} unoptimized />; }
 function AccountAvatar({ account, t }: { account: HomeAccount; t: Translate }) {
   const [failed, setFailed] = useState(false);
   return <Link className={s.accountAvatar} href={account.href} aria-label={t("حسابي", "My account")} title={account.name}>{account.avatarUrl && !failed ? <Image src={account.avatarUrl} alt={account.name} width={44} height={44} unoptimized onError={() => setFailed(true)} /> : <span aria-hidden="true">{Array.from(account.name.trim())[0] || <Users size={22} />}</span>}</Link>;
