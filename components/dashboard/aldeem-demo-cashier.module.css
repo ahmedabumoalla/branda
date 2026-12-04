@@ -115,3 +115,9 @@
 .weight {width:74px;min-height:34px;padding:0 6px;border:1px solid #e2d4e3;border-radius:9px;font:inherit;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
 .weight:focus-visible {outline:2px solid #9b4aa0;outline-offset:1px}
 .workshopButton {display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:0 14px;border:1px solid #e2d4e3;border-radius:11px;background:#fff;color:#5b235f;font:inherit;font-weight:700;cursor:pointer}
+
+.lineEdit {display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.lineEdit label {display:flex;flex:1 1 72px;flex-direction:column;gap:2px;font-size:.74rem;font-weight:700;color:#6b5a6c}
+.lineEdit input {min-width:0;min-height:32px;padding:0 6px;border:1px solid #e2d4e3;border-radius:9px;font:inherit;font-weight:700;text-align:center;font-variant-numeric:tabular-nums}
+.lineEdit input:focus-visible {outline:2px solid #9b4aa0;outline-offset:1px}
+.edited {display:inline-flex;align-items:center;padding:1px 8px;border-radius:999px;background:#fbefd9;color:#7a4b00;font-size:.72rem;font-weight:700}

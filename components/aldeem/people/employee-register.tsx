@@ -227,7 +227,15 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
   async function saveAccess() {
     if (!access) return false;
     const result = await saveAldeemEmployeeAccessAction(row.id, roleId || null, normalizeActions(extra(), null), access.revision);
-    if (!result.ok) { setMessage({ text: result.message, error: true }); return false; }
+    if (!result.ok) {
+      // A stale revision is never sent again: read the file as it is now, so the next save goes through on purpose
+      if (result.message.includes("تغير ملف الموظف")) {
+        invalidateAldeem(`people:access:${row.id}`);
+        const fresh = await readAldeemEmployeePageAccessAction(row.id);
+        if (fresh.ok) { apply(fresh.data); setMessage({ text: "تغير ملف الموظف من مكان آخر وعُرضت صلاحياته المحفوظة الآن راجعها ثم احفظ", error: true }); return false; }
+      }
+      setMessage({ text: result.message, error: true }); return false;
+    }
     const fresh = await readAldeemEmployeePageAccessAction(row.id);
     if (fresh.ok) apply(fresh.data);
     return true;

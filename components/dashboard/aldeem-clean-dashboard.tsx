@@ -58,6 +58,7 @@ const AldeemCustomers = memo(dynamic(() => import("./aldeem-customers").then(mod
 const AldeemManufacturing = dynamic(() => import("@/components/aldeem/aldeem-manufacturing").then(module => module.AldeemManufacturing));
 const AldeemWorkshop = dynamic(() => import("@/components/aldeem/workshop").then(module => module.AldeemWorkshop));
 const AldeemFranchiseWorkspace = dynamic(() => import("@/components/aldeem/franchise-workspace").then(module => module.AldeemFranchiseWorkspace));
+const AldeemCustomerBalances = dynamic(() => import("./aldeem-customer-balances").then(module => module.AldeemCustomerBalances));
 const AldeemCustomerPoints = dynamic(() => import("@/components/aldeem/customer-points").then(module => module.AldeemCustomerPoints));
 
 
@@ -204,23 +205,26 @@ const systemGroups = [
   { id: "settings", title: "الإعدادات", icon: Settings, children: settingsSections },
 ];
 
-const settingsDirectoryIds = systemGroups.flatMap(group => [group.id, ...group.children.map(child => child.id)]);
+const configuredSettings = new Set(["sales-invoices"]);
+const configuredGroups = systemGroups.map(group => ({ ...group, children: group.children.filter(child => configuredSettings.has(child.id)) })).filter(group => group.children.length);
+const configuredSettingsIds = configuredGroups.flatMap(group => [group.id, ...group.children.map(child => child.id)]);
 
 function SystemSectionSettings() {
-  const [selected, setSelected] = useAldeemLocation("settingsSection", "overview", settingsDirectoryIds);
+  // Only sections that have real settings are listed; nothing opens an empty placeholder
+  const [selected, setSelected] = useAldeemLocation("settingsSection", "sales-invoices", configuredSettingsIds);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   const [salesSettingsVisited, setSalesSettingsVisited] = useState(false);
   useEffect(() => { if (selected === "sales-invoices") setSalesSettingsVisited(true); }, [selected]);
-  const group = systemGroups.find((item) => item.id === selected || item.children.some((child) => child.id === selected))!;
+  const group = configuredGroups.find((item) => item.id === selected || item.children.some((child) => child.id === selected))!;
   const item = group.children.find((child) => child.id === selected) ?? group;
   const Icon = item.icon;
   return <div className={styles.sectionManager}>
     <aside className={styles.sectionDirectory} aria-label="أقسام النظام وإعداداتها">
       <div className={styles.directoryHeading}><LayoutGrid size={18} aria-hidden="true" /><h2>أقسام النظام</h2></div>
       <nav className={styles.directoryTree} aria-label="اختيار القسم لإعداداته">
-        {systemGroups.map(({ id, title, icon: GroupIcon, children }) => <div key={id} className={styles.directoryGroup}>
+        {configuredGroups.map(({ id, title, icon: GroupIcon, children }) => <div key={id} className={styles.directoryGroup}>
           <div className={styles.directoryRow}>
-            <button type="button" className={`${styles.navItem} ${selected === id ? styles.active : ""}`} aria-current={selected === id ? "true" : undefined} onClick={() => setSelected(id)}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
+            <button type="button" className={`${styles.navItem} ${selected === id ? styles.active : ""}`} aria-current={selected === id ? "true" : undefined} onClick={() => setSelected(children[0]?.id ?? id)}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
             {children.length > 0 && <button type="button" className={styles.directoryToggle} aria-label={`${collapsed[id] ? "توسيع" : "طي"} ${title}`} aria-expanded={!collapsed[id]} aria-controls={`config-${id}`} onClick={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}><ChevronDown size={16} className={`${styles.chevron} ${!collapsed[id] ? styles.expanded : ""}`} aria-hidden="true" /></button>}
           </div>
           {children.length > 0 && <div id={`config-${id}`} className={styles.submenu} hidden={!!collapsed[id]}>
@@ -481,7 +485,8 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
       {section === "customer-points" && <AldeemCustomerPoints />}
       {section === "customer-points" && <AldeemFranchisePointsTrail key={section} />}
       {section === "franchise-settlements" && <PointsTrailToggle />}
-      {(customersVisited || section === "customer-management" || section === "customer-balances") && <div hidden={section !== "customer-management" && section !== "customer-balances"}><AldeemCustomers /></div>}
+      {(customersVisited || section === "customer-management" || section === "customer-balances") && <div hidden={section !== "customer-management"}><AldeemCustomers /></div>}
+      {section === "customer-balances" && <AldeemCustomerBalances />}
       {(salesVisited || section === "sales-invoices") && <div hidden={section !== "sales-invoices"}><AldeemSalesInvoices /></div>}
       {(quotesVisited || section === "sales-quotes") && <div hidden={section !== "sales-quotes"}><AldeemSalesQuotes /></div>}
       {(returnsVisited || section === "sales-returns") && <div hidden={section !== "sales-returns"}><AldeemSalesReturns /></div>}

@@ -6,7 +6,7 @@ import { z } from "zod";
 import { getFinanceInvoiceSettings } from "@/app/actions/finance-invoice-settings";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { actionResult } from "@/lib/platform/action-result";
-import type { AldeemCustomerAccount, AldeemPosContext, AldeemPosCustomer, AldeemPosRegister } from "@/lib/aldeem/pos";
+import type { AldeemCustomerAccount, AldeemExchangeSale, AldeemPosContext, AldeemPosCustomer, AldeemPosRegister } from "@/lib/aldeem/pos";
 import type { FinanceCommandResult } from "@/lib/finance/brand-finance";
 
 class PosRpcError extends Error {
@@ -27,6 +27,16 @@ async function rpc(name: string, args: Record<string, unknown>) {
     throw new PosRpcError(message, !rejected);
   }
   return result.data;
+}
+/** The signed-in user's «تعريف البائعين» options; null for the owner or a user outside the employee register */
+export async function readMyAldeemSeller() {
+  return actionResult(async () => {
+    const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
+    if (cafe.slug !== "khayal-aldeem") throw new Error("غير متاح لهذا الحساب");
+    const { data, error } = await client.rpc("aldeem_my_seller");
+    if (error) throw new Error("تعذر قراءة تعريف البائع");
+    return data as import("@/lib/aldeem/seller-permissions").SellerDefinition | null;
+  }, "تعذر قراءة تعريف البائع");
 }
 export async function readAldeemPos() {
   return actionResult(async () => await rpc("aldeem_pos_read", { p_point: null, p_query: "" }) as AldeemPosRegister, "تعذر قراءة نقاط البيع");
@@ -53,13 +63,25 @@ export async function findAldeemPosCustomers(point: string, query: string) {
 export async function readAldeemCustomerAccount(customer: string, point?: string) {
   return actionResult(async () => await rpc("aldeem_pos_customer_account", { p_customer: z.uuid().parse(customer), p_point: point ? z.uuid().parse(point) : null }) as AldeemCustomerAccount, "تعذر قراءة حساب العميل");
 }
+export async function findAldeemExchangeSales(point: string, query: string) {
+  return actionResult(async () => await rpc("aldeem_pos_exchange_lookup", { p_point: z.uuid().parse(point), p_query: z.string().trim().min(1).max(100).parse(query) }) as AldeemExchangeSale[], "تعذر البحث عن فاتورة البيع");
+}
+export async function addAldeemPosCustomer(point: string, name: string, phone: string, requestId: string) {
+  return actionResult(async () => await rpc("aldeem_pos_add_customer", { p_point: z.uuid().parse(point), p_name: z.string().trim().min(2).max(150).parse(name), p_phone: z.string().trim().min(5).max(20).parse(phone), p_request: z.uuid().parse(requestId) }) as AldeemPosCustomer, "تعذر إضافة العميل");
+}
+export async function findAldeemCustomerCard(point: string, code: string) {
+  return actionResult(async () => await rpc("aldeem_pos_customer_card", { p_point: z.uuid().parse(point), p_code: z.string().trim().min(1).max(100).parse(code) }) as AldeemPosCustomer[], "تعذر قراءة كرت العميل");
+}
 // productId identifies the existing inventory item in Aldeem retail POS.
 // The RPC supplies catalogSource and validates warehouse/unit/price server-side.
-const line = z.object({ productId: z.uuid(), quantity: z.number().positive().max(1000), expectedUnitPrice: z.number().nonnegative().max(100000) }).strict();
+const line = z.object({ productId: z.uuid(), quantity: z.number().positive().max(1000), expectedUnitPrice: z.number().nonnegative().max(100000), priceEdit: z.enum(["price", "value", "gross"]).optional() }).strict();
+const salePayload = z.object({ pointId: z.uuid(), revision: z.number().int().positive(), partyId: z.uuid().nullable(), method: z.enum(["cash", "card", "credit"]), sellerId: z.uuid().nullable().optional(), networkId: z.uuid().nullable().optional(), deliveryCompanyId: z.uuid().nullable().optional(), directoryRevision: z.string().max(256).optional(), note:z.string().trim().max(240).optional(), cardAuthorization:z.string().trim().max(64).optional(), voucherCode: z.string().max(80).optional(), promotionSignature: z.string().max(5000).optional(), discountSignature: z.string().max(64).optional(), lines: z.array(line).min(1).max(100), redeemPoints: z.number().int().nonnegative().max(1000000), rounding: z.number().nonnegative().max(0.99).optional(), manualDiscount: z.number().nonnegative().max(100000000).optional(), manualDiscountMode: z.enum(["invoice", "line", "hasm"]).optional(), lineDiscounts: z.record(z.uuid(), z.number().nonnegative().max(100000000)).optional(), splitCard: z.number().nonnegative().max(100000000).optional(), splitNetworkId: z.uuid().nullable().optional(), cashCustomer: z.object({ name: z.string().trim().max(80), phone: z.string().trim().max(20) }).strict().optional(), expectedTotal: z.number().nonnegative().max(100000000) }).strict();
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("point"), payload: z.object({ id: z.uuid(), revision: z.number().int().min(0), name: z.string().trim().min(2).max(100), branchId: z.uuid(), employeeId: z.uuid(), warehouseId: z.uuid(), cashAccountId: z.uuid(), cardAccountId: z.uuid(), enabled: z.boolean() }).strict() }),
   z.object({ action: z.literal("prices"), payload: z.object({ pointId: z.uuid(), revision: z.number().int().positive(), prices: z.array(z.object({ productId: z.uuid(), price: z.number().nonnegative().max(100000) })).max(100) }).strict() }),
-  z.object({ action: z.literal("sale"), payload: z.object({ pointId: z.uuid(), revision: z.number().int().positive(), partyId: z.uuid().nullable(), method: z.enum(["cash", "card"]), sellerId: z.uuid().nullable().optional(), networkId: z.uuid().nullable().optional(), deliveryCompanyId: z.uuid().nullable().optional(), directoryRevision: z.string().max(256).optional(), note:z.string().trim().max(240).optional(), cardAuthorization:z.string().trim().max(64).optional(), voucherCode: z.string().max(80).optional(), promotionSignature: z.string().max(5000).optional(), discountSignature: z.string().max(64).optional(), lines: z.array(line).min(1).max(100), redeemPoints: z.number().int().nonnegative().max(1000000), expectedTotal: z.number().nonnegative().max(100000000) }).strict() }),
+  z.object({ action: z.literal("sale"), payload: salePayload }),
+  z.object({ action: z.literal("exchange"), payload: salePayload.extend({ method: z.enum(["cash", "card"]), saleId: z.uuid(), returnLines: z.array(z.object({ lineId: z.uuid(), quantity: z.number().positive().max(100000), expectedReturnedQuantity: z.number().nonnegative().max(100000) }).strict()).min(1).max(100), returnTotal: z.number().nonnegative().max(100000000) }).strict() }),
+  z.object({ action: z.literal("cash_move"), payload: z.object({ pointId: z.uuid(), kind: z.enum(["receipt", "expense"]), amount: z.number().positive().max(1000000), category: z.enum(["other_income", "owner_funding", "operating_expense"]), subcategory: z.enum(["", "rent", "utilities", "maintenance", "wages", "other"]), note: z.string().trim().min(3).max(240) }).strict() }),
   z.object({ action: z.enum(["shift_open", "shift_close"]), payload: z.object({ pointId: z.uuid(), amount: z.number().nonnegative().max(100000000) }).strict() }),
 ]);
 export async function writeAldeemPos(input: unknown, requestId: string) {

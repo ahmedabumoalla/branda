@@ -321,10 +321,21 @@ export async function deleteJobRole(id: string, revision: number) {
   const result = await client.rpc("aldeem_job_role_delete", { p_id: uuid.parse(id), p_revision: z.number().int().positive().parse(revision) });
   failure(result.error, "تعذر حذف الدور");
 }
+// A save refused for an old revision is answered here for ten minutes instead of reaching the database again:
+// on 2026-12-04 a page resubmitted one stale save every second for hours and filled the database error log
+const staleSaves = new Map<string, number>();
+const STALE_MESSAGE = "تغير ملف الموظف أعد فتحه";
 export async function saveEmployeeAccess(employeeId: string, roleId: string | null, actions: unknown, revision: number) {
+  const key = `${employeeId}:${revision}`;
+  const refusedAt = staleSaves.get(key);
+  if (refusedAt && Date.now() - refusedAt < 10 * 60_000) throw new Error(STALE_MESSAGE);
   const { client } = await teamContext();
   const parsedActions = jobRoleInput.shape.actions.parse(actions);
   const result = await client.rpc("aldeem_employee_access_save", { p_employee: uuid.parse(employeeId), p_role: roleId ? uuid.parse(roleId) : null, p_actions: parsedActions, p_revision: z.number().int().positive().parse(revision) });
+  if (result.error?.code === "40001" || result.error?.message === STALE_MESSAGE) {
+    if (staleSaves.size > 500) staleSaves.clear();
+    staleSaves.set(key, Date.now());
+  }
   failure(result.error, "تعذر حفظ صلاحيات الموظف");
   return result.data as number;
 }

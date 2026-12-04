@@ -4,6 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { ChevronRight, Save, Undo2 } from "lucide-react";
 import { SettingHelp } from "../counter-help";
 import s from "../counter-definitions.module.css";
+import { readAldeemSellerPermissions, saveAldeemSellerPermissions } from "@/app/actions/aldeem-seller-permissions";
 
 export type DemoSellerEmployee = { id: string; code: string; name: string; phone: string; branch: string };
 
@@ -91,8 +92,14 @@ const limitHelp: Record<(typeof limits)[number][1], string> = {
 };
 
 type Definition = { flags: string[]; modes: Record<string, string>; numbers: Record<string, string> };
+// The options the live account enforces (POS sale and refund checks in the database, basket, drawer and held invoices at the cashier)
+const enforcedFlags = new Set<string>(["حذف الأصناف", "فتح الدرج", "إلغاء فاتورة", "إدخال مرتجعات", "إدخال الشبكات", "رقم المصادقة إجباري", "إدخال بالباركود فقط", "السماح بخروج البائع", "تحديد الإرجاع بعدد أيام", "مرتجع من سنوات سابقة", "قبول المرتجع لفاتورة بيع فقط", "استخدام العروض", "استخدام كروت الحسم", "مبيعات نقدية", "مرتجعات نقدية", "مرتجعات شبكة", "مبيعات آجلة", "تشغيل الفواتير المعلقة", "حذف الفواتير المعلقة", "بائع الصالة إجباري", "مقبوضات", "مصروفات", "مرتجعات استبدال", "سند صرف لاستبدال", "استبدال من كاونتر آخر", "عرض فاتورة البيع في المرتجع", "إنزال الأصناف في المرتجع", "إرجاع الفاتورة بكاملها", "منع الجمع بين الخصم والبونص", "المدفوع نقدًا", "المدفوع شبكة", "إيقاف الأصناف التي تجاوزت الحد", "عدم تكرار إصدار العهدة", "طباعة الفواتير المعلقة", "منع تكرار الصنف", "إضافة عملاء نقديين", "إدخال عميل نقدي", "استخدام الكروت الخاصة", "إصدار التصحيح الضريبي مباشرة", "تنبيه في الجرد"]);
+const enforcedChoices = new Set<string>(["طباعة الفاتورة", "إدخال بيانات العميل", "الكمية", "سعر البيع", "القيمة", "السعر شامل الضريبة", "حذف أجزاء العملة", "استخدام الخصم", "حد الحسم"]);
+const enforcedLimits = new Set<string>(["percent", "days", "digits"]);
+// What a switch actually does in the live account, where its demo name says more
+const liveLabels: Partial<Record<Flag, { label: string; help: string }>> = { "إلغاء فاتورة": { label: "تفريغ سلة البيع", help: "يسمح للبائع بإفراغ سلة البيع الحالية وبدء فاتورة جديدة" } };
 const defaults = (): Definition => ({
-  flags: ["حذف الأصناف", "فتح الدرج", "إدخال مرتجعات", "مبيعات نقدية", "مرتجعات نقدية", "المدفوع نقدًا"],
+  flags: ["حذف الأصناف", "فتح الدرج", "إدخال مرتجعات", "مبيعات نقدية", "مرتجعات نقدية", "المدفوع نقدًا", "إدخال الشبكات", "المدفوع شبكة", "مرتجعات شبكة"],
   modes: Object.fromEntries(choices.map(([label, options]) => [label, options[0]])),
   numbers: { percent: "", days: "", digits: "" },
 });
@@ -104,8 +111,11 @@ export function demoSellerMayOpenDrawer(id:string) {
   catch { return false; }
 }
 
-export function SellerPermissions({ employee, onDirty }: { employee?: DemoSellerEmployee; onDirty?: (dirty: boolean) => void }) {
-  const demo = Boolean(onDirty);
+export function SellerPermissions({ employee, onDirty, account = false }: { employee?: DemoSellerEmployee; onDirty?: (dirty: boolean) => void; account?: boolean }) {
+  const demo = Boolean(onDirty) && !account;
+  const [revision, setRevision] = useState(0);
+  const [stored, setStored] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [values, setValues] = useState<Definition>(() => demo ? defaults() : { flags: [], modes: {}, numbers: {} });
   const [saved, setSaved] = useState(values);
   const [ready, setReady] = useState(false);
@@ -123,9 +133,34 @@ export function SellerPermissions({ employee, onDirty }: { employee?: DemoSeller
     } catch { setFeedback("تعذرت قراءة التعريف المحفوظ على هذا الجهاز"); }
     setReady(true);
   }, [employee?.id, demo]);
+  // The live account reads the chosen seller's saved options; a seller with none shows the defaults the cashier applies
+  useEffect(() => {
+    if (!account || !employee) return;
+    let active = true;
+    void readAldeemSellerPermissions(employee.id).then(result => {
+      if (!active) return;
+      if (!result.ok) { setFeedback(result.message); setReady(false); return; }
+      const loaded: Definition = { flags: result.data.flags, modes: result.data.choices, numbers: result.data.limits };
+      setValues(loaded); setSaved(loaded); setRevision(result.data.revision); setStored(result.data.saved); setReady(true); setFeedback("");
+    }, () => { if (active) setFeedback("تعذر قراءة تعريف البائع أعد المحاولة"); });
+    return () => { active = false; };
+  }, [employee, account]);
   function edit(next: Definition) { setValues(next); onDirty?.(true); setFeedback(""); }
-  function save(event: FormEvent) {
+  async function save(event: FormEvent) {
     event.preventDefault();
+    if (account) {
+      if (!employee || !ready || saving) return;
+      setSaving(true); setFeedback("");
+      try {
+        const result = await saveAldeemSellerPermissions(employee.id, values.flags, values.modes, values.numbers, revision);
+        if (!result.ok) { setFeedback(result.message); return; }
+        const next: Definition = { flags: result.data.flags, modes: result.data.choices, numbers: result.data.limits };
+        setValues(next); setSaved(next); setRevision(result.data.revision); setStored(true);
+        setFeedback("حُفظ تعريف البائع وتطبقه نقطة البيع من أول عملية بعد الحفظ");
+      } catch { setFeedback("تعذر تأكيد الحفظ تحقق من الاتصال ثم أعد المحاولة"); }
+      finally { setSaving(false); }
+      return;
+    }
     if (!demo || !employee || !ready) return;
     try {
       localStorage.setItem(storageKey(employee.id), JSON.stringify(values));
@@ -133,21 +168,28 @@ export function SellerPermissions({ employee, onDirty }: { employee?: DemoSeller
     } catch { setFeedback("تعذر الحفظ في هذا المتصفح"); }
   }
   function checkbox(label: Flag) {
-    return <div className={s.flag} key={label}><SettingHelp label={label} explanation={flagHelp[label]}><label><input type="checkbox" checked={values.flags.includes(label)} onChange={e =>
-      edit({ ...values, flags: e.target.checked ? [...values.flags, label] : values.flags.filter(item => item !== label) })} />{label}</label></SettingHelp></div>;
+    const live = account ? liveLabels[label] : undefined;
+    return <div className={s.flag} key={label}><SettingHelp label={live?.label ?? label} explanation={live?.help ?? flagHelp[label]}><label><input type="checkbox" checked={values.flags.includes(label)} onChange={e =>
+      edit({ ...values, flags: e.target.checked ? [...values.flags, label] : values.flags.filter(item => item !== label) })} />{live?.label ?? label}</label></SettingHelp></div>;
   }
-  return <form onSubmit={save}><fieldset className={s.form} disabled={!ready}>
+  return <form onSubmit={event => void save(event)}><fieldset className={s.form} disabled={!ready || saving}>
+    {account && employee && ready && <p className={s.hint} role="status">{stored ? "تعريف محفوظ لهذا البائع وتطبقه نقطة البيع" : "لا يوجد تعريف محفوظ لهذا البائع وتطبق نقطة البيع الخيارات الافتراضية الظاهرة حتى تحفظها"}</p>}
+    {account && !employee && <p className={s.hint}>اختر البائع من الموظفين لعرض خياراته وحفظها</p>}
     <fieldset><legend>بيانات الموظف</legend><dl className={s.grid}>
       {Object.entries({ "رقم الموظف": employee?.code, "اسم البائع": employee?.name, "الفرع": employee?.branch, "الهاتف": employee?.phone }).map(([label, value]) =>
         <div key={label}><dt className={s.hint}>{label}</dt><dd style={{ margin: 0 }}><bdi>{value || "—"}</bdi></dd></div>)}
     </dl></fieldset>
-    {groups.map(([title, labels]) => <fieldset key={title}><legend>{title}</legend><div className={s.options}>{labels.map(checkbox)}</div></fieldset>)}
+    {groups.map(([title, labels]) => { const shown = account ? labels.filter(label => enforcedFlags.has(label)) : labels; return shown.length ? <fieldset key={title}><legend>{title}</legend><div className={s.options}>{shown.map(checkbox)}</div></fieldset> : null; })}
     <fieldset><legend>صلاحيات التعديل</legend><div className={s.grid}>
-      {choices.map(([label, options], index) => <div className={s.field} key={label}><SettingHelp label={label} explanation={choiceHelp[label]}><label htmlFor={`seller-mode-${index}`}>{label}</label></SettingHelp><select id={`seller-mode-${index}`} value={values.modes[label]} onChange={e => edit({ ...values, modes: { ...values.modes, [label]: e.target.value } })}>
+      {choices.filter(([label]) => !account || enforcedChoices.has(label)).map(([label, options], index) => <div className={s.field} key={label}><SettingHelp label={label} explanation={choiceHelp[label]}><label htmlFor={`seller-mode-${index}`}>{label}</label></SettingHelp><select id={`seller-mode-${index}`} value={values.modes[label]} onChange={e => edit({ ...values, modes: { ...values.modes, [label]: e.target.value } })}>
         {!demo && <option value="">—</option>}{options.map(option => <option key={option}>{option}</option>)}</select></div>)}
-      {limits.map(([label, key]) => <div className={s.field} key={key}><SettingHelp label={label} explanation={limitHelp[key]}><label htmlFor={`seller-limit-${key}`}>{label}</label></SettingHelp><input id={`seller-limit-${key}`} type="number" min="0" step={key === "percent" ? "0.01" : "1"} max={key === "percent" ? 100 : undefined} value={values.numbers[key]} onChange={e => edit({ ...values, numbers: { ...values.numbers, [key]: e.target.value } })} /></div>)}
+      {limits.filter(([, key]) => !account || enforcedLimits.has(key)).map(([label, key]) => <div className={s.field} key={key}><SettingHelp label={label} explanation={limitHelp[key]}><label htmlFor={`seller-limit-${key}`}>{label}</label></SettingHelp><input id={`seller-limit-${key}`} type="number" min="0" step={key === "percent" ? "0.01" : "1"} max={key === "percent" ? 100 : undefined} value={values.numbers[key]} onChange={e => edit({ ...values, numbers: { ...values.numbers, [key]: e.target.value } })} /></div>)}
     </div></fieldset>
-    <fieldset><legend>الفواتير والعملاء</legend><div className={s.options}>{extras.map(checkbox)}</div></fieldset>
+    {(() => { const shown = account ? extras.filter(label => enforcedFlags.has(label)) : extras; return shown.length ? <fieldset><legend>الفواتير والعملاء</legend><div className={s.options}>{shown.map(checkbox)}</div></fieldset> : null; })()}
+    {account && employee && <div className={s.actions}>
+      <button className={s.primary} type="submit" disabled={!ready || saving || JSON.stringify(values) === JSON.stringify(saved) && stored}><Save size={16} />{saving ? "جار الحفظ" : "حفظ تعريف البائع"}</button>
+      <button type="button" disabled={saving || JSON.stringify(values) === JSON.stringify(saved)} onClick={() => { setValues(saved); setFeedback(""); }}><Undo2 size={16} />تراجع</button>
+    </div>}
     {demo && <div className={s.actions}>
       <SettingHelp label="حفظ تعريف البائع" explanation="يحفظ خيارات الموظف المحدد في العرض التجريبي على هذا الجهاز"><button className={s.primary} type="submit"><Save size={16} />حفظ تعريف البائع</button></SettingHelp>
       <SettingHelp label="تراجع" explanation="يعيد إعدادات البائع إلى آخر نسخة محفوظة ويلغي التعديلات الحالية"><button type="button" disabled={values === saved} onClick={() => { setValues(saved); onDirty?.(false); setFeedback(""); }}><Undo2 size={16} />تراجع</button></SettingHelp>

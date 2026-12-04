@@ -37,35 +37,55 @@ export function useFamilyWrite() {
 }
 
 type Line = { item: string; quantity: string; cost: string };
+/** A cashier's counter receipt opened for approval: its family, warehouse and quantities come in, the approver adds the costs */
+export type ReceivePreset = { family: string; warehouse: string; mode: FamilyMode; note: string; lines: Line[]; number: number };
+export type ReceivePayload = { family: string; warehouse: string; mode: FamilyMode; note?: string; lines: { item: string; quantity: number; cost: number }[] };
 
 /** Receiving a family's goods into a warehouse the user holds «وارد» on */
-export function ReceiveDialog({ options, presetFamily, onClose, onDone }: { options: FamilyOptions; presetFamily?: string; onClose: () => void; onDone: () => void }) {
+export function ReceiveDialog({ options, presetFamily, preset, submit, onClose, onDone }: {
+  options: FamilyOptions; presetFamily?: string; preset?: ReceivePreset;
+  /** Replaces the plain receipt, for the approval of a counter receipt */
+  submit?: (payload: ReceivePayload) => Promise<{ ok: true } | { ok: false; message: string }>;
+  onClose: () => void; onDone: () => void;
+}) {
   const warehouses = options.warehouses.filter(w => w.receipt);
-  const [family, setFamily] = useState(presetFamily ?? (options.families.length === 1 ? options.families[0].id : ""));
-  const [warehouse, setWarehouse] = useState(warehouses.length === 1 ? warehouses[0].id : "");
+  const [family, setFamily] = useState(preset?.family ?? presetFamily ?? (options.families.length === 1 ? options.families[0].id : ""));
+  const [warehouse, setWarehouse] = useState(preset?.warehouse ?? (warehouses.length === 1 ? warehouses[0].id : ""));
   const chosen = options.families.find(f => f.id === family);
-  const [mode, setMode] = useState<FamilyMode>(chosen?.mode ?? "after_sale");
-  const [lines, setLines] = useState<Line[]>([]);
+  const [mode, setMode] = useState<FamilyMode>(preset?.mode ?? chosen?.mode ?? "after_sale");
+  const [lines, setLines] = useState<Line[]>(preset?.lines ?? []);
   const [scan, setScan] = useState("");
-  const [note, setNote] = useState("");
-  const { run, busy, message } = useFamilyWrite();
+  const [note, setNote] = useState(preset?.note ?? "");
+  const { run, busy: writing, message: written } = useFamilyWrite();
+  const [deciding, setDeciding] = useState(false);
+  const [decided, setDecided] = useState<{ text: string; error: boolean } | null>(null);
+  const busy = writing || deciding, message = decided ?? written;
+  const locked = !!preset;
   const items = chosen?.items ?? [];
   const add = (id: string) => { const item = items.find(i => i.id === id); if (!item || lines.some(l => l.item === id)) return; setLines(current => [...current, { item: id, quantity: "1", cost: String(item.cost ?? 0) }]); };
   const total = lines.reduce((sum, line) => sum + (parseQty(line.quantity) || 0) * (Number(line.cost) || 0), 0);
   const ready = family && warehouse && lines.length > 0 && lines.every(line => parseQty(line.quantity) > 0 && Number(line.cost) >= 0);
   async function save() {
-    const id = await run("receive", { family, warehouse, mode, note: note.trim() || undefined, lines: lines.map(line => ({ item: line.item, quantity: parseQty(line.quantity), cost: Number(line.cost) })) });
+    const payload: ReceivePayload = { family, warehouse, mode, note: note.trim() || undefined, lines: lines.map(line => ({ item: line.item, quantity: parseQty(line.quantity), cost: Number(line.cost) })) };
+    if (submit) {
+      setDeciding(true); setDecided(null);
+      try { const result = await submit(payload); if (result.ok) onDone(); else setDecided({ text: result.message, error: true }); }
+      catch { setDecided({ text: "تعذر الاتصال حاول مجددًا", error: true }); }
+      finally { setDeciding(false); }
+      return;
+    }
+    const id = await run("receive", payload);
     if (id) onDone();
   }
-  return <AldeemDialog open title="استلام من أسرة منتجة" subtitle="تدخل الكميات مستودع الفرع بتكلفتها ويُقيد المبلغ للأسرة في حسابها" icon={<PackagePlus size={20} />} size="lg"
+  return <AldeemDialog open title={preset ? `اعتماد استلام الكاشير رقم ${preset.number}` : "استلام من أسرة منتجة"} subtitle={preset ? "راجع الكميات وأدخل تكلفة كل منتج وعند الاعتماد تدخل المستودع ويُقيد المبلغ للأسرة" : "تدخل الكميات مستودع الفرع بتكلفتها ويُقيد المبلغ للأسرة في حسابها"} icon={<PackagePlus size={20} />} size="lg"
     onClose={() => { if (!busy) onClose(); }}
     footer={<div className={s.footer}><button type="button" disabled={busy} onClick={onClose}>إلغاء</button>
-      <button type="button" data-tone="primary" disabled={!ready || busy} onClick={() => void save()}>{busy ? "جار الحفظ" : "تأكيد الاستلام"}</button></div>}>
+      <button type="button" data-tone="primary" disabled={!ready || busy} onClick={() => void save()}>{busy ? "جار الحفظ" : preset ? "اعتماد وتحويل لفاتورة" : "تأكيد الاستلام"}</button></div>}>
     <div className={s.sheet}>
       <div className={s.grid2}>
-        <label className={s.field}>الأسرة المنتجة<select value={family} onChange={event => { setFamily(event.target.value); setLines([]); setMode(options.families.find(f => f.id === event.target.value)?.mode ?? "after_sale"); }}>
+        <label className={s.field}>الأسرة المنتجة<select value={family} disabled={locked} onChange={event => { setFamily(event.target.value); setLines([]); setMode(options.families.find(f => f.id === event.target.value)?.mode ?? "after_sale"); }}>
           <option value="">اختر الأسرة</option>{options.families.map(f => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>
-        <label className={s.field}>مستودع الاستلام<select value={warehouse} onChange={event => setWarehouse(event.target.value)}>
+        <label className={s.field}>مستودع الاستلام<select value={warehouse} disabled={locked} onChange={event => setWarehouse(event.target.value)}>
           <option value="">اختر المستودع</option>{warehouses.map(w => <option key={w.id} value={w.id}>{w.name}{w.branch ? ` · ${w.branch}` : ""}</option>)}</select></label>
         <label className={s.field}>طريقة التسوية<select value={mode} onChange={event => setMode(event.target.value as FamilyMode)}>{Object.entries(FAMILY_MODES).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select>
           <small>{mode === "cash" ? "يُنشأ مبلغ الاستلام تسوية معتمدة تنتظر من يملك السداد" : "تُسدد الأسرة لاحقًا من صفحة التسويات"}</small></label>

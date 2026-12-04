@@ -2,6 +2,7 @@
 
 import { actionResult } from "@/lib/platform/action-result";
 import {
+  decideCounterReceipt, readCounterOptions, readCounterReceipts, recordCounterReceipt,
   readFamilyDetail, readFamilyList, readFamilyOptions, readFamilyPortalPeriod, readFamilyReceipts, readFamilySales, readFamilySettlements,
   requestFamilyCode, signOutFamily, verifyFamilyCode, writeFamily,
 } from "@/lib/data/aldeem-families";
@@ -15,6 +16,13 @@ export async function readAldeemFamilyAction(id: string, from?: string, to?: str
 export async function readAldeemFamilySalesAction(from: string, to: string) { return actionResult(() => readFamilySales(from, to), "تعذر تحميل المبيعات"); }
 export async function writeAldeemFamilyAction(request: string, action: FamilyAction, payload: unknown) {
   return actionResult(() => writeFamily(request, action, payload), "تعذر حفظ العملية");
+}
+
+export async function readAldeemCounterOptionsAction() { return actionResult(() => readCounterOptions(), "تعذر تحميل الأسر المنتجة"); }
+export async function recordAldeemCounterReceiptAction(request: string, payload: unknown) { return actionResult(() => recordCounterReceipt(request, payload), "تعذر تسجيل الاستلام"); }
+export async function readAldeemCounterReceiptsAction(status: "pending" | "approved" | "rejected") { return actionResult(() => readCounterReceipts(status), "تعذر تحميل استلامات الكاشير"); }
+export async function decideAldeemCounterReceiptAction(request: string, id: string, decision: "approve" | "reject", payload: unknown) {
+  return actionResult(() => decideCounterReceipt(request, id, decision, payload), "تعذر حفظ القرار");
 }
 
 export async function requestAldeemFamilyCodeAction(phone: string) {

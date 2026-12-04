@@ -72,8 +72,7 @@ function AccountSellerDefinitions({ onExit, onOpenBindings }: Pick<Props, "onExi
       <button type="button" aria-expanded={taxOpen} onClick={() => setTaxOpen(open => !open)}>صلاحيات التصحيح الضريبي</button>
     </div>
     {taxOpen && <TaxAdminSettings permissions />}
-    <p className={s.hint}>خيارات النموذج أدناه للعرض فقط في الحساب الفعلي</p>
-    <SellerPermissions employee={employee} />
+    <SellerPermissions key={employee?.id ?? "none"} employee={employee} account />
   </section>;
 }
 

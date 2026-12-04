@@ -20,6 +20,8 @@ export const invoiceDraftSchema = z.object({
     manualNumber: z.string().trim().max(40).optional(), currency: z.enum(["SAR", "USD", "EUR", "GBP", "AED"]).optional(),
     exchangeRate: z.number().finite().positive().max(1_000_000).optional(), priceListId: reference.optional(), statusId: reference.optional(),
     adjustment: z.object({ typeId: reference, amount }).strict().optional(), applyCredit: z.boolean().optional(),
+    // Aldeem: an earlier invoice date when the owner enabled date editing (the database checks the setting)
+    issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   }).strict(),
   template: z.enum(["standard", "thermal"]),
   deliveryMethod: z.enum(["print", "whatsapp", "email", "both"]).default("print"),

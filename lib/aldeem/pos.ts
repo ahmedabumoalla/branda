@@ -17,8 +17,13 @@ export type AldeemPosContext = {
   point: AldeemPoint; products: (FinanceProduct & { catalogSource: "inventory"; sku: string; barcode: string; unitName: string; unitFactor: number; priceSource?: "point" | "branch" | "default"; pricingError?: string | null })[]; userId: string; shift: FinanceShift | null;
   settings: { vat_rate: number; tax_inclusive: boolean }; pointsSettings: PointsSettings;
   operations?: import("./pos-operations").SellerOperations;
+  /** The signed-in seller's options from «تعريف البائعين»; null for the owner or a user outside the employee register */
+  seller?: import("./seller-permissions").SellerDefinition | null;
   cashBalance: number;
 };
+/** A sale found for an exchange at the till (aldeem_pos_exchange_lookup) */
+export type AldeemExchangeLine = { id: string; name: string; quantity: number; returned_quantity: number; unit_price: number; net: number; tax: number; returned_net: number; returned_tax: number; sku: string; barcode: string };
+export type AldeemExchangeSale = { id: string; number: number; displayNumber: string; customerName: string; partyId: string | null; createdAt: string; total: number; outstanding: number; counter: string; otherCounter: boolean; lines: AldeemExchangeLine[] };
 export type AldeemPosCustomer = FinanceParty & { points: PointsBalance };
 export type AldeemCustomerAccount = {
   customer: FinanceParty; points: PointsBalance; documents: FinanceDocument[];

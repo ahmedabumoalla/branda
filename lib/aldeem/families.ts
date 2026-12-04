@@ -30,6 +30,13 @@ export type FamilyOptions = {
 export type FamilyReceiptRow = { id: string; number: number; at: string; family: string; familyId: string; warehouse: string; branch: string | null; mode: FamilyMode; total: number; by: string; lines: number };
 export type FamilySettlementRow = { id: string; number: number; family: string; familyId: string; amount: number; status: "approved" | "paid" | "cancelled"; note: string; revision: number; approvedAt: string; approvedBy: string; paidAt: string | null; paidBy: string | null; mine: boolean; financeId: string | null; account: string | null };
 export type FamilySalesReport = { from: string; to: string; rows: { family: string; familyId: string; rows: FamilySalesRow[] }[] };
+/** A productive family's goods recorded at the counter without prices, waiting for approval (2026-12-05) */
+export type CounterOptions = { families: { id: string; name: string; items: { id: string; name: string; sku: string | null; barcode: string | null; unit: string }[] }[] };
+export type CounterReceipt = {
+  id: string; number: number; at: string; status: "pending" | "approved" | "rejected"; familyId: string; family: string; mode: FamilyMode;
+  warehouseId: string; warehouse: string; note: string; reason: string | null; receiptId: string | null; by: string;
+  lines: { item: string; name: string; unit: string; quantity: number; cost: number | null }[];
+};
 export type FamilyAction = "family" | "item" | "unlink" | "receive" | "return" | "settle" | "pay" | "cancel_settlement";
 
 export const familyMoney = (value: number | null | undefined) => (value ?? 0).toLocaleString("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });

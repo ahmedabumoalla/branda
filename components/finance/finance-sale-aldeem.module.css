@@ -68,17 +68,49 @@
 @media(max-width:1000px){.form.form.form [data-invoice-metadata]{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.form.form.form{padding:10px;gap:12px}.form.form.form [data-invoice-metadata]>section{padding:16px}.form.form.form [aria-label="بيانات الفاتورة"]>div:first-of-type{grid-template-columns:minmax(0,1fr)}.form.form.form [aria-label="قالب الفاتورة"]>label{grid-template-columns:1fr;width:100%;gap:8px}.form.form.form [aria-label="ملخص الفاتورة"]{margin:12px;width:calc(100% - 24px)}}
 
-/* Issue readiness: every input a tax invoice needs, live */
-.readiness{display:grid;gap:12px;padding:16px 18px;border:1px solid #f0d9b8;border-radius:16px;background:linear-gradient(180deg,#fffaf2,#fff)}
-.readiness[data-ready=true]{border-color:#c4e2cf;background:linear-gradient(180deg,#f3faf6,#fff)}
-.readiness header{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.readiness h3{display:inline-flex;align-items:center;gap:8px;margin:0;font-size:15px;font-weight:700;color:#8a5a12}
-.readiness[data-ready=true] h3{color:#2f7a55}
-.readiness header span{font-size:12.5px;color:#7f7080}
-.readiness ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:8px;margin:0;padding:0;list-style:none}
-.readiness li{display:flex;align-items:flex-start;gap:9px;padding:10px 12px;border-radius:12px;background:#fff;border:1px solid #f3e3c9;color:#9a5b0f}
-.readiness li[data-ok=true]{border-color:#d7ecdf;color:#2f7a55}
-.readiness li svg{flex:none;margin-top:2px}
-.readiness li div{display:grid;gap:2px;min-width:0}
-.readiness li strong{font-size:13px;color:#3f3141}
-.readiness li small{font-size:12px;line-height:1.6;color:#8a5a12}
+/* Premium layer (2026-12-04): the register's design language on the invoice form */
+.form.form.form{--plum:#6d2f71;--plum-strong:#4e1f52;--blush:#f6eef6;--mist:#fbf8fb;--finance-line:#ece2ed;--finance-ink:#2f2232;--finance-muted:#776a79;background:transparent;padding:0;gap:18px;font-size:14px;color:var(--finance-ink)}
+.form.form.form section{border-radius:20px;border:1px solid var(--finance-line);box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.form.form.form label{font-size:13px;font-weight:600;color:#5b4a5d}
+.form.form.form :is(input:not([type=checkbox]):not([type=radio]),select,textarea){min-height:46px;border-radius:12px;font-size:14px;padding:10px 14px;transition:border-color .15s ease,box-shadow .15s ease}
+.form.form.form :is(input:not([type=checkbox]):not([type=radio]),select,textarea):focus{border-color:#a456a9;box-shadow:0 0 0 4px #9b4aa01a;outline:none}
+.form.form.form input:read-only{background:var(--mist);color:var(--finance-muted);border-style:dashed}
+.form.form.form button{border-radius:12px;font-size:13px;font-weight:600;min-height:44px;transition:background .15s ease,border-color .15s ease,transform .15s ease}
+.form.form.form button:hover:not(:disabled){border-color:#dccbdd}
+.form.form.form button[type=submit]{background:linear-gradient(140deg,#8c3f91,#5b235f);border:0;min-height:46px;padding:11px 22px;font-size:14px;font-weight:700;box-shadow:0 12px 26px -16px rgba(91,35,95,.95)}
+.form.form.form button[type=submit]:hover:not(:disabled){background:linear-gradient(140deg,#9a48a0,#5b235f);transform:translateY(-1px)}
+.form.form.form [data-invoice-toolbar]{position:sticky;top:8px;z-index:6;padding:12px 14px;border-radius:18px;border:1px solid var(--finance-line);background:rgba(255,255,255,.92);backdrop-filter:blur(10px);box-shadow:0 16px 36px -28px rgba(78,31,82,.6)}
+.heading{gap:12px;font-size:16px;font-weight:700;margin:0 0 20px;color:var(--plum-strong,#4e1f52)}
+.heading span{width:32px;height:32px;border-radius:10px;background:linear-gradient(140deg,#8c3f91,#5b235f);color:#fff;font-size:12px;font-weight:700;box-shadow:0 8px 18px -12px rgba(91,35,95,.9)}
+.form.form.form [aria-label="قالب الفاتورة"]{padding:14px 20px;border-radius:18px}
+.form.form.form [data-invoice-metadata]>section{padding:22px 24px}
+.form.form.form .customerRow>button:last-child{background:var(--blush);color:#813584;border-color:#e6d3e7}
+.form.form.form [aria-label="أصناف الفاتورة"]{border-radius:20px;overflow:visible;min-width:0}
+.form.form.form [aria-label="أصناف الفاتورة"]>div:first-child{padding:18px 22px;background:linear-gradient(180deg,#fdfafd,#fff)}
+.form.form.form [aria-label="أصناف الفاتورة"] h3{font-size:16px;font-weight:700;color:#4e1f52}
+.form.form.form table thead th{background:var(--mist);color:var(--finance-muted);font-size:12.5px;font-weight:650;padding:14px 12px}
+.form.form.form table tbody td{padding:10px 6px}
+.form.form.form table tbody tr:hover td{background:#fdf9fd}
+.form.form.form table tbody :is(input,select){background:#fff;border-color:var(--finance-line);border-radius:10px;font-size:13.5px;min-height:44px}
+.form.form.form table tbody button[aria-haspopup]{background:var(--blush);color:#813584;border-radius:10px}
+.form.form.form [aria-label="ملخص الفاتورة"]{border-radius:18px;width:min(100%,380px);box-shadow:0 14px 34px -28px rgba(78,31,82,.5)}
+.form.form.form [aria-label="ملخص الفاتورة"]>div>*{font-size:13.5px;padding:11px 16px}
+.form.form.form [aria-label="ملخص الفاتورة"]>div:last-child{background:linear-gradient(140deg,#8c3f91,#5b235f);color:#fff}
+.form.form.form [aria-label="ملخص الفاتورة"]>div:last-child>*{font-size:18px;font-weight:750;color:#fff}
+.form.form.form [aria-label="أقسام خيارات الفاتورة"]{background:var(--blush);padding:5px;border-radius:14px;border:0;width:fit-content;max-width:100%}
+.form.form.form [aria-label="أقسام خيارات الفاتورة"] button{border-radius:11px;color:var(--finance-muted)}
+.form.form.form [aria-label="أقسام خيارات الفاتورة"] button[aria-pressed=true]{background:#fff;border-color:transparent;color:#4e1f52;box-shadow:0 6px 16px -10px rgba(78,31,82,.6)}
+.form.form.form [aria-label="ملاحظات الفاتورة"],.form.form.form [aria-label="حالة سداد الفاتورة"]{padding:22px 24px}
+.credit{border-radius:18px;padding:18px 20px}
+.creditStats span{border-radius:12px;padding:12px}
+.creditStats strong{font-size:16px;color:#4e1f52}
+@media(max-width:600px){.form.form.form [data-invoice-toolbar]{position:static}.form.form.form [data-invoice-metadata]>section{padding:16px}}
+/* The lines table scrolls inside its card so the delete button never leaves the screen */
+.form.form.form [aria-label="جدول بنود الفاتورة"]{max-width:100%;overflow-x:auto;border-inline:0;border-radius:0}
+.form.form.form [aria-label="جدول بنود الفاتورة"] table{width:100%;min-width:980px}
+.form.form.form [aria-label="جدول بنود الفاتورة"] td:last-child,.form.form.form [aria-label="جدول بنود الفاتورة"] th:last-child{padding-inline-end:14px}
+.form.form.form [aria-label="جدول بنود الفاتورة"] td:first-child,.form.form.form [aria-label="جدول بنود الفاتورة"] th:first-child{padding-inline-start:14px}
+.form.form.form [aria-label="جدول بنود الفاتورة"] :is(td,th):has([data-invoice-remove]),.form.form.form [aria-label="جدول بنود الفاتورة"] thead th:last-child{position:sticky;inset-inline-end:0;z-index:2;background:#fff;box-shadow:6px 0 12px -10px rgba(78,31,82,.35)}
+.form.form.form [aria-label="جدول بنود الفاتورة"] thead th:last-child{background:var(--mist,#fbf8fb)}
+.form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:nth-child(2){min-width:180px}
+.form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:nth-child(2)>*{max-width:100%}

@@ -7,6 +7,7 @@ import { readAldeemFamilyOptionsAction, readAldeemFamilyReceiptsAction } from "@
 import { FAMILY_MODES, familyDate, familyMoney, type FamilyOptions, type FamilyReceiptRow } from "@/lib/aldeem/families";
 import { downloadAldeemSheet } from "@/lib/export/aldeem-sheet";
 import { FamilyWindow, ReceiveDialog } from "./family-dialogs";
+import { CounterReceiptsPanel } from "./counter-receipt";
 import p from "@/components/aldeem/people/people.module.css";
 import t from "@/components/erp/hr/employee-register.module.css";
 import s from "./families.module.css";
@@ -76,6 +77,7 @@ export function AldeemFamilyReceiving() {
         visible.map(row => [row.number, familyDate(row.at), row.family, row.warehouse, row.branch, FAMILY_MODES[row.mode], row.lines, row.total, row.by]))}>تصدير Excel</button>
     </div>
     {error && <p className={p.error} role="alert">{error}</p>}
+    <CounterReceiptsPanel options={options} onApproved={() => setVersion(value => value + 1)} />
     {!rows && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الاستلامات" aria-busy="true" />
       : visible.length ? <section className={t.records}>
         <header className={t.caption}><h2>آخر الاستلامات</h2><span>{visible.length.toLocaleString("ar-SA")}</span></header>

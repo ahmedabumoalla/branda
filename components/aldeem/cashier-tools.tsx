@@ -7,7 +7,7 @@ import s from "./cashier-tools.module.css";
 
 type Props = {
   products: LabelProduct[]; lookup?:(query:string)=>Promise<LabelProduct[]>; vat: number; inclusive: boolean; counter:string; count:number;
-  busy:boolean; demo?:boolean; drawerAllowed:boolean; search:()=>void; repeat:()=>void;
+  busy:boolean; demo?:boolean; drawerAllowed:boolean; printAllowed?:boolean; search:()=>void; repeat:()=>void;
   clear:()=>void; remove:()=>void; submit:()=>void; last:()=>Promise<void>; canRepeat:boolean;
 };
 type SerialPort = {open(v:{baudRate:number}):Promise<void>; writable:WritableStream<Uint8Array>|null; close():Promise<void>};
@@ -68,7 +68,7 @@ export function CashierTools(p:Props) {
     {id:"search",label:"بحث الصنف",key:"F9",icon:Search,click:p.search},
     {id:"repeat",label:"تكرار الصنف",key:"F4",icon:CopyPlus,click:p.repeat,off:!p.canRepeat},
     {id:"labels",label:"طباعة باركود",key:"",icon:Barcode,click:()=>open("labels")},
-    {id:"receipt",label:"طباعة آخر فاتورة",key:"Shift+F8",icon:Printer,click:()=>void run(p.last)},
+    {id:"receipt",label:"طباعة آخر فاتورة",key:"Shift+F8",icon:Printer,click:()=>void run(p.last),off:p.printAllowed===false},
     {id:"new",label:"فاتورة جديدة",key:"F7",icon:FilePlus2,click:p.clear},
     {id:"pause",label:"توقف مؤقت",key:"F8",icon:Pause,click:()=>open("pause")},
     {id:"drawer",label:"فتح الدرج",key:"F3",icon:Inbox,click:()=>open("drawer"),off:!p.drawerAllowed},

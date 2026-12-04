@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { ArrowRight, CalendarRange, CircleAlert, Eye, Landmark, Monitor, Plus, ReceiptText, RefreshCw, Search, Undo2, Wallet, CheckCircle2, Hourglass, X } from "lucide-react";
+import { ArrowRight, CalendarRange, CircleAlert, Eye, Landmark, Monitor, Plus, ReceiptText, RefreshCw, Search, Settings2, Undo2, Wallet, CheckCircle2, Hourglass, X } from "lucide-react";
+import { AldeemDialog } from "@/components/aldeem/people/dialog";
 import { executeBrandFinanceAction } from "@/app/actions/brand-finance";
 import { getAldeemInvoiceShell, searchAldeemInvoiceCustomers } from "@/app/actions/aldeem-invoice-lookups";
 import { readAldeemSalesRegister, type AldeemSalesRegister, type AldeemSalesRow } from "@/app/actions/aldeem-sales-register";
@@ -14,6 +15,7 @@ import { usePageCan } from "@/components/aldeem/people/page-capability";
 
 const loadForm = () => import("../finance/finance-sale-form").then(module => module.FinanceSaleForm);
 const InvoiceForm = dynamic(loadForm);
+const SalesSettings = dynamic(() => import("./aldeem-sales-settings").then(module => module.AldeemSalesSettings));
 const slug = "khayal-aldeem";
 // Latin digits read at a glance in a register of amounts, like the overview page
 const locale = "ar-SA-u-nu-latn";
@@ -39,7 +41,9 @@ function range(period: Period): { from: string | null; to: string | null } {
 
 /** One register of sale invoices from POS and accounting; the database filters and totals every matching invoice */
 export function AldeemSalesInvoices() {
-  const canCreate = usePageCan("sales-invoices").can("create");
+  const { can, owner } = usePageCan("sales-invoices");
+  const canCreate = can("create");
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null);
   const [register, setRegister] = useState<AldeemSalesRegister | null>(null);
   const [loading, setLoading] = useState(false);
@@ -158,11 +162,13 @@ export function AldeemSalesInvoices() {
   const clear = () => { setSource("all"); setStatus("all"); setPeriod("all"); setSearch(""); setQuery(""); };
 
   return <div className={styles.page}>
+    {settingsOpen && <AldeemDialog open title="إعدادات فواتير المبيعات" subtitle="الترقيم والتاريخ والأسعار والمخزون وطرق الإصدار والدفع" icon={<Settings2 size={20} />} size="lg" onClose={() => setSettingsOpen(false)}><SalesSettings /></AldeemDialog>}
     {selectedInvoice && <AldeemSalesInvoiceDetail key={selectedInvoice.id} initialInvoice={selectedInvoice} initialCustomer={parties.find(party => party.id === selectedInvoice.party_id)} slug={slug} onBack={closeInvoice} />}
     <div hidden={!!selectedInvoice}>
       <header className={styles.toolbar}>
         <div>{creating && <h2>إنشاء فاتورة مبيعات</h2>}<p>{creating ? "فاتورة مالية تُحفظ ضمن سجل المبيعات نفسه" : "كل فواتير البيع من نقاط البيع والمالية في سجل واحد مع المحصّل والمتبقي لكل فاتورة"}</p></div>
         <div className={styles.toolbarActions}>
+          {!creating && owner && <button type="button" className={styles.ghost} onClick={() => setSettingsOpen(true)}><Settings2 size={16} aria-hidden="true" />إعدادات الفواتير</button>}
           {!creating && <button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} className={loading ? styles.spin : undefined} aria-hidden="true" />تحديث</button>}
           {creating ? <button type="button" className={styles.ghost} onClick={() => setCreating(false)}><ArrowRight size={17} aria-hidden="true" />سجل الفواتير</button>
             : canCreate && <button className={styles.primary} type="button" disabled={opening} aria-busy={opening} onPointerEnter={() => { void loadForm().catch(() => undefined); }} onFocus={() => { void loadForm().catch(() => undefined); }} onClick={() => void openForm()}><Plus size={18} aria-hidden="true" />{opening ? "جار التجهيز" : "إنشاء فاتورة مبيعات"}</button>}

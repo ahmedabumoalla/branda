@@ -30,13 +30,13 @@ export function InvoiceLinePricing({ productId, context, settings, currency, exc
   exchangeRate: number;
   unitRatio?: number;
 }) {
-  if (!productId || settings.priceHints === "hidden") return null;
+  if (!productId || (settings.priceHints === "hidden" && !settings.advanced.advancedPricing)) return null;
   const product = context.data?.products.find(item => item.productId === productId);
   const money = (amount: number) => invoiceSettingsMoney(amount * unitRatio / exchangeRate, settings.decimalDisplay, currency);
   return <div className={css.lastSalePrice}>
     {context.loading ? <span role="status">جار تحميل مؤشرات السعر</span> : context.error ? <button type="button" onClick={context.retry}>تعذر تحميل مؤشرات السعر أعد المحاولة</button> : !product ? <span>لا تتوفر مؤشرات لهذا الصنف</span> : <>
       {settings.advanced.advancedPricing && <span>الحد الأدنى <strong>{money(product.minimumPrice)}</strong> <small>{settings.advanced.minimumIncludesTax ? "شامل الضريبة" : "غير شامل الضريبة"}</small></span>}
-      <span>{product.lastPrice === null ? "لا يوجد سعر بيع سابق للعميل" : <>آخر سعر بيع <strong>{money(product.lastPrice)}</strong></>}</span>
+      {settings.priceHints !== "hidden" && <span>{product.lastPrice === null ? "لا يوجد سعر بيع سابق للعميل" : <>آخر سعر بيع <strong>{money(product.lastPrice)}</strong></>}</span>}
     </>}
   </div>;
 }

@@ -8,7 +8,7 @@ import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { normalizeSaudiPhone } from "@/lib/auth/phone-utils";
 import { getSupabaseServiceRoleKey } from "@/lib/barndaksa/env";
 import { greenApiProviderInstanceKey } from "@/lib/whatsapp/green-api";
-import type { FamilyAction, FamilyDetail, FamilyOptions, FamilyPortal, FamilyReceiptRow, FamilyRow, FamilySalesReport, FamilySettlementRow } from "@/lib/aldeem/families";
+import type { CounterOptions, CounterReceipt, FamilyAction, FamilyDetail, FamilyOptions, FamilyPortal, FamilyReceiptRow, FamilyRow, FamilySalesReport, FamilySettlementRow } from "@/lib/aldeem/families";
 
 // Aldeem productive families. Staff calls carry the signed-in session; the database checks the page ticks and warehouse rights.
 // The family portal reads only the signed-in account's verified phone; no phone from the browser reaches a read
@@ -73,6 +73,38 @@ export async function writeFamily(request: string, action: FamilyAction, payload
   const { client, cafe } = await staff();
   const { data, error } = await client.rpc("aldeem_family_write", { p_cafe: cafe, p_request: z.uuid().parse(request), p_action: action, p: parsed });
   failure(error, "تعذر حفظ العملية");
+  return data as string;
+}
+
+// ── Counter receipts: the cashier records quantities, an approver turns them into the family receipt (2026-12-05) ──
+export async function readCounterOptions() {
+  const { client, cafe } = await staff();
+  const { data, error } = await client.rpc("aldeem_family_counter_options", { p_cafe: cafe });
+  failure(error, "تعذر تحميل الأسر المنتجة");
+  return data as CounterOptions;
+}
+export async function recordCounterReceipt(request: string, payload: unknown) {
+  const parsed = z.object({ family: z.uuid(), warehouse: z.uuid(), note: z.string().trim().max(1000).optional(),
+    lines: z.array(z.object({ item: z.uuid(), quantity }).strict()).min(1).max(100) }).strict().parse(payload);
+  const { client, cafe } = await staff();
+  const { data, error } = await client.rpc("aldeem_family_counter_receive", { p_cafe: cafe, p_request: z.uuid().parse(request), p: parsed });
+  failure(error, "تعذر تسجيل الاستلام");
+  return data as string;
+}
+export async function readCounterReceipts(status: "pending" | "approved" | "rejected") {
+  const { client, cafe } = await staff();
+  const { data, error } = await client.rpc("aldeem_family_counter_list", { p_cafe: cafe, p_status: z.enum(["pending", "approved", "rejected"]).parse(status) });
+  failure(error, "تعذر تحميل استلامات الكاشير");
+  return data as CounterReceipt[];
+}
+export async function decideCounterReceipt(request: string, id: string, decision: "approve" | "reject", payload: unknown) {
+  const parsed = decision === "approve"
+    ? z.object({ mode: z.enum(["cash", "after_sale"]), note: z.string().max(1000).optional(),
+        lines: z.array(z.object({ item: z.uuid(), quantity, cost: z.number().min(0).max(1_000_000) }).strict()).min(1).max(100) }).strict().parse(payload)
+    : z.object({ reason: z.string().trim().min(2).max(500) }).strict().parse(payload);
+  const { client, cafe } = await staff();
+  const { data, error } = await client.rpc("aldeem_family_counter_decide", { p_cafe: cafe, p_request: z.uuid().parse(request), p_id: z.uuid().parse(id), p_decision: decision, p: parsed });
+  failure(error, "تعذر حفظ القرار");
   return data as string;
 }
 

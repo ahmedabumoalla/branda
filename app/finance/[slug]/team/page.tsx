@@ -16,5 +16,7 @@ export default async function AldeemEmployeeTeamPage({ params, searchParams }: {
   if (!await getSessionUser()) redirect(`/finance/${slug}/login?access=employee`);
   const self = await readEmployeeSelf();
   if (!self) redirect(`/finance/${slug}/login?access=employee`);
+  // A cashier never enters the dashboard: their page is the cashier (user's word of 2026-12-05)
+  if (self.role === "cashier") redirect(`/finance/${slug}/pos`);
   return <AldeemCleanDashboard employee={self} maintenance={false} />;
 }
