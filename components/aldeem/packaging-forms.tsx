@@ -1,7 +1,12 @@
 'use client';
 
-import {useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import {useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode} from 'react';
+import dynamic from 'next/dynamic';
 import {PackagePlus, UserPlus} from 'lucide-react';
+import {AldeemDialog} from '@/components/aldeem/people/dialog';
+import {ErpEmbeddedNavigationProvider, ErpNavigationProvider} from '@/components/erp/navigation';
+import {readAldeemOperationalPage, type AldeemOperationalPage} from '@/app/actions/aldeem-operations';
+import ops from './operational-workspace.module.css';
 import { stockRights, operationNames, type Choice, type PackData, type PackSite, type Right, type EntryOperation, type EntryField, type EntryOption } from '@/lib/aldeem/packaging';
 import {WAREHOUSE_KIND} from '@/lib/aldeem/transfers';
 import {loadMovementOptions,savePackAction} from '@/app/actions/aldeem-packaging';
@@ -88,6 +93,48 @@ export function MovementEntry({site,operation,setOperation,save}:{site:PackSite;
   return <><Field label="نوع الحركة"><select value={operation} onChange={e=>setOperation(e.target.value as EntryOperation)}>
     {available.map(op=><option key={op} value={op}>{operationNames[op]}</option>)}</select></Field>
     <MovementFields key={operation} site={site} operation={operation} save={save}/></>;
+}
+
+const ProductEditor=dynamic(()=>import('@/components/erp/inventory/workspace').then(m=>m.InventoryWorkspace));
+const NEW_PRODUCT_ROUTE='/dashboard/system/inventory/items/new';
+const SAVED_PRODUCT=/^\/dashboard\/system\/inventory\/items\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:[/?#]|$)/i;
+
+/**
+ * User's word of 2026-12-05: «إضافة صنف» inside a warehouse opens the same product editor as the Products page.
+ * The saved product joins the catalogue, is then stocked in this warehouse and chosen for the movement.
+ */
+function ProductDialog({site,operation,supplier,onClose,onSaved}:{site:PackSite;operation:EntryOperation;supplier?:Choice;onClose:()=>void;onSaved:(option:Choice)=>void}){
+  const [page,setPage]=useState<AldeemOperationalPage|null>(null);
+  const [error,setError]=useState(''),[linking,setLinking]=useState(false),[created,setCreated]=useState('');
+  const request=useRef<{item:string;id:string}|null>(null);
+  const open=useCallback(async()=>{
+    setError('');
+    try{const result=await readAldeemOperationalPage(NEW_PRODUCT_ROUTE);if(!result.ok)throw new Error(result.message);setPage(result.data);}
+    catch(e){setError(e instanceof Error?e.message:'تعذر فتح محرر المنتجات');}
+  },[]);
+  useEffect(()=>{void open();},[open]);
+  async function stock(item:string){
+    setCreated(item);setLinking(true);setError('');
+    if(request.current?.item!==item)request.current={item,id:crypto.randomUUID()};
+    try{
+      const response=await savePackAction(request.current.id,'item',{warehouse:site.id,item,supplier:supplier?.id??'',minimum:'0',notes:'',revision:0});
+      if(!response.ok)throw new Error(response.message);
+      const found=await loadMovementOptions(site.id,operation,'item',item);
+      const row=found.ok?found.data[0]:undefined;
+      onSaved({id:item,name:row?.name??'الصنف الجديد',code:row?.code});
+    }catch(e){setError((e instanceof Error?e.message:'تعذر إضافة الصنف إلى المستودع')+' والصنف محفوظ في المنتجات');}
+    finally{setLinking(false);}
+  }
+  const inventory=page?.kind==='inventory'?page:null;
+  return <AldeemDialog open size="xl" title="إضافة صنف" subtitle={'يحفظ في المنتجات ويضاف إلى '+site.name} icon={<PackagePlus size={20}/>} onClose={()=>{if(!linking)onClose();}}>
+    {error&&<p role="alert" className={s.error}>{error} {created?<button type="button" onClick={()=>void stock(created)}>إعادة إضافته للمستودع</button>:!inventory&&<button type="button" onClick={()=>void open()}>إعادة المحاولة</button>}</p>}
+    {linking&&<p role="status">جار إضافة الصنف إلى {site.name}</p>}
+    {!inventory&&!error&&<p role="status">جار فتح محرر المنتجات</p>}
+    {inventory&&!created&&<ErpNavigationProvider slug="khayal-aldeem"><ErpEmbeddedNavigationProvider navigation={{
+      navigate:href=>{const saved=SAVED_PRODUCT.exec(href);if(saved)void stock(saved[1]);else onClose();},
+      refresh:()=>undefined,
+    }}><div className={ops.surface}><ProductEditor {...inventory.props}/></div></ErpEmbeddedNavigationProvider></ErpNavigationProvider>}
+  </AldeemDialog>;
 }
 
 type FieldResult={rows?:EntryOption[];error?:string};
@@ -194,8 +241,9 @@ function MovementFields({site,operation,data,save}:{site:PackSite;operation:Entr
     <button type="button" aria-haspopup="dialog" onClick={()=>setDefinition('item')}><PackagePlus/>إضافة صنف</button>
     <button type="button" aria-haspopup="dialog" onClick={()=>setDefinition('supplier')}><UserPlus/>إضافة مورد</button>
   </div>}
-  {definition&&canDefine&&<DefinitionDialog kind={definition} site={site} barcode={row?'':barcode.trim()} supplier={operation==='receipt'?selectedSupplier:undefined}
-    onSaved={added} onClose={()=>setDefinition(null)}/>}
+  {definition==='item'&&canDefine&&<ProductDialog site={site} operation={operation as EntryOperation} supplier={operation==='receipt'?selectedSupplier:undefined}
+    onSaved={option=>added('item',option)} onClose={()=>setDefinition(null)}/>}
+  {definition==='supplier'&&canDefine&&<DefinitionDialog kind="supplier" site={site} barcode="" onSaved={added} onClose={()=>setDefinition(null)}/>}
   {notice&&<p role="status">{notice}</p>}
   <form className={`${s.form} ${s.movementForm}`} onSubmit={e=>{const fields=values(e);if(row)void save(operation,{...fields,item:row.id,warehouse:site.id});}}>
     <Field label="باركود الصنف"><input dir="ltr" maxLength={64} value={selection?.field==='item'?(row?.barcode??''):barcode}
