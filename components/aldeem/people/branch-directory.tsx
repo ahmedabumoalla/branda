@@ -62,8 +62,8 @@ export function AldeemBranchDirectory() {
       onSave={async value => { const editing = branches.some(branch => branch.id === value.id); if (await perform({ action: "save", payload: value }, editing ? "تم حفظ بيانات الفرع" : "تمت إضافة الفرع")) setDraft(null); }} />}
 
     <Modal open={!!removing} title="حذف الفرع" onClose={() => { if (!busy) setRemoving(null); }} size="md">
-      {removing && <div className={s.form}><p>سيُحذف فرع «{removing.name}» ولن يظهر في ملفات الموظفين ونقاط البيع</p>{error && <p className={s.error} role="alert">{error}</p>}
-        <div className={s.formActions}><button type="button" className={s.primary} disabled={busy} onClick={async () => { if (await perform({ action: "delete", payload: { id: removing.id, revision: removing.erp_revision } }, "تم حذف الفرع")) setRemoving(null); }}>تأكيد الحذف</button>
+      {removing && <div className={s.form}><p className={s.hint}>سيُحذف فرع «{removing.name}» ولن يظهر في ملفات الموظفين ونقاط البيع</p>{error && <p className={s.error} role="alert">{error}</p>}
+        <div className={s.formActions}><button type="button" className={s.danger} disabled={busy} onClick={async () => { if (await perform({ action: "delete", payload: { id: removing.id, revision: removing.erp_revision } }, "تم حذف الفرع")) setRemoving(null); }}><Trash2 size={16} aria-hidden="true" />{busy ? "جار الحذف" : "تأكيد الحذف"}</button>
           <button type="button" className={s.secondary} disabled={busy} onClick={() => setRemoving(null)}>إلغاء</button></div></div>}
     </Modal>
   </>;
@@ -92,7 +92,7 @@ export function AldeemBranchDirectory() {
       <label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث باسم الفرع أو المدينة أو الكود" aria-label="ابحث في الفروع" /></label>
     </div>
     {notice && <p className={s.notice} role="status">{notice}</p>}
-    {error && <p className={s.error} role="alert">{error}</p>}
+    {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => { setError(""); void load().catch(() => setError("تعذر الاتصال حدّث الصفحة")); }}>إعادة المحاولة</button>}</p>}
 
     {!data && !error ? <div className={s.skeleton} style={{ height: 220 }} role="status" aria-label="جار تجهيز الفروع" aria-busy="true" />
       : visible.length ? <section className={t.records}>

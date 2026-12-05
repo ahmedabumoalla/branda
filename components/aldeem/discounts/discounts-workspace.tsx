@@ -40,7 +40,7 @@ export function AldeemDiscountsWorkspace() {
 
   useEffect(() => {
     let live = true;
-    readDiscountsAction().then(result => { if (live) { if (result.ok) setData(result.data); else setError(result.message); } }, () => { if (live) setError("تعذر الاتصال"); });
+    readDiscountsAction().then(result => { if (live) { if (result.ok) setData(result.data); else setError(result.message); } }, () => { if (live) setError("تعذر تحميل الخصومات تحقق من الاتصال"); });
     return () => { live = false; };
   }, [version]);
   const can = { create: !!data?.can.create && tick("create"), update: !!data?.can.update && tick("update"), delete: !!data?.can.delete && tick("delete"), approve: !!data?.can.approve && tick("approve"), owner: !!data?.can.owner };
@@ -49,12 +49,17 @@ export function AldeemDiscountsWorkspace() {
 
   async function ensureOptions() {
     if (options) return true;
-    const result = await readDiscountOptionsAction();
-    if (!result.ok) { setMessage({ text: result.message, error: true }); return false; }
-    setOptions(result.data); return true;
+    try {
+      const result = await readDiscountOptionsAction();
+      if (!result.ok) { setMessage({ text: result.message, error: true }); return false; }
+      setOptions(result.data); return true;
+    } catch { setMessage({ text: "تعذر تحميل خيارات الخصم تحقق من الاتصال", error: true }); return false; }
   }
   async function open(row?: DiscountRow) {
-    if (!(await ensureOptions())) return;
+    if (lock.current) return;
+    lock.current = true; setBusy(true);
+    const ready = await ensureOptions().finally(() => { lock.current = false; setBusy(false); });
+    if (!ready) return;
     setDraft(row ? { id: row.id, revision: row.revision, name: row.name, kind: row.kind, supplierId: row.supplierId ?? "", branchId: row.branchId ?? "", scope: row.scope, scopeValue: row.scopeValue,
       items: row.itemIds.map((id, index) => ({ id, name: row.itemNames[index] ?? "صنف", sku: null, barcode: null })), mode: row.mode, value: String(row.value),
       startsOn: row.startsOn ?? "", endsOn: row.endsOn ?? "", active: row.active, note: row.note }
@@ -90,13 +95,13 @@ export function AldeemDiscountsWorkspace() {
     </section>
     <div className={p.toolbar}>
       <label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="اسم الخصم أو المورد أو الفرع" aria-label="بحث في الخصومات" onChange={event => setQuery(event.target.value)} /></label>
-      <div className={p.filters} role="group" aria-label="نوع الخصم">
+      <div className={p.filters} role="group" aria-label="نوع الخصم" style={{ flexWrap: "wrap", maxWidth: "100%" }}>
         <button type="button" aria-pressed={filter === ""} onClick={() => setFilter("")}>الكل</button>
         <button type="button" aria-pressed={filter === "pending"} onClick={() => setFilter("pending")}>بانتظار الاعتماد</button>
         {(Object.keys(DISCOUNT_KIND) as DiscountKind[]).map(kind => <button key={kind} type="button" aria-pressed={filter === kind} onClick={() => setFilter(kind)}>{DISCOUNT_KIND[kind].label}</button>)}
       </div>
     </div>
-    {error && <p className={p.error} role="alert">{error}</p>}
+    {error && <p className={p.error} role="alert">{error} <button type="button" className={p.action} onClick={() => { setError(""); setVersion(value => value + 1); }}>إعادة المحاولة</button></p>}
     {message && <p className={message.error ? p.error : p.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
     {!data && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الخصومات" aria-busy="true" />
       : rows.length ? <section className={t.records}>
@@ -137,16 +142,17 @@ function DiscountForm({ draft: initial, options, owner, onClose, onSaved }: { dr
   const [draft, setDraft] = useState(initial);
   const [search, setSearch] = useState("");
   const [results, setResults] = useState<DiscountItemOption[]>([]);
+  const [searched, setSearched] = useState<{ term: string; error: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft(current => ({ ...current, [key]: value }));
   useEffect(() => {
     if (draft.scope !== "items" || search.trim().length < 2) return;
     let live = true;
-    const timer = setTimeout(() => { void searchDiscountItemsAction(search).then(result => { if (live && result.ok) setResults(result.data); }); }, 250);
+    const timer = setTimeout(() => { void searchDiscountItemsAction(search).then(result => { if (!live) return; setResults(result.ok ? result.data : []); setSearched({ term: search, error: result.ok ? "" : result.message }); }, () => { if (live) setSearched({ term: search, error: "تعذر البحث في الأصناف" }); }); }, 250);
     return () => { live = false; clearTimeout(timer); };
   }, [search, draft.scope]);
-  const value = Number(draft.value);
+  const value = Number(draft.value.trim().replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 1632)).replace("٫", ".").replace(",", "."));
   const needsSupplier = draft.kind === "supplier", needsBranch = draft.kind !== "supplier";
   const issue = !draft.name.trim() ? "اكتب اسم الخصم" : needsSupplier && !draft.supplierId ? "اختر المورد" : needsBranch && !draft.branchId ? "اختر الفرع"
     : (draft.scope === "flavor" || draft.scope === "weight") && !draft.scopeValue ? "اختر القيمة المشمولة" : draft.scope === "items" && !draft.items.length ? "أضف الأصناف المشمولة"
@@ -195,6 +201,7 @@ function DiscountForm({ draft: initial, options, owner, onClose, onSaved }: { dr
         <input value={search} aria-label="بحث الأصناف المشمولة بالخصم" placeholder="ابحث باسم الصنف أو كوده أو امسح الباركود" onChange={event => setSearch(event.target.value)} />
         {results.length > 0 && <div className={s.results}>{results.filter(row => !draft.items.some(item => item.id === row.id)).slice(0, 10).map(row => <button key={row.id} type="button" onClick={() => { set("items", [...draft.items, row]); setSearch(""); setResults([]); }}>
           <strong>{row.name}</strong><small dir="ltr">{row.sku ?? row.barcode ?? ""}</small></button>)}</div>}
+        {search.trim().length >= 2 && searched?.term === search && (searched.error ? <small className={f.hint} role="alert">{searched.error}</small> : !results.length && <small className={f.hint}>لا توجد أصناف مطابقة</small>)}
         {draft.items.length > 0 && <div className={s.chipPick}>{draft.items.map(item => <button key={item.id} type="button" aria-pressed="true" onClick={() => set("items", draft.items.filter(row => row.id !== item.id))}>{item.name}<X size={12} aria-hidden="true" /></button>)}</div>}
       </div>}
       <label className={s.check}><input type="checkbox" checked={draft.active} onChange={event => set("active", event.target.checked)} />الخصم مفعل</label>

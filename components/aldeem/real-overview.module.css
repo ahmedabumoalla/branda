@@ -1,7 +1,8 @@
 .root {
   --plum: #6d2f71; --plum-strong: #4e1f52; --orchid: #9b4aa0; --blush: #f6eef6; --mist: #fbf8fb; --line: #ece2ed;
   --ink: #2f2232; --muted: #776a79; --gold: #b88a3a; --green: #2f7a55; --red: #a3302e; --blue: #2f5f8a;
-  color: var(--ink); min-width: 0; display: grid; gap: 22px; padding-block: 12px 40px;
+  color: var(--ink); min-width: 0; display: grid; gap: 22px; box-sizing: border-box;
+  width: min(100%, 1280px); margin: 0 auto; padding: clamp(14px, 2.6vw, 34px) clamp(12px, 2.6vw, 34px) 48px;
 }
 .root *, .root *::before, .root *::after { box-sizing: border-box; }
 .root h2, .root h3, .root h4, .root p { margin: 0; }

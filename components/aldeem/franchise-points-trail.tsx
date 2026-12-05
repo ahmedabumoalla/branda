@@ -26,12 +26,14 @@ export function AldeemFranchisePointsTrail() {
 
   async function exportSheet() {
     if (!data) return;
-    await downloadAldeemSheet(`مسار-النقاط-${range.from}-${range.to}`, "مسار النقاط", ["من فرع الاكتساب", "إلى فرع الاستبدال", "النقاط"],
-      data.flows.map(row => [row.fromName, row.toName, row.points]));
+    try {
+      await downloadAldeemSheet(`مسار-النقاط-${range.from}-${range.to}`, "مسار النقاط", ["من فرع الاكتساب", "إلى فرع الاستبدال", "النقاط"],
+        data.flows.map(row => [row.fromName, row.toName, row.points]));
+    } catch { setError("تعذر تجهيز ملف Excel"); }
   }
 
   return <section className={s.trail} dir="rtl" aria-label="مسار النقاط بين الفروع">
-    <form className={s.trailBar} onSubmit={event => { event.preventDefault(); setData(null); setRange({ from, to }); }}>
+    <form className={s.trailBar} onSubmit={event => { event.preventDefault(); if (!from || !to || from > to) { setError("اختر فترة صحيحة يبدأ تاريخها قبل نهايتها"); return; } setError(""); setData(null); setRange({ from, to }); }}>
       <label>من تاريخ<input type="date" value={from} max={to} onChange={event => setFrom(event.target.value)} /></label>
       <label>إلى تاريخ<input type="date" value={to} min={from} onChange={event => setTo(event.target.value)} /></label>
       <button type="submit">عرض</button>

@@ -51,7 +51,7 @@ export function AldeemFamilyReceiving() {
     let live = true;
     Promise.all([readAldeemFamilyReceiptsAction(), readAldeemFamilyOptionsAction()]).then(([list, opts]) => {
       if (!live) return;
-      if (list.ok) setRows(list.data); else setError(list.message);
+      if (list.ok) { setRows(list.data); setError(""); } else setError(list.message);
       if (opts.ok) setOptions(opts.data);
     }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
@@ -66,17 +66,17 @@ export function AldeemFamilyReceiving() {
       <div className={p.heroText}>
         <span className={p.eyebrow}><Truck size={16} aria-hidden="true" />الأسر المنتجة</span>
         <h1>استلام منتجات الأسر</h1>
-        <p>استلام منتجات الأسر المنتجة إلى مستودعات الفروع بتكلفتها، ويُقيد المبلغ في حساب الأسرة حتى تسويته</p>
+        <p>استلام منتجات الأسر المنتجة إلى مستودعات الفروع بتكلفتها ويُقيد المبلغ في حساب الأسرة حتى تسويته</p>
       </div>
       {canReceive && <div className={p.heroActions}><button type="button" className={p.heroButton} onClick={() => setCreating(true)}><PackagePlus size={18} aria-hidden="true" />استلام جديد</button></div>}
     </header>
-    <div className={s.toolbar} style={{ justifyContent: "space-between" }}>
+    <div className={`${s.toolbar} ${s.spread}`}>
       <label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="الأسرة أو المستودع أو رقم الاستلام" aria-label="بحث في الاستلامات" onChange={event => setQuery(event.target.value)} /></label>
       <button type="button" className={s.ghost} disabled={!visible.length} onClick={() => void downloadAldeemSheet("استلامات-الأسر", "استلامات الأسر",
         ["الرقم", "التاريخ", "الأسرة", "المستودع", "الفرع", "طريقة التسوية", "الأصناف", "الإجمالي", "بواسطة"],
-        visible.map(row => [row.number, familyDate(row.at), row.family, row.warehouse, row.branch, FAMILY_MODES[row.mode], row.lines, row.total, row.by]))}>تصدير Excel</button>
+        visible.map(row => [row.number, familyDate(row.at), row.family, row.warehouse, row.branch, FAMILY_MODES[row.mode], row.lines, row.total, row.by])).catch(() => setError("تعذر تجهيز ملف Excel"))}>تصدير Excel</button>
     </div>
-    {error && <p className={p.error} role="alert">{error}</p>}
+    {error && <div className={s.errorRow} role="alert"><span>{error}</span><button type="button" className={s.ghost} onClick={() => setVersion(value => value + 1)}>إعادة المحاولة</button></div>}
     <CounterReceiptsPanel options={options} onApproved={() => setVersion(value => value + 1)} />
     {!rows && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الاستلامات" aria-busy="true" />
       : visible.length ? <section className={t.records}>

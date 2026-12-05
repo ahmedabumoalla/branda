@@ -95,10 +95,10 @@ export function CashierExchange({ pointId, rights, disabled, replacementTotal, i
   return <>
     <button type="button" className={className} disabled={disabled} title={issue || undefined} onClick={() => { reset(); setOpen(true); }}><Repeat size={17} />استبدال</button>
     <Modal open={open} title="استبدال أصناف من فاتورة سابقة" onClose={() => { if (!busy) setOpen(false); }} size="lg">
-      <div className={css.loyalty}>
+      <div className={css.sheet}>
         <p className={css.hint}>تُرجع الأصناف من الفاتورة الأصلية وتُباع أصناف السلة الحالية في عملية واحدة ويتحرك الصندوق بالفرق فقط</p>
         {!sale ? <>
-          <form className={css.customerSearch} onSubmit={event => { event.preventDefault(); void search(); }}><Search size={16} /><input autoFocus value={query} maxLength={100} onChange={event => setQuery(event.target.value)} placeholder="رقم الفاتورة أو اسم العميل أو جواله" aria-label="البحث عن فاتورة البيع" /><button type="submit" disabled={busy || !query.trim()}>بحث</button></form>
+          <form className={css.customerSearch} onSubmit={event => { event.preventDefault(); void search(); }}><Search size={16} /><input autoFocus value={query} maxLength={100} onChange={event => setQuery(event.target.value)} placeholder="رقم الفاتورة أو اسم العميل أو جواله" aria-label="البحث عن فاتورة البيع" /><button type="submit" disabled={busy || !query.trim()}>{busy ? "جار البحث" : "بحث"}</button></form>
           <div className={css.customerChoices}>{results.map(row => <button type="button" key={row.id} disabled={busy} onClick={() => choose(row)}>
             <span>#{row.displayNumber} · {row.customerName}{row.otherCounter ? " · " + (row.counter || "خارج نقاط البيع") : ""}</span>
             <span>{rights.showInvoice ? posMoney(row.total) + " ر س" : new Intl.DateTimeFormat("ar-SA", { dateStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(row.createdAt))}</span></button>)}</div>

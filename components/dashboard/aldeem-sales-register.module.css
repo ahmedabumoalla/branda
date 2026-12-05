@@ -61,7 +61,8 @@
 
 /* Register */
 .register { border: 1px solid var(--line); border-radius: 20px; background: #fff; overflow: hidden; box-shadow: 0 14px 34px -30px rgba(78,31,82,.45); }
-.tableScroll { overflow-x: auto; }
+.tableScroll { overflow-x: auto; max-width: 100%; }
+.tableScroll:focus-visible { outline: 2px solid var(--orchid); outline-offset: -2px; }
 .register table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .register th { background: var(--mist); font-weight: 650; color: var(--muted); font-size: 12.5px; padding: 14px 16px; text-align: start; border-bottom: 1px solid var(--line); }
 .register td { padding: 14px 16px; border-bottom: 1px solid var(--line); font-size: 13.5px; vertical-align: middle; text-align: start; }
@@ -77,6 +78,7 @@
 .invoiceRow:hover .invoiceLink, .invoiceLink:focus-visible { text-decoration-color: currentColor; }
 .customer { display: inline-flex; align-items: center; gap: 10px; }
 .customer > i { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: var(--blush); color: var(--plum); font-style: normal; font-weight: 700; flex: none; }
+.customer > span { min-width: 0; }
 .customer strong { font-weight: 650; }
 .source { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--blush); color: #813584; }
 .source[data-source="finance"] { background: #eef2f8; color: #2f5f8a; }
@@ -94,8 +96,8 @@
 .empty h3 { font-size: 17px; color: var(--ink); margin: 0; }
 .empty p { font-size: 14px; margin: 0 0 8px; line-height: 1.8; max-width: 420px; }
 .footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 18px; color: var(--muted); font-size: 13px; background: var(--mist); border-top: 1px solid var(--line); flex-wrap: wrap; }
-.error { display: flex; align-items: center; gap: 10px; padding: 14px 16px; background: #fff1f4; border: 1px solid #f0c7d2; color: #a42448; border-radius: 14px; }
-.error span { flex: 1; }
+.error { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; padding: 14px 16px; background: #fff1f4; border: 1px solid #f0c7d2; color: #a42448; border-radius: 14px; }
+.error span { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
 .editor { min-width: 0; }
 .skeletonTable { display: grid; gap: 12px; padding: 20px; }
 .skeletonTable span { display: block; height: 48px; border-radius: 12px; background: linear-gradient(90deg, #f6eef6, #fbf6fb, #f6eef6); background-size: 200% 100%; animation: shimmer 1.4s ease-in-out infinite; }

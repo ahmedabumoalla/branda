@@ -1,19 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { BellRing, Check, CheckCircle2, Mail, Copy, Eye, KeyRound, LogIn, PencilLine, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRoundX, UsersRound } from "lucide-react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { BellRing, CheckCircle2, Mail, Copy, Eye, KeyRound, LogIn, PencilLine, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRoundX, UsersRound } from "lucide-react";
 import { AldeemDialog as Modal } from "./dialog";
 import { EmployeeDeleteDialog } from "./employee-delete";
 import { EmployeeDetails } from "@/components/erp/hr/employee-details";
-import { writeErpHr } from "@/app/actions/erp-hr";
 import { enableAldeemEmployeePortalAction, readAldeemEmployeePageAccessAction, readAldeemEmployeeProfileAction, readAldeemEmployeeRegisterAction, revokeAldeemEmployeePortalAction, saveAldeemEmployeeAccessAction, setAldeemEmployeeEmailLoginAction } from "@/app/actions/aldeem-people";
 import type { EmployeePageAccess } from "@/lib/data/aldeem-people";
 import type { JobRole } from "@/lib/aldeem/job-roles";
 import { PageActionsEditor } from "./page-actions-editor";
-import { hrEmployeeSchema, hrIdExpiry, hrIdTypes, hrName, type HrEmployee } from "@/lib/erp/hr";
-import { ALDEEM_OWNER_ONLY_SECTIONS, ALDEEM_SIDEBAR_CATALOG, ALDEEM_STAFF_READY_SECTIONS } from "@/lib/aldeem/sidebar-catalog";
+import { hrIdExpiry, hrIdTypes, hrName } from "@/lib/erp/hr";
 import { ALDEEM_EMPLOYEE_LOGIN, ALDEEM_PORTAL_ROLES, portalRoleTitle, type AldeemEmployeeProfile, type AldeemEmployeeRegister, type AldeemPortalRole, type AldeemRegisterRow } from "@/lib/aldeem/people";
-import { PAGE_ACTION_LABELS, actionsOf, normalizeActions, type PageAction, type PageActions } from "@/lib/aldeem/page-permissions";
+import { normalizeActions, type PageAction, type PageActions } from "@/lib/aldeem/page-permissions";
 import { usePageCan } from "./page-capability";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
 import p from "./people.module.css";
@@ -84,7 +82,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
         <button className={p.primary}>بحث</button>
       </div>
     </form>
-    {error && <p className={p.error} role="alert">{error}</p>}
+    {error && <p className={p.error} role="alert">{error}<button type="button" className={p.retry} onClick={() => { invalidateAldeem("people:register"); setReload(value => value + 1); }}><RefreshCw size={14} aria-hidden="true" />إعادة المحاولة</button></p>}
 
     {papers.length > 0 && <section className={styles.paperAlert} role="status" aria-label="تنبيه انتهاء الإثبات">
       <BellRing size={18} aria-hidden="true" />
@@ -97,6 +95,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
     <section className={styles.records}>
       <header className={styles.caption}><h2>سجل الموظفين</h2><span aria-label="عدد نتائج البحث">{data ? count(data.total) : "—"}</span></header>
       {!data && !error ? <div className={p.grid} style={{ padding: 16 }} role="status" aria-label="جار تجهيز سجل الموظفين" aria-busy="true"><div className={p.skeleton} style={{ height: 64 }} /><div className={p.skeleton} style={{ height: 64 }} /></div>
+        : !data ? <div className={p.empty} style={{ border: 0, borderRadius: 0 }}><span><UsersRound size={28} aria-hidden="true" /></span><h2>تعذر عرض سجل الموظفين</h2><p>استخدم إعادة المحاولة أعلاه</p></div>
         : <div className={styles.tableWrap}><table className={styles.registerTable}>
           <thead><tr><th>الموظف</th><th>الجوال</th><th>القسم والمسمى</th><th>الدور الوظيفي</th><th>الفرع</th><th>المدير المباشر</th><th>الإثبات</th><th>الدخول</th><th>الحالة</th><th><span className={styles.srOnly}>إجراءات</span></th></tr></thead>
           <tbody>{rows.map(row => {
@@ -122,7 +121,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
             </tr>;
           })}</tbody>
         </table>
-        {!rows.length && <div className={p.empty}><span><UsersRound size={28} aria-hidden="true" /></span><h2>لم يتم العثور على موظفين</h2><p>أضف موظفًا أو غيّر خيارات البحث</p></div>}</div>}
+        {!rows.length && <div className={p.empty} style={{ border: 0, borderRadius: 0 }}><span><UsersRound size={28} aria-hidden="true" /></span><h2>لم يتم العثور على موظفين</h2><p>أضف موظفًا أو غيّر خيارات البحث</p></div>}</div>}
       <div className={styles.pager}>
         {filter.page > 1 && <button type="button" className={p.action} onClick={() => setFilter(current => ({ ...current, page: current.page - 1 }))}>السابق</button>}
         {filter.page < pages && <button type="button" className={p.action} onClick={() => setFilter(current => ({ ...current, page: current.page + 1 }))}>التالي</button>}
@@ -292,15 +291,22 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
             <label>البريد الإلكتروني<input type="email" dir="ltr" autoComplete="off" maxLength={160} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} placeholder="cashier@example.com" /></label>
             <label>كلمة المرور<span className={styles.passwordRow}><input type="text" dir="ltr" autoComplete="new-password" maxLength={72} value={password} disabled={busy} onChange={event => setPassword(event.target.value)} placeholder="10 خانات حروف وأرقام" />
               <button type="button" className={p.secondary} disabled={busy} onClick={generate}><KeyRound size={15} aria-hidden="true" />توليد</button></span></label>
+            {email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && <small className={p.fieldError} role="alert">اكتب بريدًا إلكترونيًا صحيحًا</small>}
+            {password.length > 0 && password.length < 10 && <small className={p.fieldError} role="alert">كلمة المرور 10 خانات على الأقل</small>}
             <p className={styles.emailHint}>تظهر كلمة المرور هنا مرة واحدة فقط، سلّمها للموظف ولا تُرسل في رسالة من برندة</p>
-            <button type="button" className={p.primary} disabled={busy || !email.trim() || password.length < 10} onClick={() => void saveEmail()}>{working ? "جار الحفظ" : "حفظ بيانات الدخول"}</button>
+            <button type="button" className={p.primary} disabled={busy || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) || password.length < 10} onClick={() => void saveEmail()}>{working ? "جار الحفظ" : "حفظ بيانات الدخول"}</button>
           </div>}
         </div>
         <div className={p.formActions}>
           {login?.active
             ? <><button type="button" className={p.primary} disabled={busy || !row.mobile} onClick={() => void run("enable")}>{working ? "جار الحفظ" : "حفظ دوره في المالية"}</button>
               <button type="button" className={p.secondary} disabled={busy} onClick={() => void run("revoke")}><UserRoundX size={16} aria-hidden="true" />إيقاف الدخول</button>
-              <button type="button" className={p.secondary} onClick={() => { void navigator.clipboard?.writeText(window.location.origin + ALDEEM_EMPLOYEE_LOGIN).then(() => setCopied(true)); }}><Copy size={15} aria-hidden="true" />{copied ? "تم نسخ رابط الدخول" : "نسخ رابط الدخول"}</button></>
+              <button type="button" className={p.secondary} onClick={() => {
+                const link = window.location.origin + ALDEEM_EMPLOYEE_LOGIN;
+                const manual = () => setMessage({ text: `تعذر النسخ انسخ الرابط يدويًا ${link}`, error: true });
+                if (!navigator.clipboard) { manual(); return; }
+                navigator.clipboard.writeText(link).then(() => setCopied(true), manual);
+              }}><Copy size={15} aria-hidden="true" />{copied ? "تم نسخ رابط الدخول" : "نسخ رابط الدخول"}</button></>
             : <button type="button" className={p.primary} disabled={busy || !row.mobile || !row.active} onClick={() => void run("enable")}><LogIn size={16} aria-hidden="true" />{working ? "جار التفعيل" : "تفعيل الدخول برمز الجوال"}</button>}
         </div>
         <a className={styles.previewLink} href={`/dashboard?preview=${row.id}`}><Eye size={15} aria-hidden="true" />الدخول بالنيابة لمعاينة صفحته حسب الصلاحيات المحفوظة</a>

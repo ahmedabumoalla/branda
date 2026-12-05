@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, BadgeDollarSign, Building2, FileText, PackageSearch, PencilLine, Percent, Plus, ReceiptText, Search, Star, Trash2, Truck, Wallet } from "lucide-react";
 import { AldeemDialog } from "@/components/aldeem/people/dialog";
+import { useAldeemConfirm } from "@/components/aldeem/use-confirm";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
 import { readSupplierAction, readSuppliersAction, writeSupplierItemAction } from "@/app/actions/aldeem-suppliers";
@@ -54,7 +55,7 @@ export function AldeemSuppliersWorkspace() {
       <div className={p.heroText}>
         <span className={p.eyebrow}><Truck size={16} aria-hidden="true" />المشتريات</span>
         <h1>الموردون وحساباتهم</h1>
-        <p>كل مورد بملفه ورقمه الضريبي وكشف حسابه وفواتيره ومنتجاته وخصوماته، والسداد من حسابات الخزينة بقيد في دفتر الأستاذ</p>
+        <p>كل مورد بملفه ورقمه الضريبي وكشف حسابه وفواتيره ومنتجاته وخصوماته والسداد من حسابات الخزينة بقيد في دفتر الأستاذ</p>
       </div>
       {can.create && <div className={p.heroActions}><button type="button" className={p.heroButton} onClick={() => setEditing(blankSupplier())}><Plus size={18} aria-hidden="true" />مورد جديد</button></div>}
     </header>
@@ -64,7 +65,7 @@ export function AldeemSuppliersWorkspace() {
       <article className={p.stat}><span><BadgeDollarSign size={21} aria-hidden="true" /></span><div><strong>{data ? count(data.rows.filter(row => row.balance > 0).length) : "—"}</strong><small>مورد له رصيد مستحق</small></div></article>
     </section>
     <div className={p.toolbar}><label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="اسم المورد أو الجوال أو الرقم الضريبي" aria-label="بحث في الموردين" onChange={event => setQuery(event.target.value)} /></label></div>
-    {error && <p className={p.error} role="alert">{error}</p>}
+    {error && <div className={`${p.error} ${s.errorRow}`} role="alert"><span>{error}</span><button type="button" className={p.action} onClick={() => { setError(""); setVersion(value => value + 1); }}>إعادة المحاولة</button></div>}
     {!data && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الموردين" aria-busy="true" />
       : data && data.rows.length ? <section className={t.records}>
         <header className={t.caption}><h2>سجل الموردين</h2><span>{count(data.rows.length)}</span></header>
@@ -105,7 +106,7 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
     readSupplierAction(id, part).then(result => { if (live) { if (result.ok) setCache(current => ({ ...current, [part]: result.data })); else setError(result.message); } }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
   }, [id, part, cache, version]);
-  const refresh = () => { setCache({}); setVersion(value => value + 1); };
+  const refresh = () => { setError(""); setCache({}); setVersion(value => value + 1); };
   const profile = cache.profile as SupplierProfile | undefined;
   const supplier = profile?.supplier;
   const tabs: [Part, string, typeof FileText][] = [["profile", "الملف", Building2], ["statement", "كشف الحساب", ReceiptText], ["documents", "الفواتير والمرتجعات", FileText], ["items", "الأصناف", PackageSearch], ["discounts", "الخصومات", Percent]];
@@ -114,7 +115,7 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
     <header className={p.hero}>
       <div className={p.heroText}>
         <button type="button" className={s.back} onClick={onBack}><ArrowRight size={16} aria-hidden="true" />الموردون</button>
-        <h1>{supplier?.name ?? "المورد"}</h1>
+        <h1 className={s.title}>{supplier?.name ?? "المورد"}</h1>
         <p>{supplier ? [supplier.taxNumber ? `الرقم الضريبي ${supplier.taxNumber}` : "بدون رقم ضريبي", supplier.phone].filter(Boolean).join(" · ") : "جار التحميل"}</p>
       </div>
       <div className={p.heroActions}>
@@ -127,9 +128,9 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
       <article className={p.stat}><span><FileText size={21} aria-hidden="true" /></span><div><strong>{count(profile.purchases.count)}</strong><small>فاتورة بقيمة {money(profile.purchases.total)}</small></div></article>
       <article className={p.stat}><span><ReceiptText size={21} aria-hidden="true" /></span><div><strong>{count(profile.returns.count)}</strong><small>مرتجع بقيمة {money(profile.returns.total)}</small></div></article>
     </section>}
-    <nav className={p.tabs} aria-label="أقسام المورد">{tabs.map(([key, label, Icon]) => <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => setPart(key)}><Icon size={16} aria-hidden="true" />{label}</button>)}</nav>
-    {error && <p className={p.error} role="alert">{error}</p>}
-    {cache[part] === undefined ? <div className={p.skeleton} style={{ height: 200 }} role="status" aria-label="جار التحميل" aria-busy="true" />
+    <nav className={p.tabs} aria-label="أقسام المورد">{tabs.map(([key, label, Icon]) => <button key={key} type="button" aria-current={part === key ? "page" : undefined} onClick={() => { setError(""); setPart(key); }}><Icon size={16} aria-hidden="true" />{label}</button>)}</nav>
+    {error && <div className={`${p.error} ${s.errorRow}`} role="alert"><span>{error}</span><button type="button" className={p.action} onClick={refresh}>إعادة المحاولة</button></div>}
+    {cache[part] === undefined ? !error && <div className={p.skeleton} style={{ height: 200 }} role="status" aria-label="جار التحميل" aria-busy="true" />
       : part === "profile" ? <ProfileCard profile={cache.profile as SupplierProfile} />
       : part === "statement" ? <Statement lines={cache.statement as SupplierStatementLine[]} />
       : part === "documents" ? <Documents rows={cache.documents as SupplierDocument[]} />
@@ -181,7 +182,9 @@ function Items({ supplier, data, canEdit, onChanged }: { supplier: string; data:
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function remove(item: string) {
+  const [ask, confirmation] = useAldeemConfirm();
+  async function remove(item: string, name: string) {
+    if (!await ask(`إزالة ${name} من أصناف المورد؟ يبقى الصنف في المخزون ويُفصل عن هذا المورد فقط`, "إزالة الصنف")) return;
     setBusy(true); setError("");
     try { const result = await writeSupplierItemAction("delete", { supplier, item }); if (result.ok) onChanged(); else setError(result.message); }
     catch { setError("تعذر الاتصال"); } finally { setBusy(false); }
@@ -192,16 +195,17 @@ function Items({ supplier, data, canEdit, onChanged }: { supplier: string; data:
     {data.items.length ? <section className={t.records}><div className={t.tableWrap}><table className={t.registerTable}>
       <thead><tr><th>الصنف</th><th>كود المورد</th><th>آخر سعر</th><th>النكهة والوزن</th><th>المورد الأساسي</th><th><span className={t.srOnly}>إجراء</span></th></tr></thead>
       <tbody>{data.items.map(row => <tr key={row.item}>
-        <td><strong>{row.name}</strong><small className={s.muted} dir="ltr">{row.sku ?? ""}</small></td><td dir="ltr" className={s.mono}>{row.supplierSku || "—"}</td>
+        <td><strong className={s.name}>{row.name}</strong>{row.sku && <small className={s.muted} dir="ltr">{row.sku}</small>}</td><td dir="ltr" className={s.mono}>{row.supplierSku || "—"}</td>
         <td className={s.mono}>{row.lastPrice === null ? "—" : money(row.lastPrice)}</td><td>{[row.flavor, row.weight].filter(Boolean).join(" · ") || "—"}</td>
         <td>{row.isDefault ? <span className={s.badge}><Star size={12} aria-hidden="true" />أساسي</span> : "—"}</td>
-        <td>{canEdit && <button type="button" className={p.action} data-tone="danger" disabled={busy} onClick={() => void remove(row.item)}><Trash2 size={14} aria-hidden="true" />إزالة</button>}</td>
+        <td>{canEdit && <button type="button" className={p.action} data-tone="danger" disabled={busy} onClick={() => void remove(row.item, row.name)}><Trash2 size={14} aria-hidden="true" />إزالة</button>}</td>
       </tr>)}</tbody>
     </table></div></section>
       : <div className={p.empty}><span><PackageSearch size={28} aria-hidden="true" /></span><h2>لا توجد أصناف مرتبطة</h2><p>اربط أصناف المورد بكوده لديه وآخر سعر شراء</p></div>}
     {data.warehouses.length > 0 && <section className={p.card}><h3 className={s.subhead}>المورد المعتاد في المستودعات</h3>
       <ul className={s.contacts}>{data.warehouses.map(row => <li key={row.item + row.warehouse}><strong>{row.name}</strong><span>{row.warehouse}</span></li>)}</ul></section>}
     {adding && <AddItem supplier={supplier} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); onChanged(); }} />}
+    {confirmation}
   </>;
 }
 
@@ -212,14 +216,21 @@ function AddItem({ supplier, onClose, onSaved }: { supplier: string; onClose: ()
   const [form, setForm] = useState({ supplierSku: "", lastPrice: "", isDefault: false, note: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [searching, setSearching] = useState(false), [searchError, setSearchError] = useState(""), [searched, setSearched] = useState("");
   useEffect(() => {
     if (query.trim().length < 2) return;
     let live = true;
-    const timer = setTimeout(() => { void searchAldeemPurchaseItems(query).then(result => { if (live && result.ok) setResults(result.data); }); }, 250);
+    const timer = setTimeout(() => {
+      setSearching(true); setSearchError("");
+      searchAldeemPurchaseItems(query).then(result => { if (!live) return; if (result.ok) { setResults(result.data); setSearched(query.trim()); } else setSearchError(result.message); },
+        () => { if (live) setSearchError("تعذر البحث حاول مجددًا"); }).finally(() => { if (live) setSearching(false); });
+    }, 250);
     return () => { live = false; clearTimeout(timer); };
   }, [query]);
+  const price = form.lastPrice.trim();
+  const priceInvalid = price !== "" && !(Number(price) >= 0);
   async function save() {
-    if (!item) return;
+    if (!item || priceInvalid) return;
     setBusy(true); setError("");
     try {
       const result = await writeSupplierItemAction("save", { supplier, item: item.id, supplierSku: form.supplierSku, lastPrice: form.lastPrice.trim() ? Number(form.lastPrice) : null, isDefault: form.isDefault, note: form.note });
@@ -227,14 +238,18 @@ function AddItem({ supplier, onClose, onSaved }: { supplier: string; onClose: ()
     } catch { setError("تعذر الاتصال"); } finally { setBusy(false); }
   }
   return <AldeemDialog open title="إضافة صنف للمورد" icon={<PackageSearch size={20} />} onClose={() => { if (!busy) onClose(); }}
-    footer={<div className={p.formActions}><button type="button" className={p.secondary} onClick={onClose} disabled={busy}>إلغاء</button><button type="button" className={p.primary} disabled={busy || !item} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ"}</button></div>}>
+    footer={<div className={p.formActions}><button type="button" className={p.secondary} onClick={onClose} disabled={busy}>إلغاء</button><button type="button" className={p.primary} disabled={busy || !item || priceInvalid} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ"}</button></div>}>
     <div className={f.form}>
       <label className={f.field}><span className={f.label}>الصنف<em data-required="true">مطلوب</em></span>
         <input value={item ? item.name : query} placeholder="ابحث باسم الصنف أو كوده" onChange={event => { setItem(null); setQuery(event.target.value); }} /></label>
-      {!item && results.length > 0 && <div className={s.results}>{results.slice(0, 10).map(row => <button key={row.id} type="button" onClick={() => { setItem(row); setResults([]); }}><strong>{row.name}</strong><small dir="ltr">{row.sku ?? ""}</small></button>)}</div>}
+      {!item && query.trim().length < 2 && <small className={f.hint}>اكتب حرفين على الأقل للبحث</small>}
+      {!item && searching && <small className={f.hint} role="status">جار البحث</small>}
+      {!item && searchError && <p className={p.error} role="alert">{searchError}</p>}
+      {!item && !searching && !searchError && searched && searched === query.trim() && !results.length && <small className={f.hint} role="status">لا يوجد صنف مطابق في المخزون</small>}
+      {!item && query.trim().length >= 2 && results.length > 0 && <div className={s.results}>{results.slice(0, 10).map(row => <button key={row.id} type="button" onClick={() => { setItem(row); setResults([]); }}><strong>{row.name}</strong><small dir="ltr">{row.sku ?? ""}</small></button>)}</div>}
       <div className={f.grid}>
         <label className={f.field}><span className={f.label}>كود الصنف لدى المورد<em>اختياري</em></span><input dir="ltr" maxLength={80} value={form.supplierSku} onChange={event => setForm({ ...form, supplierSku: event.target.value })} /></label>
-        <label className={f.field}><span className={f.label}>آخر سعر شراء<em>اختياري</em></span><input inputMode="decimal" dir="ltr" value={form.lastPrice} onChange={event => setForm({ ...form, lastPrice: event.target.value })} /></label>
+        <label className={f.field}><span className={f.label}>آخر سعر شراء<em>اختياري</em></span><input inputMode="decimal" dir="ltr" aria-invalid={priceInvalid} value={form.lastPrice} onChange={event => setForm({ ...form, lastPrice: event.target.value })} />{priceInvalid && <small className={f.invalid}>اكتب السعر بالأرقام مثل 12.50</small>}</label>
         <label className={`${f.field} ${f.wide}`}><span className={f.label}>ملاحظة<em>اختياري</em></span><input maxLength={300} value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
       </div>
       <label className={s.check}><input type="checkbox" checked={form.isDefault} onChange={event => setForm({ ...form, isDefault: event.target.checked })} />المورد الأساسي لهذا الصنف</label>
@@ -262,9 +277,11 @@ function SupplierForm({ value, onClose, onSaved }: { value: Record<string, unkno
   const request = useRef<{ key: string; id: string } | null>(null);
   const set = (key: string, next: unknown) => setForm(current => ({ ...current, [key]: next }));
   const setAddress = (key: string, next: string) => setForm(current => ({ ...current, address: { ...current.address, [key]: next } }));
+  const [touched, setTouched] = useState(false);
   const tax = String(form.taxNumber ?? "").trim();
   const taxInvalid = tax !== "" && !/^3\d{13}3$/.test(tax);
   async function save() {
+    setTouched(true);
     if (!String(form.name ?? "").trim() || taxInvalid) return;
     setBusy(true); setError("");
     const command = { action: "supplier", payload: { ...form, name: String(form.name).trim(), taxNumber: tax } };
@@ -281,13 +298,14 @@ function SupplierForm({ value, onClose, onSaved }: { value: Record<string, unkno
   return <AldeemDialog open title={Number(value.revision) ? `تعديل ${String(value.name)}` : "مورد جديد"} subtitle="بيانات المورد في فواتير المشتريات وكشف حسابه" icon={<Truck size={20} />} size="lg"
     onClose={() => { if (!busy) onClose(); }}
     footer={<div className={p.formActions}><button type="button" className={p.secondary} onClick={onClose} disabled={busy}>إلغاء</button>
-      <button type="button" className={p.primary} disabled={busy || !String(form.name ?? "").trim() || taxInvalid} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ المورد"}</button></div>}>
+      <button type="button" className={p.primary} disabled={busy || taxInvalid} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ المورد"}</button></div>}>
     <div className={f.form}>
       <div className={f.grid}>
         {text("name", "اسم المورد", { required: true, wide: true })}
+        {touched && !String(form.name ?? "").trim() && <small className={`${f.invalid} ${f.wide}`}>اكتب اسم المورد</small>}
         <label className={f.field}><span className={f.label}>الرقم الضريبي<em>اختياري</em></span>
           <input dir="ltr" inputMode="numeric" maxLength={15} value={tax} aria-invalid={taxInvalid} placeholder="3xxxxxxxxxxxxx3" onChange={event => set("taxNumber", event.target.value.replace(/\D/g, ""))} />
-          {taxInvalid && <small className={f.hint}>الرقم الضريبي 15 رقمًا يبدأ وينتهي بالرقم 3</small>}</label>
+          {taxInvalid && <small className={f.invalid}>الرقم الضريبي 15 رقمًا يبدأ وينتهي بالرقم 3</small>}</label>
         {text("commercialRegistration", "السجل التجاري", { ltr: true, max: 50 })}
         {text("phone", "الهاتف", { ltr: true, max: 30 })}
         {text("mobile", "الجوال", { ltr: true, max: 30 })}
@@ -318,6 +336,7 @@ function PaymentDialog({ supplier, onClose, onPaid }: { supplier: { id: string; 
     return () => { live = false; };
   }, []);
   const amount = Number(form.amount);
+  const amountInvalid = form.amount.trim() !== "" && !(amount > 0);
   async function pay() {
     if (!form.accountId || !(amount > 0)) return;
     setBusy(true); setError("");
@@ -337,8 +356,9 @@ function PaymentDialog({ supplier, onClose, onPaid }: { supplier: { id: string; 
       <label className={`${f.field} ${f.wide}`}><span className={f.label}>من حساب<em data-required="true">مطلوب</em></span>
         <select value={form.accountId} disabled={!accounts} onChange={event => setForm({ ...form, accountId: event.target.value })}>
           <option value="">{accounts ? "اختر الصندوق أو البنك" : "جار التحميل"}</option>
-          {(accounts ?? []).map(row => <option key={row.id} value={row.id}>{row.code} · {row.name} · الرصيد {money(row.balance)}</option>)}</select></label>
-      <label className={f.field}><span className={f.label}>المبلغ<em data-required="true">مطلوب</em></span><input inputMode="decimal" dir="ltr" value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} /></label>
+          {(accounts ?? []).map(row => <option key={row.id} value={row.id}>{row.code} · {row.name} · الرصيد {money(row.balance)}</option>)}</select>
+          {accounts && !accounts.length && <small className={f.hint}>لا يوجد صندوق أو بنك فعال أضفه من الخزينة أولًا</small>}</label>
+      <label className={f.field}><span className={f.label}>المبلغ<em data-required="true">مطلوب</em></span><input inputMode="decimal" dir="ltr" aria-invalid={amountInvalid} value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} />{amountInvalid && <small className={f.invalid}>اكتب مبلغًا أكبر من صفر بالأرقام</small>}</label>
       <label className={f.field}><span className={f.label}>التاريخ</span><input type="date" value={form.date} max={today()} onChange={event => setForm({ ...form, date: event.target.value })} /></label>
       <label className={`${f.field} ${f.wide}`}><span className={f.label}>البيان<em>اختياري</em></span><input maxLength={500} value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
     </div>{error && <p className={p.error} role="alert">{error}</p>}</div>

@@ -37,7 +37,7 @@ export function AldeemEmployeeHome({ self, onOpen }: { self: AldeemEmployeeSelf;
     {groups.length ? <div className={s.grid}>{groups.map(group => <article key={group.id} className={s.card}>
       <div className={s.cardHead}><span className={s.badgeIcon} aria-hidden="true">{group.title.slice(0, 1)}</span><div className={s.cardTitle}><h3>{group.title}</h3><p>{group.children.length.toLocaleString("ar-SA")} صفحة متاحة لك</p></div></div>
       <div className={s.cardActions}>{group.children.map(child => <button key={child.id} type="button" className={s.action} onClick={() => onOpen(child.id)}>
-        {child.title}{!ALDEEM_STAFF_READY_SECTIONS.has(child.id) && <Clock3 size={13} aria-label="تُفتح للموظفين قريبًا" />}</button>)}</div>
+        {child.title}{!ALDEEM_STAFF_READY_SECTIONS.has(child.id) && <Clock3 size={13} aria-label="تعمل حاليًا من لوحة المالك" />}</button>)}</div>
     </article>)}</div>
       : <div className={s.empty}><span><ShieldCheck size={28} aria-hidden="true" /></span><h2>لم تُفتح لك صفحات بعد</h2><p>يحدد مدير الحساب الصفحات التي تظهر لك من زر الصلاحيات في ملفك</p></div>}
   </div>;

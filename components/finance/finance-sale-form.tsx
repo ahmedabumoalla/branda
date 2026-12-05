@@ -517,7 +517,7 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     {stale && <p className={styles.notice}>حدّث الأرصدة قبل حفظ فاتورة جديدة</p>}
     <fieldset disabled={disabled} className={styles.invoiceLayout}>
       <div className={styles.invoiceMain}>
-      <section className={`${styles.invoiceSection} ${editor.template}`} aria-label="قالب الفاتورة"><Field label="قالب الفاتورة"><select value={template} onChange={event => setTemplate(event.target.value as "standard" | "thermal")}><option value="standard">التصميم الافتراضي للفاتورة</option><option value="time" disabled>التصميم الافتراضي للوقت — غير مفعّل</option><option value="thermal">فاتورة حرارية</option></select></Field></section>
+      <section className={`${styles.invoiceSection} ${editor.template}`} aria-label="قالب الفاتورة"><Field label="قالب الفاتورة"><select value={template} onChange={event => setTemplate(event.target.value as "standard" | "thermal")}><option value="standard">التصميم الافتراضي للفاتورة</option>{!onDemand && <option value="time" disabled>التصميم الافتراضي للوقت — غير مفعّل</option>}<option value="thermal">فاتورة حرارية</option></select></Field></section>
       <div className={`${editor.metadata} ${reference.metadata}`} data-invoice-metadata>
       <section className={styles.invoiceSection} aria-label="العميل والمستودع">
       {appearance === "aldeem" && <h3 className={aldeem.heading}><span>01</span>العميل وطريقة الإصدار</h3>}

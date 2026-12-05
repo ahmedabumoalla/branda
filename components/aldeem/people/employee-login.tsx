@@ -22,6 +22,13 @@ export function AldeemEmployeeLogin() {
     event.preventDefault();
     if (lock.current) return;
     const form = new FormData(event.currentTarget);
+    // Checked here so every message reads in Arabic whatever the browser language
+    const field = (name: string) => String(form.get(name) ?? "").trim();
+    const problem = method === "email"
+      ? !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field("email")) ? "اكتب البريد الإلكتروني الصحيح" : !field("password") ? "اكتب كلمة المرور" : ""
+      : !sent ? (field("phone").replace(/[^0-9٠-٩۰-۹]/g, "").length < 9 ? "اكتب رقم الجوال المسجل في ملفك" : "")
+      : !/^[0-9٠-٩۰-۹]{6}$/.test(field("code")) ? "الرمز ستة أرقام" : "";
+    if (problem) { setError(problem); setNotice(""); return; }
     lock.current = true; setBusy(true); setError(""); setNotice("");
     try {
       if (method === "email") {
@@ -56,13 +63,13 @@ export function AldeemEmployeeLogin() {
     <section className={s.panel} aria-labelledby="employee-login-title">
       <div className={s.mark}>{method === "email" ? <Mail aria-hidden="true" /> : <Smartphone aria-hidden="true" />}</div>
       <p className={s.eyebrow}>دخول الموظفين</p>
-      <div className={s.methods} role="tablist" aria-label="طريقة الدخول">
-        <button type="button" role="tab" aria-selected={method === "phone"} disabled={busy} onClick={() => { setMethod("phone"); setError(""); }}><Smartphone size={16} aria-hidden="true" />رقم الجوال</button>
-        <button type="button" role="tab" aria-selected={method === "email"} disabled={busy} onClick={() => { setMethod("email"); setError(""); setSent(false); }}><KeyRound size={16} aria-hidden="true" />البريد وكلمة المرور</button>
+      <div className={s.methods} role="group" aria-label="طريقة الدخول">
+        <button type="button" aria-pressed={method === "phone"} disabled={busy} onClick={() => { setMethod("phone"); setError(""); }}><Smartphone size={16} aria-hidden="true" />رقم الجوال</button>
+        <button type="button" aria-pressed={method === "email"} disabled={busy} onClick={() => { setMethod("email"); setError(""); setSent(false); }}><KeyRound size={16} aria-hidden="true" />البريد وكلمة المرور</button>
       </div>
       <h2 id="employee-login-title">{method === "email" ? "ادخل بالبريد وكلمة المرور" : sent ? "أدخل الرمز" : "سجّل دخولك برقم جوالك"}</h2>
       <p className={s.hint}>{method === "email" ? "البريد وكلمة المرور التي حددها لك مدير الحساب" : sent ? `أرسلنا رمزًا من ستة أرقام إلى واتساب ${phone}` : "استخدم رقم الجوال المسجل في ملفك لدى الديم"}</p>
-      <form onSubmit={submit} aria-busy={busy}>
+      <form onSubmit={submit} aria-busy={busy} noValidate>
         {method === "email" ? <>
           <label>البريد الإلكتروني<input name="email" type="email" autoComplete="username" required maxLength={160} dir="ltr" placeholder="name@example.com" disabled={busy} /></label>
           <label>كلمة المرور<input name="password" type="password" autoComplete="current-password" required maxLength={72} dir="ltr" disabled={busy} /></label>

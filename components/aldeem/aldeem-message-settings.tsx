@@ -11,6 +11,7 @@ import { SettingHelp } from "./counter-help";
 import s from "./counter-definitions.module.css";
 import css from "./aldeem-message-settings.module.css";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { writeAldeemLocation } from "@/lib/aldeem/location";
 
 type Customer = { id: string; name: string; phone: string };
 type Props = { demo: boolean; customers?: Customer[]; onExit?: () => void };
@@ -30,7 +31,8 @@ export function AldeemMessageSettings(props: Props) {
   return <MessageWorkspace key={String(props.demo)} {...props} />;
 }
 function MessageWorkspace({ demo, customers = [], onExit }: Props) {
-  const canEdit = usePageCan("pos-main-settings").can("update");
+  const { can, owner } = usePageCan("pos-main-settings");
+  const canEdit = can("update");
   const [settings, setSettings] = useState<Settings | null>(null);
   const [demoSettings, setDemoSettings] = useState<DemoSettings>({ sms: "", phone: "" });
   const [sender, setSender] = useState(""), [phone, setPhone] = useState(""), [pairing, setPairing] = useState(false);
@@ -58,7 +60,8 @@ function MessageWorkspace({ demo, customers = [], onExit }: Props) {
   }, [demo, reload]);
 
   useEffect(() => {
-    if (demo || !query.trim()) { setMatches([]); setCompletedSearch(""); setDirectoryError(""); return; }
+    // An empty search shows nothing: the list and its error are hidden while rendering, not reset here
+    if (demo || !query.trim()) return;
     let active = true;
     const timer = window.setTimeout(() => {
       void searchAldeemInvoiceCustomers(query).then(result => {
@@ -77,7 +80,7 @@ function MessageWorkspace({ demo, customers = [], onExit }: Props) {
       localStorage.setItem(demoKey, JSON.stringify(next)); setDemoSettings(next); setError(""); setNotice(message); return true;
     } catch { setError("تعذر حفظ إعدادات العرض على هذا الجهاز"); return false; }
   }
-  const choices = demo ? customers.filter(row => row.phone && (row.name.includes(query.trim()) || row.phone.includes(normalizeInputDigits(query.trim())))) : matches;
+  const choices = demo ? customers.filter(row => row.phone && (row.name.includes(query.trim()) || row.phone.includes(normalizeInputDigits(query.trim())))) : query.trim() ? matches : [];
   const recipient = choices.find(row => row.id === customerId);
   const wa = settings?.whatsapp;
   const waReady = demo ? !!demoSettings.phone : !!wa?.transactionalEnabled && wa.connection?.status === "connected" && !!wa.connection.verifiedPhone && wa.connection.verifiedPhone === wa.connection.phone;
@@ -117,13 +120,17 @@ function MessageWorkspace({ demo, customers = [], onExit }: Props) {
           }}>ربط رقم تجريبي</button>}</div></> : <><div className={css.tools}><span>{!settings ? "" : waReady ? `متصل · +${wa?.connection?.verifiedPhone}` : "رقم واتساب غير جاهز للإرسال"}</span><button type="button" onClick={() => { setReload(n => n + 1); setShowPairing(!showPairing); }}>{showPairing ? "إنهاء إدارة الربط وتحديث الحالة" : "إدارة ربط رقم واتساب"}</button></div>{showPairing && wa && <><p className={s.hint}>اشتراك ربط الرقم الخاص ٣٠ دولارًا أمريكيًا شهريًا</p><BrandPhonePage initialDashboard={wa ?? null} /></>}</>}
       </fieldset>
       <fieldset><legend>مزود الرسائل النصية</legend>{demo ? <><div className={s.grid}>{field("اسم المرسل التجريبي", "الاسم الذي يظهر عند تجربة قناة الرسائل النصية على هذا الجهاز", "aldeem-sender", <input id="aldeem-sender" maxLength={50} value={sender} onChange={e => setSender(e.target.value)} />)}</div><div className={css.tools}><button type="button" disabled={!sender.trim()} onClick={() => saveDemo({ ...demoSettings, sms: sender.trim() }, "حُفظ مرسل الرسائل النصية التجريبي")}>حفظ المرسل التجريبي</button></div></> :
-        <div className={css.tools}><span>{!settings ? "" : smsReady ? `متصل · ${settings?.sms?.name}` : "لا يوجد اتصال نصي مفعّل ومتحقق منه"}</span><a href="/dashboard/system/settings/sms">إعداد مزود الرسائل النصية</a></div>}</fieldset>
+        <div className={css.tools}><span>{!settings ? "" : smsReady ? `متصل · ${settings?.sms?.name}` : "لا يوجد اتصال نصي مفعّل ومتحقق منه"}</span>{owner && <button type="button" className={css.link} onClick={() => {
+          // Opens the provider settings inside «إعدادات الحساب»: a plain link would leave the Aldeem workspace and come back to the overview
+          writeAldeemLocation("section", "account-settings");
+          writeAldeemLocation("route", "/dashboard/system/settings/sms");
+        }}>إعداد مزود الرسائل النصية</button>}</div>}</fieldset>
       {!demo && <div><button type="button" onClick={() => setReload(n => n + 1)}>{settings || error ? "تحديث حالة القنوات" : "جار قراءة حالة القنوات"}</button></div>}
       <form className={s.form} onSubmit={send}><fieldset disabled={busy}><legend>رسالة إلى عميل</legend><div className={s.grid}>
         {field("قناة الإرسال", "اختر واتساب لإرسال الرسالة من رقم الديم أو SMS لإرسالها عبر مزود الرسائل النصية", "aldeem-msg-channel", <select id="aldeem-msg-channel" onFocus={() => { if (!demo && !settings) setReload(n => n || 1); }} value={channel} onChange={e => setChannel(e.target.value === "sms" ? "sms" : "whatsapp")}><option value="whatsapp">واتساب</option><option value="sms">SMS</option></select>)}
-        {field("البحث عن عميل", "ابحث بالاسم أو رقم الجوال في عملاء نقاط البيع المسجلين", "aldeem-msg-search", <input id="aldeem-msg-search" type="search" maxLength={100} value={query} onChange={e => { setQuery(e.target.value); setCustomerId(""); setMatches([]); if (!demo && !settings && e.target.value.trim()) setReload(n => n || 1); }} />)}
+        {field("البحث عن عميل", "ابحث بالاسم أو رقم الجوال في عملاء نقاط البيع المسجلين", "aldeem-msg-search", <input id="aldeem-msg-search" type="search" maxLength={100} value={query} onChange={e => { setQuery(e.target.value); setCustomerId(""); setMatches([]); setDirectoryError(""); if (!demo && !settings && e.target.value.trim()) setReload(n => n || 1); }} />)}
         {field("العميل", "تُرسل الرسالة إلى رقم الجوال المسجل في ملف العميل المختار", "aldeem-msg-customer", <select id="aldeem-msg-customer" value={customerId} onChange={e => setCustomerId(e.target.value)}><option value="">اختر العميل</option>{choices.map(row => <option key={row.id} value={row.id}>{row.name} · {row.phone}</option>)}</select>)}
-      </div>{directoryError && <p role="alert" className={s.alert}>{directoryError}</p>}{!directoryError && !!query.trim() && (demo || completedSearch === query) && !choices.length && <p role="status">لم يُعثر على عميل مطابق</p>}
+      </div>{directoryError && !!query.trim() && <p role="alert" className={s.alert}>{directoryError}</p>}{!directoryError && !!query.trim() && (demo || completedSearch === query) && !choices.length && <p role="status">لم يُعثر على عميل مطابق</p>}
       <div className={css.compose}>{field("نص الرسالة", "اكتب المحتوى الذي سيستلمه العميل عبر القناة المختارة", "aldeem-msg-body", <textarea id="aldeem-msg-body" maxLength={1600} rows={4} required value={body} onChange={e => setBody(e.target.value)} />)}</div>
       <div className={css.tools}><button type="submit" className={s.primary} disabled={!canSend || busy || (!demo && !canEdit)}>{demo ? <MessageCircle size={16}/> : <Send size={16}/>}{demo ? "محاكاة إرسال الرسالة" : busy ? "جارٍ إرسال الرسالة" : "إرسال الرسالة"}</button><span>{!demo && !settings ? "" : channel === "sms" && !smsReady ? "أكمل إعداد الرسائل النصية للإرسال" : channel === "whatsapp" && !waReady ? "اربط رقم واتساب للإرسال" : ""}</span></div>
       </fieldset></form>

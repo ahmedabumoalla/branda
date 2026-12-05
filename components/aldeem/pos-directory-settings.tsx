@@ -94,12 +94,12 @@ function Directory({ kind, title }: { kind: Kind; title: string }) {
       {kind !== "company" && <fieldset disabled={saving || (!!data && loading)}><legend>{kind === "tax" ? "اختيار المشتري" : "ربط عميل بالمجموعة"}</legend>
         <form className={s.toolbar} onSubmit={event => { event.preventDefault(); setPartyId(""); setNotice(""); setFilter(query.trim()); void read(query.trim()); }}>
           <Field label="البحث عن عميل" help="ابحث باسم العميل أو رمزه أو رقم جواله أو رقمه الضريبي">{id => <input id={id} type="search" maxLength={100} value={query} onChange={e => setQuery(e.target.value)} />}</Field>
-          <button type="submit">بحث</button>
+          <button type="submit" disabled={loading}>{loading ? "جار البحث" : "بحث"}</button>
         </form>
         <Field label="العميل" help="حدد العميل من السجل نفسه الذي يستخدمه الكاشير عند البيع">{id => <select id={id} onFocus={openChoices} value={partyId} onChange={e => { setPartyId(e.target.value); setNotice(""); }}>
           <option value="">اختر العميل</option>{data?.customers.map(row => <option key={row.id} value={row.id}>{[row.name, row.code, row.phone].filter(Boolean).join(" · ")}</option>)}
         </select>}</Field>
-        {data?.customers.length === 0 && <p role="status">لم يُعثر على عملاء مطابقين</p>}
+        {data?.customers.length === 0 && <p role="status" className={s.hint}>لم يُعثر على عملاء مطابقين</p>}
         {customer && <CustomerEditor key={`${customer.id}:${customer.revision}`} kind={kind} customer={customer} groups={data?.groups ?? []} save={save} />}
       </fieldset>}
     </div>

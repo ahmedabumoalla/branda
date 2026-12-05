@@ -9,6 +9,7 @@ import { useAldeemLocation } from "./use-location";
 import s from "./branch-order-showcase.module.css";
 import css from "./workshop-orders.module.css";
 import { WorkshopOrderItems, WorkshopProductPhoto } from "./workshop-order-items";
+import { AldeemSkeleton } from "./skeleton";
 
 type View = "employee" | "lab" | "deliveries";
 type SearchField = "all" | "name" | "barcode" | "sku" | "flavor" | "shape" | "packaging";
@@ -121,7 +122,8 @@ export function AldeemWorkshopOrders({ initialView = "lab", recordsRequested = f
     {formError && <p role="alert" className={s.formError}>{formError}</p>}
     {uncertain && <div className={`${css.warning} ${css.recovery}`} role="status"><span>هناك عملية حفظ لم تتأكد نتيجتها أعد التحقق بنفس البيانات دون إنشاء طلب آخر</span><button type="button" disabled={busy} onClick={() => void execute()}>{busy ? "جار التحقق" : "التحقق وإعادة المحاولة"}</button></div>}
     {error && <div className={s.formError} role="alert">{error} <button type="button" disabled={blocked || loading} onClick={() => setRefresh(value => value + 1)}>إعادة المحاولة</button></div>}
-    
+    {loading && <AldeemSkeleton label="جار تحميل طلبات المعمل" rows={5} />}
+
     {!loading && !error && snapshot && <>
     {view === "employee" ? <div className={s.orderLayout}><section className={s.catalog} aria-labelledby={headingId}>
       <div className={s.sectionHead}><h3 id={headingId}>منتجات الديم</h3><span>{number(snapshot.products.length)} من {number(snapshot.productCount)} صنف مطابق</span></div>

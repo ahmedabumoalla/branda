@@ -1,31 +1,46 @@
-.form{--muted:#756775;color:var(--aldeem-ink);font-size:13px}
-.notice{margin:20px 24px 0;padding:12px 14px;border-radius:9px;background:var(--aldeem-tint);color:#813584;font-size:12px;line-height:1.8}
-.fields{border:0;padding:0 24px;margin:0;min-width:0}
-.section{padding:24px 0;border-bottom:1px solid var(--aldeem-line)}
-.section h3{display:flex;align-items:center;gap:10px;margin:0 0 14px;font-size:15px;font-weight:600;color:var(--aldeem-primary)}
+/* The settings open inside the Aldeem window, which is portaled to the body: the shell's --aldeem-* tokens do not reach it,
+   so the form declares its own */
+.form{--aldeem-primary:#6d2f71;--aldeem-ink:#2f2232;--aldeem-line:#ebe1ec;--aldeem-tint:#f6eef6;--muted:#776a79;display:grid;gap:4px;min-width:0;color:var(--aldeem-ink);font-size:14px}
+.form *,.form *::before,.form *::after{box-sizing:border-box}
+.notice{margin:0 0 6px;padding:12px 16px;border-radius:14px;background:var(--aldeem-tint);border:1px solid #e9d7ea;color:#813584;font-size:13px;line-height:1.8}
+.loading{display:grid;gap:10px;padding:6px 0}
+.loading span{display:block;height:56px;border-radius:14px;background:linear-gradient(100deg,#f4edf4 20%,#fbf8fb 40%,#f4edf4 60%);background-size:220% 100%;animation:shimmer 1.3s ease-in-out infinite}
+@keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
+.loadError{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:#fdeceb;border:1px solid #f0c4c1;color:#8b2b27;line-height:1.8}
+.fields{border:0;padding:0;margin:0;min-width:0;display:grid;gap:14px}
+.section{padding:18px 20px 8px;border:1px solid var(--aldeem-line);border-radius:18px;background:#fff;min-width:0}
+.section h3{display:flex;align-items:center;gap:10px;margin:0 0 6px;font-size:15px;font-weight:700;color:#4e1f52}
+.section h3 svg{flex:none;color:var(--aldeem-primary)}
 .toggle{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:14px 0;cursor:pointer;min-height:64px}
-.toggle+ .toggle{border-top:1px solid #f5eef3}
-.toggle strong{display:block;font-size:13px;font-weight:600;line-height:1.8}
-.toggle small,.hint,.inset small{display:block;font-size:12px;line-height:1.8;color:var(--muted);margin-top:3px}
-.toggle input{appearance:none;direction:ltr;flex-shrink:0;width:40px;height:24px;border:1px solid #cfc4cf;border-radius:20px;background:#e9e3e9;cursor:pointer;position:relative;margin:0}
-.toggle input::after{content:"";position:absolute;width:18px;height:18px;top:2px;left:2px;background:white;border-radius:50%;box-shadow:0 1px 3px #0002}
+.toggle>span{min-width:0}
+.toggle+.toggle{border-top:1px solid #f3ecf3}
+.toggle strong{display:block;font-size:14px;font-weight:650;line-height:1.7}
+.toggle small,.hint,.inset small{display:block;font-size:12.5px;line-height:1.8;color:var(--muted);margin-top:3px;overflow-wrap:anywhere}
+.hint{margin:4px 0 8px}
+.toggle input{appearance:none;direction:ltr;flex-shrink:0;width:44px;height:26px;border:1px solid #cfc4cf;border-radius:20px;background:#e9e3e9;cursor:pointer;position:relative;margin:0;transition:background .15s ease,border-color .15s ease}
+.toggle input::after{content:"";position:absolute;width:20px;height:20px;top:2px;left:2px;background:#fff;border-radius:50%;box-shadow:0 1px 3px #0003;transition:left .15s ease}
 .toggle input:checked{background:var(--aldeem-primary);border-color:var(--aldeem-primary)}
-.toggle input:checked::after{left:18px}
-.inset{display:grid;grid-template-columns:minmax(120px,200px) minmax(0,1fr);align-items:center;gap:20px;background:#fcf9fc;border:1px solid var(--aldeem-line);border-radius:10px;padding:14px 16px;margin:8px 0 12px}
-.inset>span{font-size:12px;color:var(--muted);line-height:2}
-.inset bdi{font-variant-numeric:tabular-nums;color:var(--aldeem-primary);font-weight:600;margin-inline-start:8px}
-.inset label,.taxFields label{display:flex;flex-direction:column;gap:8px;font-size:12px}
-.inset input,.inset select,.taxFields input{font:inherit;color:var(--aldeem-ink);background:white;border:1px solid #dfd0de;border-radius:8px;width:100%;min-height:42px;padding:8px 12px}
-.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
-.choices label{display:flex;align-items:center;gap:10px;padding:13px;border:1px solid var(--aldeem-line);border-radius:9px;min-height:48px;cursor:pointer}
-.choices label:has(input:checked){background:var(--aldeem-tint);border-color:#d8aed5;color:#813584}
-.choices input{margin-inline-start:auto;accent-color:var(--aldeem-primary);width:17px;height:17px;flex-shrink:0}
-.taxFields{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin-top:12px}
-.footer{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:20px 24px;background:#fcf9fc;border-radius:0 0 14px 14px;font-size:12px;color:var(--muted);flex-wrap:wrap}
+.toggle input:checked::after{left:20px}
+.inset{display:grid;grid-template-columns:minmax(120px,220px) minmax(0,1fr);align-items:center;gap:20px;background:#fcf9fc;border:1px solid var(--aldeem-line);border-radius:14px;padding:14px 16px;margin:6px 0 12px}
+.inset>span{font-size:13px;color:var(--muted);line-height:2;min-width:0}
+.inset bdi{font-variant-numeric:tabular-nums;color:var(--aldeem-primary);font-weight:650;margin-inline-start:8px}
+.inset label,.taxFields label{display:flex;flex-direction:column;gap:8px;font-size:13px;font-weight:600;min-width:0}
+.inset input,.inset select,.taxFields input{font:inherit;color:var(--aldeem-ink);background:#fff;border:1px solid #ddd0de;border-radius:12px;width:100%;min-width:0;min-height:44px;padding:8px 12px}
+.choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:8px 0 14px}
+.choices label{display:flex;align-items:center;gap:10px;padding:12px 14px;border:1px solid var(--aldeem-line);border-radius:14px;min-height:48px;cursor:pointer;min-width:0}
+.choices label:has(input:checked){background:var(--aldeem-tint);border-color:#d8aed5;color:#813584;font-weight:600}
+.choices input{margin-inline-start:auto;accent-color:var(--aldeem-primary);width:18px;height:18px;flex-shrink:0}
+.taxFields{display:grid;grid-template-columns:2fr 1fr;gap:14px;margin:6px 0 14px}
+/* The save bar stays at the bottom of the window while the settings scroll */
+.footer{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:10px -24px -22px;padding:14px 24px;background:#fcf9fc;border-top:1px solid var(--aldeem-line);font-size:13px;color:var(--muted);flex-wrap:wrap}
+.footer>div:first-child{min-width:0;flex:1 1 220px;line-height:1.8}
 .actions{display:flex;gap:8px;flex-wrap:wrap}
-.actions button{display:flex;align-items:center;justify-content:center;gap:8px;font:inherit;min-height:42px;padding:10px 14px;border:1px solid var(--aldeem-line);border-radius:9px;background:white;cursor:pointer;color:var(--aldeem-ink)}
-.actions .save{background:var(--aldeem-primary);border-color:var(--aldeem-primary);color:white}
-.form :is(input,select,button):focus-visible{outline:2px solid var(--aldeem-primary);outline-offset:3px}
+.button,.actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;font:inherit;font-weight:600;min-height:44px;padding:10px 16px;border:1px solid var(--aldeem-line);border-radius:13px;background:#fff;cursor:pointer;color:var(--aldeem-ink)}
+.button:hover:not(:disabled),.actions button:hover:not(:disabled){background:var(--aldeem-tint);color:var(--aldeem-primary)}
+.actions .save{background:linear-gradient(140deg,#8c3f91,#5b235f);border:0;color:#fff;font-weight:700;box-shadow:0 12px 26px -16px rgba(91,35,95,.95)}
+.actions .save:hover:not(:disabled){background:linear-gradient(140deg,#9a48a0,#5b235f);color:#fff}
+.form :is(input,select,button):focus-visible{outline:2px solid #9b4aa0;outline-offset:3px}
 .form :disabled{opacity:.55;cursor:not-allowed}
-.error{color:#b12746;line-height:1.8}
-@media(max-width:700px){.fields{padding:0 16px}.notice{margin:16px 16px 0}.footer{padding:16px}.inset,.taxFields{grid-template-columns:1fr}.choices{grid-template-columns:1fr}.toggle{gap:12px}.actions{width:100%}.actions .save{flex:1}}
+.error{color:#a3302e;font-weight:600;line-height:1.8}
+@media(max-width:640px){.footer{margin-inline:-18px;padding-inline:18px}.section{padding:16px 14px 6px}.inset,.taxFields{grid-template-columns:1fr;gap:12px}.choices{grid-template-columns:1fr}.toggle{gap:12px}.actions{width:100%}.actions button{flex:1 1 auto}}
+@media(prefers-reduced-motion:reduce){.loading span{animation:none}}

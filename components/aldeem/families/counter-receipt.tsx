@@ -49,7 +49,9 @@ function CounterDialog({ options, warehouseId, onClose, onDone }: { options: Cou
   const request = useRef<{ key: string; id: string } | null>(null);
   const items = options.families.find(f => f.id === family)?.items ?? [];
   const add = (id: string) => { if (!items.some(i => i.id === id) || lines.some(l => l.item === id)) return; setLines(current => [...current, { item: id, quantity: "1" }]); };
-  const ready = family && lines.length > 0 && lines.every(line => parseQty(line.quantity) > 0);
+  const badLine = lines.find(line => !(parseQty(line.quantity) > 0));
+  const ready = family && lines.length > 0 && !badLine;
+  const issue = !family ? "" : !lines.length ? "أضف منتجًا واحدًا على الأقل من القائمة أو بمسح الباركود" : badLine ? `أدخل كمية أكبر من صفر لـ${items.find(i => i.id === badLine.item)?.name ?? "المنتج"}` : "";
   async function save() {
     const payload = { family, warehouse: warehouseId, note: note.trim() || undefined, lines: lines.map(line => ({ item: line.item, quantity: parseQty(line.quantity) })) };
     const key = JSON.stringify(payload);
@@ -76,7 +78,7 @@ function CounterDialog({ options, warehouseId, onClose, onDone }: { options: Cou
         <label className={`${s.field} ${s.wide}`}><span><ScanBarcode size={15} aria-hidden="true" /> أو امسح باركود المنتج</span>
           <input value={scan} disabled={!family} dir="ltr" onChange={event => setScan(event.target.value)} onKeyDown={event => {
             if (event.key !== "Enter") return; event.preventDefault();
-            const hit = items.find(i => i.barcode === scan.trim() || i.sku === scan.trim()); if (hit) add(hit.id); setScan("");
+            const code = scan.trim(); if (!code) return; const hit = items.find(i => i.barcode === code || i.sku === code); if (hit) { add(hit.id); setError(""); } else setError("لا يوجد منتج بهذا الباركود ضمن منتجات الأسرة المختارة"); setScan("");
           }} /></label>
       </div>
       {lines.length > 0 && <div className={s.linesWrap}><table className={s.lines}>
@@ -86,11 +88,12 @@ function CounterDialog({ options, warehouseId, onClose, onDone }: { options: Cou
           return <tr key={line.item}>
             <td><strong>{item?.name}</strong><div className={s.muted}>{item?.unit}</div></td>
             <td><input inputMode="decimal" value={line.quantity} aria-label={`كمية ${item?.name ?? ""}`} onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, quantity: event.target.value } : row))} /></td>
-            <td><button type="button" className={s.remove} aria-label={`حذف ${item?.name ?? ""}`} onClick={() => setLines(current => current.filter((_, at) => at !== index))}><Trash2 size={15} aria-hidden="true" /></button></td>
+            <td><button type="button" className={s.remove} style={{ width: 44, height: 44 }} aria-label={`حذف ${item?.name ?? ""}`} onClick={() => setLines(current => current.filter((_, at) => at !== index))}><Trash2 size={15} aria-hidden="true" /></button></td>
           </tr>;
         })}</tbody>
       </table></div>}
       <label className={s.field}>ملاحظة<small>اختياري</small><textarea value={note} maxLength={1000} onChange={event => setNote(event.target.value)} /></label>
+      {!error && issue && lines.length > 0 && <p className={s.muted} role="status">{issue}</p>}
       {error && <p className={s.error} role="alert">{error}</p>}
     </div>
   </AldeemDialog>;
@@ -104,6 +107,7 @@ export function CounterReceiptsPanel({ options, onApproved }: { options: FamilyO
   const [approving, setApproving] = useState<CounterReceipt | null>(null);
   const [rejecting, setRejecting] = useState<CounterReceipt | null>(null);
   const [reason, setReason] = useState("");
+  const [rejectError, setRejectError] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, setVersion] = useState(0);
   const request = useRef<{ key: string; id: string } | null>(null);
@@ -133,7 +137,7 @@ export function CounterReceiptsPanel({ options, onApproved }: { options: FamilyO
         <td className={s.muted}>{row.by}</td>
         <td>{canDecide && <div className={s.toolbar}>
           <button type="button" className={s.ghost} disabled={!options} onClick={() => setApproving(row)}><CheckCircle2 size={15} aria-hidden="true" />اعتماد</button>
-          <button type="button" className={s.ghost} onClick={() => { setReason(""); setRejecting(row); }}><XCircle size={15} aria-hidden="true" />رفض</button>
+          <button type="button" className={s.ghost} onClick={() => { setReason(""); setRejectError(""); setRejecting(row); }}><XCircle size={15} aria-hidden="true" />رفض</button>
         </div>}</td>
       </tr>)}</tbody>
     </table></div>}
@@ -146,10 +150,11 @@ export function CounterReceiptsPanel({ options, onApproved }: { options: FamilyO
       onClose={() => { if (!busy) setRejecting(null); }}
       footer={<div className={s.footer}><button type="button" disabled={busy} onClick={() => setRejecting(null)}>إلغاء</button>
         <button type="button" data-tone="danger" disabled={busy || reason.trim().length < 2} onClick={() => {
-          setBusy(true); setError("");
-          void decide(rejecting, "reject", { reason: reason.trim() }).then(result => { if (result.ok) setRejecting(null); else setError(result.message); }).finally(() => setBusy(false));
+          setBusy(true); setRejectError("");
+          void decide(rejecting, "reject", { reason: reason.trim() }).then(result => { if (result.ok) setRejecting(null); else setRejectError(result.message); }, () => setRejectError("تعذر الاتصال حاول مجددًا")).finally(() => setBusy(false));
         }}>{busy ? "جار الحفظ" : "رفض الاستلام"}</button></div>}>
-      <label className={s.field}>سبب الرفض<textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} /></label>
+      <div className={s.sheet}><label className={s.field}>سبب الرفض<small>حرفان على الأقل</small><textarea value={reason} maxLength={500} onChange={event => { setReason(event.target.value); setRejectError(""); }} /></label>
+        {rejectError && <p className={s.error} role="alert">{rejectError}</p>}</div>
     </AldeemDialog>}
   </section>;
 }

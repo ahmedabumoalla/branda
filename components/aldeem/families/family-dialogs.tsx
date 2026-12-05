@@ -5,6 +5,7 @@ import { HandCoins, PackageMinus, PackagePlus, PencilLine, Plus, ScanBarcode, Tr
 import { AldeemDialog } from "@/components/aldeem/people/dialog";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
+import { useAldeemConfirm } from "@/components/aldeem/use-confirm";
 import { readAldeemFamilyAction, writeAldeemFamilyAction } from "@/app/actions/aldeem-families";
 import {
   FAMILY_MODES, SETTLEMENT_STATUS, familyDate, familyMoney, familyQty,
@@ -55,6 +56,7 @@ export function ReceiveDialog({ options, presetFamily, preset, submit, onClose, 
   const [mode, setMode] = useState<FamilyMode>(preset?.mode ?? chosen?.mode ?? "after_sale");
   const [lines, setLines] = useState<Line[]>(preset?.lines ?? []);
   const [scan, setScan] = useState("");
+  const [scanMiss, setScanMiss] = useState("");
   const [note, setNote] = useState(preset?.note ?? "");
   const { run, busy: writing, message: written } = useFamilyWrite();
   const [deciding, setDeciding] = useState(false);
@@ -64,7 +66,8 @@ export function ReceiveDialog({ options, presetFamily, preset, submit, onClose, 
   const items = chosen?.items ?? [];
   const add = (id: string) => { const item = items.find(i => i.id === id); if (!item || lines.some(l => l.item === id)) return; setLines(current => [...current, { item: id, quantity: "1", cost: String(item.cost ?? 0) }]); };
   const total = lines.reduce((sum, line) => sum + (parseQty(line.quantity) || 0) * (Number(line.cost) || 0), 0);
-  const ready = family && warehouse && lines.length > 0 && lines.every(line => parseQty(line.quantity) > 0 && Number(line.cost) >= 0);
+  const badLine = lines.some(line => !(parseQty(line.quantity) > 0) || !(Number(line.cost) >= 0));
+  const ready = family && warehouse && lines.length > 0 && !badLine;
   async function save() {
     const payload: ReceivePayload = { family, warehouse, mode, note: note.trim() || undefined, lines: lines.map(line => ({ item: line.item, quantity: parseQty(line.quantity), cost: Number(line.cost) })) };
     if (submit) {
@@ -94,22 +97,25 @@ export function ReceiveDialog({ options, presetFamily, preset, submit, onClose, 
         <label className={`${s.field} ${s.wide}`}><span><ScanBarcode size={15} aria-hidden="true" /> أو امسح باركود المنتج</span>
           <input value={scan} disabled={!family} dir="ltr" onChange={event => setScan(event.target.value)} onKeyDown={event => {
             if (event.key !== "Enter") return; event.preventDefault();
-            const hit = items.find(i => i.barcode === scan.trim() || i.sku === scan.trim()); if (hit) add(hit.id); setScan("");
-          }} /></label>
+            const code = scan.trim(); if (!code) return;
+            const hit = items.find(i => i.barcode === code || i.sku === code); if (hit) { add(hit.id); setScanMiss(""); } else setScanMiss(code); setScan("");
+          }} />{scanMiss && <small role="status">لا يوجد منتج بالباركود {scanMiss} ضمن منتجات هذه الأسرة</small>}</label>
       </div>
       {lines.length > 0 && <div className={s.linesWrap}><table className={s.lines}>
-        <thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الإجمالي</th><th><span className="sr-only">حذف</span></th></tr></thead>
+        <thead><tr><th>المنتج</th><th>الكمية</th><th>تكلفة الوحدة</th><th>الإجمالي</th><th><span className={s.srOnly}>حذف</span></th></tr></thead>
         <tbody>{lines.map((line, index) => {
           const item = items.find(i => i.id === line.item);
           return <tr key={line.item}>
             <td><strong>{item?.name}</strong><div className={s.muted}>{item?.unit}</div></td>
-            <td><input inputMode="decimal" value={line.quantity} aria-label={`كمية ${item?.name ?? ""}`} onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, quantity: event.target.value } : row))} /></td>
-            <td><input inputMode="decimal" value={line.cost} aria-label={`تكلفة ${item?.name ?? ""}`} onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, cost: event.target.value } : row))} /></td>
+            <td><input inputMode="decimal" value={line.quantity} aria-label={`كمية ${item?.name ?? ""}`} aria-invalid={!(parseQty(line.quantity) > 0)} onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, quantity: event.target.value } : row))} /></td>
+            <td><input inputMode="decimal" value={line.cost} aria-label={`تكلفة ${item?.name ?? ""}`} aria-invalid={!(Number(line.cost) >= 0)} onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, cost: event.target.value } : row))} /></td>
             <td className={s.money}>{familyMoney((parseQty(line.quantity) || 0) * (Number(line.cost) || 0))}</td>
             <td><button type="button" className={s.remove} aria-label={`حذف ${item?.name ?? ""}`} onClick={() => setLines(current => current.filter((_, at) => at !== index))}><Trash2 size={15} aria-hidden="true" /></button></td>
           </tr>;
         })}</tbody>
       </table></div>}
+      {badLine && <p className={s.error} role="status">أدخل كمية أكبر من صفر وتكلفة بالأرقام لكل منتج</p>}
+      {family && !items.length && <p className={s.muted}>لا توجد منتجات مسجلة لهذه الأسرة أضفها من ملف الأسرة أولًا</p>}
       <div className={s.total}><span>إجمالي الاستلام</span><span className={s.money}>{familyMoney(total)} ر.س</span></div>
       <label className={s.field}>ملاحظة<small>اختياري</small><textarea value={note} maxLength={1000} onChange={event => setNote(event.target.value)} /></label>
       {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
@@ -126,7 +132,8 @@ export function ReturnDialog({ options, presetFamily, onClose, onDone }: { optio
   const [reason, setReason] = useState("");
   const { run, busy, message } = useFamilyWrite();
   const items = options.families.find(f => f.id === family)?.items ?? [];
-  const ready = family && warehouse && lines.length > 0 && lines.every(line => parseQty(line.quantity) > 0) && reason.trim().length >= 2;
+  const badLine = lines.some(line => !(parseQty(line.quantity) > 0));
+  const ready = family && warehouse && lines.length > 0 && !badLine && reason.trim().length >= 2;
   async function save() {
     const id = await run("return", { family, warehouse, reason: reason.trim(), lines: lines.map(line => ({ item: line.item, quantity: parseQty(line.quantity) })) });
     if (id) onDone();
@@ -144,11 +151,12 @@ export function ReturnDialog({ options, presetFamily, onClose, onDone }: { optio
         <label className={`${s.field} ${s.wide}`}>إضافة منتج<select value="" disabled={!family} onChange={event => { const id = event.target.value; if (id && !lines.some(l => l.item === id)) setLines(current => [...current, { item: id, quantity: "1" }]); }}>
           <option value="">اختر منتجًا</option>{items.filter(i => !lines.some(l => l.item === i.id)).map(i => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
       </div>
-      {lines.length > 0 && <div className={s.linesWrap}><table className={s.lines}><thead><tr><th>المنتج</th><th>الكمية</th><th><span className="sr-only">حذف</span></th></tr></thead>
+      {lines.length > 0 && <div className={s.linesWrap}><table className={s.lines}><thead><tr><th>المنتج</th><th>الكمية</th><th><span className={s.srOnly}>حذف</span></th></tr></thead>
         <tbody>{lines.map((line, index) => <tr key={line.item}><td>{items.find(i => i.id === line.item)?.name}</td>
-          <td><input inputMode="decimal" value={line.quantity} aria-label="الكمية" onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, quantity: event.target.value } : row))} /></td>
-          <td><button type="button" className={s.remove} aria-label="حذف" onClick={() => setLines(current => current.filter((_, at) => at !== index))}><Trash2 size={15} aria-hidden="true" /></button></td></tr>)}</tbody></table></div>}
-      <label className={s.field}>سبب الإرجاع<textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder="مثل منتجات منتهية أو تالفة" /></label>
+          <td><input inputMode="decimal" value={line.quantity} aria-label={`كمية ${items.find(i => i.id === line.item)?.name ?? ""}`} aria-invalid={!(parseQty(line.quantity) > 0)} onChange={event => setLines(current => current.map((row, at) => at === index ? { ...row, quantity: event.target.value } : row))} /></td>
+          <td><button type="button" className={s.remove} aria-label={`حذف ${items.find(i => i.id === line.item)?.name ?? ""}`} onClick={() => setLines(current => current.filter((_, at) => at !== index))}><Trash2 size={15} aria-hidden="true" /></button></td></tr>)}</tbody></table></div>}
+      {badLine && <p className={s.error} role="status">أدخل كمية أكبر من صفر لكل منتج</p>}
+      <label className={s.field}>سبب الإرجاع<small>مطلوب ويظهر في كشف الأسرة</small><textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder="مثل منتجات منتهية أو تالفة" /></label>
       {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
     </div>
   </AldeemDialog>;
@@ -172,7 +180,7 @@ export function FamilyEditor({ initial, onClose, onDone }: { initial?: FamilyDra
       <button type="button" data-tone="primary" disabled={busy || draft.name.trim().length < 2} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ"}</button></div>}>
     <div className={s.sheet}>
       <div className={s.grid2}>
-        <label className={s.field}>اسم الأسرة أو النشاط<input value={draft.name} maxLength={160} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label className={s.field}>اسم الأسرة أو النشاط<small>مطلوب بحرفين على الأقل</small><input value={draft.name} maxLength={160} aria-invalid={draft.name.length > 0 && draft.name.trim().length < 2} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label className={s.field}>جوال الأسرة<small>تدخل به الأسرة صفحتها برمز واتساب</small><input dir="ltr" inputMode="tel" value={draft.profile.phone ?? ""} maxLength={30} onChange={event => set("phone", event.target.value)} placeholder="05xxxxxxxx" /></label>
         {text("ownerName", "اسم صاحبة الأسرة")}
         {text("city", "المدينة")}
@@ -194,21 +202,23 @@ export function FamilyEditor({ initial, onClose, onDone }: { initial?: FamilyDra
 function ProductEditor({ family, onClose, onDone }: { family: string; onClose: () => void; onDone: () => void }) {
   const [draft, setDraft] = useState({ name: "", unit: "حبة", barcode: "", flavor: "", cost: "", price: "" });
   const { run, busy, message } = useFamilyWrite();
+  const costInvalid = draft.cost.trim() !== "" && !(Number(draft.cost) >= 0), priceInvalid = draft.price.trim() !== "" && !(Number(draft.price) >= 0);
   async function save() {
+    if (costInvalid || priceInvalid) return;
     const id = await run("item", { family, name: draft.name.trim(), unit: draft.unit.trim() || undefined, barcode: draft.barcode.trim() || undefined, flavor: draft.flavor.trim() || undefined,
       cost: draft.cost ? Number(draft.cost) : undefined, price: draft.price ? Number(draft.price) : undefined });
     if (id) onDone();
   }
   return <AldeemDialog open title="منتج جديد للأسرة" icon={<Plus size={20} />} size="md" onClose={() => { if (!busy) onClose(); }}
     footer={<div className={s.footer}><button type="button" disabled={busy} onClick={onClose}>إلغاء</button>
-      <button type="button" data-tone="primary" disabled={busy || draft.name.trim().length < 2} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ المنتج"}</button></div>}>
+      <button type="button" data-tone="primary" disabled={busy || draft.name.trim().length < 2 || costInvalid || priceInvalid} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ المنتج"}</button></div>}>
     <div className={s.sheet}><div className={s.grid2}>
       <label className={`${s.field} ${s.wide}`}>اسم المنتج<input value={draft.name} maxLength={150} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
       <label className={s.field}>الوحدة<input value={draft.unit} maxLength={30} onChange={event => setDraft({ ...draft, unit: event.target.value })} /></label>
       <label className={s.field}>النكهة<small>اختياري</small><input value={draft.flavor} maxLength={100} onChange={event => setDraft({ ...draft, flavor: event.target.value })} /></label>
       <label className={s.field}>الباركود<small>اختياري</small><input dir="ltr" value={draft.barcode} maxLength={64} onChange={event => setDraft({ ...draft, barcode: event.target.value })} /></label>
-      <label className={s.field}>تكلفة الشراء من الأسرة<input inputMode="decimal" value={draft.cost} onChange={event => setDraft({ ...draft, cost: event.target.value })} /></label>
-      <label className={s.field}>سعر البيع<small>اختياري</small><input inputMode="decimal" value={draft.price} onChange={event => setDraft({ ...draft, price: event.target.value })} /></label>
+      <label className={s.field}>تكلفة الشراء من الأسرة<input inputMode="decimal" dir="ltr" aria-invalid={costInvalid} value={draft.cost} onChange={event => setDraft({ ...draft, cost: event.target.value })} />{costInvalid && <small className={s.invalid}>اكتب التكلفة بالأرقام</small>}</label>
+      <label className={s.field}>سعر البيع<small>اختياري</small><input inputMode="decimal" dir="ltr" aria-invalid={priceInvalid} value={draft.price} onChange={event => setDraft({ ...draft, price: event.target.value })} />{priceInvalid && <small className={s.invalid}>اكتب السعر بالأرقام</small>}</label>
     </div>
     {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}</div>
   </AldeemDialog>;
@@ -219,12 +229,14 @@ export function SettleDialog({ family, owed, onClose, onDone }: { family: { id: 
   const [amount, setAmount] = useState(owed > 0 ? String(Math.round(owed * 100) / 100) : "");
   const [note, setNote] = useState("");
   const { run, busy, message } = useFamilyWrite();
-  async function save() { if (await run("settle", { family: family.id, amount: Number(amount), note: note.trim() || undefined })) onDone(); }
+  const value = Number(amount);
+  const amountError = amount.trim() === "" ? "" : !(value > 0) ? "اكتب مبلغًا أكبر من صفر" : value > Math.round(owed * 100) / 100 ? `المبلغ أكبر من المتاح للتسوية ${familyMoney(owed)} ر.س` : "";
+  async function save() { if (amountError) return; if (await run("settle", { family: family.id, amount: value, note: note.trim() || undefined })) onDone(); }
   return <AldeemDialog open title={`اعتماد تسوية ${family.name}`} subtitle={`المتاح للتسوية ${familyMoney(owed)} ر.س`} icon={<HandCoins size={20} />} size="md" onClose={() => { if (!busy) onClose(); }}
     footer={<div className={s.footer}><button type="button" disabled={busy} onClick={onClose}>إلغاء</button>
-      <button type="button" data-tone="primary" disabled={busy || !(Number(amount) > 0)} onClick={() => void save()}>{busy ? "جار الحفظ" : "اعتماد التسوية"}</button></div>}>
+      <button type="button" data-tone="primary" disabled={busy || !(value > 0) || !!amountError} onClick={() => void save()}>{busy ? "جار الحفظ" : "اعتماد التسوية"}</button></div>}>
     <div className={s.sheet}>
-      <label className={s.field}>المبلغ<input inputMode="decimal" value={amount} onChange={event => setAmount(event.target.value)} /></label>
+      <label className={s.field}>المبلغ<input inputMode="decimal" dir="ltr" aria-invalid={!!amountError} value={amount} onChange={event => setAmount(event.target.value)} />{amountError && <small className={s.invalid}>{amountError}</small>}</label>
       <label className={s.field}>ملاحظة<small>اختياري</small><textarea value={note} maxLength={1000} onChange={event => setNote(event.target.value)} /></label>
       <p className={s.muted}>السداد من صلاحية موظف آخر غير الذي يعتمد التسوية</p>
       {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
@@ -243,6 +255,7 @@ export function PayDialog({ settlement, accounts, onClose, onDone }: { settlemen
     <div className={s.sheet}>
       <label className={s.field}>السداد من<select value={account} onChange={event => setAccount(event.target.value)}><option value="">اختر الصندوق أو البنك</option>
         {accounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+      {!accounts.length && <p className={s.error} role="status">لا يوجد صندوق أو بنك متاح لك للسداد</p>}
       <p className={s.muted}>يُقيد المبلغ مدينًا على ذمم الأسرة ودائنًا على الحساب المختار</p>
       {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
     </div>
@@ -260,9 +273,14 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
   const [dialog, setDialog] = useState<"edit" | "product" | "receive" | "return" | "settle" | { pay: FamilyDetail["settlements"][number] } | null>(null);
   const [period, setPeriod] = useState<{ from: string; to: string } | null>(null);
   const { run, busy, message } = useFamilyWrite();
+  const [ask, confirmation] = useAldeemConfirm();
+  async function confirmRun(text: string, label: string, action: "unlink" | "cancel_settlement", payload: unknown, done: string) {
+    if (!await ask(text, label)) return;
+    if (await run(action, payload, done)) changed();
+  }
   useEffect(() => {
     let live = true;
-    readAldeemFamilyAction(id, period?.from, period?.to).then(result => { if (!live) return; if (result.ok) setData(result.data); else setError(result.message); }, () => { if (live) setError("تعذر الاتصال"); });
+    readAldeemFamilyAction(id, period?.from, period?.to).then(result => { if (!live) return; if (result.ok) { setData(result.data); setError(""); } else setError(result.message); }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
   }, [id, reload, period]);
   const changed = () => { setDialog(null); setReload(value => value + 1); onChanged(); };
@@ -277,7 +295,7 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
       {settlements.can("approve") && options?.can.approve && available > 0 && <button type="button" onClick={() => setDialog("settle")}><HandCoins size={16} aria-hidden="true" />اعتماد تسوية</button>}
       {receiving.can("create") && options?.can.receive && options.warehouses.some(w => w.receipt) && <button type="button" data-tone="primary" onClick={() => setDialog("receive")}><PackagePlus size={16} aria-hidden="true" />استلام</button>}
     </div>}>
-    {!data ? error ? <p className={s.error} role="alert">{error}</p> : <div className={s.muted} role="status" aria-busy="true">جار فتح ملف الأسرة</div>
+    {!data ? error ? <div className={s.errorRow} role="alert"><span>{error}</span><button type="button" className={s.ghost} onClick={() => { setError(""); setReload(value => value + 1); }}>إعادة المحاولة</button></div> : <div className={s.loading} role="status" aria-label="جار فتح ملف الأسرة" aria-busy="true" />
       : <div className={s.sheet}>
         <div className={s.cards}>
           <div className={s.figure}><small>المستحق للأسرة</small><strong className={s.owed}>{familyMoney(data.owed)}</strong></div>
@@ -287,20 +305,21 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
         </div>
         <div className={s.tabs} role="tablist" aria-label="أقسام ملف الأسرة">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>
         {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
+        {error && <p className={s.error} role="alert">{error}</p>}
 
         {tab === "summary" && <div className={s.grid2}>
           {[["صاحبة الأسرة", data.profile.ownerName], ["الجوال", data.phone], ["المدينة", data.profile.city], ["طريقة التسوية", FAMILY_MODES[data.profile.defaultMode ?? "after_sale"]],
             ["وثيقة العمل الحر", data.profile.licenseNumber], ["انتهاء الوثيقة", data.profile.licenseExpiry], ["البنك", data.profile.bankName], ["الآيبان", data.profile.iban], ["ملاحظات", data.profile.note]]
-            .filter(([, value]) => value).map(([label, value]) => <div key={label} className={s.figure}><small>{label}</small><strong style={{ fontSize: 15 }}>{value}</strong></div>)}
+            .filter(([, value]) => value).map(([label, value]) => <div key={label} className={s.figure}><small>{label}</small><strong className={s.factValue} dir={label === "الآيبان" || label === "الجوال" ? "ltr" : undefined}>{value}</strong></div>)}
         </div>}
 
         {tab === "products" && (data.items.length ? <div className={s.linesWrap}><table className={s.lines}>
-          <thead><tr><th>المنتج</th><th>التكلفة</th><th>المستلم</th><th>المرتجع</th><th>المباع</th><th>المخزون</th>{accounts.can("update") && options?.can.update && <th><span className="sr-only">فصل</span></th>}</tr></thead>
+          <thead><tr><th>المنتج</th><th>التكلفة</th><th>المستلم</th><th>المرتجع</th><th>المباع</th><th>المخزون</th>{accounts.can("update") && options?.can.update && <th><span className={s.srOnly}>فصل</span></th>}</tr></thead>
           <tbody>{data.items.map(item => <tr key={item.id}>
             <td><strong>{item.name}</strong><div className={s.muted}>{[item.flavor, item.unit, item.barcode].filter(Boolean).join(" · ")}</div></td>
             <td className={s.money}>{familyMoney(item.cost)}</td><td>{familyQty(item.received)}</td><td>{familyQty(item.returned)}</td><td>{familyQty(item.sold)}</td>
             <td className={s.muted}>{item.stock.length ? item.stock.map(row => `${row.warehouse} ${familyQty(row.quantity)}`).join(" · ") : "—"}</td>
-            {accounts.can("update") && options?.can.update && <td>{item.received === 0 && <button type="button" className={s.ghost} disabled={busy} onClick={() => void run("unlink", { family: data.id, item: item.id }, "تم فصل المنتج عن الأسرة").then(done => { if (done) changed(); })}>فصل</button>}</td>}
+            {accounts.can("update") && options?.can.update && <td>{item.received === 0 && <button type="button" className={s.ghost} data-tone="danger" disabled={busy} onClick={() => void confirmRun(`فصل ${item.name} عن الأسرة؟ يبقى الصنف في المخزون ولا يظهر ضمن منتجاتها`, "فصل المنتج", "unlink", { family: data.id, item: item.id }, "تم فصل المنتج عن الأسرة")}>فصل</button>}</td>}
           </tr>)}</tbody></table></div> : <p className={s.muted}>لا توجد منتجات مسجلة لهذه الأسرة بعد</p>)}
 
         {tab === "receipts" && (data.receipts.length ? data.receipts.map(receipt => <div key={receipt.id} className={s.doc}>
@@ -320,16 +339,16 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
         </div>) : <p className={s.muted}>لا توجد مرتجعات</p>)}
 
         {tab === "settlements" && (data.settlements.length ? <div className={s.linesWrap}><table className={s.lines}>
-          <thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>الاعتماد</th><th>السداد</th><th><span className="sr-only">إجراء</span></th></tr></thead>
+          <thead><tr><th>الرقم</th><th>المبلغ</th><th>الحالة</th><th>الاعتماد</th><th>السداد</th><th><span className={s.srOnly}>إجراء</span></th></tr></thead>
           <tbody>{data.settlements.map(row => <tr key={row.id}>
             <td>#{row.number}{row.receipt ? <div className={s.muted}>استلام {row.receipt}</div> : null}</td><td className={s.money}>{familyMoney(row.amount)}</td>
             <td><span className={s.state} data-tone={SETTLEMENT_STATUS[row.status].tone}>{SETTLEMENT_STATUS[row.status].label}</span></td>
             <td className={s.muted}>{row.approvedBy} · {familyDate(row.approvedAt)}</td>
             <td className={s.muted}>{row.paidAt ? `${row.paidBy} · ${familyDate(row.paidAt)}${row.account ? ` · ${row.account}` : ""}` : "—"}</td>
             <td>{row.status === "paid" && row.financeId ? <TrailButton kind="finance_document" id={row.financeId} label="القيود" />
-              : row.status === "approved" && <span style={{ display: "inline-flex", gap: 6 }}>
+              : row.status === "approved" && <span className={s.rowActions}>
                 {settlements.can("pay") && options?.can.pay && <button type="button" className={s.ghost} onClick={() => setDialog({ pay: row })}>سداد</button>}
-                {settlements.can("approve") && options?.can.approve && <button type="button" className={s.ghost} disabled={busy} onClick={() => void run("cancel_settlement", { id: row.id, revision: row.revision }, "تم إلغاء التسوية").then(done => { if (done) changed(); })}>إلغاء</button>}
+                {settlements.can("approve") && options?.can.approve && <button type="button" className={s.ghost} data-tone="danger" disabled={busy} onClick={() => void confirmRun(`إلغاء التسوية رقم ${row.number} بمبلغ ${familyMoney(row.amount)} ر.س؟ يعود المبلغ مستحقًا للأسرة`, "إلغاء التسوية", "cancel_settlement", { id: row.id, revision: row.revision }, "تم إلغاء التسوية")}>إلغاء</button>}
               </span>}</td>
           </tr>)}</tbody></table></div> : <p className={s.muted}>لا توجد تسويات</p>)}
 
@@ -342,8 +361,8 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
 
         {tab === "sales" && <>
           <div className={s.toolbar}>
-            <label className={s.field}>من<input type="date" defaultValue={data.from} onChange={event => setPeriod({ from: event.target.value, to: period?.to ?? data.to })} /></label>
-            <label className={s.field}>إلى<input type="date" defaultValue={data.to} onChange={event => setPeriod({ from: period?.from ?? data.from, to: event.target.value })} /></label>
+            <label className={s.field}>من<input type="date" defaultValue={data.from} max={period?.to ?? data.to} onChange={event => { if (event.target.value) setPeriod({ from: event.target.value, to: period?.to ?? data.to }); }} /></label>
+            <label className={s.field}>إلى<input type="date" defaultValue={data.to} min={period?.from ?? data.from} onChange={event => { if (event.target.value) setPeriod({ from: period?.from ?? data.from, to: event.target.value }); }} /></label>
           </div>
           {data.sales.length ? <div className={s.linesWrap}><table className={s.lines}><thead><tr><th>الفرع</th><th>المنتج</th><th>الكمية المباعة</th><th>قيمة البيع قبل الضريبة</th></tr></thead>
             <tbody>{data.sales.map((row, index) => <tr key={index}><td>{row.branch}</td><td>{row.item}</td><td>{familyQty(row.quantity)}</td><td className={s.money}>{familyMoney(row.value)}</td></tr>)}</tbody></table></div>
@@ -357,5 +376,6 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
     {dialog === "return" && data && options && <ReturnDialog options={options} presetFamily={data.id} onClose={() => setDialog(null)} onDone={changed} />}
     {dialog === "settle" && data && <SettleDialog family={{ id: data.id, name: data.name }} owed={available} onClose={() => setDialog(null)} onDone={changed} />}
     {dialog && typeof dialog === "object" && data && options && <PayDialog settlement={{ ...dialog.pay, family: data.name }} accounts={options.accounts} onClose={() => setDialog(null)} onDone={changed} />}
+    {confirmation}
   </AldeemDialog>;
 }

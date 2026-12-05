@@ -1,3 +1,5 @@
+.panel, .facts div, .timeline li { min-width: 0; }
+.timeline span { overflow-wrap: anywhere; }
 .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 9px 16px; border-radius: 12px; border: 1px solid #ebe1ec; background: #fff; color: #6d2f71; font: inherit; font-weight: 700; cursor: pointer; }
 .back:hover { background: #f6eef6; }

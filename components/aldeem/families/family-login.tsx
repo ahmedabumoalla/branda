@@ -21,6 +21,11 @@ export function AldeemFamilyLogin() {
     event.preventDefault();
     if (lock.current) return;
     const form = new FormData(event.currentTarget);
+    // Checked here so every message reads in Arabic whatever the browser language
+    const field = (name: string) => String(form.get(name) ?? "").trim();
+    const problem = !sent ? (field("phone").replace(/[^0-9٠-٩۰-۹]/g, "").length < 9 ? "اكتبي رقم جوال الأسرة المسجل" : "")
+      : !/^[0-9٠-٩۰-۹]{6}$/.test(field("code")) ? "الرمز ستة أرقام" : "";
+    if (problem) { setError(problem); setNotice(""); return; }
     lock.current = true; setBusy(true); setError(""); setNotice("");
     try {
       if (!sent) {
@@ -42,7 +47,7 @@ export function AldeemFamilyLogin() {
       <div className={s.logo}><Image src="/aldeem/logo.webp" alt="" width={389} height={73} priority /></div>
       <span className={s.kicker}>صفحة الأسر المنتجة</span>
       <h1>منتجاتك في فروع الديم<br /><em>بكل وضوح</em></h1>
-      <p>تابعي ما استلمته الفروع منك وما بيع منه في كل فرع، ومرتجعاتك وتسوياتك وكشف حسابك بالتفصيل</p>
+      <p>تابعي ما استلمته الفروع منك وما بيع منه في كل فرع ومرتجعاتك وتسوياتك وكشف حسابك بالتفصيل</p>
       <ul>
         <li><Truck size={18} />توريدك لكل فرع بالتاريخ والكمية</li>
         <li><HandCoins size={18} />المستحق لك والمسدد وكشف الحساب</li>
@@ -54,7 +59,7 @@ export function AldeemFamilyLogin() {
       <p className={s.eyebrow}>دخول الأسر المنتجة</p>
       <h2 id="family-login-title">{sent ? "أدخلي الرمز" : "ادخلي برقم جوال الأسرة"}</h2>
       <p className={s.hint}>{sent ? `أدخلي الرمز المكون من ستة أرقام المرسل إلى واتساب ${phone}` : "رقم الجوال المسجل للأسرة لدى الديم"}</p>
-      <form onSubmit={submit} aria-busy={busy}>
+      <form onSubmit={submit} aria-busy={busy} noValidate>
         {!sent ? <label>رقم الجوال<input name="phone" type="tel" inputMode="tel" autoComplete="tel" required maxLength={30} dir="ltr" placeholder="05xxxxxxxx" disabled={busy} /></label>
           : <label>رمز الدخول<input name="code" inputMode="numeric" autoComplete="one-time-code" required minLength={6} maxLength={6} dir="ltr" placeholder="••••••" disabled={busy} autoFocus /></label>}
         {notice && <p className={s.notice} role="status">{notice}</p>}

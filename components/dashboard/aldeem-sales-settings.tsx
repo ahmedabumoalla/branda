@@ -72,10 +72,9 @@ export function AldeemSalesSettings() {
   }
   return <form className={styles.form} onSubmit={event => { event.preventDefault(); save(); }}>
     <div className={styles.notice}>إعدادات الفواتير مرتبطة بحساب الديم وتظهر عند الدخول من أي جهاز</div>
-    {!ready && <button type="button" disabled={reading} onClick={() => setAttempt(value => value + 1)}>
-      {reading ? "جار تحميل الإعدادات" : error ? "إعادة تحميل إعدادات الحساب" : "عرض إعدادات الحساب المحفوظة"}
-    </button>}
-    <fieldset disabled={!ready || saving} className={styles.fields}>
+    {!ready && (reading || !error) && <div className={styles.loading} role="status" aria-label="جار تحميل إعدادات الحساب" aria-busy="true">{[0, 1, 2, 3].map(index => <span key={index} />)}</div>}
+    {!ready && !reading && error && <div className={styles.loadError} role="alert"><span>{error}</span><button type="button" className={styles.button} onClick={() => setAttempt(value => value + 1)}>إعادة تحميل إعدادات الحساب</button></div>}
+    {ready && <><fieldset disabled={saving} className={styles.fields}>
       <section className={styles.section}>
         <h3><Hash size={18} aria-hidden="true" />الترقيم والتاريخ</h3>
         {toggle("autoNumber", "الترقيم التلقائي", "النظام يرقّم الفواتير تلقائيًا بدءًا من الرقم الذي تحدده، مثل الرقم التالي لآخر فاتورة في نظامكم السابق")}
@@ -115,7 +114,7 @@ export function AldeemSalesSettings() {
     </fieldset>
     <footer className={styles.footer}>
       <div aria-live="polite">{error ? <span role="alert" className={styles.error}>{error}</span> : message || (!ready ? "" : dirty ? "تغييرات غير محفوظة" : hasSaved ? "محفوظة على حساب الديم" : "خيارات افتراضية لم تُحفظ بعد")}</div>
-      <div className={styles.actions}>{ready && error && <button type="button" disabled={saving} onClick={() => setAttempt(value => value + 1)}>إعادة تحميل إعدادات الحساب</button>}<button type="button" disabled={!dirty || !ready || saving} onClick={() => { setDraft(saved); setShowStock(savedShowStock); setError(""); setMessage(""); }}>تراجع</button><button type="submit" disabled={!ready || saving} className={styles.save}><Save size={17} aria-hidden="true" />{saving ? "جار الحفظ" : "حفظ الإعدادات"}</button></div>
-    </footer>
+      <div className={styles.actions}>{error && <button type="button" disabled={saving} onClick={() => setAttempt(value => value + 1)}>إعادة تحميل إعدادات الحساب</button>}<button type="button" disabled={!dirty || saving} onClick={() => { setDraft(saved); setShowStock(savedShowStock); setError(""); setMessage(""); }}>تراجع</button><button type="submit" disabled={saving} className={styles.save}><Save size={17} aria-hidden="true" />{saving ? "جار الحفظ" : "حفظ الإعدادات"}</button></div>
+    </footer></>}
   </form>;
 }

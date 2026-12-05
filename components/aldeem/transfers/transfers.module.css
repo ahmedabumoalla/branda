@@ -73,3 +73,16 @@
 @media print {
   .footer, .reason { display: none; }
 }
+
+/* Status chips wrap instead of pushing the page sideways on a phone */
+.statusFilter { flex-wrap: wrap; max-width: 100%; }
+.numberButton { padding: 4px 2px; border: 0; background: none; font: inherit; cursor: pointer; border-radius: 8px; }
+.numberButton:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }
+.routeEnd select { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #e2d4e3; border-radius: 12px; background: #fff; color: #2f2232; font: inherit; font-weight: 600; }
+.routeEnd select:focus-visible, .reason textarea:focus-visible, .picker input:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }
+.lines td { overflow-wrap: break-word; }
+.footer button:focus-visible, .exportButton:focus-visible, .remove:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }
+@media (max-width: 640px) {
+  .toolbarRow > * { flex: 1 1 100%; max-width: 100%; }
+  .footer button { flex: 1 1 auto; justify-content: center; }
+}

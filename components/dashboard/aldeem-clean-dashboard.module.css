@@ -52,7 +52,27 @@
 .blankPosPage{background:#fff}
 .skip{position:fixed;top:8px;inset-inline-start:240px;transform:translateY(-160%);background:#fff;padding:10px 16px;z-index:20;border:1px solid var(--aldeem-primary);border-radius:8px}
 .skip:focus{transform:translateY(0)}
-@media(max-width:640px){.shell{grid-template-columns:1fr}.sidebar{position:relative;height:auto;min-height:0;padding:18px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;border-inline-end:0;border-bottom:1px solid var(--aldeem-line)}.brand{justify-content:start;min-height:36px;margin:0}.brand img{width:146px}.workspace{display:none}.sidebar nav{grid-row:2;grid-column:1/-1}.footer{margin:0;padding:0;grid-column:2;grid-row:1}.footer button{padding:8px 12px}.canvas{min-height:calc(100dvh - 150px)}.skip{inset-inline-start:16px}}
+/* The class rules above set display on buttons, so the hidden attribute must win explicitly: a page an employee
+   was not given stays out of the sidebar instead of showing an empty group */
+.shell [hidden]{display:none!important}
+.workspaceName{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navItem>span,.subItem>span{min-width:0;overflow-wrap:anywhere}
+.subItem>b{margin-inline-start:auto;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--aldeem-primary);color:#fff;font-size:11px;text-align:center}
+.menuToggle{display:none}
+@media(max-width:640px){
+  .shell{grid-template-columns:1fr}
+  .sidebar{position:sticky;top:0;z-index:30;height:auto;max-height:100dvh;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:12px;border-inline-end:0;border-bottom:1px solid var(--aldeem-line);box-shadow:0 10px 24px -22px rgba(47,34,50,.6)}
+  .brand{justify-content:start;min-height:40px;margin:0}
+  .brand img{width:132px}
+  .menuToggle{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--aldeem-line);border-radius:10px;background:#fff;color:var(--aldeem-primary);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+  .menuToggle[aria-expanded="true"]{background:var(--aldeem-tint);border-color:#e2d4e3}
+  .workspace,.sidebar nav,.footer{display:none}
+  .sidebar[data-nav-open="true"] .workspace{display:flex;grid-column:1/-1;margin:0}
+  .sidebar[data-nav-open="true"] nav{display:flex;grid-column:1/-1}
+  .sidebar[data-nav-open="true"] .footer{display:block;grid-column:1/-1;margin:0;padding:8px 0 4px}
+  .canvas{min-height:calc(100dvh - 70px)}
+  .skip{inset-inline-start:16px}
+}
 .canvas:has([data-aldeem-employee-editor], [data-employee-register]) .pageHeader { display: none; }
 
 .trailToggle{display:flex;justify-content:center;margin:0 clamp(20px,4vw,48px) 40px}

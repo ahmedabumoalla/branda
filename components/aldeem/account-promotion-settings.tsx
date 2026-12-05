@@ -26,7 +26,7 @@ export function AccountPromotionSettings({ section }: { section: string }) {
     }).catch(() => { if (token === sequence.current) setError("تعذر تحميل تعريفات الحساب"); });
     return () => { sequence.current++; };
   }, [retry]);
-  return <>{error && <p role="alert" className={counterStyles.alert}>{error} <button onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></p>}
+  return <>{error && <p role="alert" className={counterStyles.alert}>{error} <button type="button" onClick={() => setRetry(value => value + 1)}>إعادة المحاولة</button></p>}
     <PromotionEditor section={section} {...(settings ?? emptySettings)}
       loadChoices={settings ? undefined : () => setRetry(n => error ? n + 1 : n || 1)} loadingChoices={retry > 0 && !settings && !error} save={async change => {
     const result = await savePosPromotion(change);

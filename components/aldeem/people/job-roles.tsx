@@ -45,7 +45,7 @@ export function AldeemJobRoles() {
     try {
       const result = await saveAldeemJobRoleAction({ ...draft, name: draft.name.trim(), description: draft.description.trim() });
       if (!result.ok) { setMessage({ text: result.message, error: true }); return; }
-      setDraft(null); (invalidateAldeem("people:job-roles"), setVersion(value => value + 1));
+      setDraft(null); invalidateAldeem("people:job-roles"); setVersion(value => value + 1);
       setMessage({ text: "تم حفظ الدور وتحدثت صلاحيات الموظفين المرتبطين به", error: false });
     } catch { setMessage({ text: "تعذر الاتصال حاول مجددًا", error: true }); }
     finally { lock.current = false; setBusy(false); }
@@ -55,7 +55,7 @@ export function AldeemJobRoles() {
     lock.current = true; setBusy(true); setMessage(null);
     try {
       const result = await saveAldeemJobRoleAction({ id: role.id, revision: role.revision, name: role.name, description: role.description, portalRole: role.portalRole, active: !role.active, actions: role.actions });
-      if (!result.ok) setMessage({ text: result.message, error: true }); else (invalidateAldeem("people:job-roles"), setVersion(value => value + 1));
+      if (!result.ok) setMessage({ text: result.message, error: true }); else { invalidateAldeem("people:job-roles"); setVersion(value => value + 1); }
     } catch { setMessage({ text: "تعذر الاتصال حاول مجددًا", error: true }); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -65,7 +65,7 @@ export function AldeemJobRoles() {
     try {
       const result = await deleteAldeemJobRoleAction(removing.id, removing.revision);
       if (!result.ok) { setMessage({ text: result.message, error: true }); return; }
-      setRemoving(null); (invalidateAldeem("people:job-roles"), setVersion(value => value + 1));
+      setRemoving(null); invalidateAldeem("people:job-roles"); setVersion(value => value + 1);
     } catch { setMessage({ text: "تعذر الاتصال حاول مجددًا", error: true }); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -88,8 +88,8 @@ export function AldeemJobRoles() {
     </section>
 
     <div className={s.toolbar}><label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="ابحث باسم الدور أو وصفه" aria-label="بحث في الأدوار" onChange={event => setQuery(event.target.value)} /></label></div>
-    {error && <p className={s.error} role="alert">{error}</p>}
-    {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
+    {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => { setError(""); invalidateAldeem("people:job-roles"); setVersion(value => value + 1); }}>إعادة المحاولة</button>}</p>}
+    {message && !draft && !removing && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
 
     {!data && !error ? <div className={s.skeleton} role="status" aria-label="جار تحميل الأدوار" aria-busy="true" />
       : roles.length ? <div className={s.grid}>{roles.map(role => {
@@ -120,8 +120,9 @@ export function AldeemJobRoles() {
         <button type="button" className={s.primary} disabled={busy || !draft.name.trim()} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ الدور"}</button>
       </div>}>
       <div className={f.form}>
+        {message?.error && <p className={s.error} role="alert">{message.text}</p>}
         <div className={f.grid}>
-          <label className={f.field}><span className={f.label}>اسم الدور<em className={f.required}>مطلوب</em></span><input value={draft.name} maxLength={80} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="مثل كاشير الفرع" /></label>
+          <label className={f.field}><span className={f.label}>اسم الدور<em data-required="true">مطلوب</em></span><input value={draft.name} aria-required="true" maxLength={80} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="مثل كاشير الفرع" /></label>
           <label className={f.field}><span className={f.label}>دوره في المالية</span>
             <select value={draft.portalRole} onChange={event => setDraft({ ...draft, portalRole: event.target.value as AldeemPortalRole })}>{ALDEEM_PORTAL_ROLES.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
           <label className={`${f.field} ${f.wide}`}><span className={f.label}>الوصف<em>اختياري</em></span><input value={draft.description} maxLength={300} onChange={event => setDraft({ ...draft, description: event.target.value })} placeholder="ما الذي يعمله صاحب هذا الدور" /></label>
@@ -132,8 +133,11 @@ export function AldeemJobRoles() {
 
     {removing && <AldeemDialog open title={`حذف ${removing.name}`} icon={<Trash2 size={20} />} size="md" onClose={() => { if (!busy) setRemoving(null); }}
       footer={<div className={s.formActions}><button type="button" className={s.secondary} disabled={busy} onClick={() => setRemoving(null)}>تراجع</button>
-        <button type="button" className={s.primary} disabled={busy} onClick={() => void remove()}>{busy ? "جار الحذف" : "تأكيد الحذف"}</button></div>}>
-      <p>يُحذف الدور نهائيًا ولا يؤثر على أي موظف لأنه غير مرتبط بأحد</p>
+        <button type="button" className={s.danger} disabled={busy} onClick={() => void remove()}><Trash2 size={16} aria-hidden="true" />{busy ? "جار الحذف" : "تأكيد الحذف"}</button></div>}>
+      <div className={s.deleteBody}>
+        <p className={s.hint}>يُحذف الدور نهائيًا ولا يؤثر على أي موظف لأنه غير مرتبط بأحد</p>
+        {message?.error && <p className={s.error} role="alert">{message.text}</p>}
+      </div>
     </AldeemDialog>}
   </div>;
 }

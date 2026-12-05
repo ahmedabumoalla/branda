@@ -6,7 +6,7 @@ import { useFormStatus } from "react-dom";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import Image from "next/image";
-import { ArrowDownToLine, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, ClipboardList, Factory, FileText, Info, Landmark, LayoutDashboard, LayoutGrid, LogOut, Monitor, Network, Package, ReceiptText, RotateCcw, Settings, ShoppingBag, Star, Store, Target, Trash2, Truck, UserRoundCog, UsersRound, Wallet, Warehouse, Percent, PackagePlus } from "lucide-react";
+import { ArrowDownToLine, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, ClipboardList, Factory, FileText, Info, Landmark, LayoutDashboard, LayoutGrid, LogOut, Menu, Monitor, Network, Package, ReceiptText, RotateCcw, Settings, ShoppingBag, Star, Store, Target, Trash2, Truck, UserRoundCog, UsersRound, Wallet, Warehouse, Percent, PackagePlus, X } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import { exitMaintenanceModeAction } from "@/app/actions/maintenance";
 import styles from "./aldeem-clean-dashboard.module.css";
@@ -213,10 +213,9 @@ function SystemSectionSettings() {
   // Only sections that have real settings are listed; nothing opens an empty placeholder
   const [selected, setSelected] = useAldeemLocation("settingsSection", "sales-invoices", configuredSettingsIds);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const [salesSettingsVisited, setSalesSettingsVisited] = useState(false);
-  useEffect(() => { if (selected === "sales-invoices") setSalesSettingsVisited(true); }, [selected]);
-  const group = configuredGroups.find((item) => item.id === selected || item.children.some((child) => child.id === selected))!;
-  const item = group.children.find((child) => child.id === selected) ?? group;
+  const group = configuredGroups.find((item) => item.id === selected || item.children.some((child) => child.id === selected)) ?? configuredGroups[0];
+  // A group opens its first configured page, so an old link to a group never lands on an empty panel
+  const item = group.children.find((child) => child.id === selected) ?? group.children[0];
   const Icon = item.icon;
   return <div className={styles.sectionManager}>
     <aside className={styles.sectionDirectory} aria-label="أقسام النظام وإعداداتها">
@@ -224,19 +223,18 @@ function SystemSectionSettings() {
       <nav className={styles.directoryTree} aria-label="اختيار القسم لإعداداته">
         {configuredGroups.map(({ id, title, icon: GroupIcon, children }) => <div key={id} className={styles.directoryGroup}>
           <div className={styles.directoryRow}>
-            <button type="button" className={`${styles.navItem} ${selected === id ? styles.active : ""}`} aria-current={selected === id ? "true" : undefined} onClick={() => setSelected(children[0]?.id ?? id)}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
+            <button type="button" className={`${styles.navItem} ${group.id === id ? styles.groupSelected : ""}`} onClick={() => setSelected(children[0]?.id ?? id)}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
             {children.length > 0 && <button type="button" className={styles.directoryToggle} aria-label={`${collapsed[id] ? "توسيع" : "طي"} ${title}`} aria-expanded={!collapsed[id]} aria-controls={`config-${id}`} onClick={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}><ChevronDown size={16} className={`${styles.chevron} ${!collapsed[id] ? styles.expanded : ""}`} aria-hidden="true" /></button>}
           </div>
           {children.length > 0 && <div id={`config-${id}`} className={styles.submenu} hidden={!!collapsed[id]}>
-            {children.map((child) => <button type="button" key={child.id} className={`${styles.subItem} ${selected === child.id ? styles.subActive : ""}`} aria-current={selected === child.id ? "true" : undefined} onClick={() => setSelected(child.id)}><child.icon size={15} aria-hidden="true" /><span>{child.title}</span></button>)}
+            {children.map((child) => <button type="button" key={child.id} className={`${styles.subItem} ${item.id === child.id ? styles.subActive : ""}`} aria-current={item.id === child.id ? "true" : undefined} onClick={() => setSelected(child.id)}><child.icon size={15} aria-hidden="true" /><span>{child.title}</span></button>)}
           </div>}
         </div>)}
       </nav>
     </aside>
     <section className={styles.sectionConfiguration} aria-labelledby="section-settings-title">
-      <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title}{item.id !== group.id ? ` / ${item.title}` : ""}</span><h2 id="section-settings-title">إعدادات {item.title}</h2></div></header>
-      {(selected === "sales-invoices" || salesSettingsVisited) && <div hidden={selected !== "sales-invoices"}><AldeemSalesSettings /></div>}
-      {item.id !== "sales-invoices" && <div className={styles.configurationEmpty}><Settings size={32} strokeWidth={1.4} aria-hidden="true" /><h3>مساحة إعدادات {item.title}</h3><p>لم تُضف إعدادات لهذا القسم بعد</p></div>}
+      <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title} / {item.title}</span><h2 id="section-settings-title">إعدادات {item.title}</h2></div></header>
+      {item.id === "sales-invoices" && <AldeemSalesSettings />}
     </section>
   </div>;
 }
@@ -272,6 +270,8 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const [financeOpen, setFinanceOpen] = useState(false);
   const [employeesOpen, setEmployeesOpen] = useState(false);
   const [branchesOpen, setBranchesOpen] = useState(false);
+  // On phones the menu folds under one button and closes once a page is chosen
+  const [navOpen, setNavOpen] = useState(false);
   const query = useSearchParams();
   const preview = useEmployeePreview(employee ? null : query?.get("preview") ?? null);
   // The employee's ticks per page: the sidebar shows the pages with «عرض», and each page shows only the buttons ticked under it
@@ -291,6 +291,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const heroSection = isAldeemPeopleSection(section) || section.startsWith("producer-") || section.startsWith("workshop-")
     || ["inventory-transfers", "suppliers-directory", "discounts-management"].includes(section);
   function setSection(value: Section) {
+    setNavOpen(false);
     if (loyaltyPage) router.push(`/dashboard?aldeem.section=${encodeURIComponent(value)}`);
     else setWorkspaceSection(value);
   }
@@ -299,15 +300,16 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const [returnsVisited, setReturnsVisited] = useState(false);
   const currentPosSection = section === "branch-pos-management" || section === "pos-active-shifts" || section === "pos-price-management" ? section : null;
   const [lastPosSection, setLastPosSection] = useState<typeof currentPosSection>(null);
-  useEffect(() => { if (currentPosSection) setLastPosSection(currentPosSection); }, [currentPosSection]);
-  const mountedPosSection = currentPosSection ?? lastPosSection;
   const [purchasesVisited, setPurchasesVisited] = useState<Record<string, boolean>>({});
-  useEffect(() => { if (section.startsWith("purchase-")) setPurchasesVisited(current => current[section] ? current : { ...current, [section]: true }); }, [section]);
   const [customersVisited, setCustomersVisited] = useState(false);
-  useEffect(() => { if (section === "customer-management") setCustomersVisited(true); }, [section]);
-  useEffect(() => { if (section === "sales-invoices") setSalesVisited(true); }, [section]);
-  useEffect(() => { if (section === "sales-quotes") setQuotesVisited(true); }, [section]);
-  useEffect(() => { if (section === "sales-returns") setReturnsVisited(true); }, [section]);
+  // A visited screen stays mounted (hidden) so coming back keeps its state; recorded while rendering instead of after it
+  if (currentPosSection && lastPosSection !== currentPosSection) setLastPosSection(currentPosSection);
+  if (section.startsWith("purchase-") && !purchasesVisited[section]) setPurchasesVisited(current => ({ ...current, [section]: true }));
+  if (section === "customer-management" && !customersVisited) setCustomersVisited(true);
+  if (section === "sales-invoices" && !salesVisited) setSalesVisited(true);
+  if (section === "sales-quotes" && !quotesVisited) setQuotesVisited(true);
+  if (section === "sales-returns" && !returnsVisited) setReturnsVisited(true);
+  const mountedPosSection = currentPosSection ?? lastPosSection;
   const selectedSettings = settingsSections.find((item) => item.id === section);
   const selectedSales = salesSections.find((item) => item.id === section);
   const selectedPurchase = purchaseSections.find((item) => item.id === section);
@@ -338,12 +340,15 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   }
   return <div className={styles.shell} dir="rtl">
     <a className={styles.skip} href="#aldeem-overview">انتقل إلى المحتوى</a>
-    <aside className={styles.sidebar} aria-label="قائمة الديم">
+    <aside className={styles.sidebar} aria-label="قائمة الديم" data-nav-open={navOpen ? "true" : undefined} onKeyDown={event => { if (event.key === "Escape" && navOpen) { setNavOpen(false); document.getElementById("aldeem-menu-toggle")?.focus(); } }}>
       <Link prefetch={false} href={employee ? "/finance/khayal-aldeem/team" : "/dashboard"} onClick={() => setSection("overview")} className={styles.brand} aria-label="الديم نظرة عامة">
         <Image src="/aldeem/logo.webp" alt="الديم" width={389} height={73} priority />
       </Link>
-      <div className={styles.workspace}><span className={styles.dot} aria-hidden="true" />{employee ? hrName(employee.employee) : "مساحة عمل الديم"}</div>
-      <nav aria-label="لوحة تحكم الديم">
+      <button type="button" id="aldeem-menu-toggle" className={styles.menuToggle} aria-expanded={navOpen} aria-controls="aldeem-sidebar-nav" onClick={() => setNavOpen(open => !open)}>
+        {navOpen ? <X size={18} aria-hidden="true" /> : <Menu size={18} aria-hidden="true" />}<span>{navOpen ? "إغلاق القائمة" : "القائمة"}</span>
+      </button>
+      <div className={styles.workspace}><span className={styles.dot} aria-hidden="true" /><span className={styles.workspaceName}>{employee ? hrName(employee.employee) : "مساحة عمل الديم"}</span></div>
+      <nav id="aldeem-sidebar-nav" aria-label="لوحة تحكم الديم">
         <button type="button" hidden={!previewShows({ id: "overview" })} onClick={() => setSection("overview")} className={`${styles.navItem} ${section === "overview" ? styles.active : ""}`} aria-current={section === "overview" ? "page" : undefined}><LayoutDashboard size={19} strokeWidth={1.6} aria-hidden="true" /><span>نظرة عامة</span></button>
         <button type="button" className={`${styles.navItem} ${selectedSales ? styles.groupSelected : ""}`} onClick={() => setSalesOpen((open) => !open)} aria-expanded={salesOpen} aria-controls="aldeem-sales-menu" hidden={previewHides(salesSections)}>
           <ReceiptText size={19} strokeWidth={1.6} aria-hidden="true" /><span>المبيعات</span><ChevronDown size={15} className={`${styles.chevron} ${salesOpen ? styles.expanded : ""}`} aria-hidden="true" />
@@ -371,7 +376,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
                 <ChevronDown size={14} aria-hidden="true" className={`${styles.chevron} ${posSettingsExpanded ? styles.expanded : ""}`} />
               </button>
               <div id="aldeem-pos-settings-options" className={styles.submenu} hidden={!posSettingsExpanded}>
-                {posSettingPages.filter(previewShows).map(item => <button key={item.id} type="button" className={`${styles.subItem} ${section === item.id ? styles.subActive : ""}`} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}>{item.title}{item.id==="pos-setting-tax-approvals"&&taxPending>0&&<b> ({taxPending})</b>}</button>)}
+                {posSettingPages.filter(previewShows).map(item => <button key={item.id} type="button" className={`${styles.subItem} ${section === item.id ? styles.subActive : ""}`} aria-current={section === item.id ? "page" : undefined} onClick={() => setSection(item.id)}><span>{item.title}</span>{item.id==="pos-setting-tax-approvals"&&taxPending>0&&<b aria-label="طلبات بانتظار الاعتماد">{taxPending}</b>}</button>)}
               </div>
             </div>
           ) : <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
@@ -411,7 +416,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
             <Star size={19} strokeWidth={1.6} aria-hidden="true" /><span>نقاط الولاء والاختام</span><ChevronDown size={15} className={`${styles.chevron} ${loyaltyOpen ? styles.expanded : ""}`} aria-hidden="true" />
           </button>
           <div id="aldeem-loyalty-menu" className={styles.submenu} hidden={!loyaltyOpen}>
-            {loyaltyLinks.map(({ href, title }) => <Link prefetch={false} key={href} href={href} className={`${styles.subItem} ${pathname === href ? styles.subActive : ""}`} aria-current={pathname === href ? "page" : undefined}><span>{title}</span></Link>)}
+            {loyaltyLinks.map(({ href, title }) => <Link prefetch={false} key={href} href={href} onClick={() => setNavOpen(false)} className={`${styles.subItem} ${pathname === href ? styles.subActive : ""}`} aria-current={pathname === href ? "page" : undefined}><span>{title}</span></Link>)}
           </div>
         </>}
         <button type="button" className={`${styles.navItem} ${selectedManufacturing ? styles.groupSelected : ""}`} onClick={() => setManufacturingOpen((open) => !open)} aria-expanded={manufacturingOpen} aria-controls="aldeem-manufacturing-menu" hidden={previewHides(manufacturingSections)}>
@@ -446,7 +451,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
         </div>
       </nav>
       <footer className={styles.footer}>
-        {employee ? <button type="button" onClick={() => { void logoutFinanceAction().finally(() => window.location.replace("/finance/khayal-aldeem/login?access=employee")); }}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button> : maintenance ? <button onClick={exitMaintenance} disabled={pending}><LogOut size={17} aria-hidden="true" />{pending ? "جار إنهاء الصيانة" : "إنهاء وضع الصيانة"}</button> : <form action={logoutAction}><LogoutButton /></form>}
+        {employee ? <button type="button" onClick={() => { void logoutFinanceAction().finally(() => window.location.replace("/finance/khayal-aldeem/login?access=employee")); }}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button> : maintenance ? <button type="button" onClick={exitMaintenance} disabled={pending}><LogOut size={17} aria-hidden="true" />{pending ? "جار إنهاء الصيانة" : "إنهاء وضع الصيانة"}</button> : <form action={logoutAction}><LogoutButton /></form>}
         {error && <p role="alert">{error}</p>}
         <div className={styles.platformSignature}>
           <span>يعمل بواسطة</span>
@@ -458,12 +463,12 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
     <main id="aldeem-overview" className={`${styles.canvas} ${!loyaltyPage && posSettingPage ? styles.blankPosPage : ""}`} tabIndex={-1} aria-label={loyaltyPage ? "نقاط الولاء والاختام" : posSettingPage?.title ?? selectedPage?.title ?? "نظرة عامة"}>
       {preview && !employee && <EmployeePreviewBanner preview={preview} />}
       {previewAllowed && !loyaltyPage && !previewAllowed.has(sectionKey(section)) ? <EmployeePreviewBlocked preview={preview ?? { id: employee!.employee.id, name: hrName(employee!.employee), role: employee!.role, loginActive: true, allowed: previewAllowed }} onOpen={id => setSection(id as Section)} /> : loyaltyPage ? children : <>
-      {section==="pos-main-settings"&&taxPending>0&&<div className={counterStyles.toolbar} role="status"><strong>طلبات إضافة رقم ضريبي بانتظار الاعتماد · {taxPending}</strong><button onClick={()=>setSection("pos-setting-tax-approvals")}>مراجعة الطلبات</button></div>}
+      {section==="pos-main-settings"&&taxPending>0&&<div className={counterStyles.toolbar} role="status"><strong>طلبات إضافة رقم ضريبي بانتظار الاعتماد · {taxPending}</strong><button type="button" onClick={()=>setSection("pos-setting-tax-approvals")}>مراجعة الطلبات</button></div>}
       {section==="pos-setting-tax-approvals"&&<TaxApprovalQueue demo={false} onCount={setTaxPending} onExit={() => setSection("pos-main-settings")} />}
       {section === "pos-setting-sellers" && <SellerDefinitions onOpenBindings={() => setSection("pos-setting-counter-sellers")} onExit={() => setSection("pos-main-settings")} />}
       {section === "pos-setting-counters" && <CounterDefinitions onExit={() => setSection("pos-main-settings")} />}
       {linked && <section key={section} className={counterStyles.page}>
-        {linked !== "messages" && <header className={counterStyles.header}><div><span>إعدادات نقاط البيع الرئيسية</span><h1>{posSettingPage?.title}</h1></div><button onClick={() => setSection("pos-main-settings")}>رجوع للإعدادات</button></header>}
+        {linked !== "messages" && <header className={counterStyles.header}><div><span>إعدادات نقاط البيع الرئيسية</span><h1>{posSettingPage?.title}</h1></div><button type="button" onClick={() => setSection("pos-main-settings")}>رجوع للإعدادات</button></header>}
         {linked === "directories" ? <AccountPosDirectorySettings section={section} />
           : linked === "messages" ? <AldeemMessageSettings demo={false} onExit={() => setSection("pos-main-settings")} />
           : linked === "promotions" ? <AccountPromotionSettings section={section} />

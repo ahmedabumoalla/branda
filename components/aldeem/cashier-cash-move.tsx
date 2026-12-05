@@ -21,16 +21,18 @@ export function CashierCashMove({ pointId, allowReceipt, allowExpense, disabled,
 }) {
   const [kind, setKind] = useState<Kind | null>(null);
   const [amount, setAmount] = useState(""), [category, setCategory] = useState(""), [subcategory, setSubcategory] = useState(""), [note, setNote] = useState("");
-  const [saving, setSaving] = useState(false), [error, setError] = useState("");
+  const [saving, setSaving] = useState(false), [error, setError] = useState(""), [tried, setTried] = useState(false);
   const request = useRef<{ body: string; id: string } | null>(null);
   if (!allowReceipt && !allowExpense) return null;
   const value = Number(amount.replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 1632)).replace(",", "."));
   const issue = !(value > 0) || Math.round(value * 100) !== value * 100 ? "أدخل مبلغًا صحيحًا بهللتين على الأكثر"
     : kind === "expense" && value > balance ? "نقدية الصندوق لا تكفي لهذا المصروف"
     : !category ? "اختر التصنيف" : note.trim().length < 3 ? "اكتب بيان الحركة" : "";
-  function open(next: Kind) { setKind(next); setAmount(""); setCategory(categories[next][0][0]); setSubcategory(""); setNote(""); setError(""); request.current = null; }
+  function open(next: Kind) { setKind(next); setAmount(""); setCategory(categories[next][0][0]); setSubcategory(""); setNote(""); setError(""); setTried(false); request.current = null; }
   async function save() {
-    if (!kind || saving || issue) return;
+    if (!kind || saving) return;
+    setTried(true);
+    if (issue) return;
     setSaving(true); setError("");
     const command = { action: "cash_move" as const, payload: { pointId, kind, amount: value, category, subcategory: kind === "expense" ? subcategory : "", note: note.trim() } };
     const body = JSON.stringify(command);
@@ -47,14 +49,14 @@ export function CashierCashMove({ pointId, allowReceipt, allowExpense, disabled,
     {allowReceipt && <button type="button" className={className} disabled={disabled} onClick={() => open("receipt")}><ArrowDownToLine size={17} />سند قبض</button>}
     {allowExpense && <button type="button" className={className} disabled={disabled} onClick={() => open("expense")}><ArrowUpFromLine size={17} />سند صرف</button>}
     <Modal open={!!kind} title={kind === "receipt" ? "سند قبض إلى الصندوق" : "سند صرف من الصندوق"} onClose={() => { if (!saving) setKind(null); }} size="md">
-      {kind && <form className={css.loyalty} onSubmit={event => { event.preventDefault(); void save(); }}>
+      {kind && <form className={css.sheet} noValidate onSubmit={event => { event.preventDefault(); void save(); }}>
         <p className={css.hint}>يُسجل على درج الوردية المفتوحة ويدخل في النقدية المتوقعة عند إغلاقها · رصيد الصندوق {posMoney(balance)} ر س</p>
         <label>المبلغ<input dir="ltr" inputMode="decimal" required autoFocus disabled={saving} value={amount} onChange={event => setAmount(event.target.value)} /></label>
         <label>التصنيف<select disabled={saving} value={category} onChange={event => setCategory(event.target.value)}>{categories[kind].map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>
         {kind === "expense" && <label>نوع المصروف<select disabled={saving} value={subcategory} onChange={event => setSubcategory(event.target.value)}>{expenseTypes.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></label>}
         <label>البيان<input required minLength={3} maxLength={240} disabled={saving} value={note} onChange={event => setNote(event.target.value)} placeholder={kind === "receipt" ? "مثل مبلغ مستلم من الإدارة" : "مثل شراء أكياس تغليف"} /></label>
-        {(error || (amount && issue)) && <p className={css.error} role="alert">{error || issue}</p>}
-        <button type="submit" className={css.pay} disabled={saving || !!issue}><span>{saving ? "جار الحفظ" : kind === "receipt" ? "حفظ سند القبض" : "حفظ سند الصرف"}</span><strong>{value > 0 ? posMoney(value) : "0"} ر س</strong></button>
+        {(error || ((amount || tried) && issue)) && <p className={css.error} role="alert">{error || issue}</p>}
+        <button type="submit" className={css.pay} disabled={saving || (tried && !!issue)}><span>{saving ? "جار الحفظ" : kind === "receipt" ? "حفظ سند القبض" : "حفظ سند الصرف"}</span><strong>{value > 0 ? posMoney(value) : "0"} ر س</strong></button>
       </form>}
     </Modal>
   </>;

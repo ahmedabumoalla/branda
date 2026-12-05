@@ -81,3 +81,23 @@
 .note { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; }
 @media(max-width:900px) { .metadata { grid-template-columns: minmax(0,1fr); } .filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .filters > :first-child { grid-column: 1/-1; } }
 @media(max-width:560px) { .filters, .fields { grid-template-columns: minmax(0,1fr); } .filters > :first-child { grid-column: auto; } .toolbar { align-items: stretch; } .toolbar > .actions { width: 100%; } .toolbar > .actions > button { flex: 1 1 auto; } .card { padding: 16px; } .dialog > :nth-child(2), .previewDialog > :nth-child(2) { padding: 16px; } }
+/* Sales quotes and returns registers (2026-12-05): new class names only, the other editors sharing this module keep their look */
+.wrap { white-space: normal; min-width: 160px; max-width: 280px; overflow-wrap: anywhere; line-height: 1.7; }
+.amount { white-space: nowrap; text-align: end !important; font-weight: 650; }
+.tableScroll:focus-visible { outline: 2px solid var(--finance-accent); outline-offset: -2px; }
+.tableScroll td small { display: block; margin-top: 4px; color: var(--finance-muted); font-size: 11.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.waiting { display: inline-flex; padding: 6px 10px; border-radius: 7px; background: #faf5f9; color: var(--finance-muted); white-space: nowrap; }
+.filtersWithAction { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto; align-items: end; }
+.reviewForm { display: grid; gap: 16px; min-width: 0; color: var(--finance-ink); font-size: 13px; }
+.reviewForm p { margin: 0; line-height: 1.8; overflow-wrap: anywhere; }
+.reviewForm .tableScroll { border: 1px solid var(--finance-line); border-radius: 12px; }
+.reviewForm .tableScroll table { min-width: 0; }
+.reviewForm .totals { margin: 0; margin-inline-start: auto; width: min(360px, 100%); }
+.reviewForm label { display: grid; gap: 8px; min-width: 0; color: var(--finance-muted); font-size: 12.5px; font-weight: 600; }
+.reviewForm label.check { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 10px 14px; border: 1px solid var(--finance-line); border-radius: 12px; background: #fcf9fc; color: var(--finance-ink); cursor: pointer; }
+.reviewForm input[type=checkbox] { width: 18px; height: 18px; flex: none; accent-color: var(--finance-accent); }
+.reviewForm textarea { width: 100%; min-width: 0; min-height: 88px; resize: vertical; border: 1px solid var(--finance-line); border-radius: 12px; background: #fff; padding: 10px 12px; color: var(--finance-ink); font: inherit; font-size: 13px; }
+.reviewForm textarea:focus-visible, .reviewForm input:focus-visible { outline: 2px solid var(--finance-accent); outline-offset: 2px; }
+.pdfLoading { display: grid; place-items: center; min-height: 240px; border: 1px dashed var(--finance-line); border-radius: 12px; background: #fcf9fc; color: var(--finance-muted); }
+@media(max-width:900px) { .filtersWithAction { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filtersWithAction > :first-child { grid-column: 1 / -1; } }
+@media(max-width:560px) { .filtersWithAction { grid-template-columns: minmax(0, 1fr); } .filtersWithAction > :first-child { grid-column: auto; } .reviewForm .actions > button { flex: 1 1 auto; } }

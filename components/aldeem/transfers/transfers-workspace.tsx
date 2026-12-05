@@ -9,7 +9,7 @@ import {
 } from "@/app/actions/aldeem-transfers";
 import {
   TRANSFER_KIND, TRANSFER_STATUS, WAREHOUSE_KIND, statusLabel,
-  type ReorderAlert, type TransferScope, type TransferAction, type TransferCatalogItem, type TransferDetail, type TransferKind, type TransferOptions, type TransferRow, type TransferStatus,
+  type TransferScope, type TransferAction, type TransferCatalogItem, type TransferDetail, type TransferKind, type TransferOptions, type TransferStatus,
 } from "@/lib/aldeem/transfers";
 import { downloadAldeemSheet } from "@/lib/export/aldeem-sheet";
 import { invalidateAldeem, useAldeemRead } from "@/lib/aldeem/client-cache";
@@ -59,7 +59,7 @@ export function AldeemTransfersWorkspace({ scope = "all", view, legacy }: { scop
     ? view === "order" ? { title: "طلب المنتجات من المعمل", text: "اطلب منتجات المعمل لمستودع فرعك وتابع قبولها وتجهيزها حتى تستلمها", request: "طلب من المعمل" }
       : view === "requests" ? { title: "استلام وتجهيز الطلبات", text: "طلبات الفروع الواردة للمعمل: اقبلها أو ارفضها بسبب ثم جهّزها وأرسلها بالكميات الفعلية", request: "" }
       : { title: "الإرسال واستلام الفروع", text: "الطلبات المرسلة من المعمل حتى يؤكد الفرع استلامها وأي فرق بين المرسل والمستلم بسببه", request: "" }
-    : { title: "التحويلات والتوريد", text: "نقل البضاعة بين المستودعات والفروع بمراحل اعتماد وإرسال واستلام، وكل حركة تُقيد على مركز تكلفة مستودعها", request: "طلب توريد" };
+    : { title: "التحويلات والتوريد", text: "نقل البضاعة بين المستودعات والفروع بمراحل اعتماد وإرسال واستلام وكل حركة تُقيد على مركز تكلفة مستودعها", request: "طلب توريد" };
   const term = query.trim();
   const visible = (rows ?? []).filter(row => !term || String(row.number).includes(term) || row.source.includes(term) || row.target.includes(term) || row.createdBy.includes(term));
   const totals = useMemo(() => {
@@ -111,7 +111,7 @@ export function AldeemTransfersWorkspace({ scope = "all", view, legacy }: { scop
     {tab === "orders" ? <>
       <div className={s.toolbarRow}>
         <label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="رقم الأمر أو المستودع أو الموظف" aria-label="بحث في الأوامر" onChange={event => setQuery(event.target.value)} /></label>
-        <div className={p.filters} role="group" aria-label="حالة الأمر">{FILTERS.map(value => <button key={value || "all"} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>{value ? statusLabel(value, scope) : "الكل"}</button>)}</div>
+        <div className={`${p.filters} ${s.statusFilter}`} role="group" aria-label="حالة الأمر">{FILTERS.map(value => <button key={value || "all"} type="button" aria-pressed={status === value} onClick={() => setStatus(value)}>{value ? statusLabel(value, scope) : "الكل"}</button>)}</div>
         <button type="button" className={s.exportButton} disabled={exporting || !visible.length} onClick={() => void exportList()}><Download size={16} aria-hidden="true" />{exporting ? "جار التجهيز" : "تصدير Excel"}</button>
       </div>
       {!rows ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الأوامر" aria-busy="true" />
@@ -120,7 +120,7 @@ export function AldeemTransfersWorkspace({ scope = "all", view, legacy }: { scop
           <div className={t.tableWrap}><table className={t.registerTable}>
             <thead><tr><th>الرقم</th><th>النوع</th><th>المسار</th><th>الأصناف</th><th>قيمة المرسل</th><th>الحالة</th><th>أنشأه</th><th>التاريخ</th></tr></thead>
             <tbody>{visible.map(row => <tr key={row.id} className={t.row} onClick={() => setOpenId(row.id)}>
-              <td><button type="button" className={s.number} style={{ border: 0, background: "none", cursor: "pointer", font: "inherit" }} onClick={() => setOpenId(row.id)}>#{row.number}</button></td>
+              <td><button type="button" className={`${s.number} ${s.numberButton}`} aria-label={`فتح الأمر رقم ${row.number}`} onClick={event => { event.stopPropagation(); setOpenId(row.id); }}>#{row.number}</button></td>
               <td><span className={s.kind} data-kind={row.kind}>{TRANSFER_KIND[row.kind]}</span></td>
               <td><span className={s.flow}>{row.source}<ArrowLeft size={15} aria-label="إلى" />{row.target}</span></td>
               <td>{count(row.lines)}</td>
@@ -265,6 +265,8 @@ function CreateTransfer({ kind, options, workshopOnly = false, presetTarget, pre
 
       <label className={s.reason}>ملاحظة على الأمر<span className={s.muted}>اختياري</span>
         <textarea value={note} maxLength={1000} onChange={event => setNote(event.target.value)} placeholder="سبب التحويل أو تعليمات التسليم" /></label>
+      {invalid && <p className={p.error} role="status">أدخل كمية أكبر من صفر لكل صنف في الأمر</p>}
+      {source && target && source === target && <p className={p.error} role="status">اختر مستودعين مختلفين للإرسال والاستلام</p>}
       {message && <p className={p.error} role="alert">{message}</p>}
     </div>
   </AldeemDialog>;
@@ -329,7 +331,7 @@ function TransferWindow({ id, scope, may, onClose, onChanged }: { id: string; sc
       <table><thead><tr><th>الصنف</th><th>المطلوب</th><th>المرسل</th><th>المستلم</th><th>الوحدة</th></tr></thead><tbody>${rows}</tbody></table>
       <div class="sign"><div>المرسل</div><div>السائق</div><div>المستلم</div></div><script>window.onload=()=>{window.print()}</script></body></html>`;
     const view = window.open("", "_blank", "noopener=no,width=900,height=700");
-    if (!view) return;
+    if (!view) { setMessage({ text: "اسمح للمتصفح بفتح النوافذ المنبثقة لطباعة إذن التحويل", error: true }); return; }
     view.document.write(html);
     view.document.close();
   }
@@ -396,6 +398,8 @@ function TransferWindow({ id, scope, may, onClose, onChanged }: { id: string; sc
         {(mode === "reject" || mode === "cancel" || needsReason) && <label className={s.reason}>{mode === "reject" ? "سبب الرفض" : mode === "cancel" ? "سبب الإلغاء" : "سبب النقص في الاستلام"}
           {mode === "cancel" && <span className={s.muted}>اختياري</span>}
           <textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} placeholder={needsReason && mode === "receive" ? "مثل كرتون تالف أو كمية ناقصة عند التسليم" : ""} /></label>}
+        {invalid && <p className={p.error} role="status">{mode === "dispatch" ? "الكمية المرسلة بين صفر والكمية المطلوبة لكل صنف" : "الكمية المستلمة بين صفر والكمية المرسلة لكل صنف"}</p>}
+        {needsReason && !reason.trim() && <p className={s.muted}>اكتب السبب لتفعيل زر التأكيد</p>}
         {mode === "receive" && short && <p className={p.error} role="status">الفرق بين المرسل والمستلم يُقيد على حساب عجز وفروقات التحويلات المخزنية</p>}
         {message && <p className={message.error ? p.error : p.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
       </div>}

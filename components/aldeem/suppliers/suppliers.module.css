@@ -32,3 +32,8 @@
 .state[data-tone="green"] { background: #e9f5ee; color: #24603f; }
 .state[data-tone="gold"] { background: #fbf1dd; color: #8a5a10; }
 .state[data-tone="muted"] { background: #f0edf0; color: #635565; }
+.title { overflow-wrap: anywhere; }
+.name { display: block; overflow-wrap: break-word; }
+.errorRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.contacts li > * { min-width: 0; overflow-wrap: anywhere; }

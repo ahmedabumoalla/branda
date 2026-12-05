@@ -9,6 +9,8 @@ import {WarehouseSettings,PackagingStaff,PackagingItems,CountForm,MovementEntry}
 import {PackReport} from './packaging-report';
 import s from './packaging.module.css';
 import { AldeemSkeleton } from '@/components/aldeem/skeleton';
+import { useAldeemAutoLoad } from './use-auto-load';
+import { useAldeemConfirm } from './use-confirm';
 
 type ReadView=Exclude<PackView,'entry'>;
 const tabs: [ReadView,string][]=[['stock','رصيد المخزون'],['items','الأصناف والموردون'],['count','الجرد'],['alerts','إعادة الطلب'],['report','التقارير'],['settings','إعدادات المستودع']];
@@ -42,27 +44,25 @@ export function createDirectoryReader(initial?: DirectoryResponse) {
   };
 }
 
-type DirectoryProps = {openAccount?:()=>void; directory?:ReturnType<typeof createDirectoryReader>; initialResult?:DirectoryResult};
-export function PackagingWorkspace({section='inventory-warehouses',openAccount,directory,initialResult}:DirectoryProps & {section?:string}){
-  if(section==='inventory-warehouses')return <WarehouseDirectory openAccount={openAccount} directory={directory} initialResult={initialResult}/>;
-  return <WarehouseDetail section={section} openAccount={openAccount}/>;
+type DirectoryProps = {directory?:ReturnType<typeof createDirectoryReader>; initialResult?:DirectoryResult};
+export function PackagingWorkspace({section='inventory-warehouses',directory,initialResult}:DirectoryProps & {section?:string}){
+  if(section==='inventory-warehouses')return <WarehouseDirectory directory={directory} initialResult={initialResult}/>;
+  return <WarehouseDetail section={section}/>;
 }
 
-function WarehouseDirectory({openAccount,directory,initialResult}:DirectoryProps){
+function WarehouseDirectory({directory,initialResult}:DirectoryProps){
   const [rawSites,setSites]=useState<PackSite[]>(initialResult?.ok ? initialResult.data : []);
   // «الدخول بالنيابة»: the owner sees only the warehouses and rights given to the employee being previewed
   const asEmployee=usePreviewWarehouseRights();
   const sites=asEmployee?asEmployee(rawSites):rawSites;
   const [selected,setSelected]=useState<PackSite|null>(null);
-  const [preview,setPreview]=useState(false);
   const [search,setSearch]=useState(''),[error,setError]=useState(initialResult?.ok===false ? initialResult.message : ''),[notice,setNotice]=useState('');
-  const [version,setVersion]=useState(0),[loading,setLoading]=useState(!openAccount && !initialResult);
+  const [version,setVersion]=useState(0),[loading,setLoading]=useState(!initialResult);
   const [creation,setCreation]=useState<PackData|null>(null),[busy,setBusy]=useState(false);
   const lock=useRef(false),request=useRef<{body:string;id:string}|null>(null);
   const directoryRead=useRef<{version:number;directory:DirectoryProps['directory'];response:DirectoryResponse}|null>(null);
-  const demo=Boolean(openAccount);
   useEffect(()=>{
-    if(demo || (version===0 && initialResult))return;
+    if(version===0 && initialResult)return;
     let current=true;
     setLoading(true);setError('');
     if(directoryRead.current?.version!==version || directoryRead.current.directory!==directory){
@@ -75,7 +75,7 @@ function WarehouseDirectory({openAccount,directory,initialResult}:DirectoryProps
     }).catch(()=>{if(current){setSites([]);setError('تعذر الاتصال بدليل المستودعات');}})
       .finally(()=>{if(current)setLoading(false);});
     return ()=>{current=false;};
-  },[demo,version,directory,initialResult]);
+  },[version,directory,initialResult]);
   const owner=sites.find(site=>site.rights.includes('owner'));
   async function add(){
     if(!owner||lock.current)return;
@@ -104,34 +104,30 @@ function WarehouseDirectory({openAccount,directory,initialResult}:DirectoryProps
     setSelected(null);setNotice('');
   }} updatedSites={next=>{setSites(next);directory?.update(next);}}/>;
   const visible=sites.filter(site=>(site.name+' '+site.address).includes(search.trim()));
-  if(demo&&preview)return <section className={s.page} dir="rtl"><button className={s.back} onClick={()=>setPreview(false)}><ArrowRight/> دليل المستودعات</button>
-    <div className={s.hero}><div className={s.titleGroup}><span className={s.heroIcon}><Warehouse/></span><div><h2>مستودع الكرتون</h2><p>العرض التجريبي</p></div></div></div>
-    <button className={s.main} onClick={openAccount}>فتح مستودعات الحساب الفعلي</button></section>;
   return <section dir="rtl" className={s.page} aria-label="دليل المستودعات">
-    {creation?<><button className={s.back} disabled={busy} onClick={()=>{setCreation(null);setError('');}}><ArrowRight/> دليل المستودعات</button>
+    {creation?<><button type="button" className={s.back} disabled={busy} onClick={()=>{setCreation(null);setError('');}}><ArrowRight/> دليل المستودعات</button>
       <h2>إضافة مستودع</h2><fieldset className={s.content} disabled={busy}><WarehouseSettings data={creation} save={create} create/></fieldset></>:
       <><div className={s.directoryHeading}><div className={s.titleGroup}><span className={s.mark}><Warehouse/></span><div><h2>دليل المستودعات</h2><p>اختر المستودع لإدارة مخزونه وحركاته</p></div></div>
-        {owner&&<button className={s.main} disabled={busy||loading} onClick={()=>void add()}><Plus/> إضافة مستودع</button>}</div>
+        {owner&&<button type="button" className={s.main} disabled={busy||loading} onClick={()=>void add()}><Plus/> إضافة مستودع</button>}</div>
       <div className={s.directoryTools}><label className={s.search}><Search/><input aria-label="بحث في المستودعات" type="search" placeholder="بحث بالاسم أو الموقع" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        {!demo&&<button disabled={loading||busy} onClick={()=>setVersion(n=>n+1)}><RefreshCw/> تحديث الدليل</button>}</div>
+        <button type="button" disabled={loading||busy} onClick={()=>setVersion(n=>n+1)}><RefreshCw/> {error?'إعادة المحاولة':'تحديث الدليل'}</button></div>
       <div className={s.cards} aria-busy={loading}>
-        {demo&&'مستودع الكرتون'.includes(search.trim())&&<button className={s.siteCard} onClick={()=>setPreview(true)}><span className={s.siteIcon}><Warehouse/></span><strong>مستودع الكرتون</strong><span className={s.cardLink}>فتح المستودع <ArrowLeft/></span></button>}
-        {!demo&&visible.map(site=><button key={site.id} className={s.siteCard} disabled={busy||loading} onClick={()=>{setError('');setSelected(site);}}>
+        {visible.map(site=><button type="button" key={site.id} className={s.siteCard} disabled={busy||loading} onClick={()=>{setError('');setSelected(site);}}>
           <span className={s.siteIcon}><Warehouse/></span><strong>{site.name}</strong><span className={s.location}><MapPin/>{site.address||(site.lat!=null?'الموقع محدد على الخريطة':'لم يُحدد الموقع')}</span><span className={s.cardLink}>فتح المستودع <ArrowLeft/></span></button>)}</div>
       {loading&&<AldeemSkeleton label="جار قراءة دليل المستودعات" rows={3} />}
-      {demo&&<button onClick={openAccount}>فتح مستودعات الحساب الفعلي</button>}
-      {!demo&&!loading&&!error&&!visible.length&&<p>{sites.length?'لا توجد مستودعات مطابقة للبحث':'لا توجد مستودعات مسندة لهذا الحساب'}</p>}</>}
-    {error&&<p role="alert" className={s.error}>{error}</p>}{notice&&<p role="status">{notice}</p>}
+      {!loading&&!error&&!visible.length&&<div className={s.empty}><span><Warehouse/></span><h3>{sites.length?'لا توجد مستودعات مطابقة للبحث':'لا توجد مستودعات مسندة لهذا الحساب'}</h3><p>{sites.length?'غيّر كلمة البحث':owner?'أضف أول مستودع من زر إضافة مستودع':'تظهر هنا المستودعات التي أُعطيت لك صلاحية عليها'}</p></div>}</>}
+    {error&&<p role="alert" className={s.error}>{error}</p>}{notice&&<p role="status" className={s.notice}>{notice}</p>}
   </section>;
 }
 
-function WarehouseDetail({section,openAccount,site,back,updatedSites}:{section:string;openAccount?:()=>void;site?:PackSite;back?:()=>void;updatedSites?:(sites:PackSite[])=>void}){
+function WarehouseDetail({section,site,back,updatedSites}:{section:string;site?:PackSite;back?:()=>void;updatedSites?:(sites:PackSite[])=>void}){
   const staff=section==='employee-warehouse-access',finance=section==='finance-warehouse-report';
   const initial:PackView=staff?'staff':finance?'report':'stock';
   const [view,setView]=useState<PackView>(initial),[data,setData]=useState<PackData|null>(null),[busy,setBusy]=useState(false);
   const [operation,setOperation]=useState<EntryOperation>('receipt');
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[refresh,setRefresh]=useState(0);
   const guard=useRef(false),retry=useRef<{body:string;request:string}|null>(null);
+  const [ask,confirmation]=useAldeemConfirm();
   const choices=staff?[['staff','عرض الموظفين'] as const]:finance?[['report','عرض التقرير'] as const,['alerts','تنبيهات إعادة الطلب'] as const]:tabs;
   async function read(next:ReadView,warehouse?:string){
     const response=await loadPackView(next,warehouse);
@@ -160,6 +156,12 @@ function WarehouseDetail({section,openAccount,site,back,updatedSites}:{section:s
     }catch(e){setError(e instanceof Error?e.message:'تعذر الاتصال');}
     finally{guard.current=false;setBusy(false);}
   }
+  // The page opens with its first view; the other tabs read when chosen
+  useAldeemAutoLoad(()=>open(initial as ReadView),true);
+  async function cancelCount(document:string,name:string){
+    if(!data||!await ask(`إلغاء ورقة جرد ${name}؟ لا يتغير الرصيد وتحتاج عدًا جديدًا`,'إلغاء ورقة الجرد'))return;
+    await save('cancel_count',{warehouse:data.site.id,document});
+  }
   const asEmployee=usePreviewWarehouseRights();
   const shownSite=data?.site??site;
   const rights=shownSite&&asEmployee?asEmployee([shownSite])[0]?.rights??[]:shownSite?.rights;
@@ -181,9 +183,9 @@ function WarehouseDetail({section,openAccount,site,back,updatedSites}:{section:s
       {view==='stock'&&<dl className={s.metrics}>{[['الأصناف المسجلة',data?.items.length],['قيمة المخزون',data&&new Intl.NumberFormat('ar-SA',{style:'currency',currency:'SAR'}).format(data.items.reduce((sum,item)=>sum+Number(item.value),0))],['أصناف عند حد الطلب',data&&low]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}</dl>}</>:
     <header><div><h2>{staff?'صلاحيات المستودعات':'تقرير مخزون المستودعات'}</h2>{data&&<p>{data.site.name}</p>}</div>
       {data&&<label>المستودع<select disabled={busy} value={data.site.id} onChange={e=>void open(initial,e.target.value)}>{data.sites.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}</header>}
-    {openAccount?<button type="button" className={s.main} onClick={openAccount}>فتح مستودعات الحساب الفعلي</button>:<>
     <nav className={s.operations} aria-label="عمليات المستودع">{choices.filter(([id])=>allowed(id)).map(([id,name])=>{const Icon=icons[id];return <button type="button" key={id} disabled={busy} aria-pressed={!!data&&view===id} onClick={()=>void open(id)}><Icon/>{name}</button>;})}</nav>
-    {busy&&<p role="status">جار تنفيذ الطلب</p>}{error&&<p role="alert" className={s.error}>{error}</p>}{notice&&<p role="status">{notice}</p>}
+    {busy&&!data&&<AldeemSkeleton label="جار تحميل بيانات المستودع" rows={4} />}{busy&&data&&<p role="status" className={s.muted}>جار تنفيذ الطلب</p>}{error&&<p role="alert" className={s.error}>{error}</p>}{notice&&<p role="status" className={s.notice}>{notice}</p>}
+    {!busy&&!data&&error&&<button type="button" onClick={()=>void open(initial as ReadView)}>إعادة المحاولة</button>}
     {low>0 && view!=='alerts'&&view!=='entry'&&<p role="status"><button type="button" disabled={busy} onClick={()=>void open('alerts')}>تنبيه إعادة الطلب · {low} أصناف عند الحد الأدنى أو دونه</button></p>}
     {view==='entry'&&site&&<fieldset className={s.content} disabled={busy} key={refresh}><h3>إدخال حركة مخزون</h3><MovementEntry site={data?.site??site} operation={operation} setOperation={setOperation} save={save}/></fieldset>}
     {data&&view!=='entry'&&<fieldset className={s.content} disabled={busy} key={refresh}>
@@ -192,7 +194,8 @@ function WarehouseDetail({section,openAccount,site,back,updatedSites}:{section:s
       {view==='staff'&&<PackagingStaff data={data} save={save}/>}
       {view==='items'&&<PackagingItems data={data} save={save}/>}
       {view==='count'&&<>{data.site.rights.includes('count')&&<CountForm data={data} save={save}/>}
-        {data.site.rights.includes('approve')&&<><h3>الجرد بانتظار الاعتماد</h3>{data.pending.length?data.pending.map(r=><div key={r.id} className={s.count}><strong>{r.name}</strong><span>{r.date} · المسجل {r.expected} · الفعلي {r.quantity}</span><button type="button" onClick={()=>void save('approve',{warehouse:data.site.id,document:r.id})}>اعتماد الجرد</button><button type="button" onClick={()=>void save('cancel_count',{warehouse:data.site.id,document:r.id})}>إلغاء ورقة الجرد</button></div>):<p>لا توجد أوراق جرد بانتظار الاعتماد</p>}</>}</>}
-    </fieldset>}</>}
+        {data.site.rights.includes('approve')&&<><h3>الجرد بانتظار الاعتماد</h3>{data.pending.length?data.pending.map(r=><div key={r.id} className={s.count}><strong>{r.name}</strong><span>{r.date} · المسجل {r.expected} · الفعلي {r.quantity}</span><div className={s.countActions}><button type="button" className={s.main} onClick={()=>void save('approve',{warehouse:data.site.id,document:r.id})}>اعتماد الجرد</button><button type="button" className={s.danger} onClick={()=>void cancelCount(r.id,r.name)}>إلغاء ورقة الجرد</button></div></div>):<p>لا توجد أوراق جرد بانتظار الاعتماد</p>}</>}</>}
+    </fieldset>}
+    {confirmation}
   </section>;
 }

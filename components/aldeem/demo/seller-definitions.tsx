@@ -120,6 +120,8 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
   const [saved, setSaved] = useState(values);
   const [ready, setReady] = useState(false);
   const [feedback, setFeedback] = useState("");
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!demo || !employee) return;
     try {
@@ -139,12 +141,12 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
     let active = true;
     void readAldeemSellerPermissions(employee.id).then(result => {
       if (!active) return;
-      if (!result.ok) { setFeedback(result.message); setReady(false); return; }
+      if (!result.ok) { setFeedback(result.message); setFailed(true); setReady(false); return; }
       const loaded: Definition = { flags: result.data.flags, modes: result.data.choices, numbers: result.data.limits };
-      setValues(loaded); setSaved(loaded); setRevision(result.data.revision); setStored(result.data.saved); setReady(true); setFeedback("");
-    }, () => { if (active) setFeedback("تعذر قراءة تعريف البائع أعد المحاولة"); });
+      setValues(loaded); setSaved(loaded); setRevision(result.data.revision); setStored(result.data.saved); setReady(true); setFeedback(""); setFailed(false);
+    }, () => { if (active) { setFeedback("تعذر قراءة تعريف البائع أعد المحاولة"); setFailed(true); } });
     return () => { active = false; };
-  }, [employee, account]);
+  }, [employee, account, attempt]);
   function edit(next: Definition) { setValues(next); onDirty?.(true); setFeedback(""); }
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -153,19 +155,20 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
       setSaving(true); setFeedback("");
       try {
         const result = await saveAldeemSellerPermissions(employee.id, values.flags, values.modes, values.numbers, revision);
-        if (!result.ok) { setFeedback(result.message); return; }
+        if (!result.ok) { setFeedback(result.message); setFailed(true); return; }
+        setFailed(false);
         const next: Definition = { flags: result.data.flags, modes: result.data.choices, numbers: result.data.limits };
         setValues(next); setSaved(next); setRevision(result.data.revision); setStored(true);
         setFeedback("حُفظ تعريف البائع وتطبقه نقطة البيع من أول عملية بعد الحفظ");
-      } catch { setFeedback("تعذر تأكيد الحفظ تحقق من الاتصال ثم أعد المحاولة"); }
+      } catch { setFeedback("تعذر تأكيد الحفظ تحقق من الاتصال ثم أعد المحاولة"); setFailed(true); }
       finally { setSaving(false); }
       return;
     }
     if (!demo || !employee || !ready) return;
     try {
       localStorage.setItem(storageKey(employee.id), JSON.stringify(values));
-      setSaved(values); onDirty?.(false); setFeedback("حُفظ تعريف البائع في العرض التجريبي");
-    } catch { setFeedback("تعذر الحفظ في هذا المتصفح"); }
+      setSaved(values); onDirty?.(false); setFailed(false); setFeedback("حُفظ تعريف البائع في العرض التجريبي");
+    } catch { setFailed(true); setFeedback("تعذر الحفظ في هذا المتصفح"); }
   }
   function checkbox(label: Flag) {
     const live = account ? liveLabels[label] : undefined;
@@ -175,15 +178,16 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
   return <form onSubmit={event => void save(event)}><fieldset className={s.form} disabled={!ready || saving}>
     {account && employee && ready && <p className={s.hint} role="status">{stored ? "تعريف محفوظ لهذا البائع وتطبقه نقطة البيع" : "لا يوجد تعريف محفوظ لهذا البائع وتطبق نقطة البيع الخيارات الافتراضية الظاهرة حتى تحفظها"}</p>}
     {account && !employee && <p className={s.hint}>اختر البائع من الموظفين لعرض خياراته وحفظها</p>}
+    {account && employee && !ready && !failed && <p className={s.hint} role="status">جار تحميل تعريف البائع</p>}
     <fieldset><legend>بيانات الموظف</legend><dl className={s.grid}>
       {Object.entries({ "رقم الموظف": employee?.code, "اسم البائع": employee?.name, "الفرع": employee?.branch, "الهاتف": employee?.phone }).map(([label, value]) =>
         <div key={label}><dt className={s.hint}>{label}</dt><dd style={{ margin: 0 }}><bdi>{value || "—"}</bdi></dd></div>)}
     </dl></fieldset>
     {groups.map(([title, labels]) => { const shown = account ? labels.filter(label => enforcedFlags.has(label)) : labels; return shown.length ? <fieldset key={title}><legend>{title}</legend><div className={s.options}>{shown.map(checkbox)}</div></fieldset> : null; })}
     <fieldset><legend>صلاحيات التعديل</legend><div className={s.grid}>
-      {choices.filter(([label]) => !account || enforcedChoices.has(label)).map(([label, options], index) => <div className={s.field} key={label}><SettingHelp label={label} explanation={choiceHelp[label]}><label htmlFor={`seller-mode-${index}`}>{label}</label></SettingHelp><select id={`seller-mode-${index}`} value={values.modes[label]} onChange={e => edit({ ...values, modes: { ...values.modes, [label]: e.target.value } })}>
+      {choices.filter(([label]) => !account || enforcedChoices.has(label)).map(([label, options], index) => <div className={s.field} key={label}><SettingHelp label={label} explanation={choiceHelp[label]}><label htmlFor={`seller-mode-${index}`}>{label}</label></SettingHelp><select id={`seller-mode-${index}`} value={values.modes[label] ?? ""} onChange={e => edit({ ...values, modes: { ...values.modes, [label]: e.target.value } })}>
         {!demo && <option value="">—</option>}{options.map(option => <option key={option}>{option}</option>)}</select></div>)}
-      {limits.filter(([, key]) => !account || enforcedLimits.has(key)).map(([label, key]) => <div className={s.field} key={key}><SettingHelp label={label} explanation={limitHelp[key]}><label htmlFor={`seller-limit-${key}`}>{label}</label></SettingHelp><input id={`seller-limit-${key}`} type="number" min="0" step={key === "percent" ? "0.01" : "1"} max={key === "percent" ? 100 : undefined} value={values.numbers[key]} onChange={e => edit({ ...values, numbers: { ...values.numbers, [key]: e.target.value } })} /></div>)}
+      {limits.filter(([, key]) => !account || enforcedLimits.has(key)).map(([label, key]) => <div className={s.field} key={key}><SettingHelp label={label} explanation={limitHelp[key]}><label htmlFor={`seller-limit-${key}`}>{label}</label></SettingHelp><input id={`seller-limit-${key}`} type="number" min="0" step={key === "percent" ? "0.01" : "1"} max={key === "percent" ? 100 : undefined} value={values.numbers[key] ?? ""} onChange={e => edit({ ...values, numbers: { ...values.numbers, [key]: e.target.value } })} /></div>)}
     </div></fieldset>
     {(() => { const shown = account ? extras.filter(label => enforcedFlags.has(label)) : extras; return shown.length ? <fieldset><legend>الفواتير والعملاء</legend><div className={s.options}>{shown.map(checkbox)}</div></fieldset> : null; })()}
     {account && employee && <div className={s.actions}>
@@ -194,8 +198,10 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
       <SettingHelp label="حفظ تعريف البائع" explanation="يحفظ خيارات الموظف المحدد في العرض التجريبي على هذا الجهاز"><button className={s.primary} type="submit"><Save size={16} />حفظ تعريف البائع</button></SettingHelp>
       <SettingHelp label="تراجع" explanation="يعيد إعدادات البائع إلى آخر نسخة محفوظة ويلغي التعديلات الحالية"><button type="button" disabled={values === saved} onClick={() => { setValues(saved); onDirty?.(false); setFeedback(""); }}><Undo2 size={16} />تراجع</button></SettingHelp>
     </div>}
-    {feedback && <p role="status">{feedback}</p>}
-  </fieldset></form>;
+    {feedback && <p role={failed ? "alert" : "status"} className={failed ? s.alert : s.notice}>{feedback}</p>}
+  </fieldset>
+  {account && employee && failed && !ready && <div className={s.actions}><button type="button" onClick={() => { setFeedback(""); setFailed(false); setAttempt(value => value + 1); }}>إعادة المحاولة</button></div>}
+  </form>;
 }
 
 export default function DemoSellerDefinitions({ employees, onExit }: { employees: DemoSellerEmployee[]; onExit: () => void }) {

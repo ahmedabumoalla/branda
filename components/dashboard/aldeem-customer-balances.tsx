@@ -49,6 +49,7 @@ export function AldeemCustomerBalances() {
   }, [filter, query, reload]);
 
   async function openAccount(id: string) {
+    if (opening) return;
     setOpening(id); setError("");
     try { const result = await readAldeemCustomerAccount(id); if (result.ok) setAccount(result.data); else setError(result.message); }
     catch { setError("تعذر قراءة حساب العميل أعد المحاولة"); }
@@ -75,10 +76,10 @@ export function AldeemCustomerBalances() {
           <label className={styles.search}><Search size={17} aria-hidden="true" /><input type="search" value={search} maxLength={100} placeholder="اسم العميل أو جواله أو كوده" aria-label="البحث في أرصدة العملاء" onChange={event => setSearch(event.target.value)} />{search && <button type="button" className={styles.clearSearch} aria-label="مسح البحث" onClick={() => setSearch("")}><X size={15} aria-hidden="true" /></button>}</label>
         </div>
       </section>
-      {error && <div className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span></div>}
-      <section className={styles.register} aria-label="أرصدة العملاء" aria-busy={loading}>
+      {error && <div className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button></div>}
+      <section hidden={!data && !!error} className={styles.register} aria-label="أرصدة العملاء" aria-busy={loading}>
         {!data && !error ? <div className={styles.skeletonTable} aria-hidden="true">{[0, 1, 2, 3].map(index => <span key={index} />)}</div>
-          : rows.length > 0 && <div className={styles.tableScroll}><table>
+          : rows.length > 0 && <div className={styles.tableScroll} role="region" tabIndex={0} aria-label="جدول أرصدة العملاء"><table>
             <thead><tr><th>العميل</th><th className={styles.end}>الرصيد المستحق</th><th>البيع الآجل</th><th className={styles.end}>الحد الائتماني</th><th className={styles.end}>المتاح</th><th>آخر فاتورة</th><th>الحالة</th><th><span className={styles.srOnly}>إجراءات</span></th></tr></thead>
             <tbody>{rows.map(row => <tr key={row.id} className={styles.invoiceRow} onClick={event => { if (!(event.target as Element).closest("button")) void openAccount(row.id); }}>
               <td><span className={styles.customer}><i aria-hidden="true">{row.name.slice(0, 1)}</i><span><strong>{row.name}</strong><small dir="ltr">{[row.code, row.phone].filter(Boolean).join(" · ") || "—"}</small></span></span></td>
@@ -88,7 +89,7 @@ export function AldeemCustomerBalances() {
               <td className={`${styles.money} ${styles.end}`}>{row.enabled ? money(row.available) : "—"}</td>
               <td>{row.lastSale ? day(new Date(row.lastSale)) : "—"}</td>
               <td><span className={styles.grade} data-grade={row.overdue ? "unpaid" : row.balance > 0 ? "partial" : row.balance < 0 ? "paid" : "refunded"}>{row.overdue ? "متأخر عن السداد" : row.balance > 0 ? "عليه رصيد" : row.balance < 0 ? "له رصيد مقدم" : "مسدد"}</span></td>
-              <td><div className={styles.rowActions}><button type="button" className={styles.rowButton} disabled={opening === row.id} onClick={() => void openAccount(row.id)}><Eye size={15} aria-hidden="true" />{opening === row.id ? "جار الفتح" : "كشف الحساب"}</button></div></td>
+              <td><div className={styles.rowActions}><button type="button" className={styles.rowButton} disabled={!!opening} aria-busy={opening === row.id} onClick={() => void openAccount(row.id)}><Eye size={15} aria-hidden="true" />{opening === row.id ? "جار الفتح" : "كشف الحساب"}</button></div></td>
             </tr>)}</tbody>
           </table></div>}
         {data && !rows.length && <div className={styles.empty}><span className={styles.emptyIcon}><Wallet size={30} strokeWidth={1.5} aria-hidden="true" /></span><h3>{filter === "all" && !query ? "لا يوجد عملاء بعد" : "لا توجد أرصدة مطابقة"}</h3><p>{filter === "due" ? "لا يوجد عميل عليه رصيد مستحق حاليًا" : "جرّب عرضًا آخر أو كلمة بحث مختلفة"}</p></div>}

@@ -27,14 +27,15 @@ export function AldeemBranchPage({ id, version, busy, onBack, onEdit, onToggle, 
   const { can } = usePageCan("branch-management");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     readAldeemBranchDetailAction(id).then(result => { if (!live) return; if (result.ok) { setData(result.data); setError(""); } else setError(result.message); }, () => { if (live) setError("تعذر الاتصال حدّث الصفحة"); });
     return () => { live = false; };
-  }, [id, version]);
+  }, [id, version, attempt]);
 
   const back = <button type="button" className={b.back} onClick={onBack}><ArrowRight size={17} aria-hidden="true" />رجوع إلى الفروع</button>;
-  if (error) return <div className={s.page} dir="rtl">{back}<p className={s.error} role="alert">{error}</p></div>;
+  if (error) return <div className={s.page} dir="rtl">{back}<p className={s.error} role="alert">{error}<button type="button" className={s.retry} onClick={() => { setError(""); setAttempt(value => value + 1); }}>إعادة المحاولة</button></p></div>;
   if (!data) return <div className={s.page} dir="rtl">{back}<div className={s.skeleton} style={{ height: 200 }} role="status" aria-label="جار تجهيز صفحة الفرع" aria-busy="true" /></div>;
 
   const branch = data.branch, details = branch.details, hours = hoursOf(branch.hours);
@@ -61,7 +62,7 @@ export function AldeemBranchPage({ id, version, busy, onBack, onEdit, onToggle, 
     <div className={b.topbar}>
       {back}
       <div className={b.tools}>
-        {fullAddress && <button type="button" className={s.action} onClick={() => { void navigator.clipboard?.writeText(fullAddress).then(() => setCopied(true)); }}><Copy size={15} aria-hidden="true" />{copied ? "تم نسخ العنوان" : "نسخ العنوان"}</button>}
+        {fullAddress && <button type="button" className={s.action} disabled={!fullAddress} onClick={() => { navigator.clipboard?.writeText(fullAddress).then(() => setCopied(true), () => undefined); }}><Copy size={15} aria-hidden="true" />{copied ? "تم نسخ العنوان" : "نسخ العنوان"}</button>}
         {mapUrl && <a className={s.action} href={mapUrl} target="_blank" rel="noopener noreferrer"><MapPinned size={15} aria-hidden="true" />الخريطة</a>}
         {branch.phone && <a className={s.action} href={`tel:${branch.phone}`}><Phone size={15} aria-hidden="true" />اتصال</a>}
         {editable && <button type="button" className={s.action} disabled={busy} onClick={() => onEdit(branch)}><PencilLine size={15} aria-hidden="true" />تعديل</button>}

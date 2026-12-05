@@ -56,12 +56,10 @@ function routeAction(href: string): PageAction | null {
   return null;
 }
 
-export function AldeemOperationalWorkspace({ section, recordsRequested = false, demoRegister, costCenters = {}, onRegister }: { section: string; costCenters?: Readonly<Record<string, string | null>>; recordsRequested?: boolean; demoRegister?: React.ReactNode; onRegister?: () => void }) {
+export function AldeemOperationalWorkspace({ section, recordsRequested = false, costCenters = {}, onRegister }: { section: string; costCenters?: Readonly<Record<string, string | null>>; recordsRequested?: boolean; onRegister?: () => void }) {
   const isChart = section === 'finance-chart-of-accounts';
   const isCenters = section === 'finance-cost-centers';
   const directory = isCenters || isChart;
-  const demo = !!demoRegister;
-  const [showDemoRegister, setShowDemoRegister] = useState(false);
   const config = ALDEEM_OPERATIONAL_SECTIONS[section];
   const { can, limited } = usePageCan(section);
   const [page, setPage] = useState<AldeemOperationalPage | null>(null);
@@ -77,7 +75,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
   const initialRequest = useRef<{ route: string; promise: ReturnType<typeof readAldeemOperationalPage> } | null>(null);
   useEffect(() => () => { serial.current++; }, []);
   useEffect(() => {
-    if (demo || !config?.route) return;
+    if (!config?.route) return;
     if (section === 'employee-management') void loadEmployees().catch(() => {});
     const savedRoute = readAldeemLocation('route');
     const initialRoute = savedRoute && aldeemOperationalRoute(savedRoute) || (recordsRequested || !directory ? config.route : null);
@@ -106,7 +104,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
       if (active && request === serial.current) { pendingRoute.current = ''; setBusy(false); }
     });
     return () => { active = false; };
-  }, [section, config?.route, recordsRequested, demo, directory]);
+  }, [section, config?.route, recordsRequested, directory]);
 
   async function load(href: string) {
     const next = aldeemOperationalRoute(href);
@@ -160,7 +158,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
   const entry = config.entryAction;
   const editingEmployee = page?.kind === 'employees' && (page.props.parts[0] === 'create' || page.props.parts[1] === 'edit');
   const register = page?.kind === 'employees' && !page.props.parts.length ? page.props.initial : null;
-  const employeeRegister = !demo && section === 'employee-management' && (!page || !!register);
+  const employeeRegister = section === 'employee-management' && (!page || !!register);
   const employeeProfile = page?.kind === 'employees' && page.props.parts.length === 1 && page.props.parts[0] === page.props.initial.employees[0]?.id;
   const openingEmployee = busy && register
     ? register.employees.find(employee => pendingRoute.current === employeesRoute + '/' + employee.id)
@@ -174,20 +172,19 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
     {!editingEmployee && !employeeRegister && !employeeProfile && <header className={s.toolbar}><div><p>{config.description}</p></div><div className={s.actions}>
       {!page && entry && can('create') && <button type="button" disabled={busy} onClick={() => void load(entry.route)}>{entry.title}</button>}
       {page && route !== config.route && <button type="button" disabled={busy} onClick={() => void load(config.route)}><ArrowRight size={16} />العودة للسجل</button>}
-      {directory && (page || showDemoRegister) && <button type="button" disabled={busy} onClick={() => {
-        setPage(null); setShowDemoRegister(false); setError('');
-        if (!demo) { setRoute(config.route); routeRef.current = config.route; writeAldeemLocation('route', null); }
+      {directory && page && <button type="button" disabled={busy} onClick={() => {
+        setPage(null); setError('');
+        setRoute(config.route); routeRef.current = config.route; writeAldeemLocation('route', null);
       }}><ArrowRight size={16} />{isChart ? 'العودة إلى الشجرة' : 'العودة إلى دليل المراكز'}</button>}
-      {demo ? !showDemoRegister && <button type="button" onClick={() => setShowDemoRegister(true)}>{isChart ? 'إدارة الحسابات التجريبية' : 'إدارة المراكز التجريبية'}</button> :
-      <button type="button" className={s.primary} disabled={busy} onClick={() => void load(page ? route : aldeemOperationalRoute(readAldeemLocation('route') ?? '') || config.route)}><RefreshCw size={16} />{busy ? 'جار تحميل السجل' : error ? 'إعادة المحاولة' : page ? 'تحديث' : isChart ? 'إدارة الحسابات المسجلة' : isCenters ? 'إدارة المراكز المسجلة' : 'عرض ' + config.title}</button>}
+      <button type="button" className={s.primary} disabled={busy} onClick={() => void load(page ? route : aldeemOperationalRoute(readAldeemLocation('route') ?? '') || config.route)}><RefreshCw size={16} />{busy ? 'جار تحميل السجل' : error ? 'إعادة المحاولة' : page ? 'تحديث' : isChart ? 'إدارة الحسابات المسجلة' : isCenters ? 'إدارة المراكز المسجلة' : 'عرض ' + config.title}</button>
     </div></header>}
-    {section === 'account-settings' && !demo && <AldeemTaxSettingsCard />}
+    {section === 'account-settings' && <AldeemTaxSettingsCard />}
     {config.tabs && <nav className={s.sectionTabs} aria-label={config.title}>{config.tabs.map(tab => {
       const current = (page ? route : config.route).split('?')[0];
       const selected = current === tab.route || current.startsWith(tab.route + '/');
       return <button key={tab.route} type="button" aria-current={selected ? 'page' : undefined} disabled={busy} onClick={() => void load(tab.route)}>{tab.title}</button>;
     })}</nav>}
-    {directory && !page && (showDemoRegister ? demoRegister : isChart ? <AldeemAccountTree demo={demo} /> : <CostCenterDirectory centers={costCenters} />)}
+    {directory && !page && (isChart ? <AldeemAccountTree /> : <CostCenterDirectory centers={costCenters} />)}
     {!directory && !page && !employeeRegister && (busy ? <div className={s.loadingRecords} role="status" aria-label={'جار تجهيز ' + config.title}><span /><span /><span /></div> : <OperationalEntryControls section={section} route={config.route} title={config.title} busy={busy} load={load} can={can} limited={limited} />)}
     {error && <p role="alert" className={s.error}>{error}</p>}
     

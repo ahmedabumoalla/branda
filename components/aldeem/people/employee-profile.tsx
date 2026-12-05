@@ -84,7 +84,9 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
     !employee.branchId && "الفرع", !employee.idType && "نوع الإثبات", !employee.officialId && "رقم الإثبات", !employee.idExpiry && "تاريخ انتهاء الإثبات"].filter(Boolean) as string[], [employee]);
   const ageYears = employee.birthDate ? Math.floor(span(employee.birthDate, today) / 12) : null;
   const edit = () => router.push(`${root}/${employee.id}/edit`);
-  const flowsAvailable = (["onboarding", "offboarding"] as const).filter(kind => data.settings[`${kind}Enabled`] && !data.flows.some(item => item.kind === kind));
+  // Onboarding and offboarding flows create tasks that no Aldeem page opens yet, so they are not started from here (2026-12-05 audit)
+  const flowsAvailable: ("onboarding" | "offboarding")[] = [];
+  void data.settings;
 
   return <div className={s.page} dir="rtl">
     <div className={e.topbar}>
@@ -169,8 +171,8 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
     {tab === "documents" && <section className={e.panel}><EmployeeDocuments slug={slug} employee={employee} data={data} busy={busy} perform={perform} error={error} /></section>}
 
     {tab === "tasks" && <section className={e.panel}>{data.flows.length ? <ul className={e.list}>{data.flows.map(item => <li key={item.id}>
-      <Flag size={16} aria-hidden="true" /><div><strong>{item.kind === "onboarding" ? "مسار التهيئة" : "مسار المغادرة"}</strong><small>بدأ {stamp(item.createdAt)}</small></div>
-      <button type="button" className={s.action} onClick={() => router.push(`/dashboard/system/tasks/flows/${item.flowId}`)}>فتح المسار</button></li>)}</ul>
+      {/* The tasks screen is not part of the Aldeem sidebar, so the flow is listed here without a link that would refuse to open */}
+      <Flag size={16} aria-hidden="true" /><div><strong>{item.kind === "onboarding" ? "مسار التهيئة" : "مسار المغادرة"}</strong><small>بدأ {stamp(item.createdAt)}</small></div></li>)}</ul>
       : <div className={s.empty}><span><ListChecks size={28} aria-hidden="true" /></span><h2>لا توجد مسارات مهام</h2><p>{flowsAvailable.length ? "ابدأ مسار التهيئة أو المغادرة من أعلى الصفحة" : "فعّل قوالب التهيئة والمغادرة من إعدادات الموظفين"}</p></div>}</section>}
 
     {tab === "activity" && <section className={e.panel}>{data.events.length ? <ol className={e.timeline}>{data.events.map(item => <li key={item.id}>

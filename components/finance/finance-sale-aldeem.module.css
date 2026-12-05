@@ -114,3 +114,12 @@
 .form.form.form [aria-label="جدول بنود الفاتورة"] thead th:last-child{background:var(--mist,#fbf8fb)}
 .form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:nth-child(2){min-width:180px}
 .form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:nth-child(2)>*{max-width:100%}
+/* 2026-12-05: the preview menu and credit figures in the Aldeem palette, long amounts wrap inside their cards */
+.form.form.form [data-invoice-toolbar] details>div{background:#fff;border-color:var(--finance-line);border-radius:14px;box-shadow:0 18px 40px -24px rgba(78,31,82,.55)}
+.form.form.form [data-invoice-toolbar] details>div button{border:0;border-radius:10px;min-height:42px}
+.form.form.form [data-invoice-toolbar] details>div button:hover:not(:disabled){background:var(--blush)}
+.form.form.form [aria-label="أقسام خيارات الفاتورة"] button{border-bottom-width:1px}
+.creditStats span{min-width:0}
+.creditStats strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.credit p[role=alert]{color:#a3302e;font-weight:600}
+.credit p[role=alert] button{margin-inline-start:8px}

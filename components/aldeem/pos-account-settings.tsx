@@ -1,7 +1,6 @@
 "use client";
 
 import { TaxInvoiceAction } from "./tax-counter-workspace";
-import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { readAldeemPos, readPointActivity, readPointConfiguration, savePointConfiguration } from "@/app/actions/aldeem-pos";
 import { openCounterBook, readCounters } from "@/lib/aldeem/counter-definition";
@@ -27,16 +26,16 @@ function Activity({ point, transactions }: { point?: string; transactions: boole
     return ()=>{current=false;};
   },[point,transactions,offset,retry]);
   return <section aria-label={transactions?"معاملات نقطة البيع":"حركة الكاونتر"}>
-    <div className={s.actions}><button disabled={!point} onClick={()=>setRetry(n=>n+1)}>تحديث السجل</button></div>
-    {error ? <p role="alert">{error}</p> : rows?.length === 0 ? <p>لا توجد حركات مسجلة لهذه النقطة</p> : <div className={s.eventScroll}><table className={s.eventTable}><thead><tr>{["التاريخ","الحركة","المستند","البائع","العميل","طريقة الدفع","الشبكة أو الحساب","مجموعة العميل","الرقم الضريبي للعميل","شركة التوصيل","قيمة المستند"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
+    <div className={s.actions}><button type="button" disabled={!point} onClick={()=>setRetry(n=>n+1)}>تحديث السجل</button></div>
+    {!point ? <p className={s.hint}>اختر نقطة البيع لعرض سجلها</p> : error ? <p role="alert" className={s.alert}>{error}</p> : !rows ? <AldeemSkeleton label="جار تحميل السجل" rows={4} /> : rows.length === 0 ? <p className={s.hint}>لا توجد حركات مسجلة لهذه النقطة</p> : <div className={s.eventScroll} role="region" aria-label="سجل الحركات" tabIndex={0}><table className={s.eventTable}><thead><tr>{["التاريخ","الحركة","المستند","البائع","العميل","طريقة الدفع","الشبكة أو الحساب","مجموعة العميل","الرقم الضريبي للعميل","شركة التوصيل","قيمة المستند"].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>
       {rows?.slice(0,50).map(r=><tr key={r.id}><td>{new Date(r.at).toLocaleString("ar-SA",{timeZone:"Asia/Riyadh"})}</td><td>{actions[r.action]??r.action}</td><td>{r.number??"—"}{r.action==="sale"&&<TaxInvoiceAction doc={r.id}/>}</td><td>{r.seller||"—"}</td><td>{r.customer||"—"}</td><td>{r.method==="cash"?"نقدي":r.method==="card"?"شبكة":"—"}</td><td>{r.network||r.account||"—"}</td><td>{r.directory?.customer?.groupName||"—"}</td><td><bdi>{r.directory?.customer?.taxNumber||"—"}</bdi></td><td>{r.directory?.company?.name||"—"}</td><td>{r.total!=null?money.format(r.total):"—"}</td></tr>)}
     </tbody></table></div>}
-    <div className={s.actions}><button disabled={!offset||!rows} onClick={()=>setOffset(v=>v-50)}>السابق</button><button disabled={!rows||rows.length<=50} onClick={()=>setOffset(v=>v+50)}>التالي</button></div>
+    {point&&<div className={s.actions}><button type="button" disabled={!offset||!rows} onClick={()=>setOffset(v=>v-50)}>السابق</button><button type="button" disabled={!rows||rows.length<=50} onClick={()=>setOffset(v=>v+50)}>التالي</button></div>}
   </section>;
 }
 
 const blankNetwork = (): PosTerminal => ({id:"", name:"", bank:"", accountId:"", active:true});
-function PointEditor({ point, section, userId }: Props & {point?:AldeemPoint;userId?:string}) {
+function PointEditor({ point, section, userId, go }: Props & {point?:AldeemPoint;userId?:string}) {
   const canEdit = usePageCan("pos-main-settings").can("update");
   const [config,setConfig]=useState<PointConfiguration|null>(null), [retry,setRetry]=useState(0);
   const [savedCounters,setSavedCounters]=useState<CounterBinding[]>([]), [counter,setCounter]=useState(""), [selected,setSelected]=useState<string[]>([]);
@@ -71,8 +70,10 @@ function PointEditor({ point, section, userId }: Props & {point?:AldeemPoint;use
     finally{lock.current=false;setBusy(false);}
   }
   return <>
-    {error&&<p role="alert" className={s.alert}>{error} <button onClick={()=>setRetry(n=>n+1)}>تحديث البيانات</button></p>}
+    {error&&<p role="alert" className={s.alert}>{error} <button type="button" onClick={()=>setRetry(n=>n+1)}>تحديث البيانات</button></p>}
     {notice&&<p role="status" className={s.notice}>{notice}</p>}
+    {!point&&<p className={s.hint}>اختر نقطة البيع لعرض إعداداتها</p>}
+    {point&&!config&&!error&&<AldeemSkeleton label="جار تحميل إعدادات النقطة" rows={3}/>}
     <form onSubmit={save}><fieldset disabled={busy || !config} className={s.form}>
       {network?<fieldset><legend>شبكات التحصيل</legend><div className={s.grid}>
         <div className={s.field}><SettingHelp label="الشبكات المحفوظة" explanation="اختر جهاز دفع مسجلًا لتعديل حساب تحصيله أو اختر شبكة جديدة لإضافة جهاز"><label htmlFor="saved-terminal">الشبكات المحفوظة</label></SettingHelp><select id="saved-terminal" value={terminal.id} onChange={e=>setTerminal(config?.networks.find(n=>n.id===e.target.value)??blankNetwork())}><option value="">شبكة جديدة</option>{config?.networks.map(n=><option key={n.id} value={n.id}>{n.name} — {n.bank}</option>)}</select></div>
@@ -84,7 +85,7 @@ function PointEditor({ point, section, userId }: Props & {point?:AldeemPoint;use
         <SettingHelp label="تعريف الكاونتر" explanation="اختر تعريف الجهاز المحفوظ من نفس الفرع لربطه بنقطة البيع. يمكنك كذلك استخدام نقطة البيع باسمها الحالي"><label htmlFor="pos-device">تعريف الكاونتر</label></SettingHelp>
         <select id="pos-device" value={counter} onChange={e=>setCounter(e.target.value)}><option value="">استخدام اسم نقطة البيع</option>{choices.map(c=><option key={c.id} value={c.id}>{c.number} — {c.name}</option>)}</select>
       </div><SettingHelp label="البائعون" explanation="اختر موظفي الحساب المسموح بإسناد مبيعات هذا الكاونتر إليهم. يسجَّل البائع المختار على الفاتورة ويُستخدم في احتساب حافزه"><strong>البائعون من سجل الموظفين</strong></SettingHelp>
-        {config?.employees.length===0?<p>لا يوجد موظفون مسجلون متاحون لهذا الفرع <Link href="/dashboard/system/employees">فتح سجل الموظفين</Link></p>:<div className={s.options}>{config?.employees.map(e=><label key={e.id} className={s.flag}><input type="checkbox" checked={selected.includes(e.id)} onChange={ev=>setSelected(ids=>ev.target.checked?[...ids,e.id]:ids.filter(id=>id!==e.id))}/>{e.name} · {e.code}</label>)}</div>}
+        {config?.employees.length===0?<p className={s.hint}>لا يوجد موظفون مسجلون متاحون لهذا الفرع <button type="button" onClick={()=>go("employee-management")}>فتح سجل الموظفين</button></p>:<div className={s.options}>{config?.employees.map(e=><label key={e.id} className={s.flag}><input type="checkbox" checked={selected.includes(e.id)} onChange={ev=>setSelected(ids=>ev.target.checked?[...ids,e.id]:ids.filter(id=>id!==e.id))}/>{e.name} · {e.code}</label>)}</div>}
       </fieldset>}
       <div className={s.actions}><button className={s.primary} type="submit" disabled={!canEdit}>{busy?"جار الحفظ":network?"حفظ الشبكة":"حفظ الربط"}</button></div>
     </fieldset></form>
@@ -97,11 +98,11 @@ export function AccountPosOperations({section,go}:Props){
   useEffect(()=>{if (!retry) return; let active=true;setError("");if(retry>1)invalidateAldeem("pos:register");cachedAldeem("pos:register",readAldeemPos).then(r=>{if(!active)return;if(r.ok){setData(r.data);if(r.data.points.length===1)setId(current=>current||r.data.points[0].id);}else setError(r.message);}).catch(()=>{if(active)setError("تعذر تحميل نقاط البيع");});return()=>{active=false;};},[retry]);
   const point=data?.points.find(p=>p.id===id);
   const history=section==="pos-setting-transactions"||section==="pos-setting-counter-activity";
-  return <>{error&&<p role="alert" className={s.alert}>{error} <button onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</button></p>}
+  return <>{error&&<p role="alert" className={s.alert}>{error} <button type="button" onClick={()=>setRetry(v=>v+1)}>إعادة المحاولة</button></p>}
     {!data&&!error&&<AldeemSkeleton label="جار تحميل نقاط البيع" rows={3}/>}
-    {data && !data.points.length ? <p className={s.hint}>لا توجد نقاط بيع متاحة <button onClick={()=>go("branch-pos-management")}>إدارة نقاط بيع الفروع</button></p> : data && <>
+    {data && !data.points.length ? <p className={s.hint}>لا توجد نقاط بيع متاحة <button type="button" onClick={()=>go("branch-pos-management")}>إدارة نقاط بيع الفروع</button></p> : data && <>
       <div className={s.toolbar}><div className={s.field}><SettingHelp label="نقطة البيع" explanation="اختر الكاونتر لتعرض إعداداته أو حركاته في الفرع"><label htmlFor="ops-point">نقطة البيع</label></SettingHelp><select id="ops-point" value={id} onChange={e=>setId(e.target.value)}><option value="">اختر نقطة البيع</option>{data?.points.map(p=><option key={p.id} value={p.id}>{p.branch} — {p.name}</option>)}</select></div></div>
-      {history?<Activity key={(point?.id ?? "")+section} point={point?.id} transactions={section==="pos-setting-transactions"}/>:!data || data.canManage?<PointEditor key={(point?.id ?? "")+section} point={point} section={section} userId={data?.userId} go={go}/>:<p>إدارة إعدادات الكاونتر متاحة لمسؤول نقاط البيع</p>}
+      {history?<Activity key={(point?.id ?? "")+section} point={point?.id} transactions={section==="pos-setting-transactions"}/>:!data || data.canManage?<PointEditor key={(point?.id ?? "")+section} point={point} section={section} userId={data?.userId} go={go}/>:<p className={s.hint}>إدارة إعدادات الكاونتر متاحة لمسؤول نقاط البيع</p>}
     </>}
   </>;
 }

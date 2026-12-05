@@ -49,8 +49,8 @@ function AccountSellerDefinitions({ onExit, onOpenBindings }: Pick<Props, "onExi
     <details className={s.employeePicker} ref={directory} onToggle={event => { if (event.currentTarget.open && !page) void loadNextPage(); }}>
       <summary>{employee ? employee.name + " · " + employee.code : "اختيار البائع من الموظفين"}</summary>
       {busy && <AldeemSkeleton label="جار تحميل الموظفين" rows={4} />}
-      {error && <p role="alert">{error} <button type="button" onClick={() => void loadNextPage()}>إعادة المحاولة</button></p>}
-      {page > 0 && !total && <p>لا يوجد موظفون نشطون في سجل الديم</p>}
+      {error && <p role="alert" className={s.alert}>{error} <button type="button" onClick={() => void loadNextPage()}>إعادة المحاولة</button></p>}
+      {page > 0 && !total && <p className={s.hint}>لا يوجد موظفون نشطون في سجل الديم أضفهم من سجل الموظفين</p>}
       {employees.length > 0 && <label className={s.field}>الموظف
         <select value={employeeId} onChange={event => {
           setEmployeeId(event.target.value);

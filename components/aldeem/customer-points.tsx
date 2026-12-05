@@ -7,6 +7,7 @@ import type { PointsSnapshot } from "@/lib/erp/points";
 import { PointsWorkspace, type PointView } from "./points";
 import { Action, aldeem as s } from "./aldeem-ui";
 import Link from "next/link";
+import { ExternalLink } from "lucide-react";
 import { usePageCan } from "./people/page-capability";
 import { AldeemSkeleton } from "./skeleton";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
@@ -29,5 +30,5 @@ export function AldeemCustomerPoints() {
   }
   // The balances open with the page; coming back shows the copy read a moment ago
   useAldeemAutoLoad(() => load());
-  return <section className={s.page} dir="rtl"><div className={s.toolbar}><Link className={s.tab} href="/aldeem/account" target="_blank" rel="noreferrer">صفحة العميل</Link><Action onClick={() => void load(true)} disabled={pending} help="يعرض أرصدة النقاط وحركات الاكتساب والاستبدال الفعلية">{pending ? "جار التحديث" : error ? "إعادة المحاولة" : "تحديث"}</Action></div>{error && <p role="alert" className={s.error}>{error}</p>}{!snapshot && !error && <AldeemSkeleton label="جار تحميل أرصدة النقاط" rows={6} />}{snapshot ? <PointsWorkspace initialView={view} key={JSON.stringify(snapshot)} initialSnapshot={{ ...snapshot, canManage: snapshot.canManage && pointsPage.can("create") }} /> : error && <div className={s.panel}><div className={s.empty}><strong>نقاط العملاء والاكتساب والاستبدال</strong><span>تعذر تحميل الأرصدة يمكنك إعادة المحاولة</span></div></div>}</section>;
+  return <section className={s.page} dir="rtl"><div className={s.toolbar}><Link className={s.button} href="/aldeem/account" target="_blank" rel="noreferrer"><ExternalLink aria-hidden="true" />صفحة العميل</Link><Action onClick={() => void load(true)} disabled={pending} help="يعرض أرصدة النقاط وحركات الاكتساب والاستبدال الفعلية">{pending ? "جار التحديث" : error ? "إعادة المحاولة" : "تحديث"}</Action></div>{error && <p role="alert" className={s.error}>{error}</p>}{!snapshot && !error && <AldeemSkeleton label="جار تحميل أرصدة النقاط" rows={6} />}{snapshot ? <PointsWorkspace initialView={view} key={JSON.stringify(snapshot)} initialSnapshot={{ ...snapshot, canManage: snapshot.canManage && pointsPage.can("create") }} /> : error && <div className={s.panel}><div className={s.empty}><strong>نقاط العملاء والاكتساب والاستبدال</strong><span>تعذر تحميل الأرصدة يمكنك إعادة المحاولة</span></div></div>}</section>;
 }

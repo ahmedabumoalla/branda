@@ -97,7 +97,7 @@ export function AldeemWarehouseAccess() {
     </div>
     <div className={w.legend} aria-label="دليل الصلاحيات">{ORDER.map(right => <span key={right} title={HINTS[right]}><i className={w.dot} data-right={right} aria-hidden="true" />{stockRights[right]}</span>)}</div>
     {notice && <p className={s.notice} role="status">{notice}</p>}
-    {error && <p className={s.error} role="alert">{error}</p>}
+    {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => { setError(""); invalidateAldeem("people:warehouse-access"); setReload(value => value + 1); }}>إعادة المحاولة</button>}</p>}
 
     {!data && !error ? <div className={s.skeleton} style={{ height: 240 }} role="status" aria-label="جار تجهيز الصلاحيات" aria-busy="true" />
       : data && !data.warehouses.length ? <div className={s.empty}><span><Warehouse size={28} aria-hidden="true" /></span><h2>لا توجد مستودعات بعد</h2><p>أضف مستودعًا من المخزون ثم ارجع هنا لتوزيع الصلاحيات</p>

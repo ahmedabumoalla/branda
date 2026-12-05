@@ -46,6 +46,8 @@
 .tip[data-side="start"]{inset-inline-start:0;transform:none}
 .tip[data-side="end"]{inset-inline-start:auto;inset-inline-end:0;transform:none}
 .help:hover>.tip,.help:focus-visible>.tip{opacity:1;visibility:visible}
+/* On a phone a tip opens as a strip above the bottom edge, so it never leaves the screen (2026-12-05) */
+@media(max-width:640px){.tip,.tip[data-side="start"],.tip[data-side="end"]{position:fixed;inset-inline:16px;inset-block-start:auto;inset-block-end:calc(16px + env(safe-area-inset-bottom));transform:none;width:auto;max-width:none}}
 
 /* Body */
 .body{display:grid;gap:18px;padding:26px 0 0}

@@ -22,12 +22,13 @@ export function BranchAssetsPanel({ branchId, branchName }: { branchId: string; 
   const [data, setData] = useState<BranchAssets | null>(() => peekAldeem<BranchAssets>(`people:branch-assets:${branchId}`));
   const [error, setError] = useState("");
   const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     cachedAldeem(`people:branch-assets:${branchId}`, () => readAldeemBranchAssetsAction(branchId)).then(result => { if (live) { if (result.ok) setData(result.data); else setError(result.message); } }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
-  }, [branchId]);
-  if (error) return <p className={s.error} role="alert">{error}</p>;
+  }, [branchId, attempt]);
+  if (error) return <p className={s.error} role="alert">{error}<button type="button" className={s.retry} onClick={() => { setError(""); invalidateAldeem(`people:branch-assets:${branchId}`); setAttempt(value => value + 1); }}>إعادة المحاولة</button></p>;
   if (!data) return <div className={s.skeleton} style={{ height: 150 }} role="status" aria-label="جار تحميل مستودعات الفرع" aria-busy="true" />;
   const value = data.warehouses.reduce((sum, row) => sum + row.value, 0);
   const sales = data.points.reduce((sum, row) => sum + row.todaySales, 0);

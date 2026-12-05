@@ -200,9 +200,9 @@ export function AldeemSalesInvoices() {
 
         {error && <div className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}>إعادة المحاولة</button></div>}
 
-        <section className={styles.register} aria-label="سجل فواتير المبيعات" aria-busy={loading}>
+        <section hidden={!register && !!error} className={styles.register} aria-label="سجل فواتير المبيعات" aria-busy={loading}>
           {!register && !error ? <div className={styles.skeletonTable} aria-hidden="true">{[0, 1, 2, 3, 4].map(index => <span key={index} />)}</div>
-            : rows.length > 0 && <div className={styles.tableScroll}><table>
+            : rows.length > 0 && <div className={styles.tableScroll} role="region" tabIndex={0} aria-label="جدول فواتير المبيعات"><table>
               <thead><tr><th>الفاتورة</th><th>العميل</th><th>المصدر</th><th className={styles.end}>الإجمالي</th><th className={styles.end}>المدفوع</th><th className={styles.end}>المتبقي</th><th>الحالة</th><th><span className={styles.srOnly}>إجراءات</span></th></tr></thead>
               <tbody>{rows.map(row => <tr key={row.id} className={styles.invoiceRow} onClick={event => { if (!(event.target as Element).closest("button,a")) openInvoice(row, event.currentTarget.querySelector<HTMLButtonElement>("button")); }}>
                 <td><button type="button" className={styles.invoiceLink} aria-label={`عرض تفاصيل الفاتورة ${row.display_number || row.number}`} onClick={event => openInvoice(row, event.currentTarget)}><strong dir="ltr">#{row.display_number || row.number}</strong></button><small>{day(new Date(row.created_at))} · {time(new Date(row.created_at))}</small></td>

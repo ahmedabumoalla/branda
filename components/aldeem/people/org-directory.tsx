@@ -66,11 +66,18 @@ export function AldeemOrgDirectory({ kind }: { kind: OrganizationKind }) {
 
   async function linkRole(levelId: string, roleId: string) {
     setBusy(true); setError(""); setNotice("");
-    const result = await setAldeemLevelRoleAction(levelId, roleId || null);
-    setBusy(false);
-    if (!result.ok) { setError(result.message); return; }
-    setRoles(result.data);
-    setNotice(roleId ? "تم ربط المستوى بالدور وتحدثت صلاحيات موظفيه" : "تم فك ربط المستوى بالدور");
+    try {
+      const result = await setAldeemLevelRoleAction(levelId, roleId || null);
+      if (!result.ok) { setError(result.message); return; }
+      invalidateAldeem("people:level-roles");
+      setRoles(result.data);
+      setNotice(roleId ? "تم ربط المستوى بالدور وتحدثت صلاحيات موظفيه" : "تم فك ربط المستوى بالدور");
+    } catch { setError("تعذر الاتصال حاول مجددًا"); }
+    finally { setBusy(false); }
+  }
+  async function retry() {
+    setError("");
+    try { await load(); } catch { setError("تعذر الاتصال حدّث الصفحة"); }
   }
 
   const units = useMemo(() => data?.units ?? [], [data]);
@@ -107,7 +114,7 @@ export function AldeemOrgDirectory({ kind }: { kind: OrganizationKind }) {
         <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
     </div>
     {notice && <p className={s.notice} role="status">{notice}</p>}
-    {error && <p className={s.error} role="alert">{error}</p>}
+    {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => void retry()}>إعادة المحاولة</button>}</p>}
 
     {!data && !error ? <div className={s.grid} aria-busy="true">{[0, 1, 2].map(index => <div key={index} className={s.skeleton} />)}</div>
       : visible.length ? <div className={s.grid}>{visible.map(unit => {
@@ -146,13 +153,14 @@ export function AldeemOrgDirectory({ kind }: { kind: OrganizationKind }) {
         {!units.length && data.canWrite && can("create") && <button type="button" className={s.primary} onClick={() => open()}><Plus size={17} aria-hidden="true" />{text.add}</button>}</div>}
 
     <Modal open={!!draft} title={draft?.id ? `تعديل ${text.singular}` : text.add} onClose={() => { if (!busy) setDraft(null); }} size="md">
-      {draft && data && <form className={s.form} onSubmit={async event => {
+      {draft && data && <form className={s.form} noValidate onSubmit={async event => {
         event.preventDefault();
+        if (!draft.name.trim()) { setError(`اكتب اسم ${text.singular}`); event.currentTarget.querySelector<HTMLInputElement>("input")?.focus(); return; }
         if (await perform({ action: "save", data: { ...draft, kind, name: draft.name.trim() } }, draft.id ? "تم حفظ التعديلات" : `تمت إضافة ${text.singular}`)) setDraft(null);
       }}>
         {error && <p className={s.error} role="alert">{error}</p>}
         <div className={f.grid}>
-          <label className={`${f.field} ${kind === "department" ? "" : s.full}`}>الاسم<input required maxLength={150} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} autoFocus /></label>
+          <label className={`${f.field} ${kind === "department" ? "" : f.wide}`}><span className={f.label}>الاسم<em data-required="true">مطلوب</em></span><input required aria-required="true" maxLength={150} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} autoFocus /></label>
           {kind === "department" && <label className={f.field}>الاختصار<input maxLength={30} value={draft.abbreviation} onChange={event => setDraft({ ...draft, abbreviation: event.target.value })} /></label>}
           {(kind === "department" || kind === "designation") && <label className={`${f.field} ${f.wide}`}>{kind === "department" ? "القسم الأعلى" : "القسم الذي يتبعه"}
             <select value={draft.parentId ?? ""} onChange={event => setDraft({ ...draft, parentId: event.target.value || null })}>
@@ -170,8 +178,8 @@ export function AldeemOrgDirectory({ kind }: { kind: OrganizationKind }) {
     </Modal>
 
     <Modal open={!!removing} title={`حذف ${text.singular}`} onClose={() => { if (!busy) setRemoving(null); }} size="md">
-      {removing && <div className={s.form}><p>سيُحذف «{removing.name}» نهائيًا ولن يظهر في ملفات الموظفين</p>{error && <p className={s.error} role="alert">{error}</p>}
-        <div className={s.formActions}><button type="button" className={s.primary} disabled={busy} onClick={async () => { if (await perform({ action: "delete", data: { id: removing.id, revision: removing.revision } }, "تم الحذف")) setRemoving(null); }}>تأكيد الحذف</button>
+      {removing && <div className={s.form}><p className={s.hint}>سيُحذف «{removing.name}» نهائيًا ولن يظهر في ملفات الموظفين</p>{error && <p className={s.error} role="alert">{error}</p>}
+        <div className={s.formActions}><button type="button" className={s.danger} disabled={busy} onClick={async () => { if (await perform({ action: "delete", data: { id: removing.id, revision: removing.revision } }, "تم الحذف")) setRemoving(null); }}><Trash2 size={16} aria-hidden="true" />{busy ? "جار الحذف" : "تأكيد الحذف"}</button>
           <button type="button" className={s.secondary} disabled={busy} onClick={() => setRemoving(null)}>إلغاء</button></div></div>}
     </Modal>
   </div>;

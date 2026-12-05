@@ -23,14 +23,18 @@ export function AldeemFamilyPortal({ portal: initial }: { portal: FamilyPortal }
   const paid = portal.settlements.filter(row => row.status === "paid").reduce((sum, row) => sum + row.amount, 0);
 
   async function applyPeriod() {
+    if (!period.from || !period.to) { setError("اختاري تاريخ البداية والنهاية"); return; }
+    if (period.from > period.to) { setError("تاريخ البداية بعد تاريخ النهاية"); return; }
     setBusy(true); setError("");
     try {
       const result = await readAldeemFamilyPortalAction(period.from, period.to);
       if (result.ok) setPortal(result.data); else setError(result.message);
-    } catch { setError("تعذر الاتصال"); }
+    } catch { setError("تعذر الاتصال حاولي مجددًا"); }
     finally { setBusy(false); }
   }
+  const [leaving, setLeaving] = useState(false);
   async function signOut() {
+    setLeaving(true);
     await signOutAldeemFamilyAction().catch(() => undefined);
     router.replace("/aldeem/family/login"); router.refresh();
   }
@@ -41,7 +45,7 @@ export function AldeemFamilyPortal({ portal: initial }: { portal: FamilyPortal }
     <header className={c.top}>
       <div className={c.bar}>
         <div className={c.logo}><Image src="/aldeem/logo.webp" alt={portal.brand.name} width={389} height={73} priority /></div>
-        <button type="button" className={c.signOut} onClick={() => void signOut()}><LogOut size={16} aria-hidden="true" />تسجيل الخروج</button>
+        <button type="button" className={c.signOut} disabled={leaving} onClick={() => void signOut()}><LogOut size={16} aria-hidden="true" />{leaving ? "جار الخروج" : "تسجيل الخروج"}</button>
       </div>
       <div className={c.greeting}>
         <small>صفحة الأسر المنتجة</small>
