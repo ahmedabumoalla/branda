@@ -8,7 +8,7 @@ import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
 import { downloadPrimaryMedia, lineReady, markPrimaryChatRead, onLine, primaryChatHistory, rememberChatLine, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary, type AgentLine } from "@/lib/whatsapp/agent/primary";
-import { ACTIVATION_ASKED, applyOwnerSetup, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
+import { ACTIVATION_ASKED, applyOwnerSetup, brandsCreatedForChat, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
@@ -336,9 +336,16 @@ async function resolveWaitingMapLinks(rows: { id: number; kind: string; body: st
   })).catch(() => undefined);
 }
 
-async function accountLines(phone: string) {
+async function accountLines(phone: string, chatId: string) {
   const db = createAdminClient();
-  const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", phone).limit(5);
+  // A hidden number has no phone: an empty one would match every brand without a phone on file (user's word of 2026-12-05)
+  if (!phone.replace(/\D/g, "")) {
+    const created = await brandsCreatedForChat(chatId);
+    if (!created.length) return "رقم العميل مخفي في واتساب وما انفتح له حساب من هذي المحادثة: عامله كعميل جديد واطلب رقم جواله واسم البراند وبقية البيانات المعتادة، ولا تذكر له أي حساب";
+  }
+  const { data: owned } = phone.replace(/\D/g, "")
+    ? await db.from("cafe_settings").select("cafe_id").eq("owner_phone", phone).limit(5)
+    : { data: (await brandsCreatedForChat(chatId)).map(brand => ({ cafe_id: brand.id })) };
   const ids = (owned ?? []).map(row => String(row.cafe_id));
   if (!ids.length) return "العميل ما عنده حساب مسجل برقمه في برندة";
   const [{ data: cafes }, { data: subs }] = await Promise.all([
@@ -516,8 +523,9 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     const statedPhone = teamMember ? lastPhoneIn(history, sender.phone) : null;
     const origin = teamMember && statedPhone ? customerOrigin(`${statedPhone}@c.us`) : sender;
     const originPhone = teamMember && statedPhone ? statedPhone : senderPhone;
-    const ownedHere = teamMember && !statedPhone ? [] : await ownedBrands(originPhone).catch((): OwnedBrand[] => []);
-    const pendingHere = teamMember && !statedPhone ? [] : await pendingSignups(originPhone) ?? [];
+    const ownedHere = teamMember && !statedPhone ? [] : await ownedBrands(originPhone, chatId).catch((): OwnedBrand[] => []);
+    // Without a phone there is nothing to match: an empty or missing phone would list every waiting signup
+    const pendingHere = (teamMember && !statedPhone) || !originPhone ? [] : await pendingSignups(originPhone) ?? [];
     // A country where no new account is opened: an account that already works stays served (user's word of
     // 2026-11-30 for Sudan), and one that still waits for activation is left alone.
     const closedCountry = !origin.servable;
@@ -572,7 +580,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       line === "notifications" && !teamMember ? "العميل يراسل رقم برندة للإشعارات، مو الرقم الأساسي: طبق قسم «رقم برندة للإشعارات»" : "",
       earlierNotices && !isReengageText(earlierNotices) ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
       reengaged ? REENGAGE_CONTEXT : "",
-      teamMember && !statedPhone ? "" : await accountLines(originPhone),
+      teamMember && !statedPhone ? "" : await accountLines(originPhone, chatId),
       waiting ? signupContext(waiting) : "",
       brands.length ? await ownerSetupContext(brands, chatId).catch(() => "") : "",
       `الوقت الآن في الرياض: ${new Date().toLocaleString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", weekday: "long", hour: "numeric", minute: "2-digit" })}`,

@@ -138,7 +138,10 @@ export async function createDraftFromLead(chatId: string, decision: AgentDecisio
   const { data: open } = await db.from("whatsapp_agent_drafts").select("*").eq("chat_id", chatId).in("status", ["pending", "approved", "creating"]).maybeSingle();
   // A request that still waits for the team takes a newer logo the customer sent, and the team sees it again.
   if (open) return (open as DraftRow).status === "pending" && await refreshDraftLogo(open as DraftRow).catch(() => false) ? "logo_updated" : "already_open";
-  const { data: owned } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", origin.phone).limit(1);
+  // A hidden number (@lid) has no phone: it is a new customer unless the team already created an account from this chat
+  const { data: owned } = origin.phone
+    ? await db.from("cafe_settings").select("cafe_id").eq("owner_phone", origin.phone).limit(1)
+    : await db.from("whatsapp_agent_drafts").select("cafe_id").eq("chat_id", chatId).eq("status", "created").not("cafe_id", "is", null).limit(1);
   if (owned?.length) return "existing_account";
 
   const id = randomUUID();

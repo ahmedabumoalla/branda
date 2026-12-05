@@ -24,6 +24,8 @@ function riyadhDayStart(now = Date.now()) {
 
 /** The owner asked not to be contacted: never follow up any of their brands again. */
 export async function stopOutreachFor(phone: string) {
+  // An empty phone (a hidden number) would match every brand without a phone on file
+  if (!phone.replace(/\D/g, "")) return;
   const db = createAdminClient();
   const { data } = await db.from("cafe_settings").select("cafe_id").eq("owner_phone", phone);
   for (const row of data ?? []) {

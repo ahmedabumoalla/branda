@@ -48,14 +48,33 @@ function allowedStampShapes(category: string): string[] {
   return [...own, ...(canChooseCutleryStamp(category) ? ["cutlery"] : []), "star", "check", "brand"];
 }
 
-/** Brands whose owner signs in with this phone. An empty list on any doubt. */
-export async function ownedBrands(phone: string): Promise<OwnedBrand[]> {
+/**
+ * Brands whose owner signs in with this phone. An empty list on any doubt.
+ * User's word of 2026-12-05: a chat that hides its number (@lid) has no phone, so it owns only the accounts the
+ * team created from this very chat. An empty phone never matches the brands that have no phone on file.
+ */
+export async function ownedBrands(phone: string, chatId?: string): Promise<OwnedBrand[]> {
+  if (!phone.replace(/\D/g, "")) return chatId ? brandsCreatedForChat(chatId) : [];
   try {
     const { data, error } = await createAdminClient().rpc("agent_owned_brands", { p_phone: phone });
     if (error || !Array.isArray(data)) return [];
     return (data as Row[]).filter(row => row && typeof row.id === "string").map(row => ({
       id: text(row.id), name: text(row.name), slug: text(row.slug), category: text(row.category),
     }));
+  } catch {
+    return [];
+  }
+}
+
+/** The accounts the team created from a request in this chat, the only link a hidden-number chat has to a brand */
+export async function brandsCreatedForChat(chatId: string): Promise<OwnedBrand[]> {
+  try {
+    const db = createAdminClient();
+    const { data: drafts, error } = await db.from("whatsapp_agent_drafts").select("cafe_id").eq("chat_id", chatId).eq("status", "created").not("cafe_id", "is", null).limit(5);
+    const ids = (drafts ?? []).map(row => String(row.cafe_id));
+    if (error || !ids.length) return [];
+    const { data: cafes } = await db.from("cafes").select("id,name,slug,business_category").in("id", ids).is("deleted_at", null);
+    return (cafes ?? []).map(row => ({ id: text(row.id), name: text(row.name), slug: text(row.slug), category: text(row.business_category) }));
   } catch {
     return [];
   }
