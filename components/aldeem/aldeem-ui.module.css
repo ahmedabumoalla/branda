@@ -130,8 +130,8 @@
 .dialogBody{display:grid;gap:14px;padding:18px 20px;overflow-y:auto}
 .dialogFoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;border-top:1px solid var(--line);background:var(--paper)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
-.field{display:grid;gap:5px;font-size:12px;font-weight:600}
-.field>span{display:flex;align-items:center;gap:5px}
+.field{display:grid;gap:5px;align-content:start;font-size:12px;font-weight:600}
+.field>span{display:flex;align-items:center;gap:5px;min-height:22px}
 .field :is(input,select,textarea){width:100%;min-height:40px;padding:7px 12px;border:1px solid var(--line);border-radius:12px;background:var(--paper);font-weight:400}
 .field textarea{min-height:70px;resize:vertical}
 .field :is(input,select,textarea):hover{border-color:#cdb5cb}

@@ -89,3 +89,15 @@
 .shell{--barndaksa-espresso-dark:#2f2232;--barndaksa-coffee-brown:#4e1f52;--barndaksa-brand-brown:#6d2f71;--barndaksa-gold-accent:#9b4aa0;--barndaksa-soft-gold:#d9b8db;--barndaksa-cream-base:#faf7fa;--barndaksa-warm-sand:#f6eef6;--barndaksa-border-sand:#ebe1ec;--barndaksa-muted-text:#776a79}
 /* Their local tokens are set per screen, so they are restated here with a stronger selector */
 .canvas.canvas *{--item-accent:#6d2f71;--item-border:#ebe1ec;--item-focus:#9b4aa0;--item-ink:#2f2232;--item-muted:#776a79;--item-soft:#faf7fa;--unit-accent:#6d2f71;--unit-ink:#2f2232;--unit-line:#ebe1ec;--unit-muted:#776a79;--unit-soft:#faf7fa}
+/* A field control fills its field and never runs over the next one: left at the browser default an input is about twenty characters wide, wider than a narrow grid column (2026-12-05 audit, the add warehouse form) */
+:where(.shell) :where(label,[class*="__field"]) > :where(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file],[type=hidden]),select,textarea){box-sizing:border-box;inline-size:100%;min-inline-size:0;max-inline-size:100%}
+/* Platform windows opened inside Aldeem take its palette, and the window frame never shows the browser focus ring (2026-12-05 audit) */
+:where(.shell) :where([role=dialog][aria-modal=true]):focus{outline:none}
+:where(.shell) :where([role=dialog][aria-modal=true]>div:first-child){border-color:var(--aldeem-line)}
+:where(.shell) :where([role=dialog][aria-modal=true]>div:first-child>h2){color:var(--aldeem-ink);font-size:19px;font-weight:700}
+:where(.shell) :where([role=dialog][aria-modal=true]>div:first-child>button[aria-label]){background:var(--aldeem-tint);color:var(--aldeem-primary)}
+/* The organization windows come from the shared ERP style: rounded like every Aldeem window, without the lone icon and the line under the buttons */
+.shell [role=dialog][class*="erp-module__"]{border-radius:20px;box-shadow:0 24px 70px -30px rgba(47,34,50,.45)}
+.shell [role=dialog][class*="erp-module__"] form>svg:first-child{display:none}
+.shell [role=dialog][class*="erp-module__"] form>[class*="__toolbar"]{border:0;padding:4px 0 0;background:transparent}
+.shell [role=dialog][class*="erp-module__"] :is(select,input,textarea){border-radius:12px;border-color:var(--aldeem-line)}

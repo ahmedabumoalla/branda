@@ -123,3 +123,7 @@
 .creditStats strong{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .credit p[role=alert]{color:#a3302e;font-weight:600}
 .credit p[role=alert] button{margin-inline-start:8px}
+/* 2026-12-05 live audit: the lines table takes its column widths from the header row, so the reorder and delete columns are sized there and their 44px buttons stay inside */
+.form.form.form [aria-label="جدول بنود الفاتورة"] table thead th:is(:first-child,:last-child){width:72px;min-width:72px}
+.form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:is(:first-child,:last-child){text-align:center}
+.form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:is(:first-child,:last-child)>button{margin-inline:auto}

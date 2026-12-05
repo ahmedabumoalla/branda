@@ -37,3 +37,9 @@
 .loadingRecords span{display:block;height:64px;border-radius:18px;background:linear-gradient(90deg,#f5eff5 0%,#fbf8fb 50%,#f5eff5 100%);background-size:200% 100%;animation:aldeemShimmer 1.4s infinite linear}
 .loadingRecords span:first-child{height:120px}
 @keyframes aldeemShimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+/* 2026-12-05 audit: the shared ERP pages read as Aldeem pages: no second title under the page title, rounded panels, nodes and buttons, and one plum line under the tabs */
+.surface [class*="erp-module__"][class*="__workspace"]>header[class*="__heading"]:not(:has(button,a,input,select)){display:none}
+.surface [class*="erp-module__"][class*="__panel"]{border-radius:18px;background:#fff}
+.surface [class*="erp-module__"][class*="__treeNode"]{border-radius:14px}
+.surface [class*="erp-module__"][class*="__button"]{border-radius:12px}
+.surface [class*="erp-module__"][class*="__workspace"]>[class*="__toolbar"]{border-radius:16px;border:1px solid #ecd8ef;padding:8px}
