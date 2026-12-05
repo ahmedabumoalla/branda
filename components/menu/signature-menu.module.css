@@ -773,3 +773,52 @@
 .gameEmpty {margin:0 var(--gutter);padding:12px 0 clamp(32px,5vw,66px);color:var(--text)}
 .gameEmpty h2 {font-size:clamp(22px,3vw,35px);margin:0 0 5px}
 .gameEmpty p {color:var(--muted);margin:0}
+
+/* Pastola's print palette and food photography, scoped to its menu. */
+.menu[data-signature="pastola"] {
+  --brand: #874f48; --tone: #69413b; --accent: #d1cc9c; --surface: #f8f5ed;
+  --text: #31261c; --muted: #625b50; --edge: #d8cfbf; --white: #fffaf1;
+  --ink: #31261c; --paper: #f8f5ed; --gold: #d1cc9c; --panel: #31261c;
+  color-scheme: light; background: var(--surface); color: var(--text);
+}
+.menu[data-signature="pastola"] .mark img { filter: none; mix-blend-mode: normal; }
+.menu[data-signature="pastola"].loading { background: #874f48; color: #fffaf1; }
+.menu[data-signature="pastola"] .catalog { background: var(--surface); color: var(--text); max-width: 1400px; margin-inline: auto; padding-block-start: clamp(32px, 5vw, 82px); }
+.menu[data-signature="pastola"] .heading { border-block-end: 1px solid var(--brand); padding-block-end: 20px; }
+.menu[data-signature="pastola"] .heading h2 { color: var(--text); }
+.menu[data-signature="pastola"] .toolbar { background: var(--surface); }
+.menu[data-signature="pastola"] .categories button { color: var(--text); background: transparent; border: 1px solid var(--edge); border-radius: 99px; min-height: 44px; }
+.menu[data-signature="pastola"] .categories button[aria-pressed="true"] { background: var(--brand); color: var(--white); border-color: var(--brand); }
+.menu[data-signature="pastola"] .search, .menu[data-signature="pastola"] .order select { border-radius: 4px; background: var(--white); }
+.menu[data-signature="pastola"] .categoryTitle { border-block-end: 1px solid var(--edge); padding-block-end: 15px; }
+.menu[data-signature="pastola"] .categoryTitle h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 15px; color: var(--brand); font-size: clamp(22px, 2.6vw, 35px); }
+.menu[data-signature="pastola"] .categoryTitle small { color: var(--muted); font-size: .76em; font-style: italic; }
+.menu[data-signature="pastola"] .grid { grid-template-columns: repeat(3,minmax(0,1fr)); gap: clamp(16px,2.5vw,42px); }
+.menu[data-signature="pastola"] .product { padding-block-end: 16px; }
+.menu[data-signature="pastola"] .productPhoto { background: #eae5d9; aspect-ratio: 4 / 3; border-radius: 4px; }
+.menu[data-signature="pastola"] .productPhoto > img { object-fit: cover; }
+.menu[data-signature="pastola"] .productInfo { display: grid; grid-template-columns: 1fr auto; align-items: start; gap: 5px 9px; padding: 12px 0 0; }
+.menu[data-signature="pastola"] .productInfo > strong { color: var(--text); font-size: clamp(16px,1.4vw,21px); min-height: 0; }
+.menu[data-signature="pastola"] .productInfo strong small { margin-top: 4px; font-size: .86em; color: var(--muted); }
+.menu[data-signature="pastola"] .price { color: var(--brand); white-space: nowrap; }
+.menu[data-signature="pastola"] .productCalories { grid-column: 1/-1; color: var(--muted); font-size: 11px; }
+.menu[data-signature="pastola"] dialog {
+  --paper: #fffaf1; --panel: #3b3027; --muted: #ded2c1; --gold: #e7d9ac; --line: #79695c;
+  background: var(--ink); color: var(--paper); color-scheme: dark;
+}
+.menu[data-signature="pastola"] .footer { background: var(--panel); color: var(--white); }
+.menu[data-signature="pastola"] .footer a { color: var(--white); }
+@media (max-width: 850px) {
+  .menu[data-signature="pastola"] .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 520px) {
+  .menu[data-signature="pastola"] .catalog { padding-inline: 17px; }
+  .menu[data-signature="pastola"] .grid { gap: 24px 13px; }
+  .menu[data-signature="pastola"] .productPhoto { aspect-ratio: 1; }
+  .menu[data-signature="pastola"] .productInfo { grid-template-columns: 1fr; gap: 7px; }
+  .menu[data-signature="pastola"] .productInfo > strong { font-size: 16px; }
+  .menu[data-signature="pastola"] .toolbar { position: static; }
+}
+
+.pastolaNotice { text-align: center; color: #f5efd7; }
+.pastolaNotice summary { padding: 12px; cursor: pointer; }

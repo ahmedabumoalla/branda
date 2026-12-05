@@ -1,6 +1,7 @@
 import { isHospitalStore } from "@/lib/commerce/hospital-profile";
 import { hasManagedSalonBookings } from "@/lib/salon/degrees";
 import "server-only";
+import { PASTOLA_CAFE_ID, PASTOLA_SLUG } from "@/lib/commerce/pastola-profile";
 import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { signatureBrand } from "@/lib/menu/signature-brands";
 import { salamProductPhoto, SALAM_SLUG } from "@/lib/menu/salam-juice";
@@ -74,6 +75,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   if (!cafe || !["active", "published"].includes(String(cafe.status))) return null;
   const features = await getCafeFeatureCodes(String(cafe.id));
   if (!featureCodesAllow(features, "menu")) return null;
+  const isPastola = cafe.id === PASTOLA_CAFE_ID && slug === PASTOLA_SLUG;
   const defaultPresentation = usesDefaultSignatureMenu(cafe.business_category, cafe.created_at) && !signatureBrand(slug);
 
   if (branchSlug && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(branchSlug)) return null;
@@ -143,6 +145,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
         url = (await cachedShowcaseLogo(String(cafe.id), logoPath, Math.floor(Date.now() / SHOWCASE_LOGO_WINDOW_MS))) || url;
       }
       if (slug === SALAM_SLUG) return url || "/menu-art/salam/logo.webp";
+      if (isPastola && !logoPath && !url) return "/menu-art/pastola/logo.webp";
       return url || (defaultPresentation ? null : "/brand/barndaksa-logo-brown.png");
     })(),
     (async () => {
@@ -200,7 +203,21 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   });
   const rawPalette = identity?.palette;
   const palette = rawPalette && typeof rawPalette === "object" && !Array.isArray(rawPalette) ? Object.fromEntries(Object.entries(rawPalette).filter((entry): entry is [string, string] => typeof entry[1] === "string" && /^#[a-f\d]{6}$/i.test(entry[1]))) : {};
+  let stagedCatalog: Pick<StandaloneMenu, "products" | "categories"> | null = null;
+  if (process.env.NODE_ENV === "development" && isPastola && !branchRows?.length && !rawRows.length && !categories.length) {
+    // Hidden or deleted records still mean the owner has already supplied a catalog.
+    const [storedCategories, storedProducts] = await Promise.all([
+      admin.from("menu_categories").select("id").eq("cafe_id", cafe.id).limit(1),
+      admin.from("menu_products").select("id").eq("cafe_id", cafe.id).limit(1),
+    ]);
+    if (storedCategories.error) throw storedCategories.error;
+    if (storedProducts.error) throw storedProducts.error;
+    if (!storedCategories.data.length && !storedProducts.data.length) {
+      stagedCatalog = (await import("@/lib/menu/pastola-catalog")).pastolaCatalog();
+    }
+  }
   return { ...(defaultPresentation ? { presentation: "signature" as const, appearance: { palette, heroUrl } } : {}), branch: chosenBranch ? branchDto(chosenBranch) : null, branches: publicBranches.map(branchDto), businessCategory: cafe.business_category, cafeId: cafe.id, name: cafe.name, slug: cafe.slug, logoUrl, description: settings?.description ?? null, categories, products, highlights, loyaltyEnabled: featureCodesAllow(features, "loyalty"),
+    ...(stagedCatalog ?? {}),
     currencyCode: currency.currencyCode, currencyLabel: currency.currencyLabel,
     contacts: { ...menuContacts(cafe.id, settings?.instagram), feedbackEnabled: Boolean(normalizeBrandPhone(settings?.whatsapp ?? "", await getBrandPhoneCountry(cafe.id)) && isGreenApiConfigured()) } };
 });

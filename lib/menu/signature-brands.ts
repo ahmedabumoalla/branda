@@ -1,5 +1,6 @@
 /** Explicit identities: the legacy `rast` slug belongs to a different venue */
 export const signatureBrands = {
+  "brand-6621f752c38c": { key: "pastola", name: "PastoLa", arabic: "باستولا", logo: "pastola-logo", hero: "pastola-hero", headline: "قائمة الطعام", emphasis: "", note: "", signature: "PastoLa Italian Restaurant", catalog: "قائمة الأطباق", loyalty: "بطاقة باستولا", welcome: "أهلًا بك في باستولا" },
   "brand-18f326017591": { key: "triple-c", name: "TRIPLE C", arabic: "تريبل سي", logo: "triple-c-logo", hero: "triple-c-hero", headline: "منيو", emphasis: "تريبل سي", note: "", signature: "TRIPLE C", catalog: "قائمة الأصناف", loyalty: "بطاقة تريبل سي", welcome: "حيّاك في تريبل سي" },
   "brand-58afc6014928": { key: "game-over", name: "Game Over", arabic: "قيم أوفر", logo: "game-over-logo", hero: "game-over-hero", headline: "منيو", emphasis: "قيم أوفر", note: "", signature: "GAME OVER", catalog: "قائمة الأصناف", loyalty: "بطاقة الولاء", welcome: "أهلًا بك في قيم أوفر" },
   "brand-a8d0bcc4c29a": { key: "salam", name: "عصائر السلام", arabic: "عصائر السلام", logo: "salam-logo", hero: "salam-hero", headline: "عصائر", emphasis: "السلام", note: "قصب وفاكهة وسوبيا بالكوباية أو بالقزازة", signature: "EL SALAM JUICES", catalog: "اختار عصيرك", loyalty: "مكافآت عصائر السلام", headerNote: "عصائر بالكوباية والقزازة", welcome: "أهلًا بك في عصائر السلام" },
@@ -56,6 +57,8 @@ export function signatureBrand(slug: string, branchSlug?: string): SignatureBran
 }
 
 export function signatureAsset(name: string, mobile = false) {
+  if (name === "pastola-logo") return "/menu-art/pastola/logo.webp";
+  if (name === "pastola-hero") return "/menu-art/pastola/burrata.webp";
   if (name === "triple-c-logo") return "/brand-assets/triple-c/logo.webp";
   if (name === "triple-c-hero") return mobile ? "/brand-assets/triple-c/entrance-tall.webp" : "/brand-assets/triple-c/entrance-wide.webp";
   if (name === "game-over-logo") return "/menu-art/game-over/logo.webp";

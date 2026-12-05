@@ -1,0 +1,61 @@
+.cover {
+  position: relative;
+  isolation: isolate;
+  height: 100vh;
+  height: 100dvh;
+  background: #272923;
+  overflow: hidden;
+}
+.photo { object-fit: cover; object-position: center 53%; }
+.cover::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #fbf4e7 0%, #faf2e5ed 12%, #f7eddeac 26%, #f5e8d84d 39%, #f5e8d800 50%);
+}
+.dish { position: absolute; inset: 0; width: 100%; border: 0; padding: 0; background: transparent; }
+.top {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+}
+.identity {
+  grid-area: 1 / 1;
+  width: clamp(190px, 61vw, 410px);
+  margin: 0;
+}
+.identity img {
+  display: block;
+  width: 100%;
+  height: auto;
+  filter: drop-shadow(0 0 1.5px #fff7e9) drop-shadow(0 1px 5px #fff7e9cc);
+}
+.tools {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-self: stretch;
+  margin: clamp(16px, 2.4vw, 32px) clamp(8px, 2.5vw, 44px);
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+}
+.tools > button:first-child { margin-inline-end: auto; }
+.tools > button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #31261c;
+  background: transparent;
+}
+.tools > button:hover { background: #fffaf1bb; }
+.tools > button svg { width: 21px; height: 21px; }
+.dish:focus-visible { outline-offset: -5px !important; }
+.english { display: block; font: 500 .9em/1.25 "Cormorant Garamond", Georgia, serif; }
