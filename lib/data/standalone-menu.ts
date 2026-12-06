@@ -196,7 +196,8 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
   for (const product of products) {
     if (product.promo?.kind === "منتج مجاني مع الطلب" && !publishedIds.has(product.promo.freeProductId ?? "")) product.promo = null;
   }
-  const highlights = await getStandaloneHighlights(cafe.id, products, featureCodesAllow(features, "offers"), branchId).catch(() => {
+  const offersEnabled = featureCodesAllow(features, "offers");
+  const highlights = await getStandaloneHighlights(cafe.id, products, offersEnabled, branchId).catch(() => {
     // An optional promotional surface must not take down the published catalog.
     console.error("Standalone highlights unavailable");
     return { asOf: Date.now(), items: [] };
@@ -217,6 +218,7 @@ export const getStandaloneMenu = cache(async (...[slug, , branchSlug]: [slug: st
     }
   }
   return { ...(defaultPresentation ? { presentation: "signature" as const, appearance: { palette, heroUrl } } : {}), branch: chosenBranch ? branchDto(chosenBranch) : null, branches: publicBranches.map(branchDto), businessCategory: cafe.business_category, cafeId: cafe.id, name: cafe.name, slug: cafe.slug, logoUrl, description: settings?.description ?? null, categories, products, highlights, loyaltyEnabled: featureCodesAllow(features, "loyalty"),
+    offersEnabled,
     ...(stagedCatalog ?? {}),
     currencyCode: currency.currencyCode, currencyLabel: currency.currencyLabel,
     contacts: { ...menuContacts(cafe.id, settings?.instagram), feedbackEnabled: Boolean(normalizeBrandPhone(settings?.whatsapp ?? "", await getBrandPhoneCountry(cafe.id)) && isGreenApiConfigured()) } };

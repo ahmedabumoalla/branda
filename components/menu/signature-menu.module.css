@@ -833,6 +833,33 @@
   box-shadow: 0 12px 32px #120f0a55;
 }
 .pastolaBanner img { display: block; width: 100%; height: auto; border-radius: 2px; }
+.pastolaOffers { max-width: 960px; margin: 22px auto 0; padding-inline: var(--gutter); }
+.pastolaOffers > button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 18px;
+  padding: 18px clamp(16px, 3vw, 36px);
+  border: 1px solid var(--edge);
+  border-inline-start: 4px solid var(--brand);
+  border-radius: 4px;
+  background: var(--white);
+  color: var(--brand);
+  text-align: start;
+  white-space: normal;
+}
+.pastolaOffers > button span { font-size: 21px; font-weight: 700; overflow-wrap: anywhere; }
+.pastolaOffers small { display: block; font-size: 14px; font-weight: 400; color: var(--muted); }
+.pastolaOffers > button svg { flex-shrink: 0; }
+.pastolaOffers > button::after {
+  content: "";
+  flex: 0 0 9px;
+  height: 9px;
+  margin-inline-start: auto;
+  border-inline-end: 2px solid;
+  border-block-end: 2px solid;
+  transform: rotate(45deg);
+}
 @media (prefers-reduced-motion: no-preference) {
   @supports (animation-timeline: view()) and (animation-range: entry 0% entry 90%) {
     .menu[data-signature="pastola"] .categoryTitle, .pastolaBanner {

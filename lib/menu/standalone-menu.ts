@@ -44,6 +44,7 @@ export type StandaloneMenu = {
   businessCategory?: string;
   cafeId?: string;
   loyaltyEnabled?: boolean;
+  offersEnabled?: boolean;
   name: string;
   slug: string;
   logoUrl: string | null;
