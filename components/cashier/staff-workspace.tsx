@@ -10,7 +10,7 @@ import { StaffScreenNavigation } from "./staff-screen-link";
 import { useCashierLanguage } from "./cashier-language";
 
 /** Two views retained only in this authenticated tab, never in persistent/shared storage. */
-export function StaffWorkspace({ initial, sessionKey }: { initial: StaffScreenData; sessionKey: string }) {
+export function StaffWorkspace({ initial, sessionKey, couponPanel }: { initial: StaffScreenData; sessionKey: string; couponPanel?: React.ReactNode }) {
   const { t, dir } = useCashierLanguage();
   const [active, setActive] = useState<StaffScreen>(initial.screen);
   const [screens, setScreens] = useState<Partial<Record<StaffScreen, StaffScreenData>>>({ [initial.screen]: initial });
@@ -66,7 +66,7 @@ export function StaffWorkspace({ initial, sessionKey }: { initial: StaffScreenDa
   return <StaffScreenNavigation.Provider value={screen => { void navigate(screen); }}>
     {(loading || failed) && <p dir={dir} role={failed ? "alert" : "status"} className="px-4 py-2 text-center text-sm">{t(failed ? "تعذر فتح الشاشة تحقق من الاتصال ثم اضغط الزر مرة أخرى" : "جار تجهيز الشاشة للمرة الأولى")}</p>}
     <Activity mode={active === "loyalty" ? "visible" : "hidden"}>
-      {screens.loyalty?.screen === "loyalty" && <RastCashier initialData={screens.loyalty.data} identity={screens.loyalty.identity} />}
+      {screens.loyalty?.screen === "loyalty" && <RastCashier initialData={screens.loyalty.data} identity={screens.loyalty.identity} couponPanel={couponPanel} />}
     </Activity>
     <Activity mode={active === "pager" ? "visible" : "hidden"}>
       {screens.pager?.screen === "pager" && <PagerConsole context={screens.pager.context} initialPage={screens.pager.page} />}

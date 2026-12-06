@@ -17,8 +17,6 @@ import { CashierInvoicePoints, InvoicePointsHistory } from "./cashier-invoice-po
 import { useInvoicePointsOutbox } from "./use-invoice-points-outbox";
 import { CashierPointsRedemption } from "./cashier-points-redemption";
 import { RastCameraScanner } from "./rast-camera-scanner";
-import { CashierCouponPanel } from "@/components/cashier/coupon-panel";
-import { couponsEnabled } from "@/lib/coupons/config";
 import { useReadOutbox } from "./use-read-outbox";
 import { useCustomerSummary } from "./use-customer-summary";
 import { CashierCustomerSummary } from "./cashier-customer-summary";
@@ -91,12 +89,13 @@ export function RastCashierRewardDetails({ reward }: { reward: CashierRewardPrev
   </div>;
 }
 
-export function RastCashier({ initialData, identity: suppliedIdentity, embedded = false, active = true, salonBookings = false, displayName = name => name }: { initialData: CashierConsole; identity?: LoyaltyIdentity; embedded?: boolean; active?: boolean; salonBookings?: boolean; displayName?: (name: string) => string }) {
+export function RastCashier({ initialData, identity: suppliedIdentity, embedded = false, active = true, salonBookings = false, displayName = name => name, couponPanel }: { initialData: CashierConsole; identity?: LoyaltyIdentity; embedded?: boolean; active?: boolean; salonBookings?: boolean; couponPanel?: React.ReactNode; displayName?: (name: string) => string }) {
   const { t, errorText, locale, dir } = useCashierLanguage();
   const identity = suppliedIdentity ?? { name: initialData.cafe.name, slug: initialData.cafe.slug, logoUrl: null };
   const [kind, setKind] = useState<"stamp" | "redeem" | "coupons">("stamp");
-  // Prepaid meal packages: a third tab for the brands in lib/coupons/config.ts (2026-12-06)
-  const coupons = couponsEnabled(initialData.cafe.id);
+  // Prepaid meal packages (2026-12-06): a third tab when the cashier page hands the coupon panel in. It is passed as a
+  // slot, so the pager and the finance POS that share this screen never carry the coupon code (deployment size)
+  const coupons = Boolean(couponPanel);
   const [stampVoucher, setStampVoucher] = useState(false);
   const points = initialData.pointsProgram?.mode === "points" ? initialData.pointsProgram : null;
   const confirmedFinanceFlow = initialData.cashier.financeLinked === true;
@@ -244,7 +243,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
           </div>
           {points && kind === "redeem" && <button type="button" className={layout.voucherSwitch} disabled={pending}
             onClick={() => { if (processing.current || session.busy) return; updateCode(""); setStampVoucher(!stampVoucher); }}>{t(stampVoucher ? "العودة إلى استبدال النقاط" : "صرف قسيمة أختام سابقة")}</button>}
-          {kind === "coupons" ? <CashierCouponPanel /> : points && kind === "stamp" ? <CashierInvoicePoints queue={invoices} program={points} />
+          {kind === "coupons" ? couponPanel : points && kind === "stamp" ? <CashierInvoicePoints queue={invoices} program={points} />
             : points && !stampVoucher ? <CashierPointsRedemption scope={{ cafeId: initialData.cafe.id, cashierId: initialData.cashier.id }} displayName={displayName} />
             : !preview && <><h2 id="scan-heading" className={layout.scanTitle}>{kind === "stamp" ? t("اقرأ بطاقة العميل") : t("افحص مكافأة العميل")}</h2>
           <p id="rast-scan-help" className={layout.scanHelp}>{confirmedFinanceFlow ? t("اقرأ بطاقة العميل أو ابحث بجواله ثم راجع بياناته وأكد العملية تنتظر العملية الموافقة إذا حدد المالك مسؤولًا لاعتمادها") : kind === "stamp" ? t("أدخل البطاقة أو رقم الجوال ثم اضغط تسجيل الختم تُحفظ القراءة فورًا ويبحث النظام عن العميل ويسجل الختم في الخلفية") : lookupMethod === "phone" ? t("ابحث برقم الجوال المسجل في بطاقة الولاء ثم راجع بيانات العميل قبل التأكيد") : t("اقرأ بطاقة العميل أو رمز المكافأة ستظهر المكافأة الأقرب لانتهاء الصلاحية؛ راجع اسم العميل وشروطها قبل تأكيد صرف مكافأة واحدة")}</p>
