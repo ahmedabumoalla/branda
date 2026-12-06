@@ -18,7 +18,10 @@ import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
 import { readableBrandForeground, validBrandColor } from "@/lib/loyalty/approved-design";
 
-export const IBN_RADI_SLUG = "brand-9c857db8d0bd";
+export const programColorBrands: ReadonlySet<string> = new Set([
+  "brand-9c857db8d0bd", // Ibn Radi
+  "brand-56e3f14dc610", // Yuksel Kart
+]);
 
 export type LoyaltyCardProgram = {
   pointsProgram?: PointsProgram;
@@ -174,7 +177,7 @@ async function mapProgram(row: Record<string, unknown> | null | undefined, cafeI
 export function mapLoyaltyProgramSnapshot(row: Record<string, unknown> | null | undefined, slug: string, appearance: Awaited<ReturnType<typeof getLoyaltyBrandAppearance>>): LoyaltyCardProgram {
   const { businessCategory } = appearance;
   const colors = { ...appearance.colors };
-  if (slug === IBN_RADI_SLUG && row) {
+  if (programColorBrands.has(slug) && row) {
     colors.background = validBrandColor(row.card_background) ?? colors.background;
     colors.foreground = readableBrandForeground(colors.background, validBrandColor(row.card_foreground) ?? colors.foreground);
     colors.accent = validBrandColor(row.card_accent) ?? colors.accent;

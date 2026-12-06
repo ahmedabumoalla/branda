@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { mapLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
-import { IBN_RADI_SLUG, mapLoyaltyProgramSnapshot } from "@/lib/data/loyalty-cards";
+import { mapLoyaltyProgramSnapshot, programColorBrands } from "@/lib/data/loyalty-cards";
 import { standaloneLogoVariant } from "@/lib/menu/logo-variants";
 import { TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { resolvePublishedStoragePathToUrl, storageBucketForLogo } from "@/lib/storage/resolve-storage-url";
@@ -26,8 +26,8 @@ export async function loadPublicLoyaltyBrandSnapshot(slug: string) {
   if (!cafe?.id || !cafe.slug) throw new Error("تعذر تحميل هوية برنامج الولاء");
   const appearance = mapLoyaltyBrandAppearance(cafe.slug, cafe.business_category, snapshot.appearance);
   let programRow = snapshot.program;
-  // The public snapshot omits the optional program colors. Only Ibn Radi uses them for its card.
-  if (cafe.slug === IBN_RADI_SLUG && programRow && !("card_background" in programRow)) {
+  // Some brands set card colors independently of their menu and receipt colors.
+  if (programColorBrands.has(cafe.slug) && programRow && !("card_background" in programRow)) {
     const { data: cardColors, error: colorsError } = await createAdminClient().from("cafe_loyalty_programs")
       .select("card_background,card_foreground,card_accent").eq("cafe_id", cafe.id).maybeSingle();
     if (colorsError) throw new Error("تعذر تحميل ألوان بطاقة الولاء");
