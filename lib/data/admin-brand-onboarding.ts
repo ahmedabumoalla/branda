@@ -1,3 +1,5 @@
+import { ARAB_COUNTRY_CODES } from "@/lib/auth/brand-phone";
+import { firstLanguageForCountry } from "@/lib/i18n/reading-languages";
 import "server-only";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -40,6 +42,15 @@ export async function createAdminBrandAccount(input: AdminBrandAccountInput) {
  * The same creation for an action an administrator approved outside the browser (the
  * WhatsApp agent's drafts). The database rechecks that actorId is an active platform admin.
  */
+/** User's word of 2026-12-06: a new account opens in its owner's country language, with English and Arabic as
+ * second languages. Arab countries (and +972 numbers) keep Arabic; a failure leaves Arabic and never stops the account */
+async function setFirstLanguage(cafeId: string, country: string) {
+  const language = firstLanguageForCountry(country, (ARAB_COUNTRY_CODES as readonly string[]).includes(country) || country === "IL");
+  if (language === "ar") return;
+  try { await createAdminClient().from("cafes").update({ default_language: language }).eq("id", cafeId).eq("default_language", "ar"); }
+  catch { /* Arabic stays */ }
+}
+
 export async function createBrandAccountAs(actorId: string, input: AdminBrandAccountInput) {
   const actor = { id: actorId };
   const parsed = adminBrandAccountSchema.safeParse(input);
@@ -69,7 +80,10 @@ export async function createBrandAccountAs(actorId: string, input: AdminBrandAcc
   // The Auth trigger creates profile + brand + membership + prepared trial atomically.
   // Recover an ambiguous response without creating or resetting another account.
   const completed = await admin.rpc("admin_prepare_brand_account", args);
-  if (completed.data?.cafeId) return String(completed.data.cafeId);
+  if (completed.data?.cafeId) {
+    await setFirstLanguage(String(completed.data.cafeId), draft.phoneCountry);
+    return String(completed.data.cafeId);
+  }
   if (created.error) {
     if (created.error.code === "phone_exists") accountError("PHONE_EXISTS");
     if (created.error.code === "email_exists") accountError("EMAIL_EXISTS");

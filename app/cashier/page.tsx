@@ -15,6 +15,7 @@ import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
 import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
 import { NorwegianStaffLayer } from "@/components/i18n/norwegian-layer";
+import { isReadingLanguage } from "@/lib/i18n/reading-languages";
 import { CashierBrandLanguage } from "@/components/cashier/cashier-language";
 
 export const dynamic = "force-dynamic";
@@ -44,9 +45,10 @@ export default async function CashierPage() {
   // A Norwegian brand's staff work in Norwegian, English underneath (user's word of 2026-12-06)
   // Prepaid coupons: only this page hands the coupon panel to the staff screen (2026-12-06)
   const couponPanel = couponsEnabled(data.cafe.id) ? <CashierCouponPanel pushKey={couponPushPublicKey()} /> : undefined;
-  const norwegian = (content: React.ReactNode) => displayLanguage === "nb" ? <NorwegianStaffLayer>{content}</NorwegianStaffLayer> : content;
-  if (data.cafe.businessCategory === "hair_salons") return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={displayLanguage === "nb"}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} couponPanel={couponPanel} /></CashierBrandLanguage></BrandCurrencyProvider>);
+  const reading = isReadingLanguage(displayLanguage) ? displayLanguage : null;
+  const norwegian = (content: React.ReactNode) => reading ? <NorwegianStaffLayer language={reading}>{content}</NorwegianStaffLayer> : content;
+  if (data.cafe.businessCategory === "hair_salons") return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={Boolean(reading)}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} couponPanel={couponPanel} /></CashierBrandLanguage></BrandCurrencyProvider>);
   const token = await getCashierToken();
   if (!token) redirect("/cashier/login");
-  return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={displayLanguage === "nb"}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} couponPanel={couponPanel} /></CashierBrandLanguage></BrandCurrencyProvider>);
+  return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={Boolean(reading)}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} couponPanel={couponPanel} /></CashierBrandLanguage></BrandCurrencyProvider>);
 }

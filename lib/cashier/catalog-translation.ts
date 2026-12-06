@@ -45,10 +45,11 @@ export async function translateText(text: string, target: string) {
 }
 
 /** Public merchant catalog copy only. Callers select the fields explicitly. */
-/** Owner-written public copy in Norwegian for Norway's brands; English wording is translated too */
-export async function norwegianCatalogText(source: string) {
+/** Owner-written public copy in a reading language's brand (Norwegian, Dutch...); English wording is translated too.
+ * target is the Google language code */
+export async function readingCatalogText(source: string, target: string) {
   if (!/[A-Za-z؀-ۿ]/.test(source) || source.length > 4000) return source;
-  try { return await translate(source, "no"); } catch { return source; }
+  try { return await translate(source, target); } catch { return source; }
 }
 
 export async function englishCatalogText(source: string) {

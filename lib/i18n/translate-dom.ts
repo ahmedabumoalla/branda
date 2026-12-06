@@ -1,5 +1,6 @@
 import type dictionaryJson from "./interface-en.json";
-import { loadNorwegianReader, type NorwegianReader } from "./norwegian";
+import { loadReadingReader, type NorwegianReader } from "./norwegian";
+import type { ReadingLanguage } from "./reading-languages";
 import { watch } from "./dom-watch";
 
 /**
@@ -65,8 +66,9 @@ function regionName(arabic: string, target = "en"): string | undefined {
   return regions.get(arabic);
 }
 
-function reading(dictionary: Dictionary, text: string, norwegian?: NorwegianReader): string | null {
-  const english = englishReading(dictionary, text, norwegian ? "nb" : "en");
+function reading(dictionary: Dictionary, text: string, norwegian?: NorwegianReader, language: string = "en"): string | null {
+  // A reading language names countries in its own words (Intl), everything else goes through English
+  const english = englishReading(dictionary, text, norwegian ? language : "en");
   if (!english || !norwegian) return english;
   // Norwegian reads the English wording; a phrase it does not know stays English
   const lead = english.slice(0, english.length - english.trimStart().length), tail = english.slice(english.trimEnd().length);
@@ -74,7 +76,7 @@ function reading(dictionary: Dictionary, text: string, norwegian?: NorwegianRead
   return read ? lead + read + tail : english;
 }
 
-function englishReading(dictionary: Dictionary, text: string, target: "en" | "nb", depth = 0): string | null {
+function englishReading(dictionary: Dictionary, text: string, target: string, depth = 0): string | null {
   if (!ARABIC.test(text)) return null;
   const core = text.replace(/\s+/g, " ").trim();
   if (core.length < 2 || core.length > 400) return null;
@@ -107,19 +109,19 @@ export function readPageInEnglish(root: HTMLElement): Promise<() => void> {
   return readPageIn(root, "en");
 }
 
-/** The Arabic page in Norwegian: each phrase is read through its English wording. */
-export function readPageInNorwegian(root: HTMLElement): Promise<() => void> {
-  return readPageIn(root, "nb");
+/** The Arabic page in a reading language (Norwegian, Dutch...): each phrase is read through its English wording. */
+export function readPageInReading(root: HTMLElement, language: ReadingLanguage): Promise<() => void> {
+  return readPageIn(root, language);
 }
 
-async function readPageIn(root: HTMLElement, target: "en" | "nb"): Promise<() => void> {
-  const [dictionary, norwegian] = await Promise.all([loadDictionary(), target === "nb" ? loadNorwegianReader() : Promise.resolve(undefined)]);
+async function readPageIn(root: HTMLElement, target: "en" | ReadingLanguage): Promise<() => void> {
+  const [dictionary, norwegian] = await Promise.all([loadDictionary(), target !== "en" ? loadReadingReader(target) : Promise.resolve(undefined)]);
   if (target === "en") return watch(root, value => reading(dictionary, value));
   // Norwegian screens show Western digits: amounts and dates formatted for Arabic are rewritten as they appear
   const digits = /[٠-٩٫٬]/;
   const western = (text: string) => text.replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660)).replace(/٫/g, ",").replace(/٬/g, " ");
   return watch(root, value => {
-    const read = reading(dictionary, value, norwegian);
+    const read = reading(dictionary, value, norwegian, target);
     const shown = read ?? value;
     return digits.test(shown) ? western(shown) : read;
   });

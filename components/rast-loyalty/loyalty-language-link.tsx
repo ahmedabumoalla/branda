@@ -11,7 +11,7 @@ export function LoyaltyLanguageLink({ language }: { language: LoyaltyLanguage })
   const query = new URLSearchParams(useSearchParams().toString());
   // A Norwegian brand switches between Norwegian and English (user's word of 2026-12-06)
   const norwegian = useNorwegianBrand();
-  const next = norwegian.brand ? (norwegian.active ? "en" : "nb") : language === "en" ? "ar" : "en";
+  const next = norwegian.brand ? (norwegian.active ? "en" : norwegian.language) : language === "en" ? "ar" : "en";
   query.set("lang", next);
-  return <Link href={path + "?" + query} scroll={false} prefetch={false} lang={next} hrefLang={next} data-no-translate className={s.menuLink}>{next === "en" ? "English" : next === "nb" ? "Norsk" : "العربية"}</Link>;
+  return <Link href={path + "?" + query} scroll={false} prefetch={false} lang={next} hrefLang={next} data-no-translate className={s.menuLink}>{next === "en" ? "English" : next === "ar" ? "العربية" : norwegian.name}</Link>;
 }

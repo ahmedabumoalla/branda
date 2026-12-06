@@ -18,7 +18,7 @@ export type { WalletMember, WalletDeliveryResult } from "./types";
 async function trackIssuedPass(member: WalletMember, provider: "apple" | "google") {
   const pass = {
     card_id: member.card.id, cafe_id: member.card.cafeId, provider,
-    ...(member.language ? { display_language: member.norwegian ? "nb" : member.language, updated_at: new Date().toISOString() } : {}),
+    ...(member.language ? { display_language: member.norwegian ? member.reading ?? "nb" : member.language, updated_at: new Date().toISOString() } : {}),
   };
   const { error } = await createAdminClient().from("wallet_passes")
     .upsert(pass, { onConflict: "card_id,provider", ignoreDuplicates: !member.language });

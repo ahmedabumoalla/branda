@@ -65,10 +65,10 @@ export function CashierLanguageSwitch({ dark = false }: { dark?: boolean }) {
   // A Norwegian brand switches its staff between Norwegian and English (user's word of 2026-12-06)
   const norwegian = useNorwegianBrand();
   if (norwegian.brand) {
-    const next = norwegian.active ? "English" : "Norsk";
+    const next = norwegian.active ? "English" : norwegian.name;
     return <button type="button" data-no-translate className={`${s.switch} ${dark ? s.dark : ""}`} aria-label={next} title={next} dir="ltr" onClick={() => { if (locale !== "en") selectLocale("en"); chooseStaffNorwegian(!norwegian.active); }}>
       <Languages size={16} strokeWidth={1.7} aria-hidden="true" className={s.icon} />
-      <span lang={norwegian.active ? "en" : "nb"}>{next}</span>
+      <span lang={norwegian.active ? "en" : norwegian.language}>{next}</span>
     </button>;
   }
   const nextLocale = locale === "ar" ? "en" : "ar";

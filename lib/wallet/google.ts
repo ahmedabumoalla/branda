@@ -1,4 +1,4 @@
-import { norwegianTextReader } from "@/lib/i18n/norwegian-server";
+import { readingTextReader } from "@/lib/i18n/norwegian-server";
 import "server-only";
 import { englishLoyaltyCopy } from "@/lib/loyalty/localize-public-copy";
 import { sign } from "node:crypto";
@@ -83,7 +83,7 @@ async function upsert(resource: "loyaltyClass" | "loyaltyObject", body: { id: st
 }
 
 async function ensureClass(member: WalletMember, config: ReturnType<typeof googleConfig>) {
-  const body = buildGoogleClass(member, config.issuerId, config.baseUrl, member.norwegian ? await norwegianTextReader() : undefined);
+  const body = buildGoogleClass(member, config.issuerId, config.baseUrl, member.norwegian ? await readingTextReader(member.reading ?? "nb") : undefined);
   const key = `${config.email}:${body.id}`;
   const fingerprint = walletArtifactKey(JSON.stringify([config.key, body]));
   let entry = confirmedClasses.get(key);
@@ -117,7 +117,7 @@ export async function updateGooglePass(member: WalletMember, notify = false) {
   if (!member.program.enabled || !member.program.googleWalletEnabled) throw new Error("wallet_disabled");
   const config = googleConfig();
   await ensureClass(member, config);
-  const object = buildGoogleObject(member, config.issuerId, walletArtUrl(member), member.norwegian ? await norwegianTextReader() : undefined);
+  const object = buildGoogleObject(member, config.issuerId, walletArtUrl(member), member.norwegian ? await readingTextReader(member.reading ?? "nb") : undefined);
   // Google recursively merges PATCH fields. Clear the previous balance type or
   // an existing stamp string and the new points integer would coexist.
   const patchFields = member.program.pointsProgram ? {

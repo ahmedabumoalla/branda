@@ -2,21 +2,22 @@ import "server-only";
 import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import type { LoyaltyLanguage } from "@/lib/loyalty/customer-language";
+import { isReadingLanguage, type ReadingLanguage } from "@/lib/i18n/reading-languages";
 
 /**
  * The language a brand's customers and staff see first (cafes.default_language): Arabic unless the team set
  * English for the brand. A visitor's own choice (the lang parameter, the cashier's saved language) always wins.
  * Any read problem answers Arabic, so a missing value never breaks a page.
  */
-export type BrandLanguage = "ar" | "en" | "nb";
+export type BrandLanguage = "ar" | "en" | ReadingLanguage;
 const readBrandLanguage = cache(async (field: "id" | "slug", value: string): Promise<BrandLanguage> => {
   try {
     const { data } = await createAdminClient().from("cafes").select("default_language").eq(field, value).maybeSingle();
     const language = (data as { default_language?: unknown } | null)?.default_language;
-    return language === "en" || language === "nb" ? language : "ar";
+    return language === "en" || isReadingLanguage(language) ? language : "ar";
   } catch { return "ar"; }
 });
-// Norwegian is read from the English pages, so a Norwegian brand renders its English wording underneath
+// A reading language (Norwegian, Dutch...) is read from the English pages, so such a brand renders English underneath
 const readLanguage = async (field: "id" | "slug", value: string): Promise<LoyaltyLanguage> => (await readBrandLanguage(field, value)) === "ar" ? "ar" : "en";
 
 export const getBrandLanguage = (cafeId: string) => readLanguage("id", cafeId);

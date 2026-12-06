@@ -1,3 +1,4 @@
+import { isReadingLanguage, translateCode } from "@/lib/i18n/reading-languages";
 import { CouponCardView } from "@/components/coupons/coupon-card-view";
 import { readCouponCard } from "@/lib/data/coupons-public";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
@@ -63,8 +64,10 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
   if (!featureCodesAllow(features, "loyalty")) notFound();
 
   // A Norwegian brand reads this Arabic card view in Norwegian, its own wording translated too (user's word of 2026-12-06)
-  const norwegian = (await getBrandDisplayLanguage(view.card.cafeId)) === "nb" && query.lang !== "ar";
-  const translate = norwegian ? await englishLoyaltyCopy([program.cardTitle, program.cardSubtitle, program.rewardName, program.terms], "no") : (value: string) => value;
+  const displayLanguage = await getBrandDisplayLanguage(view.card.cafeId);
+  const reading = isReadingLanguage(displayLanguage) ? displayLanguage : null;
+  const norwegian = Boolean(reading) && query.lang !== "ar";
+  const translate = norwegian && reading ? await englishLoyaltyCopy([program.cardTitle, program.cardSubtitle, program.rewardName, program.terms], translateCode(reading)) : (value: string) => value;
   const required = Math.max(1, Number(program.purchasesRequired || 7));
   const lit = Math.min(required, Number(card.stampsInCycle || 0));
   const backHref = query?.back || (cafeSlug ? `/c/${cafeSlug}/account` : "/");
@@ -91,5 +94,5 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
       pointsEnabled={Boolean(loyaltyRules?.settings.enabled)}
     />
   );
-  return norwegian ? <InterfaceLanguageArea initialChoice="nb" firstLanguage="nb">{view_}</InterfaceLanguageArea> : view_;
+  return norwegian && reading ? <InterfaceLanguageArea initialChoice={reading} firstLanguage={reading}>{view_}</InterfaceLanguageArea> : view_;
 }

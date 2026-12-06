@@ -19,6 +19,7 @@ import { ManagedBrandBoundary } from "@/components/brands/managed-brand-boundary
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { currencyForCountry } from "@/lib/currency/account-currency";
 import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
+import { isReadingLanguage, type ReadingLanguage } from "@/lib/i18n/reading-languages";
 import { getInterfaceLanguageChoice } from "@/lib/i18n/server-language";
 
 // Installable web app for the owner: home screen icon and lock-screen notices of coupon orders (user's word of 2026-12-06)
@@ -60,16 +61,15 @@ export default async function DashboardLayout({
   ]);
   // Amounts across the dashboard read in the currency of the brand's registered country. It is read with the
   // signed-in user's own access: the dashboard never uses the service role. Any doubt keeps the riyal wording
-  let currency = currencyForCountry(null), firstLanguage: "ar" | "en" | "nb" = "ar";
+  let currency = currencyForCountry(null), firstLanguage: "ar" | "en" | ReadingLanguage = "ar";
   try {
     const brand = entryClient ? await entryClient.from("cafes").select("phone_country,default_language").eq("id", cafe.id).maybeSingle() : null;
     const row = brand?.data as { phone_country?: string | null; default_language?: string | null } | null;
     currency = currencyForCountry(row?.phone_country ?? null);
-    // The English reading of the dashboard is new: it opens in Arabic for every brand and switches by the
-    // sidebar button. Opening it in an English-first brand's language waits until it has been seen on real pages
-    void row?.default_language;
-    // User's word of 2026-12-06: a Norwegian brand opens its dashboard in Norwegian, with English as the second language
-    if (row?.default_language === "nb") firstLanguage = "nb";
+    // User's word of 2026-12-06: an account opens in its owner's language, with English and Arabic as second
+    // languages: a reading language (Norwegian, Dutch...) where one exists, English for other countries outside the
+    // Arab world. The device's own choice still wins
+    if (isReadingLanguage(row?.default_language) || row?.default_language === "en") firstLanguage = row.default_language;
   } catch { /* riyal wording, Arabic first */ }
   const languageChoice = await getInterfaceLanguageChoice();
   // Capture request cookies before after(); analytics must not delay page navigation.

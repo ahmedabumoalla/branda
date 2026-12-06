@@ -110,11 +110,13 @@ function googleObjectIn(member: WalletMember, issuerId: string, artworkUrl?: str
   };
 }
 
-// A Norwegian pass is the English one read in Norwegian, in its own class so English holders keep theirs (2026-12-06)
-const norwegianClass = (id: string) => id.endsWith("_en") ? id.slice(0, -3) + "_nb" : id + "_nb";
+// A pass in a reading language is the English one read in it, in its own class so English holders keep theirs
+// (2026-12-06): class suffix _nb for Norwegian, _nl for Dutch
+const norwegianClass = (id: string, language: string) => id.endsWith("_en") ? id.slice(0, -3) + "_" + language : id + "_" + language;
 export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl: string, norwegian?: NorwegianReader) {
   const body = googleClassIn(member, issuerId, baseUrl);
-  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian), id: norwegianClass(body.id) } : body;
+  const language = member.reading ?? "nb";
+  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian, language), id: norwegianClass(body.id, language) } : body;
 }
 /** Live prepaid coupons lead the pass while they last; the stamps stay beside them (2026-12-06) */
 function withCoupons<T extends Record<string, unknown>>(member: WalletMember, body: T): T {
@@ -130,5 +132,6 @@ function withCoupons<T extends Record<string, unknown>>(member: WalletMember, bo
 }
 export function buildGoogleObject(member: WalletMember, issuerId: string, artworkUrl?: string, norwegian?: NorwegianReader) {
   const body = withCoupons(member, googleObjectIn(member, issuerId, artworkUrl));
-  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian), id: body.id, classId: norwegianClass(body.classId) } : body;
+  const language = member.reading ?? "nb";
+  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian, language), id: body.id, classId: norwegianClass(body.classId, language) } : body;
 }

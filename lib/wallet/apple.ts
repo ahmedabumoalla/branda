@@ -17,7 +17,7 @@ import { mqas77Emblem } from "./mqas77-assets";
 import { TRIPLE_C_CARD_VERSION, TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
 import { DHAM_WALLET_TAGLINE, DHAM_WALLET_VERSION, isDhamWallet } from "./dham-design";
 import { APPLE_ICON_SIZE, APPLE_ICON_VERSION, appleIconBackground } from "./apple-icon";
-import { norwegianTextReader } from "@/lib/i18n/norwegian-server";
+import { readingTextReader } from "@/lib/i18n/norwegian-server";
 export { walletBrandLogo, walletStampLogo } from "./logo";
 
 export { walletStampArtwork } from "./art";
@@ -144,8 +144,8 @@ ${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${memb
       style.backFields.unshift({ key: "couponReply", label: en ? "Your order" : "طلبك", value, changeMessage: "%@" });
     }
   }
-  // A Norwegian pass reads its English wording in Norwegian (user's word of 2026-12-06)
-  const norwegianText = member.norwegian ? await norwegianTextReader() : null;
+  // A pass in a reading language (Norwegian, Dutch...) reads its English wording in it (user's word of 2026-12-06)
+  const norwegianText = member.norwegian ? await readingTextReader(member.reading ?? "nb") : null;
   if (norwegianText) for (const fields of [style.headerFields, style.primaryFields, style.secondaryFields, style.auxiliaryFields, style.backFields]) {
     for (const field of fields) {
       if (typeof field.label === "string") field.label = norwegianText(field.label) ?? field.label;
