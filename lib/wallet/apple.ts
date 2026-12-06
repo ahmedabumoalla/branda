@@ -116,6 +116,13 @@ export async function issueApplePass(member: WalletMember, options: { standalone
   style.backFields.push({ key: "terms", label: en ? "Terms" : "الشروط", value: member.program.terms });
   if (points?.mode !== "points") style.backFields.push({ key: "validity", label: en ? "Reward validity" : "صلاحية المكافأة", value: en ? `${member.experience.rewardValidityDays} days from issue` : `${member.experience.rewardValidityDays} يوماً من إصدار المكافأة` });
   style.backFields.push({ key: "offer", label: member.cafeName, value: [member.experience.offerTitle, member.experience.offerBody, member.privateNotice].filter(Boolean).join("\n"), changeMessage: "%@" });
+  // Live prepaid coupons lead the pass while they last, with the link to the meals they buy (2026-12-06)
+  if (member.coupons) {
+    const origin = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://barndaksa.com").replace(/\/+$/, "");
+    style.headerFields.unshift({ key: "coupons", label: en ? "Coupons" : "الكوبونات", value: `${member.coupons.available} / ${member.coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتاحة %@" });
+    style.backFields.unshift({ key: "couponPackage", label: member.coupons.packageName, value: `${en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها"}
+${origin}/coupons/${member.coupons.token}` });
+  }
   // A Norwegian pass reads its English wording in Norwegian (user's word of 2026-12-06)
   const norwegianText = member.norwegian ? await norwegianTextReader() : null;
   if (norwegianText) for (const fields of [style.headerFields, style.primaryFields, style.secondaryFields, style.auxiliaryFields, style.backFields]) {

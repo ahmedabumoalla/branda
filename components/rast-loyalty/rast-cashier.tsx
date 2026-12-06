@@ -3,7 +3,7 @@ import { getBrandCountry } from "@/lib/auth/brand-phone";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { BadgeCheck, CircleCheck, CircleX, CloudUpload, Gift, LogOut, ScanLine, Search, Phone } from "lucide-react";
+import { BadgeCheck, CircleCheck, CircleX, CloudUpload, Gift, LogOut, ScanLine, Search, Phone, Ticket } from "lucide-react";
 import { lookupCashierLoyaltyPhoneAction } from "@/app/actions/cashier-loyalty-phone";
 import { lookupRastCashierCardAction, lookupRastCashierRewardAction, scanLoyaltyExperienceAction } from "@/app/actions/loyalty-experience";
 import { logoutCashierAction } from "@/app/actions/cashier";
@@ -17,6 +17,8 @@ import { CashierInvoicePoints, InvoicePointsHistory } from "./cashier-invoice-po
 import { useInvoicePointsOutbox } from "./use-invoice-points-outbox";
 import { CashierPointsRedemption } from "./cashier-points-redemption";
 import { RastCameraScanner } from "./rast-camera-scanner";
+import { CashierCouponPanel } from "@/components/cashier/coupon-panel";
+import { couponsEnabled } from "@/lib/coupons/config";
 import { useReadOutbox } from "./use-read-outbox";
 import { useCustomerSummary } from "./use-customer-summary";
 import { CashierCustomerSummary } from "./cashier-customer-summary";
@@ -92,7 +94,9 @@ export function RastCashierRewardDetails({ reward }: { reward: CashierRewardPrev
 export function RastCashier({ initialData, identity: suppliedIdentity, embedded = false, active = true, salonBookings = false, displayName = name => name }: { initialData: CashierConsole; identity?: LoyaltyIdentity; embedded?: boolean; active?: boolean; salonBookings?: boolean; displayName?: (name: string) => string }) {
   const { t, errorText, locale, dir } = useCashierLanguage();
   const identity = suppliedIdentity ?? { name: initialData.cafe.name, slug: initialData.cafe.slug, logoUrl: null };
-  const [kind, setKind] = useState<"stamp" | "redeem">("stamp");
+  const [kind, setKind] = useState<"stamp" | "redeem" | "coupons">("stamp");
+  // Prepaid meal packages: a third tab for the brands in lib/coupons/config.ts (2026-12-06)
+  const coupons = couponsEnabled(initialData.cafe.id);
   const [stampVoucher, setStampVoucher] = useState(false);
   const points = initialData.pointsProgram?.mode === "points" ? initialData.pointsProgram : null;
   const confirmedFinanceFlow = initialData.cashier.financeLinked === true;
@@ -183,12 +187,12 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
           code = found.cardCode;
         }
         resolvedCode.current = code;
-        const next = await session.inspect(kind, code);
+        const next = await session.inspect(kind as "stamp" | "redeem", code);
         setPreview(next); setNoRewards(kind === "redeem" && next === null); return;
       }
       const result: Record<string, unknown> | null = newMemberRequest && kind === "stamp"
         ? await scanLoyaltyExperienceAction({ kind, value, requestId: newMemberRequest, stampByPhone: true, expectedScope: { cafeId: initialData.cafe.id, cashierId: initialData.cashier.id } })
-        : await session.confirm(kind, phoneInput ? resolvedCode.current : value);
+        : await session.confirm(kind as "stamp" | "redeem", phoneInput ? resolvedCode.current : value);
       if (!result) return;
       setPreview(session.preview);
       const status = String(result.status ?? "");
@@ -236,11 +240,11 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
         {embedded && <div className={layout.guideRow}><CashierGuideButton /></div>}
         <section aria-labelledby={preview ? "rast-scan-preview" : "scan-heading"} className={layout.scanPanel}>
           <div className={layout.tabs} role="group" aria-label={t("نوع العملية")}>
-            {([{ id: "stamp", title: t(points ? "تسجيل نقاط" : "تسجيل ختم"), icon: BadgeCheck }, { id: "redeem", title: t("صرف مكافأة"), icon: Gift }] as const).map((tab) => <button key={tab.id} type="button" aria-pressed={kind === tab.id} disabled={pending} onClick={() => { if (processing.current || session.busy) return; setKind(tab.id); setStampVoucher(false); updateCode(""); }} className={`flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-4 ${kind === tab.id ? "bg-[var(--cashier-ink)] text-[var(--cashier-button-text)]" : "border border-[var(--cashier-ink)]/20"}`}><tab.icon size={19} aria-hidden="true" />{tab.title}</button>)}
+            {([{ id: "stamp", title: t(points ? "تسجيل نقاط" : "تسجيل ختم"), icon: BadgeCheck }, { id: "redeem", title: t("صرف مكافأة"), icon: Gift }, ...(coupons ? [{ id: "coupons", title: "الكوبونات", icon: Ticket }] : [])] as const).map((tab) => <button key={tab.id} type="button" aria-pressed={kind === tab.id} disabled={pending} onClick={() => { if (processing.current || session.busy) return; setKind(tab.id as typeof kind); setStampVoucher(false); updateCode(""); }} className={`flex min-h-11 min-w-0 items-center justify-center gap-2 rounded-xl px-2 text-sm font-bold focus-visible:outline-2 focus-visible:outline-offset-4 ${kind === tab.id ? "bg-[var(--cashier-ink)] text-[var(--cashier-button-text)]" : "border border-[var(--cashier-ink)]/20"}`}><tab.icon size={19} aria-hidden="true" />{tab.title}</button>)}
           </div>
           {points && kind === "redeem" && <button type="button" className={layout.voucherSwitch} disabled={pending}
             onClick={() => { if (processing.current || session.busy) return; updateCode(""); setStampVoucher(!stampVoucher); }}>{t(stampVoucher ? "العودة إلى استبدال النقاط" : "صرف قسيمة أختام سابقة")}</button>}
-          {points && kind === "stamp" ? <CashierInvoicePoints queue={invoices} program={points} />
+          {kind === "coupons" ? <CashierCouponPanel /> : points && kind === "stamp" ? <CashierInvoicePoints queue={invoices} program={points} />
             : points && !stampVoucher ? <CashierPointsRedemption scope={{ cafeId: initialData.cafe.id, cashierId: initialData.cashier.id }} displayName={displayName} />
             : !preview && <><h2 id="scan-heading" className={layout.scanTitle}>{kind === "stamp" ? t("اقرأ بطاقة العميل") : t("افحص مكافأة العميل")}</h2>
           <p id="rast-scan-help" className={layout.scanHelp}>{confirmedFinanceFlow ? t("اقرأ بطاقة العميل أو ابحث بجواله ثم راجع بياناته وأكد العملية تنتظر العملية الموافقة إذا حدد المالك مسؤولًا لاعتمادها") : kind === "stamp" ? t("أدخل البطاقة أو رقم الجوال ثم اضغط تسجيل الختم تُحفظ القراءة فورًا ويبحث النظام عن العميل ويسجل الختم في الخلفية") : lookupMethod === "phone" ? t("ابحث برقم الجوال المسجل في بطاقة الولاء ثم راجع بيانات العميل قبل التأكيد") : t("اقرأ بطاقة العميل أو رمز المكافأة ستظهر المكافأة الأقرب لانتهاء الصلاحية؛ راجع اسم العميل وشروطها قبل تأكيد صرف مكافأة واحدة")}</p>
@@ -268,7 +272,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
           {error && <p ref={errorElement} tabIndex={-1} role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm leading-7 text-red-900 focus-visible:outline-2 focus-visible:outline-offset-4">{errorText(error)}</p>}
           {message && <p role="status" className={layout.readFeedback} data-state={readFeedback?.state ?? "succeeded"}>{readFeedback ? <>{t(readFeedback.label)}<br />{errorText(readFeedback.detail)}</> : t(message)}</p>}
         </section>
-        {!points && !preview && !confirmedFinanceFlow && <details className={layout.guide}><summary>{t("ببساطة وبثقة")}</summary><div className={layout.guideContent}><p>{t(kind === "stamp" ? "ثبّت المؤشر داخل الحقل ثم امسح بالقارئ زر الإدخال يحفظ طلب تسجيل ختم واحد" : "ثبّت المؤشر داخل الحقل ثم امسح بالقارئ زر الإدخال يفحص الرمز ويعرض بيانات العميل")} </p>{kind === "stamp" && <p>{t("الحفظ على الجهاز لا يعني اكتمال الختم تابع عدادات المزامنة ولا تمسح بيانات المتصفح قبل اكتمالها")}</p>}<p>{t("المكافأة تُصرف مرة واحدة وتظهر شروطها وصلاحيتها قبل التأكيد")} </p>{!embedded && <Link href={`/loyalty/${identity.slug}${identity.branchId ? `?branch=${encodeURIComponent(identity.branchId)}` : ""}`} className="inline-flex min-h-12 items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">{t("صفحة عضوية")} {locale === "en" ? identity.nameEn || identity.name : identity.name}</Link>}</div></details>}
+        {!points && !preview && !confirmedFinanceFlow && kind !== "coupons" && <details className={layout.guide}><summary>{t("ببساطة وبثقة")}</summary><div className={layout.guideContent}><p>{t(kind === "stamp" ? "ثبّت المؤشر داخل الحقل ثم امسح بالقارئ زر الإدخال يحفظ طلب تسجيل ختم واحد" : "ثبّت المؤشر داخل الحقل ثم امسح بالقارئ زر الإدخال يفحص الرمز ويعرض بيانات العميل")} </p>{kind === "stamp" && <p>{t("الحفظ على الجهاز لا يعني اكتمال الختم تابع عدادات المزامنة ولا تمسح بيانات المتصفح قبل اكتمالها")}</p>}<p>{t("المكافأة تُصرف مرة واحدة وتظهر شروطها وصلاحيتها قبل التأكيد")} </p>{!embedded && <Link href={`/loyalty/${identity.slug}${identity.branchId ? `?branch=${encodeURIComponent(identity.branchId)}` : ""}`} className="inline-flex min-h-12 items-center underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4">{t("صفحة عضوية")} {locale === "en" ? identity.nameEn || identity.name : identity.name}</Link>}</div></details>}
       </div>
       {(!points || reads.rows.length > 0) && <section className={layout.readStatus} aria-label={t("حالة المزامنة")}>
         <RastCashierReadSummary rows={reads.rows} />

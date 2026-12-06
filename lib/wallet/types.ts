@@ -16,6 +16,8 @@ export type WalletMember = {
   displayLanguage?: "ar" | "en" | "nb";
   /** This pass is shown in Norwegian: built in English and read into Norwegian */
   norwegian?: boolean;
+  /** Live prepaid coupons on this card: while they last they lead the pass (2026-12-06) */
+  coupons?: { available: number; total: number; packageName: string; expiresAt: string; token: string } | null;
   /** The currency of the brand's registered country; absent means the Saudi riyal */
   currency?: AccountCurrency;
   logoUrl: string | null;

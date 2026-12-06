@@ -16,6 +16,7 @@ import { getCustomerRewardInstances } from "@/lib/data/customer-rewards";
 import { defaultLoyaltyExperience, type LoyaltyExperienceInput } from "@/lib/loyalty/experience-types";
 import { resolveBranchGoogleMapsUrl } from "@/lib/maps/resolve-branch-location";
 import type { WalletMember } from "@/lib/wallet/types";
+import { couponsEnabled } from "@/lib/coupons/config";
 import { standaloneLogoVariant } from "@/lib/menu/logo-variants";
 import { TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
@@ -101,7 +102,7 @@ export async function loadWalletMemberByCode(cardCode: string): Promise<WalletMe
 // Internal only: callers must obtain a fresh view and complete their access guard first.
 async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<WalletMember | null> {
   if (!view || !view.program.enabled) return null;
-  const [brand, experience, branchLocations, { count, error }, nearbySchedule, currency, defaultLanguage, displayLanguage] = await Promise.all([
+  const [brand, experience, branchLocations, { count, error }, nearbySchedule, currency, defaultLanguage, displayLanguage, coupons] = await Promise.all([
     getLoyaltyBrand(view.cafeSlug),
     getLoyaltyExperience(view.card.cafeId),
     loadWalletBranchLocations(view.card.cafeId),
@@ -112,6 +113,8 @@ async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<
     getBrandCurrency(view.card.cafeId),
     getBrandLanguage(view.card.cafeId),
     getBrandDisplayLanguage(view.card.cafeId),
+    // Prepaid coupons ride on the same card for the brands that sell packages
+    couponsEnabled(view.card.cafeId) ? Promise.resolve(createAdminClient().rpc("coupon_card_summary", { p_card: view.card.id })).then(({ data }) => (data ?? null) as WalletMember["coupons"]).catch(() => null) : Promise.resolve(null),
   ]);
   if (!brand) return null;
   if (error) throw new Error("تعذر تحديث مكافآت البطاقة");
@@ -120,12 +123,12 @@ async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<
   if (view.card.branchId) {
     const branch = await getLoyaltyBranch(view.card.cafeId, view.card.branchId, true);
     if (!branch) return null;
-    return { ...view, currency, defaultLanguage, displayLanguage, cafeName: branch.name, branchId: branch.id, bannerUrl: branch.banner, program: branchProgram(view.program, branch),
+    return { ...view, currency, defaultLanguage, displayLanguage, coupons, cafeName: branch.name, branchId: branch.id, bannerUrl: branch.banner, program: branchProgram(view.program, branch),
       card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: branch.logo || brand.identity.logoUrl,
       experience: { ...experience, nearbyMessage: periodMessage ?? branch.nearbyMessage, latitude: branch.latitude, longitude: branch.longitude },
       branchLocations: scheduledLocations };
   }
-  return { ...view, currency, defaultLanguage, displayLanguage, cafeName: tripleCDisplayName(view.cafeSlug, view.cafeName), cafeNameEn: brand.identity.nameEn, card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: brand.identity.logoUrl,
+  return { ...view, currency, defaultLanguage, displayLanguage, coupons, cafeName: tripleCDisplayName(view.cafeSlug, view.cafeName), cafeNameEn: brand.identity.nameEn, card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: brand.identity.logoUrl,
     experience: periodMessage === null ? experience : { ...experience, nearbyMessage: periodMessage }, branchLocations: scheduledLocations };
 }
 

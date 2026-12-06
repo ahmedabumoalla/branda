@@ -116,7 +116,19 @@ export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl
   const body = googleClassIn(member, issuerId, baseUrl);
   return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian), id: norwegianClass(body.id) } : body;
 }
+/** Live prepaid coupons lead the pass while they last; the stamps stay beside them (2026-12-06) */
+function withCoupons<T extends Record<string, unknown>>(member: WalletMember, body: T): T {
+  const coupons = member.coupons;
+  if (!coupons) return body;
+  const en = member.language === "en";
+  const origin = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://barndaksa.com").replace(/\/+$/, "");
+  return { ...body,
+    loyaltyPoints: { label: en ? "Coupons left" : "الكوبونات المتاحة", balance: { string: `${coupons.available} / ${coupons.total}` } },
+    secondaryLoyaltyPoints: body.loyaltyPoints,
+    linksModuleData: { uris: [{ uri: `${origin}/coupons/${coupons.token}`, description: en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها", id: "coupons" }] },
+  };
+}
 export function buildGoogleObject(member: WalletMember, issuerId: string, artworkUrl?: string, norwegian?: NorwegianReader) {
-  const body = googleObjectIn(member, issuerId, artworkUrl);
+  const body = withCoupons(member, googleObjectIn(member, issuerId, artworkUrl));
   return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian), id: body.id, classId: norwegianClass(body.classId) } : body;
 }
