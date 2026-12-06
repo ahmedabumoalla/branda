@@ -51,20 +51,35 @@ export function primaryInstanceId() {
   return primaryConfig().idInstance;
 }
 
-const lineStates = new Map<AgentLine, { ready: boolean; at: number }>();
+const lineStates = new Map<AgentLine, { state: string; at: number }>();
 
-/** True while the number is linked and may send. Asked from the provider, remembered for a minute. */
-export async function lineReady(line: AgentLine): Promise<boolean> {
+/** The provider's state of a number, asked once a minute at most. */
+async function lineState(line: AgentLine): Promise<string> {
   const known = lineStates.get(line);
-  if (known && Date.now() - known.at < 60_000) return known.ready;
-  let ready = false;
+  if (known && Date.now() - known.at < 60_000) return known.state;
+  let state = "unknown";
   try {
     const response = await fetch(await endpoint(line, "getStateInstance"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6_000) });
     const data = response.ok ? await response.json().catch(() => null) as { stateInstance?: unknown } | null : null;
-    ready = data?.stateInstance === "authorized";
-  } catch { ready = false; }
-  lineStates.set(line, { ready, at: Date.now() });
-  return ready;
+    if (typeof data?.stateInstance === "string") state = data.stateInstance;
+  } catch { state = "unknown"; }
+  lineStates.set(line, { state, at: Date.now() });
+  return state;
+}
+
+/** True while the number is linked and may send anything, chats it starts included. */
+export async function lineReady(line: AgentLine): Promise<boolean> {
+  return await lineState(line) === "authorized";
+}
+
+/**
+ * True while the number may answer people who wrote to it. The provider can mark a linked number «suspended»
+ * (WhatsApp's temporary limit on new chats) while it still sends and receives; the user saw it working on
+ * 2026-12-06 and asked for the agent back on it. Chats the agent starts still need «authorized».
+ */
+export async function lineCanReply(line: AgentLine): Promise<boolean> {
+  const state = await lineState(line);
+  return state === "authorized" || state === "suspended";
 }
 
 /**

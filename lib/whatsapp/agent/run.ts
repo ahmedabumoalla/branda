@@ -7,7 +7,7 @@ import { accountPhone, customerOrigin, isServedCountry, regionName } from "@/lib
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
-import { downloadPrimaryMedia, lineReady, markPrimaryChatRead, onLine, primaryChatHistory, rememberChatLine, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary, type AgentLine } from "@/lib/whatsapp/agent/primary";
+import { downloadPrimaryMedia, lineCanReply, markPrimaryChatRead, onLine, primaryChatHistory, rememberChatLine, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary, type AgentLine } from "@/lib/whatsapp/agent/primary";
 import { ACTIVATION_ASKED, applyOwnerSetup, brandsCreatedForChat, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
@@ -477,7 +477,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
   const line: AgentLine = (chat as { line?: unknown }).line === "notifications" ? "notifications" : "primary";
   rememberChatLine(chatId, line);
   // A number that is not linked cannot answer: nothing is asked of the model for an answer that could not leave.
-  if (!await lineReady(line)) return "line_down";
+  if (!await lineCanReply(line)) return "line_down";
   if (chat.paused_until && new Date(chat.paused_until) > new Date()) return "paused";
   // Handed to the team and not answered yet: silent, whoever writes and however often
   if (await heldForTeam(chatId, (chat as { escalated_at?: string | null }).escalated_at)) return "held";
