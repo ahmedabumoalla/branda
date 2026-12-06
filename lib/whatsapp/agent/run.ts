@@ -698,8 +698,10 @@ export async function answerWaitingChats(limit = 6) {
   if (!settings?.enabled) return { checked: 0 };
   const since = new Date(Date.now() - 6 * 3_600_000).toISOString();
   const quiet = new Date(Date.now() - 45_000).toISOString();
+  // Every chat of the last six hours is read: on 2026-12-06 over fifty answered chats filled a window of the
+  // fifty oldest, and a customer who wrote while the number was down was never reached
   const { data } = await createAdminClient().from("whatsapp_agent_chats").select("chat_id,last_in_at,last_reply_at,paused_until,escalated_at")
-    .gte("last_in_at", since).lte("last_in_at", quiet).order("last_in_at", { ascending: true }).limit(50);
+    .gte("last_in_at", since).lte("last_in_at", quiet).order("last_in_at", { ascending: true }).limit(1000);
   const candidates = (data ?? []).filter(chat =>
     (!settings.only_chats.length || settings.only_chats.includes(chat.chat_id)) &&
     (!chat.last_reply_at || chat.last_reply_at < chat.last_in_at) && (!chat.paused_until || new Date(chat.paused_until) < new Date()),
