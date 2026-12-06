@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { Check, Search, Ticket, X } from "lucide-react";
-import { decideCouponRequestAction, lookupCouponsAction, redeemCouponAction, staffCouponRequestsAction } from "@/app/actions/coupons";
+import { decideCouponRequestAsStaffAction, lookupCouponsAction, redeemCouponAction, staffCouponRequestsAction } from "@/app/actions/coupons-staff";
 import { RastCameraScanner } from "@/components/rast-loyalty/rast-camera-scanner";
 import type { CouponLookup, CouponRequest } from "@/lib/coupons/types";
 
@@ -47,7 +47,7 @@ export function CashierCouponPanel() {
   }
   function decide(id: string, accept: boolean) {
     start(async () => {
-      const result = await decideCouponRequestAction(id, accept, "staff");
+      const result = await decideCouponRequestAsStaffAction(id, accept);
       if (!result.ok) setMessage({ tone: "error", text: result.message });
       else setMessage({ tone: "ok", text: accept ? "قُبل الطلب وخُصم الكوبون" : "رُفض الطلب" });
       loadRequests();

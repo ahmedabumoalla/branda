@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { CalendarClock, CheckCircle2, Clock3, Hourglass, UtensilsCrossed } from "lucide-react";
 import { RastQrCode } from "@/components/rast-loyalty/qr-code";
-import { requestCouponMealAction } from "@/app/actions/coupons";
+import { requestCouponMealAction } from "@/app/actions/coupons-public";
 import type { CouponCard, CouponSubscription } from "@/lib/coupons/types";
 
 /**

@@ -55,7 +55,7 @@ export function CouponsPage({ initial, brandName }: { initial: CouponAdmin; bran
   function decide(id: string, accept: boolean) {
     setError("");
     start(async () => {
-      const result = await decideCouponRequestAction(id, accept, "owner");
+      const result = await decideCouponRequestAction(id, accept);
       if (!result.ok) setError(result.message); else { setNotice(accept ? "قُبل الطلب وخُصم الكوبون" : "رُفض الطلب وعاد الكوبون للعميل"); refresh(); }
     });
   }

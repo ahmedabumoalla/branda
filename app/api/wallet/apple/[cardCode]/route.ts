@@ -2,7 +2,7 @@ import { walletInLanguage } from "@/lib/wallet/language";
 import { after, NextResponse } from "next/server";
 import { welcomeAfterWalletDownload } from "@/lib/wallet/welcome";
 import { getAuthorizedWalletMember } from "@/lib/data/loyalty-experience";
-import { couponWalletMember } from "@/lib/data/coupons";
+import { couponWalletMember } from "@/lib/data/coupons-public";
 import { getWalletReadiness, issueApplePass } from "@/lib/wallet";
 
 export const runtime = "nodejs";

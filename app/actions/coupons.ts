@@ -2,8 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  archiveCouponPackage, cancelCouponSubscription, decideCouponRequest, issueCouponPackage, lookupCoupons, readCouponAdmin,
-  redeemCoupon, requestCouponMeal, saveCouponPackage, staffCouponRequests,
+  archiveCouponPackage, cancelCouponSubscription, decideCouponRequest, issueCouponPackage, readCouponAdmin, saveCouponPackage,
 } from "@/lib/data/coupons";
 import type { CouponPackageInput } from "@/lib/coupons/types";
 
@@ -33,22 +32,7 @@ export async function cancelCouponSubscriptionAction(subscriptionId: string, why
   return result(async () => { await cancelCouponSubscription(subscriptionId, why); return true; }, "تعذر إلغاء الباقة");
 }
 
-export async function decideCouponRequestAction(redemptionId: string, accept: boolean, by: "owner" | "staff") {
-  return result(async () => { await decideCouponRequest(redemptionId, accept, by); return true; }, "تعذر حفظ الرد");
+export async function decideCouponRequestAction(redemptionId: string, accept: boolean) {
+  return result(async () => { await decideCouponRequest(redemptionId, accept); return true; }, "تعذر حفظ الرد");
 }
 
-export async function lookupCouponsAction(identifier: string) {
-  return result(() => lookupCoupons(identifier), "تعذر البحث عن العميل");
-}
-
-export async function staffCouponRequestsAction() {
-  return result(() => staffCouponRequests(), "تعذر تحميل الطلبات");
-}
-
-export async function redeemCouponAction(subscriptionId: string, productId: string, requestKey: string) {
-  return result(() => redeemCoupon(subscriptionId, productId, requestKey), "تعذر صرف الكوبون");
-}
-
-export async function requestCouponMealAction(token: string, subscriptionId: string, productId: string) {
-  return result(async () => { await requestCouponMeal(token, subscriptionId, productId); return true; }, "تعذر إرسال الطلب");
-}

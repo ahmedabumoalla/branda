@@ -1,5 +1,5 @@
 import { CouponCardView } from "@/components/coupons/coupon-card-view";
-import { readCouponCard } from "@/lib/data/coupons";
+import { readCouponCard } from "@/lib/data/coupons-public";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
