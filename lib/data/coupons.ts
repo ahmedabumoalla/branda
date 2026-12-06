@@ -5,7 +5,7 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { couponsEnabled, PAYMENT_METHODS } from "@/lib/coupons/config";
 import { couponProductImages } from "@/lib/data/coupon-images";
 import { removeCouponPushDevice, saveCouponPushDevice } from "@/lib/coupons/push";
-import type { CouponAdmin, CouponPackageInput, CouponSubscription } from "@/lib/coupons/types";
+import type { CouponAdmin, CouponLogEntry, CouponPackageInput, CouponSubscription } from "@/lib/coupons/types";
 
 /**
  * Prepaid meal packages and coupons (user's word of 2026-12-06). The owner's pages and the staff screen reach the
@@ -117,4 +117,12 @@ export async function saveOwnerCouponPush(subscription: { endpoint: string; p256
 export async function removeOwnerCouponPush(endpoint: string) {
   const scope = await ownerScope();
   await removeCouponPushDevice(scope.cafeId, endpoint);
+}
+
+/** The brand's redemption log: every meal given, asked, rejected or cancelled, newest first (user's word of 2026-12-06) */
+export async function readCouponRedemptionLog(): Promise<CouponLogEntry[]> {
+  const scope = await ownerScope();
+  const { data, error } = await createAdminClient().rpc("coupon_redemption_log", { p_cafe: scope.cafeId, p_limit: 300 });
+  if (error) throw new Error("تعذر تحميل سجل الصرف حاول مجددًا");
+  return Array.isArray(data) ? data as CouponLogEntry[] : [];
 }

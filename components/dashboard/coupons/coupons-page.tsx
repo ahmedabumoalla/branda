@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Check, Copy, MessageCircle, Search, Send, TicketCheck, UtensilsCrossed, X } from "lucide-react";
-import { cancelCouponSubscriptionAction, decideCouponRequestAction, issueCouponPackageAction, readCouponAdminAction, removeOwnerCouponPushAction, saveOwnerCouponPushAction } from "@/app/actions/coupons";
+import { Ban, Check, ChevronLeft, Clock3, Copy, History, LoaderCircle, MessageCircle, PackageCheck, Search, Send, TicketCheck, UtensilsCrossed, X } from "lucide-react";
+import { cancelCouponSubscriptionAction, decideCouponRequestAction, issueCouponPackageAction, readCouponAdminAction, readCouponLogAction, removeOwnerCouponPushAction, saveOwnerCouponPushAction } from "@/app/actions/coupons";
 import { CouponPushToggle } from "@/components/coupons/coupon-push-toggle";
 import { useInterfaceLanguage } from "@/components/i18n/interface-language";
 import { useBrandCurrency } from "@/components/currency/brand-currency";
 import { couponCardPath, PAYMENT_METHODS, type PaymentMethod } from "@/lib/coupons/config";
-import type { CouponAdmin, CouponSubscription } from "@/lib/coupons/types";
+import type { CouponAdmin, CouponLogEntry, CouponSubscription } from "@/lib/coupons/types";
 
 /**
  * «الكوبونات»: the brand sells a confirmed package to a customer who paid, sends the card from its own WhatsApp,
@@ -15,6 +15,34 @@ import type { CouponAdmin, CouponSubscription } from "@/lib/coupons/types";
  */
 const cardLink = (row: CouponSubscription) => `${typeof window === "undefined" ? "https://barndaksa.com" : window.location.origin}${couponCardPath(row.cardCode, row.token)}`;
 const date = (value: string, en = false) => new Date(value).toLocaleDateString(en ? "en-GB" : "ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric" });
+
+const stamp = (value: string, en: boolean) => new Date(value).toLocaleString(en ? "en-GB" : "ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+const LOG_LOOK = {
+  confirmed: { label: "صُرف", icon: Check, tone: "bg-emerald-50 text-emerald-800" },
+  pending: { label: "ينتظر الرد", icon: Clock3, tone: "bg-amber-50 text-amber-900" },
+  rejected: { label: "مرفوض", icon: X, tone: "bg-red-50 text-red-800" },
+  cancelled: { label: "ملغى", icon: Ban, tone: "bg-stone-100 text-stone-700" },
+} as const;
+
+/** A window over the page for the issued packages and the redemption log, closed by its button, Escape or the backdrop */
+function CouponWindow({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => { if (event.key === "Escape") onClose(); };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", key);
+    return () => { window.removeEventListener("keydown", key); document.body.style.overflow = overflow; };
+  }, [onClose]);
+  return <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#2A1710]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-6" onMouseDown={event => { if (event.target === event.currentTarget) onClose(); }}>
+    <section role="dialog" aria-modal="true" aria-label={title} className="flex max-h-[88vh] w-full max-w-3xl flex-col rounded-t-[28px] bg-[#FBF7F2] shadow-2xl sm:rounded-[28px]">
+      <header className="flex items-center justify-between gap-3 border-b border-[#EFE8DF] px-5 py-4">
+        <h2 className="text-lg font-black">{title}</h2>
+        <button type="button" onClick={onClose} autoFocus aria-label="إغلاق" className="grid h-10 w-10 place-items-center rounded-full border border-[#E8DED5] bg-white"><X size={18} aria-hidden="true" /></button>
+      </header>
+      <div className="overflow-y-auto px-5 py-4">{children}</div>
+    </section>
+  </div>;
+}
 
 // Arabic first, then English: the brand's customers read either (Mr. Fish, 2026-12-06)
 function whatsappLink(subscription: CouponSubscription, brand: string) {
@@ -37,6 +65,8 @@ export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAd
   const [notice, setNotice] = useState("");
   const [copied, setCopied] = useState("");
   const [pending, start] = useTransition();
+  const [open, setOpen] = useState<"sold" | "log" | null>(null);
+  const [log, setLog] = useState<CouponLogEntry[] | "error" | null>(null);
   const en = useInterfaceLanguage() === "en";
   const currency = useBrandCurrency();
   const money = (value: number) => `${Number(value).toLocaleString(en ? "en-US" : "ar-SA-u-nu-latn", { maximumFractionDigits: 2 })} ${currency.currencyLabel}`;
@@ -47,6 +77,10 @@ export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAd
     return data.subscriptions.filter(row => !value || row.customerName.toLowerCase().includes(value) || (row.customerPhone ?? "").includes(value.replace(/\D/g, "") || "~") || row.packageName.toLowerCase().includes(value));
   }, [data.subscriptions, query]);
 
+  function openLog() {
+    setOpen("log"); setLog(null);
+    void readCouponLogAction().then(result => setLog(result.ok ? result.data : "error"));
+  }
   function refresh() { start(async () => { const result = await readCouponAdminAction(); if (result.ok) setData(result.data); }); }
   // New requests show up without reloading the page
   useEffect(() => {
@@ -134,9 +168,21 @@ export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAd
       </div>}
     </section>
 
-    <section aria-labelledby="sold-title" className="mt-6">
+    <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      <button type="button" onClick={() => setOpen("sold")} className="group flex items-center gap-4 rounded-3xl border border-[#E8DED5] bg-white p-5 text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#3A2117] to-[#7A4A32] text-white shadow-sm"><PackageCheck size={26} aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-lg font-black">الباقات المصدرة</span><span className="mt-0.5 block text-sm text-[#806A5E]">{`${data.subscriptions.length} باقة · ${data.subscriptions.filter(row => row.live).length} سارية`}</span></span>
+        <ChevronLeft size={20} aria-hidden="true" className="shrink-0 text-[#B79B86] transition group-hover:-translate-x-1" />
+      </button>
+      <button type="button" onClick={openLog} className="group flex items-center gap-4 rounded-3xl border border-[#E8DED5] bg-white p-5 text-start shadow-sm transition hover:-translate-y-0.5 hover:shadow-md">
+        <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#9B6B3D] to-[#D2A26B] text-white shadow-sm"><History size={26} aria-hidden="true" /></span>
+        <span className="min-w-0 flex-1"><span className="block text-lg font-black">سجل صرف الكوبونات</span><span className="mt-0.5 block text-sm text-[#806A5E]">{`${data.sales.redeemed} عملية صرف`}</span></span>
+        <ChevronLeft size={20} aria-hidden="true" className="shrink-0 text-[#B79B86] transition group-hover:-translate-x-1" />
+      </button>
+    </div>
+
+    {open === "sold" && <CouponWindow title="الباقات المصدرة" onClose={() => setOpen(null)}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="sold-title" className="text-lg font-black">الباقات المصدرة</h2>
         <label className="flex min-h-11 items-center gap-2 rounded-2xl border border-[#E8DED5] bg-white px-3"><Search size={16} aria-hidden="true" className="text-[#806A5E]" /><span className="sr-only">ابحث بالاسم أو الجوال</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الجوال" className="min-h-10 bg-transparent outline-none" /></label>
       </div>
       <ul className="mt-3 grid gap-3">
@@ -156,6 +202,21 @@ export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAd
         </li>)}
         {!list.length && <li className="rounded-3xl border border-dashed border-[#E8DED5] bg-white p-8 text-center text-sm text-[#806A5E]">لا توجد باقات مصدرة بعد</li>}
       </ul>
-    </section>
+    </CouponWindow>}
+
+    {open === "log" && <CouponWindow title="سجل صرف الكوبونات" onClose={() => setOpen(null)}>
+      {log === null ? <p className="flex items-center justify-center gap-2 py-10 text-sm text-[#806A5E]"><LoaderCircle size={18} className="animate-spin" aria-hidden="true" />جار التحميل</p>
+        : log === "error" ? <p role="alert" className="rounded-2xl bg-red-50 p-4 text-sm font-bold text-red-800">تعذر تحميل سجل الصرف حاول مجددًا</p>
+        : !log.length ? <p className="rounded-3xl border border-dashed border-[#E8DED5] bg-white p-8 text-center text-sm text-[#806A5E]">لا توجد عمليات صرف بعد</p>
+        : <ul className="grid gap-2">{log.map(entry => { const look = LOG_LOOK[entry.status]; const Icon = look.icon; return <li key={entry.id} className="flex items-start gap-3 rounded-2xl border border-[#EFE8DF] bg-white p-3">
+          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${look.tone}`}><Icon size={18} aria-hidden="true" /></span>
+          <div className="min-w-0 flex-1">
+            <p className="font-black"><span>{entry.itemName}</span><span className="font-normal text-[#806A5E]">{entry.cost === 1 ? " · كوبون واحد" : ` · ${entry.cost} كوبونات`}</span></p>
+            <p className="mt-0.5 text-sm text-[#806A5E]"><span>{entry.customerName}</span> · <span>{entry.packageName}</span></p>
+            <p className="mt-0.5 text-xs text-[#9A8679]"><span>{entry.source === "remote" ? "طلب من البطاقة" : "صرف من الكاشير"}</span>{entry.actorName && entry.actorKind !== "customer" ? <> · <span>{entry.actorName}</span></> : null} · <bdi dir="ltr">{stamp(entry.decidedAt ?? entry.at, en)}</bdi></p>
+          </div>
+          <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${look.tone}`}>{look.label}</span>
+        </li>; })}</ul>}
+    </CouponWindow>}
   </div>;
 }

@@ -28,3 +28,10 @@ export type CouponPackageInput = {
   id?: string; name: string; price: number; coupons: number; validityDays: number; dailyLimit: number | null; terms: string;
   status: "draft" | "active"; maxItems: number; items: { productId: string; cost: number }[];
 };
+
+/** One line of the brand's coupon redemption log, newest first */
+export type CouponLogEntry = {
+  id: string; at: string; decidedAt: string | null; itemName: string; cost: number; source: "counter" | "remote";
+  status: "pending" | "confirmed" | "rejected" | "cancelled"; actorName: string | null; actorKind: string | null;
+  customerName: string; customerPhone: string | null; packageName: string;
+};

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  archiveCouponPackage, cancelCouponSubscription, decideCouponRequest, issueCouponPackage, readCouponAdmin, removeOwnerCouponPush, saveCouponPackage, saveOwnerCouponPush,
+  archiveCouponPackage, cancelCouponSubscription, decideCouponRequest, issueCouponPackage, readCouponAdmin, readCouponRedemptionLog, removeOwnerCouponPush, saveCouponPackage, saveOwnerCouponPush,
 } from "@/lib/data/coupons";
 import type { CouponPackageInput } from "@/lib/coupons/types";
 
@@ -42,4 +42,8 @@ export async function saveOwnerCouponPushAction(subscription: { endpoint: string
 
 export async function removeOwnerCouponPushAction(endpoint: string) {
   return result(async () => { await removeOwnerCouponPush(endpoint); return true; }, "تعذر إيقاف الإشعارات");
+}
+
+export async function readCouponLogAction() {
+  return result(() => readCouponRedemptionLog(), "تعذر تحميل سجل الصرف");
 }

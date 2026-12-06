@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AldeemCleanDashboard } from "@/components/dashboard/aldeem-clean-dashboard";
 import { aldeemCostCenters } from "@/lib/aldeem/cost-center-directory";
 import { loadPackDirectory } from "@/app/actions/aldeem-packaging";
@@ -19,6 +20,9 @@ import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { currencyForCountry } from "@/lib/currency/account-currency";
 import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
 import { getInterfaceLanguageChoice } from "@/lib/i18n/server-language";
+
+// Installable web app for the owner: home screen icon and lock-screen notices of coupon orders (user's word of 2026-12-06)
+export const metadata: Metadata = { manifest: "/apps/owner.webmanifest", appleWebApp: { capable: true, title: "برندة", statusBarStyle: "default" } };
 
 const dashboardFont = IBM_Plex_Sans_Arabic({
   subsets: ["arabic", "latin"],

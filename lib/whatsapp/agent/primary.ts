@@ -52,19 +52,30 @@ export function primaryInstanceId() {
 }
 
 const lineStates = new Map<AgentLine, { state: string; at: number }>();
+const lineAsks = new Map<AgentLine, Promise<string>>();
 
-/** The provider's state of a number, asked once a minute at most. */
+async function askLineState(line: AgentLine): Promise<string> {
+  // Asked twice at most: on 2026-12-06 a failed read kept a waiting customer unanswered for a whole minute at a time
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch(await endpoint(line, "getStateInstance"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6_000) });
+      const data = response.ok ? await response.json().catch(() => null) as { stateInstance?: unknown } | null : null;
+      if (typeof data?.stateInstance === "string") return data.stateInstance;
+    } catch { /* asked again below */ }
+  }
+  return "unknown";
+}
+
+/** The provider's state of a number: one read shared by the answers running together, kept a minute when it is known. */
 async function lineState(line: AgentLine): Promise<string> {
   const known = lineStates.get(line);
-  if (known && Date.now() - known.at < 60_000) return known.state;
-  let state = "unknown";
-  try {
-    const response = await fetch(await endpoint(line, "getStateInstance"), { cache: "no-store", redirect: "error", signal: AbortSignal.timeout(6_000) });
-    const data = response.ok ? await response.json().catch(() => null) as { stateInstance?: unknown } | null : null;
-    if (typeof data?.stateInstance === "string") state = data.stateInstance;
-  } catch { state = "unknown"; }
-  lineStates.set(line, { state, at: Date.now() });
-  return state;
+  if (known && Date.now() - known.at < (known.state === "unknown" ? 5_000 : 60_000)) return known.state;
+  let ask = lineAsks.get(line);
+  if (!ask) {
+    ask = askLineState(line).then(state => { lineStates.set(line, { state, at: Date.now() }); return state; }).finally(() => lineAsks.delete(line));
+    lineAsks.set(line, ask);
+  }
+  return ask;
 }
 
 /** True while the number is linked and may send anything, chats it starts included. */

@@ -5334,5 +5334,16 @@
 "لا يوجد منيو منشور لهذا الاختيار":"No published menu for this choice",
 "أضف أصنافًا متاحة إلى المنيو أولًا":"Add available items to the menu first",
 "ملف المنيو جاهز":"Menu file ready",
-"تعذّر تجهيز الملف، أعد المحاولة":"Couldn't prepare the file. Try again"
+"تعذّر تجهيز الملف، أعد المحاولة":"Couldn't prepare the file. Try again",
+"{0} باقة · {1} سارية":"{0} packages · {1} live",
+"سجل صرف الكوبونات":"Coupon redemption log",
+"{0} عملية صرف":"{0} redemptions",
+"تعذر تحميل سجل الصرف حاول مجددًا":"Couldn't load the redemption log. Try again",
+"تعذر تحميل سجل الصرف":"Couldn't load the redemption log",
+"لا توجد عمليات صرف بعد":"No redemptions yet",
+"طلب من البطاقة":"Ordered from the card",
+"صرف من الكاشير":"Given at the cashier",
+"صُرف":"Given",
+"ينتظر الرد":"Waiting for reply",
+"ملغى":"Cancelled"
 }
