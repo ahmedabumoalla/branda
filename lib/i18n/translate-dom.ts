@@ -74,7 +74,7 @@ function reading(dictionary: Dictionary, text: string, norwegian?: NorwegianRead
   return read ? lead + read + tail : english;
 }
 
-function englishReading(dictionary: Dictionary, text: string, target: "en" | "nb"): string | null {
+function englishReading(dictionary: Dictionary, text: string, target: "en" | "nb", depth = 0): string | null {
   if (!ARABIC.test(text)) return null;
   const core = text.replace(/\s+/g, " ").trim();
   if (core.length < 2 || core.length > 400) return null;
@@ -90,7 +90,7 @@ function englishReading(dictionary: Dictionary, text: string, target: "en" | "nb
       if (!core.includes(pattern.anchor)) continue;
       const match = pattern.test.exec(core);
       // What a phrase carries (a business word, a brand's community name) is read too when it is interface wording
-      if (match) { english = pattern.english.replace(/\$(\d)/g, (_, place: string) => { const part = match[Number(place)] ?? ""; return dictionary.exact.get(part.trim()) ?? part; }); break; }
+      if (match) { english = pattern.english.replace(/\$(\d)/g, (_, place: string) => { const part = match[Number(place)] ?? ""; return dictionary.exact.get(part.trim()) ?? (depth < 1 && /[ء-ي]/.test(part) ? englishReading(dictionary, part, target, depth + 1)?.trim() : null) ?? part; }); break; }
     }
   }
   if (!english) english = regionName(core, target);
