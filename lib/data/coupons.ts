@@ -1,6 +1,5 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { after } from "next/server";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
@@ -32,14 +31,8 @@ async function staffScope() {
   return { cafeId: session.cafeId, actorKind: "staff" as const, actorId: session.cashierId, actorName: session.cashierName };
 }
 
-/** Brings the customer's wallet pass up to date after a coupon changes, without delaying the answer */
-function refreshWallet(cardCode: unknown) {
-  if (typeof cardCode !== "string" || !cardCode) return;
-  after(async () => {
-    const { syncWalletCardByCode } = await import("@/lib/wallet");
-    await syncWalletCardByCode(cardCode).catch(() => undefined);
-  });
-}
+// Wallet passes follow coupon changes through the wallet job queue: a database trigger queues the sync, so these
+// pages never carry the wallet code (deployment size, 2026-12-06)
 
 export async function readCouponAdmin(): Promise<CouponAdmin> {
   const scope = await ownerScope();
@@ -94,7 +87,6 @@ export async function issueCouponPackage(input: z.input<typeof issueSchema>): Pr
     p_name: value.name, p_phone: value.phone, p_amount: value.amount, p_method: value.method, p_request_key: value.requestKey,
   });
   if (error || !data) throw new Error(reason(error, "تعذر إصدار الباقة تحقق من البيانات وأن برنامج الولاء مفعل"));
-  refreshWallet((data as CouponSubscription).cardCode);
   return data as CouponSubscription;
 }
 
@@ -112,7 +104,6 @@ export async function decideCouponRequest(redemptionId: string, accept: boolean,
     p_actor_kind: scope.actorKind, p_actor: "actorId" in scope ? scope.actorId : null, p_actor_name: scope.actorName, p_note: null,
   });
   if (error) throw new Error(reason(error, "تعذر حفظ الرد على الطلب"));
-  refreshWallet((data as { cardCode?: string } | null)?.cardCode);
 }
 
 export async function lookupCoupons(identifier: string): Promise<CouponLookup> {
@@ -139,7 +130,6 @@ export async function redeemCoupon(subscriptionId: string, productId: string, re
     p_actor_kind: scope.actorKind, p_actor: scope.actorId, p_actor_name: scope.actorName, p_request_key: z.string().uuid().parse(requestKey),
   });
   if (error) throw new Error(reason(error, "تعذر صرف الكوبون"));
-  refreshWallet((data as { cardCode?: string } | null)?.cardCode);
   return data as { available: number };
 }
 
