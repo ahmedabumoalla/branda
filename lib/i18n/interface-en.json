@@ -5355,5 +5355,12 @@
 "تم إيقاف رسائل الطلبات على واتساب":"Order messages on WhatsApp are off",
 "تشغيل":"Turn on",
 "تعذر حفظ الإعداد حاول مجددًا":"Couldn't save the setting. Try again",
-"تعذر حفظ الإعداد":"Couldn't save the setting"
+"تعذر حفظ الإعداد":"Couldn't save the setting",
+"جهّز باقات من منتجاتك أو خدماتك بعدد كوبونات وصلاحية محددة ثم أكدها لتصدرها لعملائك من قسم الكوبونات":"Build packages from your products or services with a set number of coupons and validity, then confirm them to issue to your customers from Coupons",
+"أضف منتجاتك أو خدماتك أولًا من «المنتجات» لتختار منها محتوى الباقات":"Add your products or services first in «Products» to choose what packages include",
+"المشمول في الباقة":"Included in the package",
+"المنتجات المشمولة في الباقة":"Products included in the package",
+"اختر المنتجات وحدد كم كوبون يخصم كل منتج والافتراضي كوبون واحد":"Pick the products and set how many coupons each one takes. The default is one coupon",
+"لا توجد منتجات مطابقة":"No matching products",
+"طلبات تنتظر ردك · {0}":"Orders waiting for your reply · {0}"
 }

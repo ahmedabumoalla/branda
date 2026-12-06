@@ -43,7 +43,7 @@ import { hekayaMenuNotes } from "@/lib/menu/hekaya-catalog";
 import { BAYT_ID, BAYT_SLUG, baytMenuForDisplay } from "@/lib/data/bayt-dimashqi-menu";
 import { awjPreview } from "@/lib/data/awj-preview";
 import { cookies } from "next/headers";
-import { couponsEnabled } from "@/lib/coupons/config";
+import { bilingualMenu } from "@/lib/coupons/config";
 import { englishMenu } from "@/lib/menu/english-menu";
 import { interfaceLanguageChoice, interfaceLanguageCookie } from "@/lib/i18n/interface-language";
 import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
@@ -119,7 +119,7 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   const loaded = await getStandaloneMenu(slug, showcase, branch);
   if (!loaded) notFound();
   // Mr. Fish reads its menu in Arabic and English (user's word of 2026-12-06): the visitor's choice, Arabic first
-  const bilingual = !showcase && couponsEnabled(loaded.cafeId);
+  const bilingual = !showcase && bilingualMenu(loaded.cafeId);
   const choice = bilingual ? interfaceLanguageChoice((await cookies()).get(interfaceLanguageCookie)?.value) : null;
   const menu = bilingual && choice === "en" ? await englishMenu(loaded) : loaded;
   const hekaya = menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID;

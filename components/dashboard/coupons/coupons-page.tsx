@@ -51,7 +51,7 @@ function whatsappLink(subscription: CouponSubscription, brand: string) {
     `عندك ${subscription.available} كوبون صالحة حتى ${date(subscription.expiresAt)}`, "",
     `Hi ${subscription.customerName}, your «${subscription.packageName}» package from ${brand} is ready 🎉`,
     `You have ${subscription.available} coupons valid until ${date(subscription.expiresAt, true)}`, "",
-    `بطاقتك وقائمة الوجبات · Your card and meals:`, cardLink(subscription)].join("\n");
+    `بطاقتك وما تشمله باقتك · Your card and package:`, cardLink(subscription)].join("\n");
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
@@ -166,7 +166,7 @@ export function CouponsPage({ initial, brandName, pushKey, whatsapp }: { initial
     {pushKey && <div className="mt-6"><CouponPushToggle en={en} publicKey={pushKey} save={saveOwnerCouponPushAction} remove={removeOwnerCouponPushAction} /></div>}
 
     {data.pending.length > 0 && <section aria-labelledby="coupon-requests" className="mt-6 rounded-3xl border-2 border-amber-300 bg-amber-50 p-5">
-      <h2 id="coupon-requests" className="text-lg font-black">{`طلبات وجبات تنتظر ردك · ${data.pending.length}`}</h2>
+      <h2 id="coupon-requests" className="text-lg font-black">{`طلبات تنتظر ردك · ${data.pending.length}`}</h2>
       <ul className="mt-3 grid gap-3">{data.pending.map(request => <li key={request.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex shrink-0 -space-x-3 space-x-reverse" aria-hidden="true">{request.items.slice(0, 3).map(item => item.image

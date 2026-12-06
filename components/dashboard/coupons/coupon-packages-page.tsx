@@ -61,14 +61,14 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
       <div>
         <p className="text-sm font-bold text-[#9B6B3D]">الكوبونات المدفوعة مسبقًا</p>
         <h1 className="mt-1 text-3xl font-black">الباقات والاشتراكات</h1>
-        <p className="mt-2 max-w-2xl text-sm leading-7 text-[#806A5E]">جهّز باقات من وجبات المنيو بعدد كوبونات وصلاحية محددة ثم أكدها لتصدرها لعملائك من قسم الكوبونات</p>
+        <p className="mt-2 max-w-2xl text-sm leading-7 text-[#806A5E]">جهّز باقات من منتجاتك أو خدماتك بعدد كوبونات وصلاحية محددة ثم أكدها لتصدرها لعملائك من قسم الكوبونات</p>
       </div>
       <button type="button" onClick={() => edit()} className="inline-flex min-h-12 items-center gap-2 rounded-2xl bg-[#3A2117] px-5 font-black text-white focus-visible:outline-2 focus-visible:outline-offset-2"><Plus size={18} aria-hidden="true" />باقة جديدة</button>
     </header>
 
     {notice && <p role="status" className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{notice}</p>}
     {error && !draft && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{error}</p>}
-    {!data.products.length && <p className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">أضف وجبات المنيو أولًا من «المنتجات» لتختار منها محتوى الباقات</p>}
+    {!data.products.length && <p className="mt-5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-bold text-amber-900">أضف منتجاتك أو خدماتك أولًا من «المنتجات» لتختار منها محتوى الباقات</p>}
 
     <section aria-label="الباقات" className="mt-6 grid gap-4 md:grid-cols-2">
       {data.packages.map(pack => <article key={pack.id} className={`rounded-3xl border bg-white p-5 shadow-sm ${pack.status === "archived" ? "border-[#EFE8DF] opacity-60" : "border-[#E8DED5]"}`}>
@@ -84,7 +84,7 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
           <div className="rounded-2xl bg-[#FCF8F3] p-3"><dt className="text-xs text-[#806A5E]">الكوبونات</dt><dd className="mt-1 font-black">{pack.coupons}</dd></div>
           <div className="rounded-2xl bg-[#FCF8F3] p-3"><dt className="text-xs text-[#806A5E]">الصلاحية</dt><dd className="mt-1 font-black">{`${pack.validityDays} يوم`}</dd></div>
         </dl>
-        <p className="mt-4 text-xs font-bold text-[#806A5E]">الوجبات المشمولة</p>
+        <p className="mt-4 text-xs font-bold text-[#806A5E]">المشمول في الباقة</p>
         <ul className="mt-2 flex flex-wrap gap-2">{pack.items.map(item => <li key={item.productId} className="rounded-full border border-[#E8DED5] px-3 py-1 text-xs font-bold">{item.name}{item.cost > 1 ? ` · ${item.cost} كوبون` : ""}</li>)}</ul>
         <p className="mt-4 text-xs text-[#806A5E]"><span>{`مصدرة لعملاء: ${pack.sold}`}</span>{pack.dailyLimit ? <span>{` · حد يومي ${pack.dailyLimit}`}</span> : null}<span>{pack.maxItems > 1 ? ` · حتى ${pack.maxItems} أصناف في الكوبون الواحد` : " · صنف واحد لكل كوبون"}</span></p>
         {pack.status !== "archived" && <div className="mt-4 flex flex-wrap gap-2">
@@ -120,8 +120,8 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
             <label className="grid gap-2 text-sm font-black sm:col-span-2">الشروط <span className="font-normal text-[#806A5E]">اختياري</span><textarea rows={2} maxLength={1000} value={draft.terms} onChange={event => setDraft({ ...draft, terms: event.target.value })} className="rounded-2xl border border-[#E8DED5] px-4 py-3 font-normal" /></label>
           </div>
           <fieldset className="mt-6">
-            <legend className="text-sm font-black">الوجبات المشمولة في الباقة</legend>
-            <p className="mt-1 text-xs text-[#806A5E]">اختر الوجبات وحدد كم كوبون تخصم كل وجبة والافتراضي كوبون واحد</p>
+            <legend className="text-sm font-black">المنتجات المشمولة في الباقة</legend>
+            <p className="mt-1 text-xs text-[#806A5E]">اختر المنتجات وحدد كم كوبون يخصم كل منتج والافتراضي كوبون واحد</p>
             <label className="mt-3 flex min-h-11 items-center gap-2 rounded-2xl border border-[#E8DED5] px-3"><Search size={16} aria-hidden="true" className="text-[#806A5E]" /><span className="sr-only">ابحث في المنيو</span><input value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث في المنيو" className="min-h-10 w-full bg-transparent outline-none" /></label>
             <ul className="mt-3 grid max-h-80 gap-2 overflow-y-auto">
               {products.map(product => { const chosen = product.id in draft.items; return <li key={product.id} className={`flex items-center gap-3 rounded-2xl border p-3 ${chosen ? "border-[#3A2117] bg-[#FCF8F3]" : "border-[#EFE8DF]"}`}>
@@ -132,7 +132,7 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
                 </label>
                 {chosen && <label className="flex items-center gap-2 text-xs font-bold">كوبون<select value={draft.items[product.id]} onChange={event => setDraft({ ...draft, items: { ...draft.items, [product.id]: Number(event.target.value) } })} className="min-h-10 rounded-xl border border-[#E8DED5] px-2">{[1, 2, 3, 4, 5].map(cost => <option key={cost} value={cost}>{cost}</option>)}</select></label>}
               </li>; })}
-              {!products.length && <li className="rounded-2xl bg-[#FCF8F3] p-4 text-center text-sm text-[#806A5E]">لا توجد وجبات مطابقة</li>}
+              {!products.length && <li className="rounded-2xl bg-[#FCF8F3] p-4 text-center text-sm text-[#806A5E]">لا توجد منتجات مطابقة</li>}
             </ul>
           </fieldset>
           {error && <p role="alert" className="mt-4 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{error}</p>}

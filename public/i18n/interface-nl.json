@@ -5480,5 +5480,12 @@
 "— paused": "— gepauzeerd",
 "— scheduled": "— gepland",
 "— the text is delivered with the image or video in one message": "— de tekst wordt samen met de afbeelding of video in één bericht bezorgd",
-"— you can add an image or video to your message": "— je kunt een afbeelding of video aan je bericht toevoegen"
+"— you can add an image or video to your message": "— je kunt een afbeelding of video aan je bericht toevoegen",
+"Build packages from your products or services with a set number of coupons and validity, then confirm them to issue to your customers from Coupons": "Maak pakketten van je producten of diensten met een vast aantal coupons en geldigheid en bevestig ze om ze via Coupons aan je klanten uit te geven",
+"Add your products or services first in «Products» to choose what packages include": "Voeg eerst je producten of diensten toe bij «Producten» om te kiezen wat de pakketten bevatten",
+"Included in the package": "Inbegrepen in het pakket",
+"Products included in the package": "Producten in het pakket",
+"Pick the products and set how many coupons each one takes. The default is one coupon": "Kies de producten en stel in hoeveel coupons elk product kost. Standaard is één coupon",
+"No matching products": "Geen overeenkomende producten",
+"Orders waiting for your reply · {0}": "Bestellingen die op je antwoord wachten · {0}"
 }

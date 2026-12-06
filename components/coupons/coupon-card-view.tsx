@@ -28,20 +28,20 @@ function words(en: boolean) {
     walletOpening: en ? "Opening wallet" : "جار فتح المحفظة",
     walletRetry: en ? "Didn't open? Try again" : "لم تفتح؟ حاول مجددًا",
     walletAdd: en ? "Add the card to" : "إضافة البطاقة إلى",
-    ended: en ? "This package has run out or expired. Contact the restaurant to renew it" : "انتهت كوبونات هذه الباقة أو صلاحيتها تواصل مع المطعم لتجديدها",
+    ended: en ? "This package has run out or expired. Contact the shop to renew it" : "انتهت كوبونات هذه الباقة أو صلاحيتها تواصل مع المحل لتجديدها",
     validUntil: (subscription: CouponSubscription) => en
       ? `Valid until ${date(subscription.expiresAt)}${subscription.dailyLimit ? ` · up to ${subscription.dailyLimit} a day` : ""}`
       : `صالحة حتى ${date(subscription.expiresAt)}${subscription.dailyLimit ? ` · حتى ${subscription.dailyLimit} كوبون في اليوم` : ""}`,
     of: (total: number) => en ? `of ${total}` : `من ${total}`,
-    waiting: (name: string) => en ? `Your order «${name}» is waiting for the restaurant` : `طلب «${name}» بانتظار تأكيد المطعم`,
-    meals: en ? "Meals in your package" : "الوجبات المتاحة في باقتك",
+    waiting: (name: string) => en ? `Your order «${name}» is waiting for the shop` : `طلب «${name}» بانتظار تأكيد المحل`,
+    meals: en ? "Items in your package" : "المتاح في باقتك",
     multiHint: (max: number) => en ? `Pick up to ${max} items. One coupon is taken per order, or the coupons of the dearest item` : `اختر حتى ${max} أصناف ويُخصم كوبون واحد للطلب أو كوبونات أغلى صنف`,
     tooMany: (max: number) => en ? `You can pick up to ${max} items per coupon` : `تقدر تختار حتى ${max} أصناف في الكوبون الواحد`,
     pick: en ? "Pick" : "اختر", picked: en ? "Picked" : "مختار", order: en ? "Order" : "اطلب",
     orderMany: (count: number, cost: number) => en ? `Order ${count} ${count === 1 ? "item" : "items"} · ${coupons(cost)}` : `اطلب ${count} ${count === 1 ? "صنف" : "أصناف"} · ${coupons(cost)}`,
     pickFirst: en ? "Pick the items of your order" : "اختر أصناف طلبك",
-    confirm: (name: string, cost: number) => en ? `Send «${name}» to the restaurant? ${coupons(cost)} will be taken once the restaurant accepts` : `إرسال طلب «${name}» للمطعم؟ يُخصم ${coupons(cost)} بعد قبول المطعم`,
-    sent: (name: string) => en ? `«${name}» reached the restaurant. You will get its confirmation` : `وصل طلب «${name}» للمطعم وبيوصلك تأكيده`,
+    confirm: (name: string, cost: number) => en ? `Send «${name}» to the shop? ${coupons(cost)} will be taken once the shop accepts` : `إرسال طلب «${name}» للمحل؟ يُخصم ${coupons(cost)} بعد قبول المحل`,
+    sent: (name: string) => en ? `«${name}» reached the shop. You will get its confirmation` : `وصل طلب «${name}» للمحل وبيوصلك تأكيده`,
     keep: en ? "Keep this link, it is your card" : "احفظ هذا الرابط فهو بطاقتك",
   };
 }

@@ -131,7 +131,7 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     const origin = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://barndaksa.com").replace(/\/+$/, "");
     // A points card has no stamp row: its coupons stay in the header
     if (points?.mode === "points") style.headerFields.unshift({ key: "coupons", label: en ? "Coupons" : "الكوبونات", value: `${member.coupons.available} / ${member.coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتاحة %@" });
-    style.backFields.unshift({ key: "couponPackage", label: member.coupons.packageName, value: `${en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها"}
+    style.backFields.unshift({ key: "couponPackage", label: member.coupons.packageName, value: `${en ? "Your package and orders" : "باقتك واطلب منها"}
 ${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${member.coupons.token}` });
     // The owner's or cashier's answer to an order from the card reaches the lock screen (user's word of 2026-12-06).
     // Its time keeps two answers for the same meal apart, so each one is told

@@ -127,7 +127,7 @@ function withCoupons<T extends Record<string, unknown>>(member: WalletMember, bo
   return { ...body,
     loyaltyPoints: { label: en ? "Coupons left" : "الكوبونات المتاحة", balance: { string: `${coupons.available} / ${coupons.total}` } },
     secondaryLoyaltyPoints: body.loyaltyPoints,
-    linksModuleData: { uris: [{ uri: `${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${coupons.token}`, description: en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها", id: "coupons" }] },
+    linksModuleData: { uris: [{ uri: `${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${coupons.token}`, description: en ? "Your package and orders" : "باقتك واطلب منها", id: "coupons" }] },
   };
 }
 export function buildGoogleObject(member: WalletMember, issuerId: string, artworkUrl?: string, norwegian?: NorwegianReader) {

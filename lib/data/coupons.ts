@@ -54,7 +54,7 @@ const packageSchema = z.object({
   maxItems: z.coerce.number().int().min(1).max(10).default(1),
   terms: z.string().trim().max(1000).default(""),
   status: z.enum(["draft", "active"]),
-  items: z.array(z.object({ productId: z.string().uuid(), cost: z.coerce.number().int().min(1).max(20) })).min(1, "اختر وجبة واحدة على الأقل").max(100),
+  items: z.array(z.object({ productId: z.string().uuid(), cost: z.coerce.number().int().min(1).max(20) })).min(1, "اختر منتجًا واحدًا على الأقل").max(100),
 });
 
 export async function saveCouponPackage(input: CouponPackageInput) {
@@ -143,4 +143,16 @@ export async function saveCouponWhatsApp(on: boolean): Promise<boolean> {
   const { data, error } = await createAdminClient().rpc("coupon_whatsapp_orders_save", { p_cafe: scope.cafeId, p_on: z.boolean().parse(on) });
   if (error) throw new Error("تعذر حفظ الإعداد حاول مجددًا");
   return data === true;
+}
+
+/** Coupons for every brand (user's word of 2026-12-07): a cashier screen carries the coupon panel, and refreshes it,
+ * only for a brand that has a confirmed package or a live sold one. Any doubt leaves the panel out */
+export async function couponsInUse(cafeId: string): Promise<boolean> {
+  if (!couponsEnabled(cafeId)) return false;
+  try {
+    const { data, error } = await createAdminClient().rpc("coupon_admin_read", { p_cafe: cafeId });
+    if (error || !data) return false;
+    const admin = data as CouponAdmin;
+    return admin.packages.some(pack => pack.status === "active") || admin.subscriptions.some(row => row.live);
+  } catch { return false; }
 }
