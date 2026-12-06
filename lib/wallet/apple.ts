@@ -106,8 +106,18 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     style.headerFields.push({ key: "stamps", label: member.program.stampLabel, value: `${member.card.stampsInCycle} / ${member.program.purchasesRequired}`, changeMessage: en ? "Your stamp balance is now %@" : "رصيد الأختام الآن %@" });
     const remaining = { key: "remaining", label: en ? "Stamps to reward" : "أختام للمكافأة", value: Math.max(0, member.program.purchasesRequired - member.card.stampsInCycle) };
     const rewards = { key: "rewards", label: en ? "Available rewards" : "مكافآت جاهزة", value: member.card.availableRewards, changeMessage: en ? "Available rewards: %@" : "مكافآتك المتاحة %@" };
-    style.secondaryFields.push(mqas77 ? rewards : remaining);
-    style.auxiliaryFields.push(mqas77 ? remaining : rewards);
+    if (member.coupons) {
+      // A coupon card shows its coupons large under the stamp row, where the eye goes, with their expiry beside them;
+      // the stamps move to the row below (user's word of 2026-12-06: the corner counter was cut off and hard to read)
+      const coupons = member.coupons;
+      const until = new Date(coupons.expiresAt).toLocaleDateString(en ? "en-GB" : "ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" });
+      style.secondaryFields.push({ key: "couponsLeft", label: en ? "Coupons left" : "الكوبونات المتبقية", value: en ? `${coupons.available} of ${coupons.total}` : `${coupons.available} من ${coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتبقية %@" });
+      style.secondaryFields.push({ key: "couponsUntil", label: en ? "Valid until" : "صالحة حتى", value: until });
+      style.auxiliaryFields.push(remaining, rewards);
+    } else {
+      style.secondaryFields.push(mqas77 ? rewards : remaining);
+      style.auxiliaryFields.push(mqas77 ? remaining : rewards);
+    }
     const milestone = stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, member.language);
     if (milestone) style.auxiliaryFields.push({ key: "stampMilestone", label: milestone.label, value: milestone.status });
     style.backFields.push({ key: "reward", label: en ? "Your reward" : "مكافأتك", value: member.program.rewardName });
@@ -119,7 +129,8 @@ export async function issueApplePass(member: WalletMember, options: { standalone
   // Live prepaid coupons lead the pass while they last, with the link to the meals they buy (2026-12-06)
   if (member.coupons) {
     const origin = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://barndaksa.com").replace(/\/+$/, "");
-    style.headerFields.unshift({ key: "coupons", label: en ? "Coupons" : "الكوبونات", value: `${member.coupons.available} / ${member.coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتاحة %@" });
+    // A points card has no stamp row: its coupons stay in the header
+    if (points?.mode === "points") style.headerFields.unshift({ key: "coupons", label: en ? "Coupons" : "الكوبونات", value: `${member.coupons.available} / ${member.coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتاحة %@" });
     style.backFields.unshift({ key: "couponPackage", label: member.coupons.packageName, value: `${en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها"}
 ${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${member.coupons.token}` });
   }

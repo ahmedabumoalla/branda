@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { couponsEnabled, PAYMENT_METHODS } from "@/lib/coupons/config";
 import { couponProductImages } from "@/lib/data/coupon-images";
+import { removeCouponPushDevice, saveCouponPushDevice } from "@/lib/coupons/push";
 import type { CouponAdmin, CouponPackageInput, CouponSubscription } from "@/lib/coupons/types";
 
 /**
@@ -32,8 +33,12 @@ export async function readCouponAdmin(): Promise<CouponAdmin> {
   const { data, error } = await createAdminClient().rpc("coupon_admin_read", { p_cafe: scope.cafeId });
   if (error || !data) throw new Error("تعذر تحميل الباقات حاول مجددًا");
   const admin = data as CouponAdmin;
-  const images = await couponProductImages(scope.cafeId, admin.products.map(product => product.id));
-  return { ...admin, products: admin.products.map(product => ({ ...product, image: images.get(product.id) ?? product.image })) };
+  const images = await couponProductImages(scope.cafeId, [...admin.products.map(product => product.id), ...admin.pending.flatMap(request => request.items.map(item => item.productId))]);
+  return {
+    ...admin,
+    products: admin.products.map(product => ({ ...product, image: images.get(product.id) ?? product.image })),
+    pending: admin.pending.map(request => ({ ...request, items: request.items.map(item => ({ ...item, image: images.get(item.productId) ?? null })) })),
+  };
 }
 
 const packageSchema = z.object({
@@ -43,6 +48,8 @@ const packageSchema = z.object({
   coupons: z.coerce.number().int().min(1, "عدد الكوبونات من 1 إلى 500").max(500, "عدد الكوبونات من 1 إلى 500"),
   validityDays: z.coerce.number().int().min(1, "الصلاحية من يوم إلى 730 يومًا").max(730, "الصلاحية من يوم إلى 730 يومًا"),
   dailyLimit: z.coerce.number().int().min(1).max(50).nullable(),
+  /** The brand's switch: 1 is one item per coupon, more lets one coupon cover that many items */
+  maxItems: z.coerce.number().int().min(1).max(10).default(1),
   terms: z.string().trim().max(1000).default(""),
   status: z.enum(["draft", "active"]),
   items: z.array(z.object({ productId: z.string().uuid(), cost: z.coerce.number().int().min(1).max(20) })).min(1, "اختر وجبة واحدة على الأقل").max(100),
@@ -101,5 +108,13 @@ export async function decideCouponRequest(redemptionId: string, accept: boolean)
   if (error) throw new Error(reason(error, "تعذر حفظ الرد على الطلب"));
 }
 
+/** Lock-screen notices on this device for the owner or manager signed in */
+export async function saveOwnerCouponPush(subscription: { endpoint: string; p256dh: string; auth: string }) {
+  const scope = await ownerScope();
+  await saveCouponPushDevice({ cafeId: scope.cafeId, actorKind: scope.actorKind, actorId: null, actorName: scope.actorName }, subscription);
+}
 
-
+export async function removeOwnerCouponPush(endpoint: string) {
+  const scope = await ownerScope();
+  await removeCouponPushDevice(scope.cafeId, endpoint);
+}

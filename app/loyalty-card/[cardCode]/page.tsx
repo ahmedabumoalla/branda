@@ -4,7 +4,7 @@ import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
-import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
+import { InterfaceLanguageArea, InterfaceLanguageStart } from "@/components/i18n/interface-language";
 import { englishLoyaltyCopy } from "@/lib/loyalty/localize-public-copy";
 import { notFound, redirect } from "next/navigation";
 import { PublicLoyaltyCardView } from "@/components/loyalty/public-loyalty-card-view";
@@ -28,8 +28,13 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
   if (typeof query.coupon === "string") {
     const coupon = await readCouponCard(query.coupon);
     if (!coupon || coupon.cardCode.toUpperCase() !== decodeURIComponent(cardCode).toUpperCase()) notFound();
-    return <CouponCardView token={query.coupon} card={coupon} brandName={coupon.brand.name}
-      qr={createBarndaksaQrPayload("loyalty-card", coupon.cardCode)} logoUrl={`/api/wallet/brand/${encodeURIComponent(coupon.brand.slug)}/logo`} />;
+    // The card wears the brand's own loyalty colours, and opens in the brand's first language or the one this device chose
+    const [design, couponLanguage] = await Promise.all([getLoyaltyCardViewByCode(coupon.cardCode).catch(() => null), getBrandLanguage(coupon.cafeId).catch(() => "ar")]);
+    const colors = design ? { background: design.program.cardBackground, foreground: design.program.cardForeground, accent: design.program.cardAccent } : null;
+    const chosen = query.lang === "en" || query.lang === "ar" ? query.lang : null;
+    return <InterfaceLanguageStart initialChoice={chosen} firstLanguage={couponLanguage === "en" ? "en" : "ar"}>
+      <CouponCardView token={query.coupon} card={coupon} brandName={coupon.brand.name} colors={colors}
+        qr={createBarndaksaQrPayload("loyalty-card", coupon.cardCode)} logoUrl={`/api/wallet/brand/${encodeURIComponent(coupon.brand.slug)}/logo`} /></InterfaceLanguageStart>;
   }
   const view = await getLoyaltyCardViewByCode(cardCode);
 

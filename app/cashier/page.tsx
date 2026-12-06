@@ -1,5 +1,6 @@
 import { CashierCouponPanel } from "@/components/cashier/coupon-panel";
 import { couponsEnabled } from "@/lib/coupons/config";
+import { couponPushPublicKey } from "@/lib/coupons/push";
 import { redirect } from "next/navigation";
 import { getLoyaltyBrand, getBranchLoyaltyBrand } from "@/lib/data/loyalty-experience";
 import { getCashierConsole, getCashierToken, getCashierLandingPath, requireCashierSessionContext } from "@/lib/data/cashier";
@@ -42,7 +43,7 @@ export default async function CashierPage() {
   const [currency, firstLanguage, displayLanguage] = await Promise.all([getBrandCurrency(data.cafe.id), getBrandLanguage(data.cafe.id), getBrandDisplayLanguage(data.cafe.id)]);
   // A Norwegian brand's staff work in Norwegian, English underneath (user's word of 2026-12-06)
   // Prepaid coupons: only this page hands the coupon panel to the staff screen (2026-12-06)
-  const couponPanel = couponsEnabled(data.cafe.id) ? <CashierCouponPanel /> : undefined;
+  const couponPanel = couponsEnabled(data.cafe.id) ? <CashierCouponPanel pushKey={couponPushPublicKey()} /> : undefined;
   const norwegian = (content: React.ReactNode) => displayLanguage === "nb" ? <NorwegianStaffLayer>{content}</NorwegianStaffLayer> : content;
   if (data.cafe.businessCategory === "hair_salons") return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={displayLanguage === "nb"}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} couponPanel={couponPanel} /></CashierBrandLanguage></BrandCurrencyProvider>);
   const token = await getCashierToken();

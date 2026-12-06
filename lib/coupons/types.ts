@@ -3,15 +3,15 @@ import type { PaymentMethod } from "./config";
 export type CouponItem = { productId: string; name: string; cost: number; image?: string | null };
 export type CouponPackage = {
   id: string; name: string; price: number; coupons: number; validityDays: number; dailyLimit: number | null;
-  terms: string; status: "draft" | "active" | "archived"; sold: number; updatedAt: string;
+  terms: string; status: "draft" | "active" | "archived"; sold: number; updatedAt: string; maxItems: number;
   items: { productId: string; cost: number; name: string }[];
 };
 export type CouponProduct = { id: string; name: string; price: number; image: string | null };
-export type CouponPending = { id: string; itemName: string; cost: number; at: string };
+export type CouponPending = { id: string; itemName: string; cost: number; at: string; items: CouponItem[] };
 export type CouponSubscription = {
   id: string; packageName: string; customerName: string; customerPhone?: string; amountPaid?: number; paymentMethod?: PaymentMethod;
   total: number; used: number; available: number; expiresAt: string; createdAt: string; status: "active" | "cancelled";
-  items: CouponItem[]; terms: string; dailyLimit: number | null; token: string; issuedBy?: string | null; cardCode: string;
+  items: CouponItem[]; terms: string; dailyLimit: number | null; maxItems: number; token: string; issuedBy?: string | null; cardCode: string;
   live: boolean; pending: CouponPending | null;
 };
 export type CouponRequest = CouponPending & { customerName: string; customerPhone: string; packageName: string; available: number };
@@ -26,5 +26,5 @@ export type CouponCard = {
 };
 export type CouponPackageInput = {
   id?: string; name: string; price: number; coupons: number; validityDays: number; dailyLimit: number | null; terms: string;
-  status: "draft" | "active"; items: { productId: string; cost: number }[];
+  status: "draft" | "active"; maxItems: number; items: { productId: string; cost: number }[];
 };

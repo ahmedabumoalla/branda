@@ -1,5 +1,6 @@
 /** Interface copy; customer-written catalog content is localized separately */
 export const cashierEnglish: Record<string, string> = {
+  "الكوبونات": "Coupons",
   "دولة رقم الجوال": "Phone country", "السعودية": "Saudi Arabia", "فلسطين": "Palestine", "أدخل رقم جوال صحيحًا": "Enter a valid mobile number",
   "الإمارات": "United Arab Emirates", "البحرين": "Bahrain", "الكويت": "Kuwait", "عُمان": "Oman", "قطر": "Qatar", "اليمن": "Yemen",
   "الأردن": "Jordan", "لبنان": "Lebanon", "سوريا": "Syria", "العراق": "Iraq", "مصر": "Egypt", "السودان": "Sudan",

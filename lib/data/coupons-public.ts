@@ -5,6 +5,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { couponsEnabled } from "@/lib/coupons/config";
 import type { CouponCard } from "@/lib/coupons/types";
 import { couponProductImages } from "@/lib/data/coupon-images";
+import { after } from "next/server";
+import { notifyCouponRequest } from "@/lib/coupons/push";
 
 /**
  * The customer's side of prepaid coupons (2026-12-06), kept apart from the owner and staff code so the public card page
@@ -16,12 +18,18 @@ function reason(error: { message?: string } | null | undefined, fallback: string
   return ARABIC.test(message) ? message.replace(/^.*?:\s*/, "").trim() : fallback;
 }
 
-export async function requestCouponMeal(token: string, subscriptionId: string, productId: string) {
+export async function requestCouponMeal(token: string, subscriptionId: string, productIds: string[]) {
   if (!/^[a-f0-9]{48}$/.test(token)) throw new Error("الرابط غير صالح");
-  const { error } = await createAdminClient().rpc("coupon_public_request", {
-    p_token: token, p_subscription: z.string().uuid().parse(subscriptionId), p_product: z.string().uuid().parse(productId), p_request_key: randomUUID(),
+  const { data, error } = await createAdminClient().rpc("coupon_public_request_items", {
+    p_token: token, p_subscription: z.string().uuid().parse(subscriptionId), p_products: z.array(z.string().uuid()).min(1).max(10).parse(productIds), p_request_key: randomUUID(),
   });
   if (error) throw new Error(reason(error, "تعذر إرسال الطلب حاول مجددًا"));
+  const request = data as { cafeId?: string; itemName?: string; customerName?: string; cost?: number; repeated?: boolean } | null;
+  // The brand's devices hear of it on their lock screen, after the customer already has the answer
+  if (request?.cafeId && !request.repeated) {
+    const notice = { itemName: String(request.itemName ?? ""), customerName: String(request.customerName ?? "عميل"), cost: Number(request.cost ?? 1) };
+    after(() => notifyCouponRequest(String(request.cafeId), notice).catch(() => undefined));
+  }
 }
 
 /** The card's own page, reached by its secret link */

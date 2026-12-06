@@ -42,6 +42,12 @@ import { HEKAYA_ID, HEKAYA_LOGO, HEKAYA_SLUG } from "@/lib/menu/hekaya";
 import { hekayaMenuNotes } from "@/lib/menu/hekaya-catalog";
 import { BAYT_ID, BAYT_SLUG, baytMenuForDisplay } from "@/lib/data/bayt-dimashqi-menu";
 import { awjPreview } from "@/lib/data/awj-preview";
+import { cookies } from "next/headers";
+import { couponsEnabled } from "@/lib/coupons/config";
+import { englishMenu } from "@/lib/menu/english-menu";
+import { interfaceLanguageChoice, interfaceLanguageCookie } from "@/lib/i18n/interface-language";
+import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
+import { MenuLanguageSwitch } from "@/components/menu/menu-language-refresh";
 
 export const dynamic = "force-dynamic";
 // Share the preview publication check between metadata and page rendering in one request.
@@ -110,8 +116,12 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   if (showcase && !await isPublicShowcase(slug)) notFound();
   const loyaltyBrand = await getPublicLoyaltyLanding(slug);
   if (loyaltyBrand) redirect(`/loyalty/${loyaltyBrand.identity.slug}/qr`);
-  const menu = await getStandaloneMenu(slug, showcase, branch);
-  if (!menu) notFound();
+  const loaded = await getStandaloneMenu(slug, showcase, branch);
+  if (!loaded) notFound();
+  // Mr. Fish reads its menu in Arabic and English (user's word of 2026-12-06): the visitor's choice, Arabic first
+  const bilingual = !showcase && couponsEnabled(loaded.cafeId);
+  const choice = bilingual ? interfaceLanguageChoice((await cookies()).get(interfaceLanguageCookie)?.value) : null;
+  const menu = bilingual && choice === "en" ? await englishMenu(loaded) : loaded;
   const hekaya = menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID;
   if (hekaya || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
     const [catalog, program] = await Promise.all([
@@ -178,5 +188,6 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   }
   const presentation = menu.slug === WAHED_MASOUB_SLUG ? <WahedMasoubMenu key={`${menu.slug}:${menu.branch?.id ?? "primary"}`} menu={menu} loyalty={loyalty} /> : jamila ? <JamilaMenu menu={menu} loyalty={loyalty} /> : teaBakery ? <TeaBakeryMenu key={`${menu.slug}:${menu.branch?.id ?? "primary"}`} menu={menu} loyalty={loyalty} /> : signature ? <SignatureMenu key={`${menu.slug}:${menu.branch?.id ?? "primary"}`} menu={menu} brand={signature} loyalty={loyalty} /> : giftStore && menu.slug === "brand-871ec6e243c0" ? <TogetherStore menu={menu} loyalty={loyalty} settings={storeSettings} /> : isLocoMenu(menu.slug) ? <LocoMenu menu={menu} loyalty={loyalty} /> : menu.slug === "brand-10620d3a586c" ? <FrenchCornerMenu menu={menu} loyalty={loyalty} /> : <BistroMenu menu={menu} />;
   if (showcase) return <div inert>{presentation}</div>;
+  if (bilingual) return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} /><InterfaceLanguageArea initialChoice={choice === "en" ? "en" : choice === "ar" ? "ar" : null}>{presentation}<MenuLanguageSwitch rendered={choice === "en" ? "en" : "ar"} /></InterfaceLanguageArea></>;
   return <><PublicPageAnalytics slug={slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{presentation}</>;
 }

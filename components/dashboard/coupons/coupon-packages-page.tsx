@@ -7,8 +7,8 @@ import { useBrandCurrency } from "@/components/currency/brand-currency";
 import type { CouponAdmin, CouponPackage, CouponPackageInput } from "@/lib/coupons/types";
 
 /** «الباقات والاشتراكات»: the brand builds prepaid meal packages from its menu (user's word of 2026-12-06) */
-type Draft = { id?: string; name: string; price: string; coupons: string; validityDays: string; dailyLimit: string; terms: string; items: Record<string, number> };
-const empty: Draft = { name: "", price: "", coupons: "10", validityDays: "30", dailyLimit: "", terms: "", items: {} };
+type Draft = { id?: string; name: string; price: string; coupons: string; validityDays: string; dailyLimit: string; terms: string; maxItems: number; items: Record<string, number> };
+const empty: Draft = { name: "", price: "", coupons: "10", validityDays: "30", dailyLimit: "", terms: "", maxItems: 1, items: {} };
 const statusLabel = { draft: "مسودة", active: "مؤكدة", archived: "موقوفة" } as const;
 
 export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
@@ -29,14 +29,14 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
     setError(""); setNotice(""); setQuery("");
     setDraft(pack ? {
       id: pack.id, name: pack.name, price: String(pack.price), coupons: String(pack.coupons), validityDays: String(pack.validityDays),
-      dailyLimit: pack.dailyLimit ? String(pack.dailyLimit) : "", terms: pack.terms, items: Object.fromEntries(pack.items.map(item => [item.productId, item.cost])),
+      dailyLimit: pack.dailyLimit ? String(pack.dailyLimit) : "", terms: pack.terms, maxItems: pack.maxItems ?? 1, items: Object.fromEntries(pack.items.map(item => [item.productId, item.cost])),
     } : { ...empty, items: {} });
   }
   function save(status: "draft" | "active") {
     if (!draft) return;
     const input: CouponPackageInput = {
       id: draft.id, name: draft.name, price: Number(draft.price || 0), coupons: Number(draft.coupons), validityDays: Number(draft.validityDays),
-      dailyLimit: draft.dailyLimit ? Number(draft.dailyLimit) : null, terms: draft.terms, status,
+      dailyLimit: draft.dailyLimit ? Number(draft.dailyLimit) : null, terms: draft.terms, status, maxItems: draft.maxItems,
       items: Object.entries(draft.items).map(([productId, cost]) => ({ productId, cost })),
     };
     setError("");
@@ -82,11 +82,11 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
         <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
           <div className="rounded-2xl bg-[#FCF8F3] p-3"><dt className="text-xs text-[#806A5E]">السعر</dt><dd className="mt-1 font-black">{money(pack.price)}</dd></div>
           <div className="rounded-2xl bg-[#FCF8F3] p-3"><dt className="text-xs text-[#806A5E]">الكوبونات</dt><dd className="mt-1 font-black">{pack.coupons}</dd></div>
-          <div className="rounded-2xl bg-[#FCF8F3] p-3"><dt className="text-xs text-[#806A5E]">الصلاحية</dt><dd className="mt-1 font-black">{pack.validityDays} يوم</dd></div>
+          <div className="rounded-2xl bg-[#FCF8F3] p-3"><dt className="text-xs text-[#806A5E]">الصلاحية</dt><dd className="mt-1 font-black">{`${pack.validityDays} يوم`}</dd></div>
         </dl>
         <p className="mt-4 text-xs font-bold text-[#806A5E]">الوجبات المشمولة</p>
         <ul className="mt-2 flex flex-wrap gap-2">{pack.items.map(item => <li key={item.productId} className="rounded-full border border-[#E8DED5] px-3 py-1 text-xs font-bold">{item.name}{item.cost > 1 ? ` · ${item.cost} كوبون` : ""}</li>)}</ul>
-        <p className="mt-4 text-xs text-[#806A5E]">مصدرة لعملاء: {pack.sold}{pack.dailyLimit ? ` · حد يومي ${pack.dailyLimit}` : ""}</p>
+        <p className="mt-4 text-xs text-[#806A5E]"><span>{`مصدرة لعملاء: ${pack.sold}`}</span>{pack.dailyLimit ? <span>{` · حد يومي ${pack.dailyLimit}`}</span> : null}<span>{pack.maxItems > 1 ? ` · حتى ${pack.maxItems} أصناف في الكوبون الواحد` : " · صنف واحد لكل كوبون"}</span></p>
         {pack.status !== "archived" && <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={() => edit(pack)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E8DED5] px-4 text-sm font-bold"><Pencil size={16} aria-hidden="true" />تعديل</button>
           <button type="button" onClick={() => archive(pack)} disabled={pending} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#E8DED5] px-4 text-sm font-bold text-[#8A3B2B]"><Archive size={16} aria-hidden="true" />إيقاف</button>
@@ -104,10 +104,19 @@ export function CouponPackagesPage({ initial }: { initial: CouponAdmin }) {
         <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
           <div className="grid gap-4 sm:grid-cols-2">
             <label className="grid gap-2 text-sm font-black sm:col-span-2">اسم الباقة<input value={draft.name} maxLength={80} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="مثل باقة الغداء الأسبوعية" className="min-h-12 rounded-2xl border border-[#E8DED5] px-4 font-normal" /></label>
-            <label className="grid gap-2 text-sm font-black">السعر ({currency.currencyLabel})<input inputMode="decimal" dir="ltr" value={draft.price} onChange={event => setDraft({ ...draft, price: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-12 rounded-2xl border border-[#E8DED5] px-4 font-normal" /></label>
+            <label className="grid gap-2 text-sm font-black">{`السعر (${currency.currencyLabel})`}<input inputMode="decimal" dir="ltr" value={draft.price} onChange={event => setDraft({ ...draft, price: event.target.value.replace(/[^\d.]/g, "") })} className="min-h-12 rounded-2xl border border-[#E8DED5] px-4 font-normal" /></label>
             <label className="grid gap-2 text-sm font-black">عدد الكوبونات<input inputMode="numeric" dir="ltr" value={draft.coupons} onChange={event => setDraft({ ...draft, coupons: event.target.value.replace(/\D/g, "") })} className="min-h-12 rounded-2xl border border-[#E8DED5] px-4 font-normal" /></label>
             <label className="grid gap-2 text-sm font-black">الصلاحية بالأيام<input inputMode="numeric" dir="ltr" value={draft.validityDays} onChange={event => setDraft({ ...draft, validityDays: event.target.value.replace(/\D/g, "") })} className="min-h-12 rounded-2xl border border-[#E8DED5] px-4 font-normal" /></label>
             <label className="grid gap-2 text-sm font-black">حد يومي <span className="font-normal text-[#806A5E]">اختياري</span><input inputMode="numeric" dir="ltr" value={draft.dailyLimit} placeholder="بدون حد" onChange={event => setDraft({ ...draft, dailyLimit: event.target.value.replace(/\D/g, "") })} className="min-h-12 rounded-2xl border border-[#E8DED5] px-4 font-normal" /></label>
+            <div className="rounded-2xl border border-[#E8DED5] p-4 sm:col-span-2">
+              <label className="flex cursor-pointer items-start justify-between gap-4">
+                <span className="min-w-0"><span className="block text-sm font-black">أكثر من صنف في الكوبون الواحد</span>
+                  <span className="mt-1 block text-xs leading-6 text-[#806A5E]">{draft.maxItems > 1 ? "العميل يختار أكثر من صنف ويُخصم كوبون واحد أو كوبونات أغلى صنف اخترته" : "مقفل: كل كوبون يغطي صنفًا واحدًا"}</span></span>
+                <input type="checkbox" role="switch" checked={draft.maxItems > 1} onChange={event => setDraft({ ...draft, maxItems: event.target.checked ? 2 : 1 })} className="mt-1 h-6 w-6 shrink-0 accent-[#3A2117]" />
+              </label>
+              {draft.maxItems > 1 && <label className="mt-3 flex items-center gap-3 text-sm font-bold">أقصى عدد أصناف في الكوبون
+                <select value={draft.maxItems} onChange={event => setDraft({ ...draft, maxItems: Number(event.target.value) })} className="min-h-11 rounded-xl border border-[#E8DED5] px-3">{[2, 3, 4, 5, 6, 7, 8, 9, 10].map(count => <option key={count} value={count}>{count}</option>)}</select></label>}
+            </div>
             <label className="grid gap-2 text-sm font-black sm:col-span-2">الشروط <span className="font-normal text-[#806A5E]">اختياري</span><textarea rows={2} maxLength={1000} value={draft.terms} onChange={event => setDraft({ ...draft, terms: event.target.value })} className="rounded-2xl border border-[#E8DED5] px-4 py-3 font-normal" /></label>
           </div>
           <fieldset className="mt-6">

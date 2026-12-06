@@ -18,6 +18,7 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { CouponPackagesPage } from "@/components/dashboard/coupons/coupon-packages-page";
 import { CouponsPage } from "@/components/dashboard/coupons/coupons-page";
 import { readCouponAdmin } from "@/lib/data/coupons";
+import { couponPushPublicKey } from "@/lib/coupons/push";
 import { couponsEnabled } from "@/lib/coupons/config";
 
 type Props = { searchParams?: Promise<{ view?: string | string[] }> };
@@ -33,7 +34,7 @@ export default async function OffersPage({ searchParams }: Props = {}) {
     if (cafe && couponsEnabled(cafe.id)) {
       const initial = await readCouponAdmin().catch(() => null);
       if (!initial) return <p className="p-6 text-center font-bold text-red-800" role="alert">تعذر تحميل الكوبونات حدّث الصفحة</p>;
-      return view === "coupons" ? <CouponsPage initial={initial} brandName={cafe.name} /> : <CouponPackagesPage initial={initial} />;
+      return view === "coupons" ? <CouponsPage initial={initial} brandName={cafe.name} pushKey={couponPushPublicKey()} /> : <CouponPackagesPage initial={initial} />;
     }
   }
   if (!isSupabaseConfigured()) {
