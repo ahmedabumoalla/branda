@@ -6,6 +6,7 @@ import { couponsEnabled } from "@/lib/coupons/config";
 import type { CouponCard } from "@/lib/coupons/types";
 import { couponProductImages } from "@/lib/data/coupon-images";
 import { after } from "next/server";
+import { sendCouponOrderToOwner } from "@/lib/coupons/whatsapp";
 import { notifyCouponRequest } from "@/lib/coupons/push";
 
 /**
@@ -29,6 +30,7 @@ export async function requestCouponMeal(token: string, subscriptionId: string, p
   if (request?.cafeId && !request.repeated) {
     const notice = { itemName: String(request.itemName ?? ""), customerName: String(request.customerName ?? "عميل"), cost: Number(request.cost ?? 1) };
     after(() => notifyCouponRequest(String(request.cafeId), notice).catch(() => undefined));
+    after(() => sendCouponOrderToOwner(String(request.cafeId), notice).catch(() => undefined));
   }
 }
 

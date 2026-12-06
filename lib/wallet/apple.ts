@@ -133,6 +133,16 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     if (points?.mode === "points") style.headerFields.unshift({ key: "coupons", label: en ? "Coupons" : "الكوبونات", value: `${member.coupons.available} / ${member.coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتاحة %@" });
     style.backFields.unshift({ key: "couponPackage", label: member.coupons.packageName, value: `${en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها"}
 ${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${member.coupons.token}` });
+    // The owner's or cashier's answer to an order from the card reaches the lock screen (user's word of 2026-12-06).
+    // Its time keeps two answers for the same meal apart, so each one is told
+    const reply = member.coupons.reply;
+    if (reply) {
+      const time = new Date(reply.at).toLocaleTimeString(en ? "en-GB" : "ar-SA-u-nu-latn", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Riyadh" });
+      const value = reply.status === "confirmed"
+        ? en ? `Your order «${reply.itemName}» is accepted ✅ · ${time}` : `تم قبول طلبك «${reply.itemName}» ✅ · ${time}`
+        : en ? `Sorry, we couldn't prepare «${reply.itemName}» this time · ${time}` : `نعتذر ما قدرنا نجهز طلبك «${reply.itemName}» هالمرة · ${time}`;
+      style.backFields.unshift({ key: "couponReply", label: en ? "Your order" : "طلبك", value, changeMessage: "%@" });
+    }
   }
   // A Norwegian pass reads its English wording in Norwegian (user's word of 2026-12-06)
   const norwegianText = member.norwegian ? await norwegianTextReader() : null;

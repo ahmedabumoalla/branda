@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import {
-  archiveCouponPackage, cancelCouponSubscription, decideCouponRequest, issueCouponPackage, readCouponAdmin, readCouponRedemptionLog, removeOwnerCouponPush, saveCouponPackage, saveOwnerCouponPush,
+  archiveCouponPackage, cancelCouponSubscription, decideCouponRequest, issueCouponPackage, readCouponAdmin, readCouponRedemptionLog, saveCouponWhatsApp, removeOwnerCouponPush, saveCouponPackage, saveOwnerCouponPush,
 } from "@/lib/data/coupons";
 import type { CouponPackageInput } from "@/lib/coupons/types";
 
@@ -46,4 +46,8 @@ export async function removeOwnerCouponPushAction(endpoint: string) {
 
 export async function readCouponLogAction() {
   return result(() => readCouponRedemptionLog(), "تعذر تحميل سجل الصرف");
+}
+
+export async function saveCouponWhatsAppAction(on: boolean) {
+  return result(() => saveCouponWhatsApp(on), "تعذر حفظ الإعداد");
 }

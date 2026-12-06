@@ -5345,5 +5345,15 @@
 "صرف من الكاشير":"Given at the cashier",
 "صُرف":"Given",
 "ينتظر الرد":"Waiting for reply",
-"ملغى":"Cancelled"
+"ملغى":"Cancelled",
+"رسائل الطلبات على واتساب":"Order messages on WhatsApp",
+"مفعلة: يوصلك كل طلب جديد على واتساب ويوصل العميل ردك أو رد الكاشير من رقم محلك":"On: every new order reaches your WhatsApp, and the customer gets your or the cashier's reply from your shop's number",
+"موقفة: الطلبات والردود تظهر هنا وعند الكاشير فقط بدون رسائل واتساب":"Off: orders and replies show here and at the cashier only, with no WhatsApp messages",
+"تشتغل من رقم واتساب محلك بعد ربطه ويوصلك كل طلب جديد ويوصل العميل ردك أو رد الكاشير":"Works from your shop's WhatsApp number once it's linked: every new order reaches you, and the customer gets your or the cashier's reply",
+"ربط رقم واتساب المحل":"Link the shop's WhatsApp number",
+"تم تشغيل رسائل الطلبات على واتساب":"Order messages on WhatsApp are on",
+"تم إيقاف رسائل الطلبات على واتساب":"Order messages on WhatsApp are off",
+"تشغيل":"Turn on",
+"تعذر حفظ الإعداد حاول مجددًا":"Couldn't save the setting. Try again",
+"تعذر حفظ الإعداد":"Couldn't save the setting"
 }

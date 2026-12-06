@@ -1,4 +1,6 @@
 import "server-only";
+import { after } from "next/server";
+import { sendCouponReplyToCustomer } from "@/lib/coupons/whatsapp";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireCashierSessionContext } from "@/lib/data/cashier";
@@ -65,6 +67,8 @@ export async function decideCouponRequestAsStaff(redemptionId: string, accept: b
     p_actor_kind: scope.actorKind, p_actor: scope.actorId, p_actor_name: scope.actorName, p_note: null,
   });
   if (error) throw new Error(reason(error, "تعذر حفظ الرد على الطلب"));
+  // The customer hears the answer on WhatsApp when the brand turned it on and its own number is linked
+  after(() => sendCouponReplyToCustomer(scope.cafeId, redemptionId).catch(() => undefined));
 }
 
 /** Lock-screen notices on this device for the staff member signed in */

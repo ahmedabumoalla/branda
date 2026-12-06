@@ -5,6 +5,8 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { couponsEnabled, PAYMENT_METHODS } from "@/lib/coupons/config";
 import { couponProductImages } from "@/lib/data/coupon-images";
 import { removeCouponPushDevice, saveCouponPushDevice } from "@/lib/coupons/push";
+import { couponBrandSender, couponWhatsAppOn, sendCouponReplyToCustomer } from "@/lib/coupons/whatsapp";
+import { after } from "next/server";
 import type { CouponAdmin, CouponLogEntry, CouponPackageInput, CouponSubscription } from "@/lib/coupons/types";
 
 /**
@@ -106,6 +108,8 @@ export async function decideCouponRequest(redemptionId: string, accept: boolean)
     p_actor_kind: scope.actorKind, p_actor: null, p_actor_name: scope.actorName, p_note: null,
   });
   if (error) throw new Error(reason(error, "تعذر حفظ الرد على الطلب"));
+  // The customer hears the answer on WhatsApp when the brand turned it on and its own number is linked
+  after(() => sendCouponReplyToCustomer(scope.cafeId, redemptionId).catch(() => undefined));
 }
 
 /** Lock-screen notices on this device for the owner or manager signed in */
@@ -125,4 +129,18 @@ export async function readCouponRedemptionLog(): Promise<CouponLogEntry[]> {
   const { data, error } = await createAdminClient().rpc("coupon_redemption_log", { p_cafe: scope.cafeId, p_limit: 300 });
   if (error) throw new Error("تعذر تحميل سجل الصرف حاول مجددًا");
   return Array.isArray(data) ? data as CouponLogEntry[] : [];
+}
+
+/** The brand's switch for WhatsApp messages about coupon orders, and whether its own number is linked */
+export async function readCouponWhatsApp(): Promise<{ on: boolean; linked: boolean }> {
+  const scope = await ownerScope();
+  const [on, sender] = await Promise.all([couponWhatsAppOn(scope.cafeId).catch(() => false), couponBrandSender(scope.cafeId).catch(() => null)]);
+  return { on, linked: Boolean(sender) };
+}
+
+export async function saveCouponWhatsApp(on: boolean): Promise<boolean> {
+  const scope = await ownerScope();
+  const { data, error } = await createAdminClient().rpc("coupon_whatsapp_orders_save", { p_cafe: scope.cafeId, p_on: z.boolean().parse(on) });
+  if (error) throw new Error("تعذر حفظ الإعداد حاول مجددًا");
+  return data === true;
 }

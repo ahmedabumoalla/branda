@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState, useTransition } from "react";
-import { Ban, Check, ChevronLeft, Clock3, Copy, History, LoaderCircle, MessageCircle, PackageCheck, Search, Send, TicketCheck, UtensilsCrossed, X } from "lucide-react";
-import { cancelCouponSubscriptionAction, decideCouponRequestAction, issueCouponPackageAction, readCouponAdminAction, readCouponLogAction, removeOwnerCouponPushAction, saveOwnerCouponPushAction } from "@/app/actions/coupons";
+import { Ban, Check, MessageSquareText, ChevronLeft, Clock3, Copy, History, LoaderCircle, MessageCircle, PackageCheck, Search, Send, TicketCheck, UtensilsCrossed, X } from "lucide-react";
+import { cancelCouponSubscriptionAction, decideCouponRequestAction, issueCouponPackageAction, readCouponAdminAction, readCouponLogAction, removeOwnerCouponPushAction, saveCouponWhatsAppAction, saveOwnerCouponPushAction } from "@/app/actions/coupons";
 import { CouponPushToggle } from "@/components/coupons/coupon-push-toggle";
 import { useInterfaceLanguage } from "@/components/i18n/interface-language";
 import { useBrandCurrency } from "@/components/currency/brand-currency";
@@ -55,7 +55,9 @@ function whatsappLink(subscription: CouponSubscription, brand: string) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
-export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAdmin; brandName: string; pushKey: string | null }) {
+export function CouponsPage({ initial, brandName, pushKey, whatsapp }: { initial: CouponAdmin; brandName: string; pushKey: string | null; whatsapp: { on: boolean; linked: boolean } }) {
+  const [waOn, setWaOn] = useState(whatsapp.on);
+  const [waBusy, setWaBusy] = useState(false);
   const [data, setData] = useState(initial);
   const [form, setForm] = useState({ packageId: "", name: "", phone: "", amount: "", method: "transfer" as PaymentMethod });
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
@@ -77,6 +79,14 @@ export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAd
     return data.subscriptions.filter(row => !value || row.customerName.toLowerCase().includes(value) || (row.customerPhone ?? "").includes(value.replace(/\D/g, "") || "~") || row.packageName.toLowerCase().includes(value));
   }, [data.subscriptions, query]);
 
+  async function toggleWhatsApp() {
+    setWaBusy(true); setError("");
+    const result = await saveCouponWhatsAppAction(!waOn);
+    setWaBusy(false);
+    if (!result.ok) { setError(result.message); return; }
+    setWaOn(result.data);
+    setNotice(result.data ? "تم تشغيل رسائل الطلبات على واتساب" : "تم إيقاف رسائل الطلبات على واتساب");
+  }
   function openLog() {
     setOpen("log"); setLog(null);
     void readCouponLogAction().then(result => setLog(result.ok ? result.data : "error"));
@@ -132,6 +142,26 @@ export function CouponsPage({ initial, brandName, pushKey }: { initial: CouponAd
 
     {notice && <p role="status" className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-800">{notice}</p>}
     {error && <p role="alert" className="mt-5 rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-bold text-red-800">{error}</p>}
+
+    <section aria-labelledby="coupon-whatsapp-title" className="mt-6 rounded-3xl border border-[#E8DED5] bg-white p-5 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-[#E9F6EE] text-[#1F7A4D]"><MessageSquareText size={22} aria-hidden="true" /></span>
+          <div className="min-w-0">
+            <h2 id="coupon-whatsapp-title" className="font-black">رسائل الطلبات على واتساب</h2>
+            <p className="mt-1 text-sm leading-6 text-[#806A5E]">{whatsapp.linked
+              ? waOn ? "مفعلة: يوصلك كل طلب جديد على واتساب ويوصل العميل ردك أو رد الكاشير من رقم محلك" : "موقفة: الطلبات والردود تظهر هنا وعند الكاشير فقط بدون رسائل واتساب"
+              : "تشتغل من رقم واتساب محلك بعد ربطه ويوصلك كل طلب جديد ويوصل العميل ردك أو رد الكاشير"}</p>
+            {!whatsapp.linked && <a href="/dashboard/brand-phone" className="mt-2 inline-flex min-h-10 items-center rounded-xl border border-[#E8DED5] px-3 text-sm font-bold">ربط رقم واتساب المحل</a>}
+          </div>
+        </div>
+        <button type="button" role="switch" aria-checked={waOn} aria-labelledby="coupon-whatsapp-title" disabled={waBusy} onClick={() => void toggleWhatsApp()}
+          className={`relative inline-flex h-9 w-16 shrink-0 items-center rounded-full transition disabled:opacity-60 ${waOn ? "bg-[#1F7A4D]" : "bg-[#D9CFC6]"}`}>
+          <span className={`absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all ${waOn ? "start-8" : "start-1"}`} />
+          <span className="sr-only">{waOn ? "إيقاف" : "تشغيل"}</span>
+        </button>
+      </div>
+    </section>
 
     {pushKey && <div className="mt-6"><CouponPushToggle en={en} publicKey={pushKey} save={saveOwnerCouponPushAction} remove={removeOwnerCouponPushAction} /></div>}
 
