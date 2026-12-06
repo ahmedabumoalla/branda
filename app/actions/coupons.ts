@@ -18,11 +18,11 @@ export async function readCouponAdminAction() {
 }
 
 export async function saveCouponPackageAction(input: CouponPackageInput) {
-  return result(async () => { const id = await saveCouponPackage(input); revalidatePath("/dashboard/coupon-packages"); return id; }, "تعذر حفظ الباقة");
+  return result(async () => { const id = await saveCouponPackage(input); revalidatePath("/dashboard/loyalty"); return id; }, "تعذر حفظ الباقة");
 }
 
 export async function archiveCouponPackageAction(packageId: string) {
-  return result(async () => { await archiveCouponPackage(packageId); revalidatePath("/dashboard/coupon-packages"); return true; }, "تعذر إيقاف الباقة");
+  return result(async () => { await archiveCouponPackage(packageId); revalidatePath("/dashboard/loyalty"); return true; }, "تعذر إيقاف الباقة");
 }
 
 export async function issueCouponPackageAction(input: { packageId: string; name: string; phone: string; amount: number; method: string; requestKey: string }) {
@@ -50,5 +50,5 @@ export async function redeemCouponAction(subscriptionId: string, productId: stri
 }
 
 export async function requestCouponMealAction(token: string, subscriptionId: string, productId: string) {
-  return result(async () => { await requestCouponMeal(token, subscriptionId, productId); revalidatePath(`/coupons/${token}`); return true; }, "تعذر إرسال الطلب");
+  return result(async () => { await requestCouponMeal(token, subscriptionId, productId); return true; }, "تعذر إرسال الطلب");
 }

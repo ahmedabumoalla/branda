@@ -121,7 +121,7 @@ export async function issueApplePass(member: WalletMember, options: { standalone
     const origin = (process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://barndaksa.com").replace(/\/+$/, "");
     style.headerFields.unshift({ key: "coupons", label: en ? "Coupons" : "الكوبونات", value: `${member.coupons.available} / ${member.coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتاحة %@" });
     style.backFields.unshift({ key: "couponPackage", label: member.coupons.packageName, value: `${en ? "Your meals and requests" : "وجباتك المتاحة واطلب منها"}
-${origin}/coupons/${member.coupons.token}` });
+${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${member.coupons.token}` });
   }
   // A Norwegian pass reads its English wording in Norwegian (user's word of 2026-12-06)
   const norwegianText = member.norwegian ? await norwegianTextReader() : null;

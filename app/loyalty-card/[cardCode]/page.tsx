@@ -1,3 +1,6 @@
+import { CouponCardView } from "@/components/coupons/coupon-card-view";
+import { readCouponCard } from "@/lib/data/coupons";
+import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
@@ -13,7 +16,7 @@ import { getBusinessCopy } from "@/lib/platform/business-copy";
 
 type Props = {
   params: Promise<{ cardCode: string }>;
-  searchParams?: Promise<{ back?: string; lang?: string | string[] }>;
+  searchParams?: Promise<{ back?: string; lang?: string | string[]; coupon?: string | string[] }>;
 };
 
 export const dynamic = "force-dynamic";
@@ -21,6 +24,13 @@ export const dynamic = "force-dynamic";
 export default async function LoyaltyCardPage({ params, searchParams }: Props) {
   const { cardCode } = await params;
   const query = searchParams ? await searchParams : {};
+  // A prepaid coupon card opens here with its secret key (2026-12-06): the QR, coupons left, meals and requests
+  if (typeof query.coupon === "string") {
+    const coupon = await readCouponCard(query.coupon);
+    if (!coupon || coupon.cardCode.toUpperCase() !== decodeURIComponent(cardCode).toUpperCase()) notFound();
+    return <CouponCardView token={query.coupon} card={coupon} brandName={coupon.brand.name}
+      qr={createBarndaksaQrPayload("loyalty-card", coupon.cardCode)} logoUrl={`/api/wallet/brand/${encodeURIComponent(coupon.brand.slug)}/logo`} />;
+  }
   const view = await getLoyaltyCardViewByCode(cardCode);
 
   if (!view) notFound();

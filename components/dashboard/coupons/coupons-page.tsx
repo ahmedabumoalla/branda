@@ -4,20 +4,20 @@ import { useMemo, useState, useTransition } from "react";
 import { Check, Copy, MessageCircle, Search, Send, TicketCheck, X } from "lucide-react";
 import { cancelCouponSubscriptionAction, decideCouponRequestAction, issueCouponPackageAction, readCouponAdminAction } from "@/app/actions/coupons";
 import { useBrandCurrency } from "@/components/currency/brand-currency";
-import { PAYMENT_METHODS, type PaymentMethod } from "@/lib/coupons/config";
+import { couponCardPath, PAYMENT_METHODS, type PaymentMethod } from "@/lib/coupons/config";
 import type { CouponAdmin, CouponSubscription } from "@/lib/coupons/types";
 
 /**
  * «الكوبونات»: the brand sells a confirmed package to a customer who paid, sends the card from its own WhatsApp,
  * answers meals customers asked for, and follows every sold package (user's word of 2026-12-06).
  */
-const cardLink = (token: string) => `${typeof window === "undefined" ? "https://barndaksa.com" : window.location.origin}/coupons/${token}`;
+const cardLink = (row: CouponSubscription) => `${typeof window === "undefined" ? "https://barndaksa.com" : window.location.origin}${couponCardPath(row.cardCode, row.token)}`;
 const date = (value: string) => new Date(value).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric" });
 
 function whatsappLink(subscription: CouponSubscription, brand: string) {
   const phone = (subscription.customerPhone ?? "").replace(/\D/g, "");
   const text = [`أهلًا ${subscription.customerName}`, `باقتك «${subscription.packageName}» من ${brand} جاهزة 🎉`,
-    `عندك ${subscription.available} كوبون صالحة حتى ${date(subscription.expiresAt)}`, `بطاقتك وقائمة الوجبات المتاحة:`, cardLink(subscription.token)].join("\n");
+    `عندك ${subscription.available} كوبون صالحة حتى ${date(subscription.expiresAt)}`, `بطاقتك وقائمة الوجبات المتاحة:`, cardLink(subscription)].join("\n");
   return `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;
 }
 
@@ -67,8 +67,9 @@ export function CouponsPage({ initial, brandName }: { initial: CouponAdmin; bran
       if (!result.ok) setError(result.message); else { setNotice("أُلغيت الباقة"); refresh(); }
     });
   }
-  async function copy(token: string) {
-    try { await navigator.clipboard.writeText(cardLink(token)); setCopied(token); window.setTimeout(() => setCopied(""), 2000); } catch { /* the link stays visible */ }
+  async function copy(row: CouponSubscription) {
+    const token = row.token;
+    try { await navigator.clipboard.writeText(cardLink(row)); setCopied(token); window.setTimeout(() => setCopied(""), 2000); } catch { /* the link stays visible */ }
   }
 
   return <div dir="rtl" className="mx-auto w-full max-w-6xl px-4 py-6 text-[#311912] sm:px-6">
@@ -109,7 +110,7 @@ export function CouponsPage({ initial, brandName }: { initial: CouponAdmin; bran
         <p className="font-black text-emerald-900">صدرت باقة «{issued.packageName}» لـ {issued.customerName} · {issued.available} كوبون حتى {date(issued.expiresAt)}</p>
         <div className="mt-3 flex flex-wrap gap-2">
           <a href={whatsappLink(issued, brandName)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[#1F7A4D] px-4 font-bold text-white"><MessageCircle size={17} aria-hidden="true" />إرسال البطاقة عبر واتساب</a>
-          <button type="button" onClick={() => void copy(issued.token)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 font-bold"><Copy size={16} aria-hidden="true" />{copied === issued.token ? "نُسخ الرابط" : "نسخ رابط البطاقة"}</button>
+          <button type="button" onClick={() => void copy(issued)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-emerald-300 bg-white px-4 font-bold"><Copy size={16} aria-hidden="true" />{copied === issued.token ? "نُسخ الرابط" : "نسخ رابط البطاقة"}</button>
         </div>
       </div>}
     </section>
@@ -130,7 +131,7 @@ export function CouponsPage({ initial, brandName }: { initial: CouponAdmin; bran
           </div>
           {row.live && <div className="mt-3 flex flex-wrap gap-2">
             <a href={whatsappLink(row, brandName)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#E8DED5] px-3 text-sm font-bold"><MessageCircle size={15} aria-hidden="true" />إرسال عبر واتساب</a>
-            <button type="button" onClick={() => void copy(row.token)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#E8DED5] px-3 text-sm font-bold"><Copy size={15} aria-hidden="true" />{copied === row.token ? "نُسخ" : "نسخ الرابط"}</button>
+            <button type="button" onClick={() => void copy(row)} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-[#E8DED5] px-3 text-sm font-bold"><Copy size={15} aria-hidden="true" />{copied === row.token ? "نُسخ" : "نسخ الرابط"}</button>
             <button type="button" disabled={pending} onClick={() => cancel(row)} className="min-h-10 rounded-xl border border-[#E8DED5] px-3 text-sm font-bold text-[#8A3B2B]">إلغاء الباقة</button>
           </div>}
         </li>)}

@@ -19,5 +19,10 @@ export function couponsEnabledForSlug(slug: string | null | undefined): boolean 
   return Boolean(slug && COUPON_SLUGS.has(slug));
 }
 
+/** The customer's coupon card lives on the card page, opened with the package's secret key */
+export function couponCardPath(cardCode: string, token: string) {
+  return `/loyalty-card/${encodeURIComponent(cardCode)}?coupon=${token}`;
+}
+
 export const PAYMENT_METHODS = { cash: "نقدًا", transfer: "تحويل بنكي", card: "بطاقة", link: "رابط دفع", other: "طريقة أخرى" } as const;
 export type PaymentMethod = keyof typeof PAYMENT_METHODS;
