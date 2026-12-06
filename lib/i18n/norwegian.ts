@@ -21,7 +21,7 @@ export function norwegianReader(source: Record<string, string>): NorwegianReader
     const parts = english.split(PLACEHOLDER).filter((_, index) => index % 2 === 0);
     const anchor = [...parts].sort((a, b) => b.length - a.length)[0].trim();
     // A short fixed part («{0} card») would catch unrelated phrases such as «Your card»
-    if (anchor.length < 3 || parts.join("").trim().length < 10) continue;
+    if (anchor.length < 3 || parts.join("").trim().length < 9) continue;
     templates.push({ test: new RegExp("^" + parts.map(escape).join("(.+?)") + "$"), anchor, norwegian, names });
   }
   // The most specific phrase wins over a general one that would also match
