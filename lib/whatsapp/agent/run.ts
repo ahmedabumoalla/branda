@@ -1,6 +1,8 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
+import { couponsEnabled } from "@/lib/coupons/config";
+import { COUPON_GUIDE } from "@/lib/whatsapp/agent/coupon-guide";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { accountPhone, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
@@ -358,7 +360,13 @@ async function accountLines(phone: string, chatId: string) {
     const sub = subs?.find(row => row.cafe_id === cafe.id);
     const ends = sub?.expires_at ? new Date(sub.expires_at).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric" }) : "";
     return `- ${cafe.name}${cafe.status === "suspended" ? " (الحساب موقوف)" : ""}: ${sub ? statusName[sub.status] ?? sub.status : "بدون اشتراك"}${ends ? `، ينتهي ${ends}` : ""}`;
-  }).join("\n");
+  }).join("\n") + couponGuideFor(cafes);
+}
+
+/** A brand with prepaid coupons turned on: the agent learns them to answer its owner (user's word of 2026-12-06) */
+function couponGuideFor(cafes: { id: string; name: string }[]) {
+  const names = cafes.filter(cafe => couponsEnabled(String(cafe.id))).map(cafe => cafe.name);
+  return names.length ? `\n\nالحساب: ${names.join("، ")}\n${COUPON_GUIDE}` : "";
 }
 
 /** A customer asking for the free month: brand name, number, location and the logo itself go to the team. */
