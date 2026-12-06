@@ -22,6 +22,23 @@ export const ALDEEM_OPERATIONAL_SECTIONS: Record<string, { title: string; route:
   'branch-management': { entryAction: { title: 'إضافة فرع', route: '/dashboard/system/branches/new' }, title: 'إدارة الفروع', route: '/dashboard/system/branches', description: 'فروع المنشأة وعناوينها ومن يعمل فيها' },
   'account-settings': { title: 'إعدادات الحساب', route: '/dashboard/system/settings/general', description: 'إعدادات الحساب والضريبة والترقيم والهوية' },
   'account-information': { title: 'معلومات الحساب', route: '/dashboard/system/settings/account', description: 'بيانات المنشأة واستخدام الحساب' },
+  // Settings of every system section, opened from «إدارة أقسام النظام» (user's word of 2026-12-05: no section without its settings)
+  'config-price-lists': { title: 'قوائم الأسعار', route: '/dashboard/system/inventory/price-lists', description: 'قوائم أسعار البيع وربطها بالعملاء والفواتير' },
+  'config-inventory': { title: 'إعدادات المخزون والمنتجات', route: '/dashboard/system/inventory/settings', description: 'تتبع الأصناف بالمسلسل والدفعات والصلاحية والمخزون السالب والحقول الإضافية' },
+  'config-barcodes': { title: 'إعدادات الباركود', route: '/dashboard/system/inventory/barcodes', description: 'نوع الباركود والباركود المضمن للوزن والسعر' },
+  'config-units': { title: 'قوالب الوحدات', route: '/dashboard/system/inventory/units', description: 'وحدات البيع والشراء وتحويلها إلى الوحدة الأساسية' },
+  'config-categories': { title: 'التصنيفات', route: '/dashboard/system/inventory/categories', description: 'تصنيفات المنتجات' },
+  'config-brands': { title: 'الماركات', route: '/dashboard/system/inventory/brands', description: 'ماركات المنتجات' },
+  'config-employee-warehouses': { title: 'المستودعات الافتراضية للموظفين', route: '/dashboard/system/inventory/employee-warehouses', description: 'المستودع الذي تبدأ منه حركات كل موظف' },
+  'config-accounting': { title: 'إعدادات المحاسبة', route: '/dashboard/system/accounting/settings', description: 'الحسابات الافتراضية والفترات المحاسبية' },
+  'config-finance': { title: 'إعدادات المالية', route: '/dashboard/system/finance/settings', description: 'إعدادات السندات والخزائن والعهد' },
+  'config-payments': { title: 'طرق الدفع', route: '/dashboard/system/settings/payments', description: 'طرق الدفع وحساباتها' },
+  'config-taxes': { title: 'الضرائب', route: '/dashboard/system/settings/taxes', description: 'الضريبة ونسبتها والرقم الضريبي' },
+  'config-numbering': { title: 'الترقيم المتسلسل', route: '/dashboard/system/settings/numbering', description: 'ترقيم الفواتير والسندات والمستندات' },
+  'config-employees': { title: 'إعدادات الموظفين', route: '/dashboard/system/employees/settings', description: 'ملفات الموظفين وقوالب التهيئة والمغادرة' },
+  'config-attendance': { title: 'إعدادات الحضور', route: '/dashboard/system/attendance/settings', description: 'قواعد الحضور والانصراف والتأخير' },
+  'config-payroll': { title: 'إعدادات الرواتب', route: '/dashboard/system/payroll/settings', description: 'إعدادات مسيرات الرواتب وحساباتها' },
+  'config-branches': { title: 'إعدادات الفروع', route: '/dashboard/system/branches/settings', description: 'إعدادات الفروع العامة' },
 };
 
 export const chartSection = 'finance-chart-of-accounts';

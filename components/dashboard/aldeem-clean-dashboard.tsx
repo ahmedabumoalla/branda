@@ -28,6 +28,7 @@ import { isPackSection } from "@/lib/aldeem/packaging";
 import { ALDEEM_OPERATIONAL_SECTIONS } from "@/lib/aldeem/operational-sections";
 import { AldeemRealOverview } from "@/components/aldeem/real-overview";
 import { useAldeemLocation } from "@/components/aldeem/use-location";
+import { writeAldeemLocation } from "@/lib/aldeem/location";
 
 // Each section's code downloads only when that section is first opened, so the dashboard itself opens fast
 const AldeemSalesSettings = dynamic(() => import("./aldeem-sales-settings").then(module => module.AldeemSalesSettings));
@@ -205,11 +206,47 @@ const systemGroups = [
   { id: "settings", title: "الإعدادات", icon: Settings, children: settingsSections },
 ];
 
-const configuredSettings = new Set(["sales-invoices"]);
-const configuredGroups = systemGroups.map(group => ({ ...group, children: group.children.filter(child => configuredSettings.has(child.id)) })).filter(group => group.children.length);
+/**
+ * User's word of 2026-12-05: every system section opens its real settings here, so no screen points to settings
+ * that cannot be reached. A route opens the platform's settings screen; `open` jumps to a sidebar page that already
+ * holds the section's settings.
+ */
+type SettingsItem = { id: string; title: string; icon: typeof Settings; route?: boolean; open?: Section };
+const configuredGroups: { id: string; title: string; icon: typeof Settings; children: SettingsItem[] }[] = [
+  { id: "sales", title: "المبيعات", icon: ReceiptText, children: [
+    { id: "sales-invoices", title: "فواتير المبيعات", icon: FileText },
+    { id: "config-price-lists", title: "قوائم الأسعار", icon: Percent, route: true },
+  ] },
+  { id: "pos", title: "نقاط البيع", icon: Monitor, children: [
+    { id: "config-pos", title: "إعدادات نقاط البيع الرئيسية", icon: Settings, open: "pos-main-settings" },
+  ] },
+  { id: "inventory", title: "المخزون", icon: Package, children: [
+    { id: "config-inventory", title: "إعدادات المخزون والمنتجات", icon: Settings, route: true },
+    { id: "config-barcodes", title: "إعدادات الباركود", icon: ClipboardList, route: true },
+    { id: "config-units", title: "قوالب الوحدات", icon: Package, route: true },
+    { id: "config-categories", title: "التصنيفات", icon: Network, route: true },
+    { id: "config-brands", title: "الماركات", icon: Star, route: true },
+    { id: "config-employee-warehouses", title: "المستودعات الافتراضية للموظفين", icon: Warehouse, route: true },
+  ] },
+  { id: "finance", title: "المالية", icon: Wallet, children: [
+    { id: "config-accounting", title: "إعدادات المحاسبة", icon: Network, route: true },
+    { id: "config-finance", title: "إعدادات المالية", icon: Landmark, route: true },
+    { id: "config-payments", title: "طرق الدفع", icon: Wallet, route: true },
+    { id: "config-taxes", title: "الضرائب", icon: Percent, route: true },
+    { id: "config-numbering", title: "الترقيم المتسلسل", icon: FileText, route: true },
+  ] },
+  { id: "employees", title: "الموظفين", icon: UsersRound, children: [
+    { id: "config-employees", title: "إعدادات الموظفين", icon: UsersRound, route: true },
+    { id: "config-attendance", title: "إعدادات الحضور", icon: ClipboardList, route: true },
+    { id: "config-payroll", title: "إعدادات الرواتب", icon: Wallet, route: true },
+  ] },
+  { id: "branches", title: "الفروع", icon: Store, children: [
+    { id: "config-branches", title: "إعدادات الفروع", icon: Store, route: true },
+  ] },
+];
 const configuredSettingsIds = configuredGroups.flatMap(group => [group.id, ...group.children.map(child => child.id)]);
 
-function SystemSectionSettings() {
+function SystemSectionSettings({ onOpen }: { onOpen: (section: Section) => void }) {
   // Only sections that have real settings are listed; nothing opens an empty placeholder
   const [selected, setSelected] = useAldeemLocation("settingsSection", "sales-invoices", configuredSettingsIds);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -223,11 +260,11 @@ function SystemSectionSettings() {
       <nav className={styles.directoryTree} aria-label="اختيار القسم لإعداداته">
         {configuredGroups.map(({ id, title, icon: GroupIcon, children }) => <div key={id} className={styles.directoryGroup}>
           <div className={styles.directoryRow}>
-            <button type="button" className={`${styles.navItem} ${group.id === id ? styles.groupSelected : ""}`} onClick={() => setSelected(children[0]?.id ?? id)}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
+            <button type="button" className={`${styles.navItem} ${group.id === id ? styles.groupSelected : ""}`} onClick={() => { const first = children[0]; if (first?.open) { onOpen(first.open); return; } writeAldeemLocation("route", null); setSelected(first?.id ?? id); }}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
             {children.length > 0 && <button type="button" className={styles.directoryToggle} aria-label={`${collapsed[id] ? "توسيع" : "طي"} ${title}`} aria-expanded={!collapsed[id]} aria-controls={`config-${id}`} onClick={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}><ChevronDown size={16} className={`${styles.chevron} ${!collapsed[id] ? styles.expanded : ""}`} aria-hidden="true" /></button>}
           </div>
           {children.length > 0 && <div id={`config-${id}`} className={styles.submenu} hidden={!!collapsed[id]}>
-            {children.map((child) => <button type="button" key={child.id} className={`${styles.subItem} ${item.id === child.id ? styles.subActive : ""}`} aria-current={item.id === child.id ? "true" : undefined} onClick={() => setSelected(child.id)}><child.icon size={15} aria-hidden="true" /><span>{child.title}</span></button>)}
+            {children.map((child) => <button type="button" key={child.id} className={`${styles.subItem} ${item.id === child.id ? styles.subActive : ""}`} aria-current={item.id === child.id ? "true" : undefined} onClick={() => { if (child.open) { onOpen(child.open); return; } writeAldeemLocation("route", null); setSelected(child.id); }}><child.icon size={15} aria-hidden="true" /><span>{child.title}</span></button>)}
           </div>}
         </div>)}
       </nav>
@@ -235,6 +272,7 @@ function SystemSectionSettings() {
     <section className={styles.sectionConfiguration} aria-labelledby="section-settings-title">
       <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title} / {item.title}</span><h2 id="section-settings-title">إعدادات {item.title}</h2></div></header>
       {item.id === "sales-invoices" && <AldeemSalesSettings />}
+      {item.route && ALDEEM_OPERATIONAL_SECTIONS[item.id] && <AldeemOperationalWorkspace key={item.id} section={item.id} />}
     </section>
   </div>;
 }
@@ -480,7 +518,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
         {posSettingPages.filter(previewShows).map(item => <button key={item.id} type="button" className={styles.settingsCard} onClick={() => setSection(item.id)}>
           <Settings size={20} aria-hidden="true" /><span>{item.title}</span></button>)}
       </nav>}
-      {section === "system-sections" && <SystemSectionSettings />}
+      {section === "system-sections" && <SystemSectionSettings onOpen={value => setSection(value)} />}
       {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <AldeemEmployeeHome self={employee} onOpen={value => setSection(value as Section)} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
       {!staffPending && <>
       {section === "producer-receiving" ? <AldeemFamilyReceiving /> : selectedProducer && <AldeemFamiliesWorkspace key={section} section={section as FamilySection} />}
