@@ -810,6 +810,12 @@
   background: radial-gradient(ellipse at top, #224337, transparent 72%), var(--panel);
   color: var(--white);
 }
+.menu[data-signature="pastola"] .footer .mark {
+  width: clamp(192px, 62vw, 272px);
+  max-width: 100%;
+  height: auto;
+  aspect-ratio: 970 / 307;
+}
 .menu[data-signature="pastola"] .footer a { color: var(--white); }
 @media (max-width: 850px) {
   .menu[data-signature="pastola"] .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
