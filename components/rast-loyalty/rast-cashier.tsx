@@ -1,4 +1,5 @@
 "use client";
+import { InstallAppButton } from "@/components/coupons/install-app-button";
 import { getBrandCountry } from "@/lib/auth/brand-phone";
 
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -229,6 +230,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
       {!embedded && <header className={layout.header}>
         <div className={layout.identity}>{identity.slug === "rast" ? <p className="text-xs tracking-widest" dir="ltr">KAWAKIB · LOYALTY</p> : <RastBrand identity={identity} locale={locale} />}<h1 className="sr-only">{t("كل زيارة تستاهل")}</h1></div>
         <div className={layout.tools}>
+        {coupons && <InstallAppButton app="cashier" en={locale === "en"} />}
         <CashierLanguageSwitch />
             {salonBookings && <Link href="/pager" className={layout.logout}>{locale === "en" ? "Appointments" : "حجوزات الصالون"}</Link>}
             <form action={logoutCashierAction}><button disabled={pending} aria-label={t("تسجيل الخروج")} title={t("تسجيل الخروج")} className={layout.logout}><LogOut size={18} aria-hidden="true" /><span className={layout.logoutLabel}>{t("تسجيل الخروج")}</span></button></form>
