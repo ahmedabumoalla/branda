@@ -1,6 +1,6 @@
 import "server-only";
 import type { LoyaltyCardProgram } from "@/lib/data/loyalty-cards";
-import { englishCatalogText } from "@/lib/cashier/catalog-translation";
+import { englishCatalogText, norwegianCatalogText } from "@/lib/cashier/catalog-translation";
 import { loyaltyText } from "./customer-language";
 
 const programPhrases: Record<string, string> = {
@@ -151,11 +151,11 @@ function englishProgramPhrase(source: string) {
 
 // Callers pass published merchant copy explicitly. Customer identity, QR codes,
 // credentials and membership records never enter the catalog translation request.
-export async function englishLoyaltyCopy(values: string[]) {
+export async function englishLoyaltyCopy(values: string[], target: "en" | "no" = "en") {
   const translated = new Map<string, string>();
   await Promise.all([...new Set(values)].filter(Boolean).map(async source => {
     const known = englishProgramPhrase(source);
-    translated.set(source, await englishCatalogText(known));
+    translated.set(source, target === "no" ? await norwegianCatalogText(known) : await englishCatalogText(known));
   }));
   return (value: string) => value ? translated.get(value) ?? englishProgramPhrase(value) : value;
 }

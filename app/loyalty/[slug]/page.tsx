@@ -16,7 +16,8 @@ import { englishLoyaltyCopy, localizePublicProgram, publicProgramCopy } from "@/
 import { getWalletReadiness } from "@/lib/wallet";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
-import { getBrandLanguageBySlug } from "@/lib/data/brand-language";
+import { getBrandDisplayLanguageBySlug, getBrandLanguageBySlug } from "@/lib/data/brand-language";
+import { NorwegianLayer } from "@/components/i18n/norwegian-layer";
 
 export const dynamic = "force-dynamic";
 
@@ -34,6 +35,10 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
   const firstLanguage = await getBrandLanguageBySlug(slug);
   const language = loyaltyLanguage(query.lang, firstLanguage);
   const en = language === "en";
+  // A Norwegian brand shows Norwegian unless the visitor asked for English or Arabic (user's word of 2026-12-06)
+  const norwegianBrand = (await getBrandDisplayLanguageBySlug(slug)) === "nb";
+  const norwegian = norwegianBrand && en && query.lang !== "en";
+  const target = norwegian ? "no" as const : "en" as const;
   if (query.branch !== undefined && (typeof query.branch !== "string" || !/^[a-f0-9-]{36}$/i.test(query.branch))) notFound();
   const branchId = typeof query.branch === "string" ? query.branch : undefined;
   const [brand, profile] = await Promise.all([getBranchLoyaltyBrand(slug, branchId), getLoyaltyCustomerProfile(slug)]);
@@ -42,7 +47,7 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
   if (!profile && !branchId && isFawaselStore(slug)) {
     const branches = await listPublicLoyaltyBranches(brand.cafeId);
     if (branches.length) {
-      const translate = en ? await englishLoyaltyCopy(branches.map(branch => branch.name)) : (value: string) => value;
+      const translate = en ? await englishLoyaltyCopy(branches.map(branch => branch.name), target) : (value: string) => value;
       const options = new URLSearchParams();
       if (language !== firstLanguage) options.set("lang", language);
       if (typeof query.source === "string") options.set("source", query.source);
@@ -64,7 +69,7 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
   const source = membership ?? brand;
   const programFields = publicProgramCopy(source.program);
   const name = source.identity.nameEn?.trim() || source.identity.name;
-  const translate = en ? await englishLoyaltyCopy([name, ...programFields]) : (value: string) => value;
+  const translate = en ? await englishLoyaltyCopy([name, ...programFields], target) : (value: string) => value;
   const identity = en ? { ...source.identity, name: translate(name), nameEn: translate(name) } : source.identity;
   const program = en ? localizePublicProgram(source.program, translate) : source.program;
   const analytics = brand.program.enabled ? <PublicPageAnalytics slug={slug} kind={loyaltyVisitKind(query.source)} /> : null;
@@ -72,8 +77,8 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
     const readiness = getWalletReadiness();
     // Snapshot text only reuses translations for public program wording; customer records stay private.
     const rewardCopy = en ? Object.fromEntries(programFields.map(value => [value, translate(value)])) : undefined;
-    return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastMemberCard language={language} firstLanguage={firstLanguage} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
-      loadedAt={membership.loadedAt} walletAvailability={{ apple: readiness.apple && brand.program.appleWalletEnabled, google: readiness.google && brand.program.googleWalletEnabled }} /></BrandCurrencyProvider>;
+    return <NorwegianLayer brand={norwegianBrand} active={norwegian}><BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastMemberCard language={language} firstLanguage={firstLanguage} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
+      loadedAt={membership.loadedAt} walletAvailability={{ apple: readiness.apple && brand.program.appleWalletEnabled, google: readiness.google && brand.program.googleWalletEnabled }} /></BrandCurrencyProvider></NorwegianLayer>;
   }
-  return <BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastEnrollment language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></BrandCurrencyProvider>;
+  return <NorwegianLayer brand={norwegianBrand} active={norwegian}><BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastEnrollment language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></BrandCurrencyProvider></NorwegianLayer>;
 }

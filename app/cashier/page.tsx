@@ -10,7 +10,8 @@ import { CashierSessionGuard } from "@/components/cashier/cashier-session-guard"
 import { cashierWorkspaceKey } from "@/lib/cashier/workspace-session";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
-import { getBrandLanguage } from "@/lib/data/brand-language";
+import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
+import { NorwegianStaffLayer } from "@/components/i18n/norwegian-layer";
 import { CashierBrandLanguage } from "@/components/cashier/cashier-language";
 
 export const dynamic = "force-dynamic";
@@ -36,9 +37,11 @@ export default async function CashierPage() {
   const brand = data.cashier.loyaltyBranchId ? await getBranchLoyaltyBrand(data.cafe.slug, data.cashier.loyaltyBranchId) : await getLoyaltyBrand(data.cafe.slug);
   const initialData = { ...data, pointsProgram: brand?.program.pointsProgram };
   const salonBookings = hasManagedSalonBookings(data.cafe.id) && Boolean(await getDegreesBookingStaff().catch(() => null));
-  const [currency, firstLanguage] = await Promise.all([getBrandCurrency(data.cafe.id), getBrandLanguage(data.cafe.id)]);
-  if (data.cafe.businessCategory === "hair_salons") return <BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></CashierBrandLanguage></BrandCurrencyProvider>;
+  const [currency, firstLanguage, displayLanguage] = await Promise.all([getBrandCurrency(data.cafe.id), getBrandLanguage(data.cafe.id), getBrandDisplayLanguage(data.cafe.id)]);
+  // A Norwegian brand's staff work in Norwegian, English underneath (user's word of 2026-12-06)
+  const norwegian = (content: React.ReactNode) => displayLanguage === "nb" ? <NorwegianStaffLayer>{content}</NorwegianStaffLayer> : content;
+  if (data.cafe.businessCategory === "hair_salons") return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></CashierBrandLanguage></BrandCurrencyProvider>);
   const token = await getCashierToken();
   if (!token) redirect("/cashier/login");
-  return <BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></CashierBrandLanguage></BrandCurrencyProvider>;
+  return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></CashierBrandLanguage></BrandCurrencyProvider>);
 }

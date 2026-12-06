@@ -1,4 +1,5 @@
 import type dictionaryJson from "./interface-en.json";
+import { loadNorwegianReader, type NorwegianReader } from "./norwegian";
 
 /**
  * The English interface is a reading of the Arabic one. The pages are written and rendered in Arabic; when a person
@@ -45,11 +46,12 @@ const ARAB_COUNTRIES: Record<string, string> = {
   "الصومال": "Somalia", "جيبوتي": "Djibouti", "جزر القمر": "Comoros",
 };
 let regions: Map<string, string> | null = null;
-function regionName(arabic: string): string | undefined {
-  if (!regions) {
-    regions = new Map();
+let regionsIn = "en";
+function regionName(arabic: string, target = "en"): string | undefined {
+  if (!regions || regionsIn !== target) {
+    regions = new Map(); regionsIn = target;
     try {
-      const inArabic = new Intl.DisplayNames(["ar"], { type: "region" }), inEnglish = new Intl.DisplayNames(["en"], { type: "region" });
+      const inArabic = new Intl.DisplayNames(["ar"], { type: "region" }), inEnglish = new Intl.DisplayNames([target], { type: "region" });
       for (let first = 65; first <= 90; first++) for (let second = 65; second <= 90; second++) {
         const code = String.fromCharCode(first, second);
         let name: string | undefined;
@@ -57,12 +59,21 @@ function regionName(arabic: string): string | undefined {
         if (name && name !== code) regions.set(name, inEnglish.of(code) ?? code);
       }
     } catch { /* the Arab list below still serves */ }
-    for (const [name, english] of Object.entries(ARAB_COUNTRIES)) regions.set(name, english);
+    if (target === "en") for (const [name, english] of Object.entries(ARAB_COUNTRIES)) regions.set(name, english);
   }
   return regions.get(arabic);
 }
 
-function reading(dictionary: Dictionary, text: string): string | null {
+function reading(dictionary: Dictionary, text: string, norwegian?: NorwegianReader): string | null {
+  const english = englishReading(dictionary, text, norwegian ? "nb" : "en");
+  if (!english || !norwegian) return english;
+  // Norwegian reads the English wording; a phrase it does not know stays English
+  const lead = english.slice(0, english.length - english.trimStart().length), tail = english.slice(english.trimEnd().length);
+  const read = norwegian(english);
+  return read ? lead + read + tail : english;
+}
+
+function englishReading(dictionary: Dictionary, text: string, target: "en" | "nb"): string | null {
   if (!ARABIC.test(text)) return null;
   const core = text.replace(/\s+/g, " ").trim();
   if (core.length < 2 || core.length > 400) return null;
@@ -79,11 +90,11 @@ function reading(dictionary: Dictionary, text: string): string | null {
       if (pattern.test.test(core)) { english = core.replace(pattern.test, pattern.english); break; }
     }
   }
-  if (!english) english = regionName(core);
+  if (!english) english = regionName(core, target);
   if (!english) {
     // «السعودية (+966)»: the name is read, what follows in brackets stays
     const bracket = /^(.+?)(\s*\([^()]*\))$/.exec(core);
-    if (bracket) { const head = dictionary.exact.get(bracket[1]) ?? regionName(bracket[1]); if (head) english = head + bracket[2]; }
+    if (bracket) { const head = dictionary.exact.get(bracket[1]) ?? regionName(bracket[1], target); if (head) english = head + bracket[2]; }
   }
   return english ? lead + english + tail : null;
 }
@@ -98,8 +109,40 @@ function attached(element: Element | null): boolean {
 }
 
 /** Starts reading the page in English and returns the function that puts the Arabic back. */
-export async function readPageInEnglish(root: HTMLElement): Promise<() => void> {
-  const dictionary = await loadDictionary();
+export function readPageInEnglish(root: HTMLElement): Promise<() => void> {
+  return readPageIn(root, "en");
+}
+
+/** The Arabic page in Norwegian: each phrase is read through its English wording. */
+export function readPageInNorwegian(root: HTMLElement): Promise<() => void> {
+  return readPageIn(root, "nb");
+}
+
+/** A page rendered in English (loyalty, staff screens) read in Norwegian */
+export async function readEnglishPageInNorwegian(root: HTMLElement): Promise<() => void> {
+  const norwegian = await loadNorwegianReader();
+  return watch(root, value => {
+    if (!/[A-Za-z]{2}/.test(value)) return null;
+    const lead = value.slice(0, value.length - value.trimStart().length), tail = value.slice(value.trimEnd().length);
+    const read = norwegian(value);
+    return read ? lead + read + tail : null;
+  });
+}
+
+async function readPageIn(root: HTMLElement, target: "en" | "nb"): Promise<() => void> {
+  const [dictionary, norwegian] = await Promise.all([loadDictionary(), target === "nb" ? loadNorwegianReader() : Promise.resolve(undefined)]);
+  if (target === "en") return watch(root, value => reading(dictionary, value));
+  // Norwegian screens show Western digits: amounts and dates formatted for Arabic are rewritten as they appear
+  const digits = /[٠-٩٫٬]/;
+  const western = (text: string) => text.replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660)).replace(/٫/g, ",").replace(/٬/g, " ");
+  return watch(root, value => {
+    const read = reading(dictionary, value, norwegian);
+    const shown = read ?? value;
+    return digits.test(shown) ? western(shown) : read;
+  });
+}
+
+function watch(root: HTMLElement, read: (value: string) => string | null): () => void {
   const originalText = new WeakMap<Text, string>(), shownText = new WeakMap<Text, string>();
   const originalAttributes = new WeakMap<Element, Map<string, string>>(), shownAttributes = new WeakMap<Element, Map<string, string>>();
   const skipped = (element: Element | null) => !element || SKIPPED.has(element.tagName) || Boolean(element.closest("[data-no-translate],[contenteditable='true']"));
@@ -107,7 +150,7 @@ export async function readPageInEnglish(root: HTMLElement): Promise<() => void> 
   function text(node: Text) {
     const value = node.nodeValue ?? "";
     if (shownText.get(node) === value || skipped(node.parentElement) || !attached(node.parentElement)) return;
-    const english = reading(dictionary, value);
+    const english = read(value);
     if (!english) return;
     originalText.set(node, value); shownText.set(node, english);
     node.nodeValue = english;
@@ -117,7 +160,7 @@ export async function readPageInEnglish(root: HTMLElement): Promise<() => void> 
     for (const name of ATTRIBUTES) {
       const value = element.getAttribute(name);
       if (!value || shownAttributes.get(element)?.get(name) === value) continue;
-      const english = reading(dictionary, value);
+      const english = read(value);
       if (!english) continue;
       if (!originalAttributes.has(element)) { originalAttributes.set(element, new Map()); shownAttributes.set(element, new Map()); }
       originalAttributes.get(element)!.set(name, value); shownAttributes.get(element)!.set(name, english);

@@ -29,7 +29,7 @@ import { getLoyaltyBranch } from "@/lib/data/loyalty-branches";
 import { branchIdentity, branchProgram } from "@/lib/loyalty/branch-appearance";
 import { canChooseCutleryStamp, stampStyles } from "@/lib/loyalty/stamp-style";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
-import { getBrandLanguage } from "@/lib/data/brand-language";
+import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
 
 export async function getLoyaltyExperience(cafeId: string) {
   const [{ data, error }, { data: category }, frontOffer] = await Promise.all([
@@ -101,7 +101,7 @@ export async function loadWalletMemberByCode(cardCode: string): Promise<WalletMe
 // Internal only: callers must obtain a fresh view and complete their access guard first.
 async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<WalletMember | null> {
   if (!view || !view.program.enabled) return null;
-  const [brand, experience, branchLocations, { count, error }, nearbySchedule, currency, defaultLanguage] = await Promise.all([
+  const [brand, experience, branchLocations, { count, error }, nearbySchedule, currency, defaultLanguage, displayLanguage] = await Promise.all([
     getLoyaltyBrand(view.cafeSlug),
     getLoyaltyExperience(view.card.cafeId),
     loadWalletBranchLocations(view.card.cafeId),
@@ -111,6 +111,7 @@ async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<
     getNearbySchedule(view.card.cafeId),
     getBrandCurrency(view.card.cafeId),
     getBrandLanguage(view.card.cafeId),
+    getBrandDisplayLanguage(view.card.cafeId),
   ]);
   if (!brand) return null;
   if (error) throw new Error("تعذر تحديث مكافآت البطاقة");
@@ -119,12 +120,12 @@ async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<
   if (view.card.branchId) {
     const branch = await getLoyaltyBranch(view.card.cafeId, view.card.branchId, true);
     if (!branch) return null;
-    return { ...view, currency, defaultLanguage, cafeName: branch.name, branchId: branch.id, bannerUrl: branch.banner, program: branchProgram(view.program, branch),
+    return { ...view, currency, defaultLanguage, displayLanguage, cafeName: branch.name, branchId: branch.id, bannerUrl: branch.banner, program: branchProgram(view.program, branch),
       card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: branch.logo || brand.identity.logoUrl,
       experience: { ...experience, nearbyMessage: periodMessage ?? branch.nearbyMessage, latitude: branch.latitude, longitude: branch.longitude },
       branchLocations: scheduledLocations };
   }
-  return { ...view, currency, defaultLanguage, cafeName: tripleCDisplayName(view.cafeSlug, view.cafeName), cafeNameEn: brand.identity.nameEn, card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: brand.identity.logoUrl,
+  return { ...view, currency, defaultLanguage, displayLanguage, cafeName: tripleCDisplayName(view.cafeSlug, view.cafeName), cafeNameEn: brand.identity.nameEn, card: { ...view.card, availableRewards: count ?? 0 }, logoUrl: brand.identity.logoUrl,
     experience: periodMessage === null ? experience : { ...experience, nearbyMessage: periodMessage }, branchLocations: scheduledLocations };
 }
 

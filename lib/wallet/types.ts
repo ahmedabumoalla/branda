@@ -12,6 +12,10 @@ export type WalletMember = {
   cafeNameEn?: string;
   /** The brand's first language, used when a pass is asked for without one */
   defaultLanguage?: "ar" | "en";
+  /** The brand's first language including Norwegian, which reads the English pass (user's word of 2026-12-06) */
+  displayLanguage?: "ar" | "en" | "nb";
+  /** This pass is shown in Norwegian: built in English and read into Norwegian */
+  norwegian?: boolean;
   /** The currency of the brand's registered country; absent means the Saudi riyal */
   currency?: AccountCurrency;
   logoUrl: string | null;

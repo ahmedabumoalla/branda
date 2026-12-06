@@ -1,6 +1,8 @@
 import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
-import { getBrandLanguage } from "@/lib/data/brand-language";
+import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
+import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
+import { englishLoyaltyCopy } from "@/lib/loyalty/localize-public-copy";
 import { notFound, redirect } from "next/navigation";
 import { PublicLoyaltyCardView } from "@/components/loyalty/public-loyalty-card-view";
 import { getLoyaltyCardViewByCode } from "@/lib/data/loyalty-cards";
@@ -45,23 +47,26 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
     : [[], null];
   if (!featureCodesAllow(features, "loyalty")) notFound();
 
+  // A Norwegian brand reads this Arabic card view in Norwegian, its own wording translated too (user's word of 2026-12-06)
+  const norwegian = (await getBrandDisplayLanguage(view.card.cafeId)) === "nb" && query.lang !== "ar";
+  const translate = norwegian ? await englishLoyaltyCopy([program.cardTitle, program.cardSubtitle, program.rewardName, program.terms], "no") : (value: string) => value;
   const required = Math.max(1, Number(program.purchasesRequired || 7));
   const lit = Math.min(required, Number(card.stampsInCycle || 0));
   const backHref = query?.back || (cafeSlug ? `/c/${cafeSlug}/account` : "/");
   const cafeHref = cafeSlug ? `/c/${cafeSlug}` : "/";
 
-  return (
+  const view_ = (
     <PublicLoyaltyCardView
       cardCode={card.cardCode}
       displayNumber={card.displayNumber}
       cafeName={cafeName}
       cafeHref={cafeHref}
       backHref={backHref}
-      cardTitle={program.cardTitle}
-      cardSubtitle={program.cardSubtitle}
-      rewardName={program.rewardName}
+      cardTitle={translate(program.cardTitle)}
+      cardSubtitle={translate(program.cardSubtitle)}
+      rewardName={translate(program.rewardName)}
       stampMilestone={stampMilestoneCopy(program.stampMilestone, card.issuedStampMilestone)?.summary}
-      terms={program.terms}
+      terms={translate(program.terms)}
       required={required}
       lit={lit}
       availableRewards={card.availableRewards}
@@ -71,4 +76,5 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
       pointsEnabled={Boolean(loyaltyRules?.settings.enabled)}
     />
   );
+  return norwegian ? <InterfaceLanguageArea initialChoice="nb" firstLanguage="nb">{view_}</InterfaceLanguageArea> : view_;
 }

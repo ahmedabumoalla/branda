@@ -56,7 +56,7 @@ export default async function DashboardLayout({
   ]);
   // Amounts across the dashboard read in the currency of the brand's registered country. It is read with the
   // signed-in user's own access: the dashboard never uses the service role. Any doubt keeps the riyal wording
-  let currency = currencyForCountry(null), firstLanguage: "ar" | "en" = "ar";
+  let currency = currencyForCountry(null), firstLanguage: "ar" | "en" | "nb" = "ar";
   try {
     const brand = entryClient ? await entryClient.from("cafes").select("phone_country,default_language").eq("id", cafe.id).maybeSingle() : null;
     const row = brand?.data as { phone_country?: string | null; default_language?: string | null } | null;
@@ -64,6 +64,8 @@ export default async function DashboardLayout({
     // The English reading of the dashboard is new: it opens in Arabic for every brand and switches by the
     // sidebar button. Opening it in an English-first brand's language waits until it has been seen on real pages
     void row?.default_language;
+    // User's word of 2026-12-06: a Norwegian brand opens its dashboard in Norwegian, with English as the second language
+    if (row?.default_language === "nb") firstLanguage = "nb";
   } catch { /* riyal wording, Arabic first */ }
   const languageChoice = await getInterfaceLanguageChoice();
   // Capture request cookies before after(); analytics must not delay page navigation.

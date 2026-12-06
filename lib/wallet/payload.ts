@@ -1,3 +1,4 @@
+import { inNorwegian } from "@/lib/i18n/norwegian-server";
 import { pointsCreditTerms, pointsCreditValue } from "@/lib/loyalty/points-program";
 import { ARAB_ACCOUNT_CURRENCIES, currencyText } from "@/lib/currency/account-currency";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
@@ -49,7 +50,7 @@ export function walletAppleLocations(member: WalletMember) {
   }));
 }
 
-export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl: string) {
+function googleClassIn(member: WalletMember, issuerId: string, baseUrl: string) {
   const en = member.language === "en";
   const mqas77 = (isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo);
   const points = member.program.pointsProgram;
@@ -76,7 +77,7 @@ export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl
   };
 }
 
-export function buildGoogleObject(member: WalletMember, issuerId: string, artworkUrl?: string) {
+function googleObjectIn(member: WalletMember, issuerId: string, artworkUrl?: string) {
   const en = member.language === "en";
   const points = member.program.pointsProgram?.mode === "points" ? member.program.pointsProgram : null;
   const balance = member.card.availableLoyaltyPoints ?? 0;
@@ -106,4 +107,15 @@ export function buildGoogleObject(member: WalletMember, issuerId: string, artwor
     hexBackgroundColor: walletColors(member).background,
     ...(artworkUrl ? { heroImage: { sourceUri: { uri: artworkUrl }, contentDescription: { defaultValue: { language: member.language ?? "ar", value: [points?.credit ? (en ? "Balance value" : "قيمة الرصيد") : points ? (en ? "Points reward milestones" : "مسار مكافآت النقاط") : member.program.stampLabel, member.experience?.frontOffer].filter(Boolean).join(" — ") } } } } : {}),
   };
+}
+
+// A Norwegian pass is the English one read in Norwegian, in its own class so English holders keep theirs (2026-12-06)
+const norwegianClass = (id: string) => id.endsWith("_en") ? id.slice(0, -3) + "_nb" : id + "_nb";
+export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl: string) {
+  const body = googleClassIn(member, issuerId, baseUrl);
+  return member.norwegian ? { ...inNorwegian(body), id: norwegianClass(body.id) } : body;
+}
+export function buildGoogleObject(member: WalletMember, issuerId: string, artworkUrl?: string) {
+  const body = googleObjectIn(member, issuerId, artworkUrl);
+  return member.norwegian ? { ...inNorwegian(body), id: body.id, classId: norwegianClass(body.classId) } : body;
 }

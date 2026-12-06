@@ -8,12 +8,19 @@ import type { LoyaltyLanguage } from "@/lib/loyalty/customer-language";
  * English for the brand. A visitor's own choice (the lang parameter, the cashier's saved language) always wins.
  * Any read problem answers Arabic, so a missing value never breaks a page.
  */
-const readLanguage = cache(async (field: "id" | "slug", value: string): Promise<LoyaltyLanguage> => {
+export type BrandLanguage = "ar" | "en" | "nb";
+const readBrandLanguage = cache(async (field: "id" | "slug", value: string): Promise<BrandLanguage> => {
   try {
     const { data } = await createAdminClient().from("cafes").select("default_language").eq(field, value).maybeSingle();
-    return (data as { default_language?: unknown } | null)?.default_language === "en" ? "en" : "ar";
+    const language = (data as { default_language?: unknown } | null)?.default_language;
+    return language === "en" || language === "nb" ? language : "ar";
   } catch { return "ar"; }
 });
+// Norwegian is read from the English pages, so a Norwegian brand renders its English wording underneath
+const readLanguage = async (field: "id" | "slug", value: string): Promise<LoyaltyLanguage> => (await readBrandLanguage(field, value)) === "ar" ? "ar" : "en";
 
 export const getBrandLanguage = (cafeId: string) => readLanguage("id", cafeId);
 export const getBrandLanguageBySlug = (slug: string) => readLanguage("slug", slug);
+/** The language the brand's people see first, Norwegian included (user's word of 2026-12-06) */
+export const getBrandDisplayLanguage = (cafeId: string) => readBrandLanguage("id", cafeId);
+export const getBrandDisplayLanguageBySlug = (slug: string) => readBrandLanguage("slug", slug);

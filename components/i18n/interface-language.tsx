@@ -47,29 +47,34 @@ function Reader({ children }: { children: ReactNode }) {
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const reveal = () => frame.current?.removeAttribute("data-interface-pending");
-    if (language !== "en") { reveal(); return; }
+    if (language !== "en" && language !== "nb") { reveal(); return; }
     let stop: (() => void) | null = null, cancelled = false;
     // Dialogs open outside this frame, so the whole page is read
-    document.documentElement.setAttribute("data-interface-language", "en");
+    document.documentElement.setAttribute("data-interface-language", language);
     // Screen readers pronounce the page by its language; the layout direction is left as it is
     const spoken = document.documentElement.lang;
-    document.documentElement.lang = "en";
-    import("@/lib/i18n/translate-dom").then(module => module.readPageInEnglish(document.body)).then(undo => {
+    document.documentElement.lang = language;
+    import("@/lib/i18n/translate-dom").then(module => language === "nb" ? module.readPageInNorwegian(document.body) : module.readPageInEnglish(document.body)).then(undo => {
       if (cancelled) undo(); else stop = undo;
     }).catch(() => { /* the page stays Arabic */ }).finally(reveal);
     return () => { cancelled = true; stop?.(); document.documentElement.removeAttribute("data-interface-language"); document.documentElement.lang = spoken; };
   }, [language]);
   // Hidden for a moment while English is prepared, so Arabic does not flash first. The stylesheet shows it by itself after two seconds
-  return <div ref={frame} className={s.frame} data-interface-pending={language === "en" ? "" : undefined} suppressHydrationWarning>{children}</div>;
+  return <div ref={frame} className={s.frame} data-interface-pending={language === "en" || language === "nb" ? "" : undefined} suppressHydrationWarning>{children}</div>;
 }
 
 /** The switch between Arabic and English. Its own label is never read in the other language. */
+const LANGUAGE_NAMES: Record<InterfaceLanguage, string> = { ar: "العربية", en: "English", nb: "Norsk" };
+const SWITCH_LABELS: Record<InterfaceLanguage, string> = { ar: "التحويل إلى العربية", en: "Switch to English", nb: "Bytt til norsk" };
+
 export function InterfaceLanguageToggle({ tone = "light", compact = false, responsive = false, className = "" }: { tone?: "light" | "dark"; compact?: boolean; responsive?: boolean; className?: string }) {
   const language = useInterfaceLanguage();
-  const next: InterfaceLanguage = language === "en" ? "ar" : "en";
-  const label = next === "en" ? "Switch to English" : "التحويل إلى العربية";
+  // A Norwegian brand cycles Norwegian, English, then Arabic for the platform team; every other brand keeps Arabic and English
+  const order: InterfaceLanguage[] = useContext(Start).first === "nb" ? ["nb", "en", "ar"] : ["ar", "en"];
+  const next: InterfaceLanguage = order[(Math.max(0, order.indexOf(language)) + 1) % order.length];
+  const label = SWITCH_LABELS[next];
   return <button type="button" data-no-translate dir="ltr" className={`${s.toggle} ${tone === "dark" ? s.dark : ""} ${compact ? s.compact : ""} ${responsive ? s.responsive : ""} ${className}`} aria-label={label} title={label} onClick={() => chooseInterfaceLanguage(next)}>
     <Languages size={17} strokeWidth={1.7} aria-hidden="true" />
-    {!compact && <span lang={next}>{next === "en" ? "English" : "العربية"}</span>}
+    {!compact && <span lang={next}>{LANGUAGE_NAMES[next]}</span>}
   </button>;
 }

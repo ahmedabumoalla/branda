@@ -5,6 +5,7 @@ import { cashierLanguageCookie, cashierLocale, cashierText, cashierError, type C
 import { useBrandCurrency } from "@/components/currency/brand-currency";
 import { currencyText } from "@/lib/currency/account-currency";
 import s from "./cashier-language.module.css";
+import { chooseStaffNorwegian, useNorwegianBrand } from "@/components/i18n/norwegian-layer";
 
 // null: this device has not chosen a language yet
 const InitialLocale = createContext<CashierLocale | null>(null);
@@ -58,6 +59,15 @@ export function CashierLanguageProvider({ initialLocale, fixedLocale, translatio
 }
 export function CashierLanguageSwitch({ dark = false }: { dark?: boolean }) {
   const { locale, selectLocale } = useCashierLanguage();
+  // A Norwegian brand switches its staff between Norwegian and English (user's word of 2026-12-06)
+  const norwegian = useNorwegianBrand();
+  if (norwegian.brand) {
+    const next = norwegian.active ? "English" : "Norsk";
+    return <button type="button" data-no-translate className={`${s.switch} ${dark ? s.dark : ""}`} aria-label={next} title={next} dir="ltr" onClick={() => { if (locale !== "en") selectLocale("en"); chooseStaffNorwegian(!norwegian.active); }}>
+      <Languages size={16} strokeWidth={1.7} aria-hidden="true" className={s.icon} />
+      <span lang={norwegian.active ? "en" : "nb"}>{next}</span>
+    </button>;
+  }
   const nextLocale = locale === "ar" ? "en" : "ar";
   const label = locale === "ar" ? "التبديل إلى الإنجليزية" : "Switch to Arabic";
   return <button type="button" className={`${s.switch} ${dark ? s.dark : ""}`} aria-label={label} title={label} dir="ltr" onClick={() => selectLocale(nextLocale)}>
