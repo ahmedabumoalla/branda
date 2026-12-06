@@ -38,7 +38,8 @@ export default async function DashboardCashierPage() {
     }
 
     const dashboard = await getOwnerCashierOperations();
-    return <OperationalCashierPageClient initialDashboard={dashboard} />;
+    // Only the services in the brand's plan are offered as employee permissions
+    return <OperationalCashierPageClient initialDashboard={dashboard} services={{ loyalty: featureCodesAllow(features, "loyalty"), pager: featureCodesAllow(features, "pager") }} />;
   } catch (error) {
     console.error("[DashboardCashierPage]", error);
     return (

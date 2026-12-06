@@ -81,9 +81,14 @@ export async function createLoyaltyCashierAction(input: {
   pagerStation?: string;
 }) {
   await assertOwnerCashierEnabled();
-  const cashier = await createOwnerCashier(input);
-  revalidatePath("/dashboard/cashier");
-  return cashier;
+  // Returned as a value: a thrown server error reaches the browser masked, and the owner must read the reason
+  try {
+    const cashier = await createOwnerCashier(input);
+    revalidatePath("/dashboard/cashier");
+    return { ok: true as const, ...cashier };
+  } catch (error) {
+    return { ok: false as const, message: error instanceof Error && /[؀-ۿ]/.test(error.message) ? error.message : "تعذر إنشاء الموظف حاول مرة أخرى" };
+  }
 }
 
 export async function updateCashierPermissionsAction(input: {

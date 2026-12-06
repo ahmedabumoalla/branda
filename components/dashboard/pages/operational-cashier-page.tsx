@@ -33,6 +33,8 @@ import styles from "./operational-cashier-page.module.css";
 type Props = {
   initialDashboard: CashierOperationsDashboard;
   configError?: string;
+  /** The services in the brand's plan: an employee is offered only these permissions */
+  services?: { loyalty: boolean; pager: boolean };
 };
 
 const loginPath = "/cashier/login";
@@ -64,6 +66,7 @@ function activityText(action: string) {
 export function OperationalCashierPageClient({
   initialDashboard,
   configError,
+  services = { loyalty: true, pager: true },
 }: Props) {
   const [dashboard, setDashboard] = useState(initialDashboard);
   const [isAdding, setIsAdding] = useState(false);
@@ -72,7 +75,7 @@ export function OperationalCashierPageClient({
   const [editMode, setEditMode] = useState<"permissions" | "details">("permissions");
   const [editingName, setEditingName] = useState("");
   const [phoneRequired, setPhoneRequired] = useState(true);
-  const [permission, setPermission] = useState("loyalty");
+  const [permission, setPermission] = useState(services.loyalty || !services.pager ? "loyalty" : "pager");
   const [station, setStation] = useState("");
   const [fullName, setFullName] = useState("");
   const [employeeNumber, setEmployeeNumber] = useState("");
@@ -229,6 +232,7 @@ export function OperationalCashierPageClient({
         canUsePager: permission !== "loyalty",
         pagerStation: station.trim(),
       });
+      if (!result.ok) { setFormError(result.message); return; }
       setDashboard((current) => ({
         ...current,
         cashiers: [result.cashier, ...current.cashiers],
@@ -408,9 +412,9 @@ export function OperationalCashierPageClient({
               </> : null}
               {!detailsMode ? <>
               <label className="block text-sm font-black">صلاحيات الموظف<select value={permission} onChange={(event) => setPermission(event.target.value)} className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] bg-white px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]">
-                <option value="loyalty">الولاء والمكافآت فقط</option><option value="pager">استدعاء الطلبات فقط</option><option value="both">الولاء والمكافآت واستدعاء الطلبات</option>
+                {services.loyalty || !services.pager ? <option value="loyalty">الولاء والمكافآت فقط</option> : null}{services.pager ? <option value="pager">استدعاء الطلبات فقط</option> : null}{services.loyalty && services.pager ? <option value="both">الولاء والمكافآت واستدعاء الطلبات</option> : null}
               </select><span className={styles.fieldHint}>{permission === "loyalty" ? "يقرأ بطاقات العملاء ويسجل الأختام ويصرف المكافآت" : permission === "pager" ? "يشغّل استدعاء الطلبات من دون صلاحية الولاء" : "يجمع بين تشغيل الولاء والمكافآت واستدعاء الطلبات"}</span></label>
-              <label className="block text-sm font-black">محطة الاستدعاء <span className="text-[#806A5E]">اختياري</span><input value={station} maxLength={80} onChange={(event) => setStation(event.target.value)} placeholder="الاستقبال أو البار أو المطعم الداخلي" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]" /></label>
+              {services.pager && permission !== "loyalty" ? <label className="block text-sm font-black">محطة الاستدعاء <span className="text-[#806A5E]">اختياري</span><input value={station} maxLength={80} onChange={(event) => setStation(event.target.value)} placeholder="الاستقبال أو البار أو المطعم الداخلي" className="mt-2 min-h-12 w-full rounded-2xl border border-[#E8DED5] px-4 focus-visible:outline-2 focus-visible:outline-[#6B3A25]" /></label> : null}
               </> : null}
             </fieldset>
             <button type="submit" disabled={pendingId === "create"} className="mt-6 min-h-12 w-full rounded-2xl bg-[#6B3A25] px-4 font-black text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#6B3A25] disabled:opacity-60">{pendingId === "create" ? "جارٍ الحفظ" : detailsMode ? "حفظ البيانات" : editingId ? "حفظ الصلاحيات" : "إنشاء الحساب وإرسال رابط الدخول"}</button>

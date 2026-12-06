@@ -492,8 +492,16 @@ export async function createOwnerCashier(input: {
     p_pager_station: parsed.pagerStation,
   });
 
-  // Do not return raw SQL/provider errors: they may include submitted credentials.
-  if (error || typeof cashierId !== "string") throw new Error("تعذر إنشاء الموظف تحقق من البيانات وأن رقم واتساب غير مستخدم لحساب موظف جديد");
+  // Do not return raw SQL/provider errors: they may include submitted credentials. The owner reads the real reason
+  // in Arabic instead (2026-12-06: owners on a loyalty-only plan picked the order pager and saw only a generic refusal)
+  if (error || typeof cashierId !== "string") {
+    const reason = error?.message ?? "";
+    if (/Staff service unavailable/.test(reason)) throw new Error(parsed.canUsePager && !parsed.canUseLoyalty ? "استدعاء الطلبات غير مفعل في باقة الحساب" : parsed.canUsePager ? "استدعاء الطلبات غير مفعل في باقة الحساب اختر صلاحية الولاء والمكافآت فقط" : "الولاء والمكافآت غير مفعل في باقة الحساب");
+    if (error?.code === "23505") throw new Error("هذا الرقم مسجل لموظف في هذا الحساب");
+    if (/Invalid staff details/.test(reason)) throw new Error("تحقق من اسم الموظف ورقم جواله");
+    if (/Forbidden/.test(reason) || error?.code === "42501") throw new Error("الحساب غير نشط أو لا يملك صلاحية إضافة الموظفين");
+    throw new Error("تعذر إنشاء الموظف حاول مرة أخرى");
+  }
   // User's word of 2026-12-04 («رسالة الترحيب بالكاشير شيلها»), as on 2026-11-22: no welcome message when an
   // employee is added. The employee signs in with a verification code
   const whatsappStatus = "code_only" as const;
