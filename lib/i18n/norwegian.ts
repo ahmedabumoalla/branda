@@ -24,7 +24,9 @@ export function norwegianReader(source: Record<string, string>): NorwegianReader
     if (anchor.length < 3 || parts.join("").trim().length < 10) continue;
     templates.push({ test: new RegExp("^" + parts.map(escape).join("(.+?)") + "$"), anchor, norwegian, names });
   }
-  return english => {
+  // The most specific phrase wins over a general one that would also match
+  templates.sort((a, b) => b.anchor.length - a.anchor.length);
+  const read = (english: string): string | null => {
     const core = english.replace(/\s+/g, " ").trim();
     if (core.length < 2 || core.length > 600) return null;
     const found = exact.get(core);
@@ -38,11 +40,14 @@ export function norwegianReader(source: Record<string, string>): NorwegianReader
       if (!match) continue;
       return template.norwegian.replace(PLACEHOLDER, (whole, name: string) => {
         const place = template.names.indexOf(name);
-        return place >= 0 ? match[place + 1] ?? whole : whole;
+        const part = place >= 0 ? match[place + 1] : undefined;
+        // What the phrase carries is read too when it is interface wording («the brjoos community»)
+        return part === undefined ? whole : exact.get(part.trim()) ?? read(part) ?? part;
       });
     }
     return null;
   };
+  return read;
 }
 
 let shared: Promise<NorwegianReader> | null = null;

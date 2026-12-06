@@ -5087,4 +5087,14 @@
 "تم حفظ الصلاحيات وإيقاف دخول الموظف إلى لوحة التحكم":"The permissions were saved and the employee's dashboard login was stopped",
 "الكاشير يُدار من صفحة إدارة الكاشير":"The cashier is managed from the cashier management page",
 "تعذر حذف الموظف حاول مجددًا":"Could not delete the employee. Try again",
-"تم حذف الموظف وإلغاء دخوله":"The employee was deleted and their login revoked"}
+"تم حذف الموظف وإلغاء دخوله":"The employee was deleted and their login revoked",
+"تحميل المنيو PDF":"Download menu PDF",
+"متاحة مع باقة المالية":"Available with the Finance plan",
+"أعلن عن خدمة جديدة أو خبر لعملائك يظهر مباشرة في صفحة الصالون":"Announce a new service or news for your customers. It appears right away on the salon page",
+"إعلان جديد":"New announcement",
+"جديد الصالون":"Salon news",
+"الصالون":"The salon",
+"كرونة نرويجية":"Norwegian krone",
+"متبقي على الفترة التجريبية {0} أيام":"{0} days left in the trial period",
+"ختم {0} لم يكتمل":"Stamp {0} not completed"
+}

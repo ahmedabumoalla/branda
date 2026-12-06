@@ -32,6 +32,8 @@ function loadDictionary(): Promise<Dictionary> {
       if (anchor.length < 2) continue;
       patterns.push({ test, anchor, english: english.replace(/\{(\d)\}/g, (_, place) => `$${order.indexOf(Number(place)) + 1}`) });
     }
+    // The most specific phrase wins: «متبقي على الفترة التجريبية {0} أيام» before «متبقي على {0} {1} أيام»
+    patterns.sort((a, b) => b.anchor.length - a.anchor.length);
     return { exact, patterns };
   });
   return loading;
@@ -86,7 +88,9 @@ function englishReading(dictionary: Dictionary, text: string, target: "en" | "nb
   if (!english) {
     for (const pattern of dictionary.patterns) {
       if (!core.includes(pattern.anchor)) continue;
-      if (pattern.test.test(core)) { english = core.replace(pattern.test, pattern.english); break; }
+      const match = pattern.test.exec(core);
+      // What a phrase carries (a business word, a brand's community name) is read too when it is interface wording
+      if (match) { english = pattern.english.replace(/\$(\d)/g, (_, place: string) => { const part = match[Number(place)] ?? ""; return dictionary.exact.get(part.trim()) ?? part; }); break; }
     }
   }
   if (!english) english = regionName(core, target);
