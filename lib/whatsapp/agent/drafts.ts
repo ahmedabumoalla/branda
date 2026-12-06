@@ -5,7 +5,7 @@ import { z } from "zod/v4";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { prepareLoyaltyLogo } from "@/lib/cafe/prepare-loyalty-logo";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/platform/business-categories";
-import { isBrandPhoneCountry } from "@/lib/auth/brand-phone";
+import { BRAND_COUNTRIES, isBrandPhoneCountry, normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { ensureBrandNearbyLocation } from "@/lib/whatsapp/agent/owner-setup";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
@@ -165,7 +165,7 @@ export async function createDraftFromLead(chatId: string, decision: AgentDecisio
   const row = {
     id, chat_id: chatId, brand_name: brandName, brand_name_en: decision.brand_name_en.trim().slice(0, 120) || null,
     category: isCategory(decision.category) ? decision.category : null, category_hint: decision.category_hint.trim().slice(0, 200) || null,
-    phone: origin.phone, phone_country: origin.country && isBrandPhoneCountry(origin.country) ? origin.country : null,
+    phone: origin.phone, phone_country: origin.phone ? draftPhoneCountry(origin.phone, origin.country, locationCountry) : null,
     // A team member's WhatsApp name is not the owner's.
     owner_name: (decision.owner_name.trim() || (brandPhone ? "" : customerName) || "").slice(0, 120) || null,
     location: decision.location.trim().slice(0, 1000) || null, logo_source_url: source, logo_path: logoPath, palette,
@@ -409,6 +409,18 @@ async function failDraft(draft: DraftRow, message: string) {
  * Creates the accounts administrators approved: the same creation and owner login as the admin
  * panel, then the logo, the printable loyalty sheet to the customer and a confirmation to the team.
  */
+/**
+ * The account country for the owner's number: the one recorded, else the shop's location, else the first country the
+ * number fits. A calling code can serve two regions (+47 is Norway and Svalbard), and guessing then fell back to Saudi
+ * Arabia and refused a valid Norwegian number (brjoos, 2026-12-06).
+ */
+function draftPhoneCountry(phone: string, ...preferred: (string | null | undefined)[]): BrandPhoneCountry | null {
+  const fits = (code: string | null | undefined): code is BrandPhoneCountry => !!code && isBrandPhoneCountry(code) && normalizeBrandPhone(`+${phone}`, code) !== null;
+  const recorded = preferred.find(fits);
+  if (recorded) return recorded;
+  return BRAND_COUNTRIES.find(country => phone.startsWith(country.callingCode) && fits(country.code))?.code ?? null;
+}
+
 export async function processApprovedDrafts(limit = 1) {
   const db = createAdminClient();
   // A run that was cut off mid-creation is never repeated on its own: the team decides after a look.
@@ -427,7 +439,7 @@ export async function processApprovedDrafts(limit = 1) {
         requestId: row.id, brandName: row.brand_name, brandNameEn: row.brand_name_en ?? "", slug: "",
         category: openingCategory, ownerName: row.owner_name && row.owner_name.length >= 2 ? row.owner_name : row.brand_name,
         phone: `+${row.phone}`, email: "", password: String(randomInt(10_000_000, 100_000_000)),
-        ...(row.phone_country && isBrandPhoneCountry(row.phone_country) ? { phoneCountry: row.phone_country } : {}),
+        ...(() => { const phoneCountry = draftPhoneCountry(row.phone, row.phone_country, row.location_country); return phoneCountry ? { phoneCountry } : {}; })(),
       });
     } catch (error) {
       await failDraft(row, error instanceof Error ? error.message : "خطأ غير معروف");
