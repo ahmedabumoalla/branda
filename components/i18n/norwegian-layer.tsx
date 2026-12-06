@@ -19,7 +19,7 @@ export function NorwegianLayer({ active, brand = true, children }: { active: boo
     let stop: (() => void) | null = null, cancelled = false;
     const spoken = document.documentElement.lang;
     document.documentElement.lang = "nb";
-    import("@/lib/i18n/translate-dom").then(module => module.readEnglishPageInNorwegian(document.body)).then(undo => {
+    import("@/lib/i18n/translate-norwegian").then(module => module.readEnglishPageInNorwegian(document.body)).then(undo => {
       if (cancelled) undo(); else stop = undo;
     }).catch(() => { /* the page stays English */ }).finally(reveal);
     return () => { cancelled = true; stop?.(); document.documentElement.lang = spoken; };
