@@ -1,7 +1,6 @@
-import type dictionaryJson from "./interface-nb.json";
 
 /**
- * Norwegian (Bokmål) is a reading of the English interface: interface-nb.json maps each English phrase to its
+ * Norwegian (Bokmål) is a reading of the English interface: public/i18n/interface-nb.json maps each English phrase to its
  * Norwegian wording. The dashboard reads Arabic through English into Norwegian; the loyalty pages, the staff
  * screens and the wallet pass are rendered in English and read into Norwegian. A phrase without a Norwegian
  * reading stays English. User's word of 2026-12-06: Norwegian first, English second for Norway's brands.
@@ -12,7 +11,7 @@ export type NorwegianReader = (english: string) => string | null;
 const PLACEHOLDER = /\{([^{}\s]{1,24})\}/g;
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-export function norwegianReader(source: typeof dictionaryJson | Record<string, string>): NorwegianReader {
+export function norwegianReader(source: Record<string, string>): NorwegianReader {
   const exact = new Map<string, string>(), templates: Template[] = [];
   for (const [english, norwegian] of Object.entries(source as Record<string, string>)) {
     if (!norwegian || norwegian === english) continue;
@@ -49,6 +48,8 @@ export function norwegianReader(source: typeof dictionaryJson | Record<string, s
 let shared: Promise<NorwegianReader> | null = null;
 /** Loaded on demand, so pages in other languages never download the dictionary */
 export function loadNorwegianReader(): Promise<NorwegianReader> {
-  shared ??= import("./interface-nb.json").then(module => norwegianReader((module as { default: Record<string, string> }).default));
+  // Served from the CDN beside the pages, so no bundle carries the dictionary
+  shared ??= fetch("/i18n/interface-nb.json").then(response => { if (!response.ok) throw new Error("NORWEGIAN_DICTIONARY_UNAVAILABLE"); return response.json(); })
+    .then(dictionary => norwegianReader(dictionary as Record<string, string>)).catch(error => { shared = null; throw error; });
   return shared;
 }

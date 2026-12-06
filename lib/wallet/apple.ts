@@ -17,7 +17,7 @@ import { mqas77Emblem } from "./mqas77-assets";
 import { TRIPLE_C_CARD_VERSION, TRIPLE_C_SLUG } from "@/lib/loyalty/triple-c-card";
 import { DHAM_WALLET_TAGLINE, DHAM_WALLET_VERSION, isDhamWallet } from "./dham-design";
 import { APPLE_ICON_SIZE, APPLE_ICON_VERSION, appleIconBackground } from "./apple-icon";
-import { norwegianText } from "@/lib/i18n/norwegian-server";
+import { norwegianTextReader } from "@/lib/i18n/norwegian-server";
 export { walletBrandLogo, walletStampLogo } from "./logo";
 
 export { walletStampArtwork } from "./art";
@@ -117,7 +117,8 @@ export async function issueApplePass(member: WalletMember, options: { standalone
   if (points?.mode !== "points") style.backFields.push({ key: "validity", label: en ? "Reward validity" : "صلاحية المكافأة", value: en ? `${member.experience.rewardValidityDays} days from issue` : `${member.experience.rewardValidityDays} يوماً من إصدار المكافأة` });
   style.backFields.push({ key: "offer", label: member.cafeName, value: [member.experience.offerTitle, member.experience.offerBody, member.privateNotice].filter(Boolean).join("\n"), changeMessage: "%@" });
   // A Norwegian pass reads its English wording in Norwegian (user's word of 2026-12-06)
-  if (member.norwegian) for (const fields of [style.headerFields, style.primaryFields, style.secondaryFields, style.auxiliaryFields, style.backFields]) {
+  const norwegianText = member.norwegian ? await norwegianTextReader() : null;
+  if (norwegianText) for (const fields of [style.headerFields, style.primaryFields, style.secondaryFields, style.auxiliaryFields, style.backFields]) {
     for (const field of fields) {
       if (typeof field.label === "string") field.label = norwegianText(field.label) ?? field.label;
       if (typeof field.value === "string") field.value = norwegianText(field.value) ?? field.value;
