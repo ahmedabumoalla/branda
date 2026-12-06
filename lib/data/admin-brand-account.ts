@@ -22,7 +22,7 @@ export async function createAdminBrandAccountWithPlans(input: AdminBrandAccountW
   const available = await createAdminClient().from("platform_plans").select("id").in("id", chosen).eq("active", true);
   if (available.error) throw new Error("تعذر التحقق من الباقات المختارة حاول مجددًا");
   if ((available.data ?? []).length !== chosen.length) throw new Error("إحدى الباقات المختارة لم تعد متاحة حدّث الصفحة واختر مجددًا");
-  const cafeId = await createAdminBrandAccount(account);
+  const cafeId = await createAdminBrandAccount(account, chosen);
   try {
     await replacePreparedBrandPlans(cafeId, chosen);
     return { cafeId, plansApplied: true };

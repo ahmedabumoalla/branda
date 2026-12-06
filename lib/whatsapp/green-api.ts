@@ -16,6 +16,8 @@ type GreenApiSendResponse = {
 
 /** Provider acknowledgement does not claim delivery/read receipt; billing mode comes from the locked handoff claim. */
 export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName: string; password: string; startsTrial: boolean; trialTerms?: unknown }) {
+  const deadline = Date.now() + PLATFORM_SEND_BUDGET_MS;
+  if (isGreenApiBackupOnly()) throw new Error("MESSAGING_TEMPORARILY_PAUSED");
   if (!supportedMobile.test(input.phone)) throw new Error("INVALID_OWNER_RECIPIENT");
   let trialMessage = "بيانات الدخول تخص باقتك الحالية دون تغيير مدة الاشتراك";
   let trialEnglish = "These login details are for your current plan, your subscription period does not change";
@@ -50,32 +52,57 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
     "قدرت تدخل حسابك؟ رد علينا بكلمة تم",
   ].join("\n");
   if (message.length > 1024) throw new Error("OWNER_WELCOME_REJECTED");
-  const primary = await requireDeliveryConfig("owner_handoff");
-  const chatId = async (target: OtpSender) => `${await whatsappChatPhone(target, input.phone)}@c.us`;
-  const send = async (target: OtpSender) => fetch(otpEndpoint(target, "sendMessage"), {
-    method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
-    signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({ chatId: await chatId(target), message, linkPreview: false }),
-  });
-  // Found on 2026-12-06: nine owners lost their login message while the primary sat under WhatsApp's temporary
-  // limit. That limit still lets the number answer a chat the owner opened, so such a chat is served
-  const ready = async (target: OtpSender) => {
-    const state = await senderState(target);
-    return state === "authorized" || (state === "suspended" && await chatHasIncoming(target, await chatId(target)));
-  };
-  let response: Response;
-  try { response = await submitPrimaryMessage(validateOtpSender(primary), send, 60_000, ready); }
-  catch (error) { throw new Error(error instanceof Error && error.message === "PLATFORM_SENDERS_UNAVAILABLE" ? "OWNER_WELCOME_REJECTED" : "OWNER_WELCOME_UNCERTAIN"); }
-  return ownerMessageAcknowledgement(response);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await waitForPrimaryRetry(60_000);
+    const receipt = await submitOwnerWelcome(input.phone, message, deadline);
+    if (receipt) return receipt;
+  }
+  throw new Error("OWNER_WELCOME_REJECTED");
 }
 
-/** One quick look with no waiting: whether the primary could deliver an owner's login message now */
-export async function ownerWelcomeCanSend(phone: string) {
+async function submitOwnerWelcome(phone: string, message: string, deadline: number) {
+  let permanentRefusal = false;
+  for (const lane of ["primary", "notifications"] as const) {
+    const target = await ownerHandoffTarget(lane, phone);
+    if (!target) continue;
+    if (Date.now() >= deadline) throw new Error("OWNER_WELCOME_REJECTED");
+    let response: Response;
+    try {
+      response = await fetch(otpEndpoint(target.sender, "sendMessage"), {
+        method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+        body: JSON.stringify({ chatId: target.chatId, message, linkPreview: false }),
+      });
+    } catch { throw new Error("OWNER_WELCOME_UNCERTAIN"); }
+    if (response.status === 499) throw new Error("OWNER_WELCOME_UNCERTAIN");
+    // Only a definite refusal allows another sender. A lost acknowledgement can still mean it was sent.
+    try { return await ownerMessageAcknowledgement(response); }
+    catch (error) {
+      if (!(error instanceof Error) || error.message !== "OWNER_WELCOME_REJECTED") throw error;
+      if (![401, 403, 429, 466].includes(response.status)) permanentRefusal = true;
+    }
+  }
+  if (permanentRefusal) throw new Error("OWNER_WELCOME_REJECTED");
+  return null;
+}
+
+async function ownerHandoffTarget(lane: "primary" | "notifications", phone: string) {
   try {
-    const sender = validateOtpSender(await requireDeliveryConfig("owner_handoff"));
+    const config = lane === "primary" ? await requireDeliveryConfig("owner_handoff") : await selectNotificationSender();
+    if (!config) return null;
+    const sender = validateOtpSender(config);
     const state = await senderState(sender);
-    return state === "authorized" || (state === "suspended" && await chatHasIncoming(sender, `${await whatsappChatPhone(sender, phone)}@c.us`));
-  } catch { return false; }
+    const chatId = `${await whatsappChatPhone(sender, phone)}@c.us`;
+    if (state === "authorized" || (lane === "primary" && state === "suspended" && await chatHasIncoming(sender, chatId))) {
+      return { sender, chatId };
+    }
+  } catch { /* No message has been submitted during sender selection. */ }
+  return null;
+}
+
+export async function ownerWelcomeCanSend(phone: string) {
+  if (isGreenApiBackupOnly()) return false;
+  return Boolean(await ownerHandoffTarget("primary", phone) || await ownerHandoffTarget("notifications", phone));
 }
 
 const OWNER_COUNTRY_LANGUAGE: Record<string, string> = {
@@ -631,20 +658,6 @@ async function otpSenderReady(sender: OtpSender) {
     if (attempts === 3) await waitForPrimaryRetry();
   }
   return false;
-}
-
-async function submitPrimaryMessage(sender: OtpSender, send: (sender: OtpSender) => Promise<Response>, delayMs = PRIMARY_RETRY_DELAY_MS, ready: (sender: OtpSender) => Promise<boolean> = probeSenderReady) {
-  const startedAt = Date.now();
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt) await waitForPrimaryRetry(delayMs);
-    if (!await ready(sender)) continue;
-    // Past the budget nothing is sent: the claim's lease may have passed to another worker
-    if (Date.now() - startedAt > PLATFORM_SEND_BUDGET_MS) break;
-    // Transport errors and ambiguous acknowledgements are not permission to duplicate a message.
-    const response = await send(sender);
-    if (response.ok || ![401, 403, 429, 466].includes(response.status) || attempt === 2) return response;
-  }
-  throw new Error("PLATFORM_SENDERS_UNAVAILABLE");
 }
 
 /** User's word of 2026-12-05, later the same night, replacing the noon split: every verification code, staff codes

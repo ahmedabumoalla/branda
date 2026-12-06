@@ -69,5 +69,36 @@ try {
     await assert.rejects(stage(randomUUID(),country,phone), /INVALID_ACCOUNT_DATA/);
   }
   await assert.rejects(stage(randomUUID(),"PS","",randomUUID()), /ADMIN_REQUIRED/);
+  await db.exec("alter table cafes add column deleted_at timestamptz; alter table subscriptions add column updated_at timestamptz, add column created_at timestamptz; create schema subscription_terms_private");
+  const subscriptions = await source("20261106214239_shared_brand_subscription_deadline.sql");
+  await db.exec(subscriptions.match(/CREATE FUNCTION subscription_terms_private\.state[\s\S]*?\$\$;/)[0]);
+  await db.exec(drafts.slice(0, drafts.indexOf(";") + 1));
+  await db.exec(await source("20261206235500_manual_owner_handoff.sql"));
+  const next = async () => (await db.query("select * from next_manual_owner_welcome()")).rows;
+  assert.deepEqual(await next(), []); // existing accounts are never enrolled by the migration
+  const request = randomUUID(), phone = "966500000003";
+  const prepared = await stage(request, "SA", phone);
+  await complete(request, prepared.proof, phone, "SA");
+  const cafe = (await stage(request, "SA", phone)).cafeId;
+  const setPlans = ids => db.query("update brand_onboarding_private.accounts set draft=draft || jsonb_build_object('welcomePlanIds',$2::jsonb) where id=$1",[request,JSON.stringify(ids)]);
+  await setPlans(["other","trial"]);
+  assert.deepEqual(await next(), []); // the initial default or a partially applied selection is insufficient
+  await setPlans(["trial"]);
+  assert.deepEqual(await next(), [{actor_id:actor,cafe_id:cafe}]);
+  assert.deepEqual(await next(), []);
+  for (const state of ["uncertain","sending","sent"]) {
+    await db.query("update brand_onboarding_private.accounts set state=$2,auto_welcome_after=now() where id=$1",[request,state]);
+    assert.deepEqual(await next(), []);
+  }
+  await db.query("update brand_onboarding_private.accounts set state='ready',pending_edit='{}' where id=$1",[request]);
+  assert.deepEqual(await next(), []);
+  await db.query("update brand_onboarding_private.accounts set pending_edit=null,draft=draft || '{\"phone\":\"\"}' where id=$1",[request]);
+  assert.deepEqual(await next(), []);
+  await db.query("update brand_onboarding_private.accounts set draft=draft || jsonb_build_object('phone',$2::text) where id=$1",[request,phone]);
+  assert.deepEqual(await next(), [{actor_id:actor,cafe_id:cafe}]);
+  for (const role of ["anon","authenticated","service_role"]) {
+    assert.equal(await scalar("select has_function_privilege($1,'public.next_manual_owner_welcome()','EXECUTE')",[role]),role==="service_role");
+  }
+  console.log("PASS automatic manual account handoff enrollment, retry, recipient readiness and permissions");
   console.log("PASS admin account country: staged creation, country-specific local phones, blank-owner drafts, legacy retry, cross-country rejection, immutable country and admin gate");
 } finally { await db.close(); }

@@ -33,7 +33,10 @@ try {
     const result=outcomes.shift();if(result instanceof Error)throw result;
     return result??{ok:true,json:async()=>({idMessage:'fixture-receipt'})};
   };
-  const api=load('lib/whatsapp/green-api.ts');
+  let notifications = null;
+  const api=load('lib/whatsapp/green-api.ts', {
+    '@/lib/whatsapp/notification-sender': {selectNotificationSender: async () => notifications},
+  });
   function handoff(){
     const {url,payload}=posts.at(-1);
     assert(url.includes('/sendMessage/'));
@@ -62,6 +65,26 @@ try {
   Object.assign(process.env,{GREEN_API_OTP_BACKUP_API_URL:'https://api.green-api.com',GREEN_API_OTP_BACKUP_ID_INSTANCE:'987654',GREEN_API_OTP_BACKUP_API_TOKEN_INSTANCE:'fixture-backup'});
   outcomes=[{ok:false,status:401},{ok:false,status:401},{ok:false,status:401}];const before=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input), /OWNER_WELCOME_REJECTED/);assert.equal(posts.length,before+3);assert(posts.slice(before).every(p=>p.url.includes('/waInstance123456/')));checks++;
   outcomes=[new Error('unknown')];const single=posts.length;await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input),/UNCERTAIN/);assert.equal(posts.length,single+1);checks++;
+  notifications = {apiUrl:'https://api.green-api.com',idInstance:'333',apiTokenInstance:'fixture-notifications'};
+  for (const status of [400,401,403,429,466]) {
+    outcomes=[{ok:false,status}];
+    const before=posts.length;
+    await api.sendGreenApiOwnerWelcome(input);
+    const attempts=posts.slice(before);
+    assert.deepEqual(attempts.map(row=>/waInstance(\d+)/.exec(row.url)[1]), ['123456','333']);
+    assert.deepEqual(attempts[0].payload,attempts[1].payload);
+    checks++;
+  }
+  for (const result of [new Error('timeout'),{ok:false,status:408},{ok:false,status:499},{ok:false,status:502},{ok:true,json:async()=>({})}]) {
+    outcomes=[result];const before=posts.length;
+    await assert.rejects(()=>api.sendGreenApiOwnerWelcome(input),/UNCERTAIN/);
+    assert.equal(posts.length,before+1);checks++;
+  }
+  delete process.env.GREEN_API_ID_INSTANCE;
+  assert.equal(await api.ownerWelcomeCanSend(input.phone),true);
+  await api.sendGreenApiOwnerWelcome(input);
+  assert.match(posts.at(-1).url,/waInstance333/);checks++;
+  process.env.GREEN_API_ID_INSTANCE='123456';
   // User's word of 2026-12-02: the tutorials message is stopped unless next.config.ts declares it on
   {
     const before=posts.length;

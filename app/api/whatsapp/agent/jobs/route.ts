@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { dispatchManualOwnerWelcome } from "@/lib/data/admin-brand-onboarding";
 import { answerWaitingChats } from "@/lib/whatsapp/agent/run";
 import { processApprovedDrafts, retryRefusedWelcomes } from "@/lib/whatsapp/agent/drafts";
 import { runOutreach } from "@/lib/whatsapp/agent/outreach";
@@ -18,6 +19,7 @@ export async function GET(request: Request) {
   const headers = { "cache-control": "no-store" };
   if (!secret || secret.length < 32 || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) return new Response(null, { status: 401, headers });
   const step = async <T,>(work: () => Promise<T>) => { try { return await work(); } catch { return "error" as const; } };
+  const manualHandoff = step(dispatchManualOwnerWelcome);
   // First, so a slow answer never makes a reminder late
   const reminders = await step(() => sendAppointmentReminders());
   // The team's report at noon and at midnight, Riyadh time (user's word of 2026-12-05)
@@ -28,8 +30,8 @@ export async function GET(request: Request) {
   const signups = await step(() => runSignupContact());
   const answers = await step(() => answerWaitingChats());
   const drafts = await step(() => processApprovedDrafts());
-  // A login message the provider refused at account creation, sent again once the primary can deliver it
+  // A login message the provider refused at account creation, sent again once an owner handoff sender is ready
   const welcomes = await step(() => retryRefusedWelcomes());
   const outreach = await step(() => runOutreach());
-  return Response.json({ answers, drafts, welcomes, signups, outreach, reminders, report, morning }, { headers });
+  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, reminders, report, morning }, { headers });
 }

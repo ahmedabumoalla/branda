@@ -12,7 +12,7 @@ function load(file, env, fetcher) {
   new Function('require', 'exports', 'process', 'fetch', 'setTimeout', code)(name => name === 'server-only' || name.includes('green-api-partner') ? {} : name.startsWith('@/') ? load(name.slice(2)+'.ts',env,fetcher) : require(name), exports, { env }, fetcher,fn=>{fn();return 0;});
   return exports;
 }
-async function scenario({ state = 'authorized', backupState = 'authorized', status = 200, ambiguous, env = base, method = 'sendGreenApiSupabaseOtp' } = {}) {
+async function scenario({ state = 'authorized', backupState = 'authorized', status = 200, incoming = false, ambiguous, env = base, method = 'sendGreenApiSupabaseOtp' } = {}) {
   const calls = [];
   const api = load('lib/whatsapp/green-api.ts', env, async (url, init) => {
     const backup = url.includes('waInstance222');
@@ -23,6 +23,7 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
       if (state === 'timeout' && !backup) throw Error('private URL');
       return Response.json({ stateInstance: backup ? backupState : state });
     }
+    if (url.includes('/getChatHistory/')) return Response.json(incoming ? [{type:'incoming'}] : []);
     if (ambiguous === 'timeout') throw Error('primary-secret URL');
     if (ambiguous === 'json') return new Response('bad json');
     if (ambiguous === 'ack') return Response.json({});
@@ -30,7 +31,7 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
   });
   let error;
   try { await api[method]({ phoneNormalized: '966500000001', phone: '966500000001', code: '123456', brandName: 'Example', password: 'fixture-only', startsTrial: false }); } catch (e) { error = e; }
-  return { calls, sends: calls.filter(c => c.method === 'POST'), error };
+  return { calls, sends: calls.filter(c => c.url.includes('/sendMessage/')), error };
 }
 (async () => {
   let checks = 0;
@@ -75,6 +76,8 @@ async function scenario({ state = 'authorized', backupState = 'authorized', stat
   const down = await scenario({ state: 'notAuthorized', backupState: 'notAuthorized' });
   assert.ok(down.error); assert.equal(down.sends.length, 0); checks++;
   const ownerDown = await scenario({ method: 'sendGreenApiOwnerWelcome', state: 'notAuthorized', backupState: 'notAuthorized' });
+  const existingChat = await scenario({ method: 'sendGreenApiOwnerWelcome', state: 'suspended', incoming: true });
+  assert.ifError(existingChat.error); assert.equal(existingChat.sends.length,1); assert.match(existingChat.sends[0].url,/waInstance111/); checks++;
   assert.equal(ownerDown.error.message, 'OWNER_WELCOME_REJECTED'); assert.equal(ownerDown.sends.length, 0); checks++;
   for (const options of [{ ambiguous: 'timeout' }, { ambiguous: 'json' }, { ambiguous: 'ack' }, { status: 500 }, { status: 400 }, { status: 408 }]) {
     const x = await scenario({ method: 'sendGreenApiOwnerWelcome', ...options });

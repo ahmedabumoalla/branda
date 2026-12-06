@@ -426,7 +426,7 @@ const WELCOME_REFUSED = "رفض مزوّد الواتساب الرسالة لم 
 /** Found on 2026-12-06: nine owners never got their login message because the provider refused it while the primary
  * sat under WhatsApp's temporary limit. One such account a run gets it again, only after a definite refusal (an
  * uncertain send is never repeated), within three days of its request, at most every 20 minutes, and only when the
- * primary can deliver it now. The team hears when it reaches the owner */
+ * primary or verified notifications number can submit it now. The team hears when the provider accepts it */
 export async function retryRefusedWelcomes() {
   const db = createAdminClient();
   const { data } = await db.from("whatsapp_agent_drafts").select("id,cafe_id,decided_by,brand_name,phone")

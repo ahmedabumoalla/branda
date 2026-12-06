@@ -43,7 +43,7 @@ export function BrandAccountCreate({ plans = [], close, onCreated }: { plans?: P
   }
   return <BrandDialog title="إنشاء حساب علامة تجارية" close={close} busy={pending} detail>
     <form onSubmit={submit} className={s.form} aria-busy={pending}>
-      <header className={s.intro}><UserPlus aria-hidden="true" /><div><h2>حساب جديد للعلامة</h2><p>جهّز العلامة الآن وأرسل بيانات الدخول عندما تصبح جاهزة</p></div></header>
+      <header className={s.intro}><UserPlus aria-hidden="true" /><div><h2>حساب جديد للعلامة</h2><p>تُرسل بيانات الدخول تلقائيًا إلى واتساب المالك بعد تجهيز الحساب</p></div></header>
       <div className={s.note}>صلاحيات الباقات المختارة متاحة فور الإنشاء وتبدأ مدة التجربة بعد إرسال تفاصيل الدخول عبر واتساب</div>
       <fieldset disabled={pending} className={s.fields}>
         <legend>بيانات العلامة</legend>
@@ -61,11 +61,11 @@ export function BrandAccountCreate({ plans = [], close, onCreated }: { plans?: P
       </fieldset>
       <fieldset disabled={pending} className={s.fields}>
         <legend>بيانات المالك والدخول</legend>
-        <p className={s.sectionHint}>كل بيانات المالك اختيارية الآن تقدر تكملها لاحقًا من بطاقة العلامة قبل الإرسال</p>
+        <p className={s.sectionHint}>يمكنك استكمال اسم المالك وجواله لاحقًا ويبدأ الإرسال تلقائيًا عند اكتمالهما</p>
         <label><span className={s.fieldTitle}>اسم المالك <small>لاحقًا</small></span><input name="ownerName" minLength={2} maxLength={120} autoComplete="name" /></label>
         <label><span className={s.fieldTitle}>جوال الدخول والواتساب <small>لاحقًا</small></span><input name="phone" type="tel" dir="ltr" inputMode="tel" maxLength={24} placeholder={getBrandCountry(phoneCountry).placeholder} onChange={event => { const detected = inferEnteredPhoneCountry(event.target.value, phoneCountry); if (!countryChosen.current && detected) setPhoneCountry(detected); }} autoComplete="tel" /></label>
         <label><span className={s.fieldTitle}>البريد الإلكتروني <small>اختياري</small></span><input name="email" type="email" dir="ltr" maxLength={254} autoComplete="email" /></label>
-        <div className={s.field}><label htmlFor="new-brand-password" className={s.fieldTitle}>كلمة المرور <small>لاحقًا</small></label><div className={s.password}><input id="new-brand-password" name="password" type={showPassword ? "text" : "password"} dir="ltr" minLength={8} maxLength={72} pattern="\S+" autoComplete="new-password" aria-describedby="new-brand-password-hint" /><button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div><small id="new-brand-password-hint" className={s.fieldHint}>تقدر تحددها الآن أو لاحقًا ٨ أحرف على الأقل بدون مسافات</small></div>
+        <div className={s.field}><label htmlFor="new-brand-password" className={s.fieldTitle}>كلمة المرور <small>اختياري</small></label><div className={s.password}><input id="new-brand-password" name="password" type={showPassword ? "text" : "password"} dir="ltr" minLength={8} maxLength={72} pattern="\S+" autoComplete="new-password" aria-describedby="new-brand-password-hint" /><button type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "إخفاء كلمة المرور" : "إظهار كلمة المرور"}>{showPassword ? <EyeOff size={19} aria-hidden="true" /> : <Eye size={19} aria-hidden="true" />}</button></div><small id="new-brand-password-hint" className={s.fieldHint}>اتركها فارغة لتوليد كلمة مرور أو اكتب ٨ أحرف على الأقل بدون مسافات</small></div>
       </fieldset>
       {error && <p role="alert" className={s.error}>{error}</p>}
       <footer className={s.actions}><button type="submit" className={s.primary} disabled={pending}>{pending && <LoaderCircle className={s.spinner} size={18} aria-hidden="true" />}{pending ? "جارٍ إنشاء الحساب" : "إنشاء الحساب وتجهيز العلامة"}</button><button type="button" className={s.secondary} disabled={pending} onClick={close}>إلغاء</button></footer>

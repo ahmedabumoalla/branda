@@ -8,7 +8,7 @@ import { requirePlatformAdmin } from "@/lib/data/cafes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { accountFingerprint, openWelcomePassword, sealWelcomePassword } from "@/lib/auth/brand-welcome-secret";
 import { adminBrandAccountSchema, adminBrandOwnerFor, type AdminBrandAccountInput, type AdminBrandOwnerInput } from "@/lib/platform/brand-onboarding";
-import { isGreenApiConfigured, sendGreenApiOwnerWelcome } from "@/lib/whatsapp/green-api";
+import { sendGreenApiOwnerWelcome } from "@/lib/whatsapp/green-api";
 
 function accountError(code: string): never {
   const messages: Record<string, string> = {
@@ -33,9 +33,9 @@ function accountError(code: string): never {
   throw new Error("تعذر إكمال العملية راجع البيانات وحاول مجددًا");
 }
 
-export async function createAdminBrandAccount(input: AdminBrandAccountInput) {
+export async function createAdminBrandAccount(input: AdminBrandAccountInput, welcomePlanIds?: string[]) {
   const actor = await requirePlatformAdmin();
-  return createBrandAccountAs(actor.id, input);
+  return createBrandAccountAs(actor.id, input, welcomePlanIds);
 }
 
 /**
@@ -51,7 +51,7 @@ async function setFirstLanguage(cafeId: string, country: string) {
   catch { /* Arabic stays */ }
 }
 
-export async function createBrandAccountAs(actorId: string, input: AdminBrandAccountInput) {
+export async function createBrandAccountAs(actorId: string, input: AdminBrandAccountInput, welcomePlanIds?: string[]) {
   const actor = { id: actorId };
   const parsed = adminBrandAccountSchema.safeParse(input);
   if (!parsed.success) {
@@ -60,7 +60,8 @@ export async function createBrandAccountAs(actorId: string, input: AdminBrandAcc
   }
   const { password: suppliedPassword, requestId, ...fields } = parsed.data;
   const password = suppliedPassword || randomBytes(32).toString("base64url");
-  const draft = { ...fields, phoneCountry: fields.phoneCountry ?? "SA", slug: fields.slug || `brand-${requestId.replaceAll("-", "").slice(0, 12)}`, passwordReady: Boolean(suppliedPassword) };
+  const draft = { ...fields, phoneCountry: fields.phoneCountry ?? "SA", slug: fields.slug || `brand-${requestId.replaceAll("-", "").slice(0, 12)}`,
+    passwordReady: Boolean(suppliedPassword || welcomePlanIds), ...(welcomePlanIds && { welcomePlanIds: [...welcomePlanIds].sort() }) };
   // Saudi requests existed before the country picker. Preserve their replay fingerprint.
   const fingerprintInput = draft.phoneCountry === "SA" ? { ...parsed.data, phoneCountry: undefined } : parsed.data;
   const admin = createAdminClient();
@@ -130,11 +131,19 @@ export async function sendBrandOwnerWelcome(cafeId: string, retryUncertain = fal
   return sendBrandOwnerWelcomeAs(actor.id, cafeId, retryUncertain);
 }
 
+export async function dispatchManualOwnerWelcome() {
+  const { data, error } = await createAdminClient().rpc("next_manual_owner_welcome");
+  if (error) throw new Error("OWNER_WELCOME_QUEUE_UNAVAILABLE");
+  const next = data?.[0];
+  if (!next) return "none";
+  await sendBrandOwnerWelcomeAs(next.actor_id, next.cafe_id);
+  return "accepted";
+}
+
 /** The same owner login delivery for an administrator-approved agent draft. */
 export async function sendBrandOwnerWelcomeAs(actorId: string, cafeId: string, retryUncertain = false) {
   const actor = { id: actorId };
   if (!z.string().uuid().safeParse(cafeId).success) throw new Error("العلامة غير صالحة");
-  if (!isGreenApiConfigured()) throw new Error("خدمة الواتساب غير مهيأة لم تُرسل بيانات الدخول");
   const admin = createAdminClient();
   const attemptId = randomUUID();
   const claim = await admin.rpc("admin_claim_brand_welcome_v2", { p_actor: actor.id, p_cafe: cafeId, p_attempt: attemptId, p_retry_uncertain: retryUncertain === true });
@@ -149,7 +158,7 @@ export async function sendBrandOwnerWelcomeAs(actorId: string, cafeId: string, r
     const sent = await sendGreenApiOwnerWelcome({ phone: String(claim.data.phone), brandName, password, startsTrial: claim.data.startsTrial === true, trialTerms: claim.data.trialTerms });
     messageId = sent.providerMessageId;
   } catch (error) {
-    const rejected = error instanceof Error && error.message === "OWNER_WELCOME_REJECTED";
+    const rejected = error instanceof Error && ["OWNER_WELCOME_REJECTED", "MESSAGING_TEMPORARILY_PAUSED"].includes(error.message);
     await admin.rpc("admin_fail_brand_welcome", { p_actor: actor.id, p_cafe: cafeId, p_attempt: attemptId, p_uncertain: !rejected });
     throw new Error(rejected ? "رفض مزوّد الواتساب الرسالة لم تتغير الباقة ويمكنك المحاولة مجددًا" : "لم تتأكد نتيجة الإرسال حدّث الحالة قبل إعادة المحاولة");
   }

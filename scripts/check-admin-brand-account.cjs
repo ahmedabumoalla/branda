@@ -45,7 +45,7 @@ const cafe = "4e5a661a-7029-40ec-a3bc-dc75959a05bb", owner = "9b0f7a52-1f0e-4a53
 let checks = 0;
 
 function account(scenario = {}) {
-  const log = [], created = [], replaced = [], staged = [];
+  const log = [], created = [], replaced = [], staged = [], welcomePlans = [];
   const answer = {
     rpc: name => name === "admin_pending_signup_cafes" ? { data: [], error: null } : name === "admin_brand_onboarding_status" ? { data: scenario.delivery ? [{ cafeId: cafe, state: scenario.delivery }] : [], error: null } : { data: null, error: null },
     user: () => ({ data: { user: scenario.user ?? { id: owner, phone: "966511111111", email: null, user_metadata: { full_name: "Owner" } } }, error: null }),
@@ -66,14 +66,14 @@ function account(scenario = {}) {
     "@/lib/data/cafes": { requirePlatformAdmin: async () => ({ id: "admin" }) },
     "@/lib/data/brand-phone-country": { getBrandPhoneCountry: async () => "SA" },
     "@/lib/data/admin-brand-onboarding": {
-      createAdminBrandAccount: async input => { created.push(input); return cafe; },
+      createAdminBrandAccount: async (input, plans) => { created.push(input); welcomePlans.push(plans); return cafe; },
       updateAdminBrandOwner: async input => { staged.push(input); },
     },
     "@/lib/data/admin-brand-subscriptions": { replacePreparedBrandPlans: async (id, plans) => { replaced.push([id, plans]); if (scenario.plansFail) throw Error("conflict"); } },
     "@/lib/supabase/admin": { createAdminClient: () => client(log, answer) },
     "@/lib/supabase/server": { createClient: async () => client(log, answer) },
   });
-  return { api, log, created, replaced, staged, authCalls: () => log.filter(item => item.auth), updates: table => log.filter(item => item.table === table && item.op === "update") };
+  return { api, log, created, replaced, staged, welcomePlans, authCalls: () => log.filter(item => item.auth), updates: table => log.filter(item => item.table === table && item.op === "update") };
 }
 
 const draft = { requestId: "0d4f4c0e-6a57-4d43-9d0a-1d6d0b9a6e11", brandName: "Brand", brandNameEn: "", slug: "", category: "cafes_coffee", ownerName: "", phone: "", email: "", password: "" };
@@ -139,7 +139,9 @@ const profileInput = { cafeId: cafe, brandName: "Brand", brandNameEn: "", slug: 
     react: hooks, "./brand-details-dialog": {}, "./account-country-picker": {AccountCountryPicker:"country-picker"},
     "@/app/actions/admin-brand-onboarding": { createAdminBrandAccountAction: async input => {
       await c.api.createAdminBrandAccountWithPlans(input);
-      await onboarding.createAdminBrandAccount(c.created.at(-1));
+      await onboarding.createAdminBrandAccount(c.created.at(-1), c.welcomePlans.at(-1));
+      assert.deepEqual(calls.at(-1).p_draft.welcomePlanIds, ["menu"]);
+      assert.equal(calls.at(-1).p_draft.passwordReady, true);
       return {ok: true, data: {cafe, plansApplied: true}};
     } },
   });
@@ -201,7 +203,7 @@ const profileInput = { cafeId: cafe, brandName: "Brand", brandNameEn: "", slug: 
   for (const planIds of [[], ["Bad Id"]]) { const c = account(); await assert.rejects(() => c.api.createAdminBrandAccountWithPlans({ ...draft, planIds }), /اختر باقة واحدة/); assert.equal(c.created.length, 0); checks++; }
   { const c = account({ activePlans: ["menu"] }); await assert.rejects(() => c.api.createAdminBrandAccountWithPlans({ ...draft, planIds: ["menu", "retired"] }), /لم تعد متاحة/); assert.equal(c.created.length, 0); checks++; }
   { const c = account(); const result = await c.api.createAdminBrandAccountWithPlans({ ...draft, planIds: ["menu", "loyalty", "menu"] });
-    assert.deepEqual(result, { cafeId: cafe, plansApplied: true }); assert.deepEqual(c.created, [draft]); assert(!("planIds" in c.created[0])); assert.deepEqual(c.replaced, [[cafe, ["menu", "loyalty"]]]); checks++; }
+    assert.deepEqual(result, { cafeId: cafe, plansApplied: true }); assert.deepEqual(c.welcomePlans, [["menu","loyalty"]]); assert.deepEqual(c.created, [draft]); assert(!("planIds" in c.created[0])); assert.deepEqual(c.replaced, [[cafe, ["menu", "loyalty"]]]); checks++; }
   { const c = account({ plansFail: true }); assert.deepEqual(await c.api.createAdminBrandAccountWithPlans({ ...draft, planIds: ["menu", "loyalty"] }), { cafeId: cafe, plansApplied: false }); assert.equal(c.created.length, 1); checks++; }
 
   // Owner data: an account waiting for its handoff keeps the staged flow and a send in flight blocks edits

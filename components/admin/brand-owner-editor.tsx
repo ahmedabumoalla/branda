@@ -37,6 +37,6 @@ export function BrandOwnerEditor({ cafe, disabled, onBusyChange, onSaved, close 
     </fieldset>
     {error && <p className={s.error} role="alert">{error}</p>}
     <div className={s.actions}><button className={s.primary} type="submit" disabled={pending || disabled}>{pending && <LoaderCircle className={s.spinner} size={18} aria-hidden="true" />}{pending ? "جارٍ حفظ البيانات" : "حفظ بيانات المالك"}</button><button className={s.secondary} type="button" disabled={pending} onClick={close}>إلغاء</button></div>
-    <p className={s.preview}>{prepared ? "الحفظ لا يرسل رسالة ولا يبدأ عداد التجربة" : "يسري التعديل على دخول المالك فور الحفظ ولا تُرسل أي رسالة"}</p>
+    <p className={s.preview}>{prepared ? "إذا كان التسليم التلقائي مفعّلًا لهذا الحساب فستُرسل بيانات الدخول بعد اكتمالها" : "يسري التعديل على دخول المالك فور الحفظ ولا تُرسل أي رسالة"}</p>
   </form>;
 }
