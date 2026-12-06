@@ -806,7 +806,10 @@
   --paper: #fffaf1; --panel: #3b3027; --muted: #ded2c1; --gold: #e7d9ac; --line: #79695c;
   background: var(--ink); color: var(--paper); color-scheme: dark;
 }
-.menu[data-signature="pastola"] .footer { background: var(--panel); color: var(--white); }
+.menu[data-signature="pastola"] .footer {
+  background: radial-gradient(ellipse at top, #224337, transparent 72%), var(--panel);
+  color: var(--white);
+}
 .menu[data-signature="pastola"] .footer a { color: var(--white); }
 @media (max-width: 850px) {
   .menu[data-signature="pastola"] .grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -820,5 +823,26 @@
   .menu[data-signature="pastola"] .toolbar { position: static; }
 }
 
-.pastolaNotice { text-align: center; color: #f5efd7; }
-.pastolaNotice summary { padding: 12px; cursor: pointer; }
+.pastolaBanner {
+  width: min(100%, 840px);
+  margin-block-end: clamp(16px, 3vw, 38px);
+  padding: 4px;
+  border: 1px solid #c8ae71;
+  border-radius: 6px;
+  background: #23382c;
+  box-shadow: 0 12px 32px #120f0a55;
+}
+.pastolaBanner img { display: block; width: 100%; height: auto; border-radius: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (animation-range: entry 0% entry 90%) {
+    .menu[data-signature="pastola"] .categoryTitle, .pastolaBanner {
+      animation: pastolaRise linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 90%;
+    }
+  }
+}
+@keyframes pastolaRise {
+  from { transform: translateY(14px); opacity: .75; }
+  to { transform: translateY(0); opacity: 1; }
+}
