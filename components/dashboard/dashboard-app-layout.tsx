@@ -22,6 +22,7 @@ import { snapshotServerClock } from "@/lib/platform/server-clock";
 import { isAldeemCafe } from "@/lib/platform/aldeem";
 import { NavigationPending } from "@/components/dashboard/navigation-pending";
 import { AldeemEnhancer } from "@/components/aldeem/aldeem-enhancer";
+import { InterfaceLanguageToggle } from "@/components/i18n/interface-language";
 
 type GuardState = {
   serverNow?: () => number;
@@ -218,6 +219,8 @@ export function DashboardAppLayout({
         />
       )}
     >
+      {/* The language switch sits at the top of every dashboard page where it is easy to find (user's word of 2026-12-06) */}
+      <div className="flex justify-end px-3 pt-3 sm:px-5"><InterfaceLanguageToggle /></div>
       {maintenanceSession ? (
         <section aria-label="وضع الصيانة" className="m-3 rounded-2xl border-2 border-amber-400 bg-amber-50 px-4 py-3 text-[#3A2117] shadow-sm sm:m-5">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
