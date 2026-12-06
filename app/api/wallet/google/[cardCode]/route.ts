@@ -2,7 +2,7 @@ import { walletInLanguage } from "@/lib/wallet/language";
 import { after, NextResponse } from "next/server";
 import { welcomeAfterWalletDownload } from "@/lib/wallet/welcome";
 import { getAuthorizedWalletMember } from "@/lib/data/loyalty-experience";
-import { couponWalletMember } from "@/lib/data/coupons-public";
+import { couponWalletMember } from "@/lib/data/coupon-wallet";
 import { getWalletReadiness, issueGoogleSaveUrl } from "@/lib/wallet";
 
 export const runtime = "nodejs";

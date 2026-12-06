@@ -4,6 +4,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { couponsEnabled } from "@/lib/coupons/config";
 import type { CouponCard } from "@/lib/coupons/types";
+import { couponProductImages } from "@/lib/data/coupon-images";
 
 /**
  * The customer's side of prepaid coupons (2026-12-06), kept apart from the owner and staff code so the public card page
@@ -32,17 +33,7 @@ export async function readCouponCard(token: string): Promise<(CouponCard & { bra
   const card = data as CouponCard;
   const { data: cafe } = await db.from("cafes").select("name,slug").eq("id", card.cafeId).is("deleted_at", null).maybeSingle();
   if (!cafe || !couponsEnabled(card.cafeId)) return null;
-  return { ...card, brand: { name: String(cafe.name ?? ""), slug: String(cafe.slug ?? "") } };
-}
-
-/**
- * The wallet routes accept the coupon card's secret key as the customer's key to that one card, as the card's own
- * page does, so a customer without a membership session can still save the pass
- */
-export async function couponWalletMember(cardCode: string, token: string | null) {
-  if (!token) return null;
-  const card = await readCouponCard(token);
-  if (!card || card.cardCode.toUpperCase() !== cardCode.trim().toUpperCase()) return null;
-  const { loadWalletMemberByCode } = await import("@/lib/data/loyalty-experience");
-  return loadWalletMemberByCode(card.cardCode);
+  const images = await couponProductImages(card.cafeId, [card.current, ...card.others].flatMap(item => item.items.map(meal => meal.productId)));
+  const withImages = (subscription: CouponCard["current"]) => ({ ...subscription, items: subscription.items.map(meal => ({ ...meal, image: images.get(meal.productId) ?? meal.image ?? null })) });
+  return { ...card, current: withImages(card.current), others: card.others.map(withImages), brand: { name: String(cafe.name ?? ""), slug: String(cafe.slug ?? "") } };
 }

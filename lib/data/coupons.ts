@@ -3,6 +3,7 @@ import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { couponsEnabled, PAYMENT_METHODS } from "@/lib/coupons/config";
+import { couponProductImages } from "@/lib/data/coupon-images";
 import type { CouponAdmin, CouponPackageInput, CouponSubscription } from "@/lib/coupons/types";
 
 /**
@@ -30,7 +31,9 @@ export async function readCouponAdmin(): Promise<CouponAdmin> {
   const scope = await ownerScope();
   const { data, error } = await createAdminClient().rpc("coupon_admin_read", { p_cafe: scope.cafeId });
   if (error || !data) throw new Error("تعذر تحميل الباقات حاول مجددًا");
-  return data as CouponAdmin;
+  const admin = data as CouponAdmin;
+  const images = await couponProductImages(scope.cafeId, admin.products.map(product => product.id));
+  return { ...admin, products: admin.products.map(product => ({ ...product, image: images.get(product.id) ?? product.image })) };
 }
 
 const packageSchema = z.object({
