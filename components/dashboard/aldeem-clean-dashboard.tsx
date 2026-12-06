@@ -270,7 +270,7 @@ function SystemSectionSettings({ onOpen }: { onOpen: (section: Section) => void 
       </nav>
     </aside>
     <section className={styles.sectionConfiguration} aria-labelledby="section-settings-title">
-      <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title} / {item.title}</span><h2 id="section-settings-title">إعدادات {item.title}</h2></div></header>
+      <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title} / {item.title}</span><h2 id="section-settings-title">{item.title.startsWith("إعدادات") ? item.title : `إعدادات ${item.title}`}</h2></div></header>
       {item.id === "sales-invoices" && <AldeemSalesSettings />}
       {item.route && ALDEEM_OPERATIONAL_SECTIONS[item.id] && <AldeemOperationalWorkspace key={item.id} section={item.id} />}
     </section>
