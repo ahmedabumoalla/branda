@@ -40,8 +40,8 @@ export default async function CashierPage() {
   const [currency, firstLanguage, displayLanguage] = await Promise.all([getBrandCurrency(data.cafe.id), getBrandLanguage(data.cafe.id), getBrandDisplayLanguage(data.cafe.id)]);
   // A Norwegian brand's staff work in Norwegian, English underneath (user's word of 2026-12-06)
   const norwegian = (content: React.ReactNode) => displayLanguage === "nb" ? <NorwegianStaffLayer>{content}</NorwegianStaffLayer> : content;
-  if (data.cafe.businessCategory === "hair_salons") return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></CashierBrandLanguage></BrandCurrencyProvider>);
+  if (data.cafe.businessCategory === "hair_salons") return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={displayLanguage === "nb"}><CashierSessionGuard /><RastCashier salonBookings={salonBookings} initialData={initialData} identity={brand?.identity} /></CashierBrandLanguage></BrandCurrencyProvider>);
   const token = await getCashierToken();
   if (!token) redirect("/cashier/login");
-  return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></CashierBrandLanguage></BrandCurrencyProvider>);
+  return norwegian(<BrandCurrencyProvider currency={currency}><CashierBrandLanguage locale={firstLanguage} fixed={displayLanguage === "nb"}><StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "loyalty", data: initialData, identity: brand?.identity }} /></CashierBrandLanguage></BrandCurrencyProvider>);
 }

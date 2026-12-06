@@ -51,8 +51,11 @@ function LanguageFrame({ children }: { children: ReactNode }) {
   return <div lang={lang} dir={dir} className={s.frame}>{children}</div>;
 }
 /** Placed by a page that knows the brand: its staff open in the brand's first language until they choose another. */
-export function CashierBrandLanguage({ locale, children }: { locale: CashierLocale; children: ReactNode }) {
-  return <BrandLocale.Provider value={locale}><LanguageFrame>{children}</LanguageFrame></BrandLocale.Provider>;
+export function CashierBrandLanguage({ locale, fixed = false, children }: { locale: CashierLocale; fixed?: boolean; children: ReactNode }) {
+  // fixed: a Norwegian brand keeps its staff on the English wording that Norwegian is read from, whatever this
+  // device chose for other brands; its own switch moves between Norwegian and English (2026-12-06)
+  const frame = <BrandLocale.Provider value={locale}><LanguageFrame>{children}</LanguageFrame></BrandLocale.Provider>;
+  return fixed ? <FixedLocale.Provider value={locale}>{frame}</FixedLocale.Provider> : frame;
 }
 export function CashierLanguageProvider({ initialLocale, fixedLocale, translation, children }: { initialLocale: CashierLocale | null; fixedLocale?: CashierLocale; translation?: { lang: string; labels: Record<string, string> }; children: ReactNode }) {
   return <InitialLocale.Provider value={initialLocale}><FixedLocale.Provider value={fixedLocale ?? null}><EmbeddedTranslation.Provider value={translation}><LanguageFrame>{children}</LanguageFrame></EmbeddedTranslation.Provider></FixedLocale.Provider></InitialLocale.Provider>;
