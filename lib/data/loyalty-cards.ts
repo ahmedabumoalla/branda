@@ -497,7 +497,7 @@ export async function createOwnerCashier(input: {
   if (error || typeof cashierId !== "string") {
     const reason = error?.message ?? "";
     if (/Staff service unavailable/.test(reason)) throw new Error(parsed.canUsePager && !parsed.canUseLoyalty ? "استدعاء الطلبات غير مفعل في باقة الحساب" : parsed.canUsePager ? "استدعاء الطلبات غير مفعل في باقة الحساب اختر صلاحية الولاء والمكافآت فقط" : "الولاء والمكافآت غير مفعل في باقة الحساب");
-    if (error?.code === "23505") throw new Error("هذا الرقم مسجل لموظف في هذا الحساب");
+    if (error?.code === "23505") throw new Error("هذا الرقم مسجل لموظف في برندة ولا يمكن إضافته مرتين");
     if (/Invalid staff details/.test(reason)) throw new Error("تحقق من اسم الموظف ورقم جواله");
     if (/Forbidden/.test(reason) || error?.code === "42501") throw new Error("الحساب غير نشط أو لا يملك صلاحية إضافة الموظفين");
     throw new Error("تعذر إنشاء الموظف حاول مرة أخرى");
