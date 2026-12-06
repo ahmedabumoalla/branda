@@ -8,7 +8,7 @@ import { AVAILABLE_BUSINESS_CATEGORY_IDS, BUSINESS_CATEGORIES } from "@/lib/plat
 import { BRAND_COUNTRIES, isBrandPhoneCountry, normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { ensureBrandNearbyLocation } from "@/lib/whatsapp/agent/owner-setup";
-import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { BRANDA_TEAM_CHAT_ID, ownerWelcomeCanSend } from "@/lib/whatsapp/green-api";
 import { OWNER_GUIDES_LINK } from "@/lib/whatsapp/owner-guide";
 import { accountPhone, countriesDiffer, customerOrigin, hasArabicDialect, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { setupOffer, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
@@ -421,6 +421,34 @@ function draftPhoneCountry(phone: string, ...preferred: (string | null | undefin
   return BRAND_COUNTRIES.find(country => phone.startsWith(country.callingCode) && fits(country.code))?.code ?? null;
 }
 
+const WELCOME_REFUSED = "رفض مزوّد الواتساب الرسالة لم تتغير الباقة ويمكنك المحاولة مجددًا";
+
+/** Found on 2026-12-06: nine owners never got their login message because the provider refused it while the primary
+ * sat under WhatsApp's temporary limit. One such account a run gets it again, only after a definite refusal (an
+ * uncertain send is never repeated), within three days of its request, at most every 20 minutes, and only when the
+ * primary can deliver it now. The team hears when it reaches the owner */
+export async function retryRefusedWelcomes() {
+  const db = createAdminClient();
+  const { data } = await db.from("whatsapp_agent_drafts").select("id,cafe_id,decided_by,brand_name,phone")
+    .eq("status", "created").eq("error", WELCOME_REFUSED)
+    .gt("created_at", new Date(Date.now() - 3 * 86_400_000).toISOString())
+    .lt("updated_at", new Date(Date.now() - 20 * 60_000).toISOString())
+    .order("updated_at", { ascending: true }).limit(1);
+  const row = data?.[0] as { id: string; cafe_id: string | null; decided_by: string | null; brand_name: string; phone: string } | undefined;
+  if (!row?.cafe_id || !row.decided_by) return "none";
+  if (!await ownerWelcomeCanSend(row.phone)) {
+    await db.from("whatsapp_agent_drafts").update({ updated_at: new Date().toISOString() }).eq("id", row.id);
+    return "waiting";
+  }
+  let error: string | null = null;
+  try { await sendBrandOwnerWelcomeAs(row.decided_by, row.cafe_id); }
+  catch (failure) { error = failure instanceof Error ? failure.message : "تعذر إرسال بيانات الدخول"; }
+  await db.from("whatsapp_agent_drafts").update({ error: error?.slice(0, 500) ?? null, updated_at: new Date().toISOString() }).eq("id", row.id);
+  if (error) return "failed";
+  await sendFromPrimary(BRANDA_TEAM_CHAT_ID, `وصلت بيانات الدخول لصاحب ${row.brand_name} ✅ بعد ما تعذرت وقت إنشاء الحساب`).catch(() => null);
+  return "sent";
+}
+
 export async function processApprovedDrafts(limit = 1) {
   const db = createAdminClient();
   // A run that was cut off mid-creation is never repeated on its own: the team decides after a look.
@@ -476,9 +504,14 @@ export async function processApprovedDrafts(limit = 1) {
     if (cafe?.slug) {
       try {
         const design = await renderLoyaltyPrintSheet({ brandName: String(cafe.name ?? row.brand_name), logo: logoBytes, palette: row.palette, enrollUrl: `https://barndaksa.com/loyalty/${encodeURIComponent(String(cafe.slug))}?source=qr` });
-        const intro = (welcome === "sent" ? "تم تفعيل حسابك في برندة 🎉 وصلتك بيانات الدخول في رسالة مستقلة\n" : "تم تجهيز حسابك في برندة 🎉 بيانات الدخول بتوصلك من الفريق قريب\n")
-          + "وهذا تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الموظف وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم\n"
-          + `شرح حسابك في ثلاثة مقاطع قصيرة: ${OWNER_GUIDES_LINK}`;
+        // User's word of 2026-12-06: an owner outside the Arab world is not written to in Arabic
+        const intro = hasArabicDialect(customerOrigin(row.chat_id).country)
+          ? (welcome === "sent" ? "تم تفعيل حسابك في برندة 🎉 وصلتك بيانات الدخول في رسالة مستقلة\n" : "تم تجهيز حسابك في برندة 🎉 بيانات الدخول بتوصلك من الفريق قريب\n")
+            + "وهذا تصميم باركود الولاء بهوية محلك، جاهز للطباعة. حطه عند الموظف وعملاءك يمسحونه ويضيفون بطاقتهم لمحفظة جوالهم\n"
+            + `شرح حسابك في ثلاثة مقاطع قصيرة: ${OWNER_GUIDES_LINK}`
+          : (welcome === "sent" ? "Your Branda account is active 🎉 Your login details came in a separate message\n" : "Your Branda account is ready 🎉 Our team will send your login details shortly\n")
+            + "Here is your loyalty QR code in your brand's style, ready to print. Place it at the counter so customers can scan it and add their card to their phone's wallet\n"
+            + `Your account explained in three short videos: ${OWNER_GUIDES_LINK}`;
         const sentText = await sendFromPrimary(row.chat_id, intro);
         if (sentText) await db.from("whatsapp_agent_messages").insert({ chat_id: row.chat_id, provider_id: sentText === "unknown" ? null : sentText, role: "agent", kind: "text", body: intro });
         await sendUploadFromPrimary(row.chat_id, design.png, "branda-loyalty-qr.png", "image/png");

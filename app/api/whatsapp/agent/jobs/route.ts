@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { answerWaitingChats } from "@/lib/whatsapp/agent/run";
-import { processApprovedDrafts } from "@/lib/whatsapp/agent/drafts";
+import { processApprovedDrafts, retryRefusedWelcomes } from "@/lib/whatsapp/agent/drafts";
 import { runOutreach } from "@/lib/whatsapp/agent/outreach";
 import { runSignupContact } from "@/lib/whatsapp/agent/signups";
 import { sendAppointmentReminders } from "@/lib/whatsapp/agent/appointment-reminders";
@@ -28,6 +28,8 @@ export async function GET(request: Request) {
   const signups = await step(() => runSignupContact());
   const answers = await step(() => answerWaitingChats());
   const drafts = await step(() => processApprovedDrafts());
+  // A login message the provider refused at account creation, sent again once the primary can deliver it
+  const welcomes = await step(() => retryRefusedWelcomes());
   const outreach = await step(() => runOutreach());
-  return Response.json({ answers, drafts, signups, outreach, reminders, report, morning }, { headers });
+  return Response.json({ answers, drafts, welcomes, signups, outreach, reminders, report, morning }, { headers });
 }

@@ -1,5 +1,7 @@
 import "server-only";
-import { canonicalBrandMobile } from "@/lib/auth/brand-phone";
+import { ARAB_CALLING_CODES, canonicalBrandMobile, inferPhoneCountry } from "@/lib/auth/brand-phone";
+import { translateText } from "@/lib/cashier/catalog-translation";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { cashierGuideFilename, cashierGuideUrl } from "@/lib/cashier/guide";
 import { OWNER_GUIDE_IN_LINK, OWNER_GUIDE_NOT_SENT, OWNER_GUIDES_LINK, ownerCompanionGuides, ownerGuidesMessage, ownerGuidesMessageStopped, type OwnerCompanionGuide } from "@/lib/whatsapp/owner-guide";
 import { selectNotificationSender } from "@/lib/whatsapp/notification-sender";
@@ -16,6 +18,7 @@ type GreenApiSendResponse = {
 export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName: string; password: string; startsTrial: boolean; trialTerms?: unknown }) {
   if (!supportedMobile.test(input.phone)) throw new Error("INVALID_OWNER_RECIPIENT");
   let trialMessage = "بيانات الدخول تخص باقتك الحالية دون تغيير مدة الاشتراك";
+  let trialEnglish = "These login details are for your current plan, your subscription period does not change";
   if (input.startsTrial) {
     const terms = input.trialTerms;
     if (!Array.isArray(terms) || !terms.length || terms.some(term => !term || typeof term.planId !== "string" || typeof term.planName !== "string" || !term.planName.trim() || term.days !== (["-", "starter", "pro", "plan-b523d348"].includes(term.planId) ? 30 : 7))) {
@@ -27,9 +30,14 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
       ? `تجربة مجانية لمدة شهر (٣٠ يومًا) من اليوم لباقات: ${month.map(term => term.planName).join("، ")}\nتجربة مجانية لمدة ٧ أيام من اليوم لباقات: ${week.map(term => term.planName).join("، ")}`
       : month.length ? "تجربتك المجانية شهر كامل (٣٠ يومًا) من اليوم" : "تجربتك المجانية ٧ أيام من اليوم";
     if (trialMessage.length > 450) trialMessage = "تبدأ التجربة المجانية اليوم لمدة ٣٠ يومًا أو ٧ أيام حسب كل باقة راجع مدة كل باقة في لوحة التحكم";
+    trialEnglish = month.length && week.length
+      ? "Your free trial starts today: 30 days or 7 days depending on the plan, see each plan in your dashboard"
+      : month.length ? "Your free trial is a full month (30 days) starting today" : "Your free trial is 7 days starting today";
   }
+  // User's word of 2026-12-06: an owner outside the Arab world reads this message in their country's language
+  const language = ownerMessageLanguage(input.phone);
   // The login message an administrator sends stays allowed while Branda's numbers carry access messages only
-  const message = [
+  const message = language !== "ar" ? await ownerWelcomeAbroad(input, trialEnglish, language) : [
     `مرحبًا بك في برندة حساب ${input.brandName} جاهز`,
     "المنصة: https://barndaksa.com",
     "الدخول: https://barndaksa.com/login",
@@ -43,15 +51,66 @@ export async function sendGreenApiOwnerWelcome(input: { phone: string; brandName
   ].join("\n");
   if (message.length > 1024) throw new Error("OWNER_WELCOME_REJECTED");
   const primary = await requireDeliveryConfig("owner_handoff");
+  const chatId = async (target: OtpSender) => `${await whatsappChatPhone(target, input.phone)}@c.us`;
   const send = async (target: OtpSender) => fetch(otpEndpoint(target, "sendMessage"), {
     method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
     signal: AbortSignal.timeout(30_000),
-    body: JSON.stringify({ chatId: `${await whatsappChatPhone(target, input.phone)}@c.us`, message, linkPreview: false }),
+    body: JSON.stringify({ chatId: await chatId(target), message, linkPreview: false }),
   });
+  // Found on 2026-12-06: nine owners lost their login message while the primary sat under WhatsApp's temporary
+  // limit. That limit still lets the number answer a chat the owner opened, so such a chat is served
+  const ready = async (target: OtpSender) => {
+    const state = await senderState(target);
+    return state === "authorized" || (state === "suspended" && await chatHasIncoming(target, await chatId(target)));
+  };
   let response: Response;
-  try { response = await submitPrimaryMessage(validateOtpSender(primary), send, 60_000); }
+  try { response = await submitPrimaryMessage(validateOtpSender(primary), send, 60_000, ready); }
   catch (error) { throw new Error(error instanceof Error && error.message === "PLATFORM_SENDERS_UNAVAILABLE" ? "OWNER_WELCOME_REJECTED" : "OWNER_WELCOME_UNCERTAIN"); }
   return ownerMessageAcknowledgement(response);
+}
+
+/** One quick look with no waiting: whether the primary could deliver an owner's login message now */
+export async function ownerWelcomeCanSend(phone: string) {
+  try {
+    const sender = validateOtpSender(await requireDeliveryConfig("owner_handoff"));
+    const state = await senderState(sender);
+    return state === "authorized" || (state === "suspended" && await chatHasIncoming(sender, `${await whatsappChatPhone(sender, phone)}@c.us`));
+  } catch { return false; }
+}
+
+const OWNER_COUNTRY_LANGUAGE: Record<string, string> = {
+  NL: "nl", BE: "nl", NO: "no", SE: "sv", DK: "da", FI: "fi", DE: "de", AT: "de", CH: "de", FR: "fr", ES: "es", IT: "it",
+  PT: "pt", BR: "pt", TR: "tr", PL: "pl", RO: "ro", GR: "el", RU: "ru", UA: "uk", IR: "fa", PK: "ur", IN: "hi", ID: "id",
+  MY: "ms", CN: "zh-CN", JP: "ja", KR: "ko",
+};
+
+/** Arabic for the Arab world (+972 included, where many of our owners are Arabic speakers), otherwise the main
+ * language of the number's country, and English where it is not known */
+function ownerMessageLanguage(phone: string) {
+  if ([...ARAB_CALLING_CODES, "972"].some(code => phone.startsWith(code))) return "ar";
+  const country = inferPhoneCountry(`+${phone}`);
+  return (country && OWNER_COUNTRY_LANGUAGE[country]) || "en";
+}
+
+/** The login message in English, with its sentences translated into the owner's language. Values (links, phone,
+ * password) are never translated, and any translation failure leaves the English */
+async function ownerWelcomeAbroad(input: { phone: string; brandName: string; password: string }, trial: string, language: string) {
+  const lines: [string, string?][] = [
+    ["Welcome to Branda, your account is ready", input.brandName],
+    ["Platform", "https://barndaksa.com"],
+    ["Sign in", "https://barndaksa.com/login"],
+    ["Phone", `+${input.phone}`],
+    ["Password", input.password],
+    [trial],
+    ["Your account explained in three short videos", OWNER_GUIDES_LINK],
+    ["Could you sign in? Reply to us with the word done"],
+  ];
+  let labels = lines.map(([label]) => label);
+  if (language !== "en") {
+    try { labels = await Promise.all(labels.map(label => translateText(label, language))); }
+    catch { labels = lines.map(([label]) => label); }
+  }
+  return lines.map(([, value], index) => value === undefined ? labels[index] : `${labels[index]}: ${value}`).join("\n");
 }
 
 /**
@@ -501,7 +560,7 @@ function cashierStandbySender(): OtpSender | null {
   } catch { return null; }
 }
 
-function otpEndpoint(sender: OtpSender, method: "getStateInstance" | "sendMessage" | "sendFileByUrl") {
+function otpEndpoint(sender: OtpSender, method: "getStateInstance" | "sendMessage" | "sendFileByUrl" | "getChatHistory") {
   return `${sender.apiUrl}/waInstance${sender.idInstance}/${method}/${sender.apiTokenInstance}`;
 }
 
@@ -510,12 +569,35 @@ const PRIMARY_RETRY_DELAY_MS = 30_000;
 const PLATFORM_SEND_BUDGET_MS = 200_000;
 const waitForPrimaryRetry = (delayMs = PRIMARY_RETRY_DELAY_MS) => new Promise<void>(resolve => setTimeout(resolve, delayMs));
 
-async function probeSenderReady(sender: OtpSender) {
+async function senderState(sender: OtpSender): Promise<string | null> {
   try {
     const response = await fetch(otpEndpoint(sender, "getStateInstance"), {
       cache: "no-store", redirect: "error", signal: AbortSignal.timeout(2500),
     });
-    return response.ok && (await response.json())?.stateInstance === "authorized";
+    const state = response.ok ? (await response.json())?.stateInstance : null;
+    return typeof state === "string" ? state : null;
+  } catch { return null; }
+}
+
+async function probeSenderReady(sender: OtpSender) {
+  return await senderState(sender) === "authorized";
+}
+
+/** WhatsApp's temporary limit («suspended») still lets a number answer a chat the other side opened. True only when
+ * this chat holds a message from the other side; any doubt is false */
+async function chatHasIncoming(sender: OtpSender, chatId: string) {
+  // The agent's own record first: WhatsApp's history read is rate limited when several are asked in a row
+  try {
+    const { data } = await createAdminClient().from("whatsapp_agent_messages").select("id").eq("chat_id", chatId).eq("role", "customer").limit(1);
+    if (data?.length) return true;
+  } catch { /* fall back to WhatsApp's own history */ }
+  try {
+    const response = await fetch(otpEndpoint(sender, "getChatHistory"), {
+      method: "POST", headers: { "content-type": "application/json" }, cache: "no-store", redirect: "error",
+      signal: AbortSignal.timeout(5000), body: JSON.stringify({ chatId, count: 100 }),
+    });
+    const history: unknown = response.ok ? await response.json() : null;
+    return Array.isArray(history) && history.some(item => (item as { type?: unknown } | null)?.type === "incoming");
   } catch { return false; }
 }
 
@@ -551,11 +633,11 @@ async function otpSenderReady(sender: OtpSender) {
   return false;
 }
 
-async function submitPrimaryMessage(sender: OtpSender, send: (sender: OtpSender) => Promise<Response>, delayMs = PRIMARY_RETRY_DELAY_MS) {
+async function submitPrimaryMessage(sender: OtpSender, send: (sender: OtpSender) => Promise<Response>, delayMs = PRIMARY_RETRY_DELAY_MS, ready: (sender: OtpSender) => Promise<boolean> = probeSenderReady) {
   const startedAt = Date.now();
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt) await waitForPrimaryRetry(delayMs);
-    if (!await probeSenderReady(sender)) continue;
+    if (!await ready(sender)) continue;
     // Past the budget nothing is sent: the claim's lease may have passed to another worker
     if (Date.now() - startedAt > PLATFORM_SEND_BUDGET_MS) break;
     // Transport errors and ambiguous acknowledgements are not permission to duplicate a message.

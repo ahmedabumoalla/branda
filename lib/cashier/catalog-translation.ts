@@ -5,7 +5,7 @@ export type CashierCatalog = { fields: Record<string, LocalizedText>; unavailabl
 const translations = new Map<string, { value: string; expires: number }>();
 const pending = new Map<string, Promise<string>>();
 const arabic = /[\u0600-\u06ff]/;
-async function translate(text: string, target: "ar" | "en" | "fr" | "no") {
+async function translate(text: string, target: string) {
   const key = createHash("sha256").update(target + ":" + text).digest("hex");
   const cached = translations.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
@@ -39,6 +39,11 @@ async function translate(text: string, target: "ar" | "en" | "fr" | "no") {
   pending.set(key, work);
   try { return await work; } finally { pending.delete(key); }
 }
+/** A fixed platform sentence in another language (a Google language code); throws when no translation comes back */
+export async function translateText(text: string, target: string) {
+  return translate(text, target);
+}
+
 /** Public merchant catalog copy only. Callers select the fields explicitly. */
 /** Owner-written public copy in Norwegian for Norway's brands; English wording is translated too */
 export async function norwegianCatalogText(source: string) {
