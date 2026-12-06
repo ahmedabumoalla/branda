@@ -11,6 +11,7 @@ import type { CafeSettings } from "@/lib/mock/cafe-settings";
 import { createClient } from "@/lib/supabase/server";
 import { resolveErpModules } from "@/lib/platform/erp-modules";
 import { managedBrandLogo } from "@/lib/brands/management";
+import { canManageStaffPermissions } from "@/lib/staff/brand-staff-access";
 
 function fallbackSettings(cafe: { slug: string; name: string; businessCategory?: string }): CafeSettings {
   return {
@@ -32,6 +33,7 @@ export async function fetchOwnerDashboardShellAction() {
       serverTime: Date.now(),
       unauthenticated: true as const,
       staff: null,
+      canManageStaffPermissions: false,
       planId: "",
       subscription: null,
       serviceSubscriptions: [],
@@ -49,7 +51,7 @@ export async function fetchOwnerDashboardShellAction() {
   const [plans, serviceAccess, settingsResult] = await Promise.all([
     getPlatformPlans(),
     getCafeServiceAccess(cafe.id),
-    // Loco employees see the brand logo only, never the owner's contact settings
+    // Dashboard employees see the brand logo only, never the owner's contact settings
     cafe.staff
       ? createAdminClient().from("cafe_settings").select("logo_storage_path").eq("cafe_id", cafe.id).maybeSingle()
       : supabase
@@ -77,8 +79,9 @@ export async function fetchOwnerDashboardShellAction() {
 
   return {
     serverTime: Date.now(),
-    // Loco employee sections; absent for owners and managers
+    // Employee sections granted by this owner
     staff: cafe.staff ?? null,
+    canManageStaffPermissions: canManageStaffPermissions(cafe),
     planId: serviceAccess.planId,
     subscription: serviceAccess.subscription,
     serviceSubscriptions: serviceAccess.serviceSubscriptions,

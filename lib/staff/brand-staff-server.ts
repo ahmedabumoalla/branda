@@ -5,10 +5,8 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { normalizeInternationalPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
-import { LOCO_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
-import { brandStaffAccessFromPermissions, brandStaffLandingPath } from "@/lib/staff/brand-staff-access";
+import { brandStaffAccessFromPermissions, brandStaffLandingPath, canManageStaffPermissions, staffDashboardCafeIds } from "@/lib/staff/brand-staff-access";
 
-// Loco dashboard employee management (user request 2026-11-17)
 // Cashier records and cashier permissions are read only here; cashier login never changes
 
 export type BrandStaffMember = {
@@ -42,17 +40,17 @@ export function normalizeStaffPhone(value: string | null | undefined, country: B
 
 const passwordSchema = z.string().min(8, "كلمة المرور 8 أحرف أو أرقام على الأقل").max(72, "كلمة المرور طويلة جدًا").refine(value => !/[\r\n]/.test(value), "كلمة المرور غير صالحة");
 
-async function requireLocoOwner() {
+async function requireStaffOwner() {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.id !== LOCO_CAFE_ID || !["owner", "platform_admin"].includes(cafe.role)) {
+  if (!canManageStaffPermissions(cafe)) {
     throw new Error("إدارة صلاحيات الموظفين متاحة لمالك العلامة فقط");
   }
   return cafe;
 }
 
-/** Owner page guard: true only for the Loco owner or a platform admin in Loco */
+/** Owner page guard for participating brands */
 export async function canManageBrandStaff() {
-  try { await requireLocoOwner(); return true; } catch { return false; }
+  try { await requireStaffOwner(); return true; } catch { return false; }
 }
 
 const accountColumns = "id,cafe_id,cashier_id,user_id,full_name,phone,can_login,can_edit_menu,can_send_messages,can_manage_rewards";
@@ -74,7 +72,7 @@ function memberFromAccount(row: AccountRow, cashier?: { id: string; full_name: s
 }
 
 export async function listBrandStaff() {
-  const cafe = await requireLocoOwner();
+  const cafe = await requireStaffOwner();
   const admin = createAdminClient();
   const [accounts, cashiers] = await Promise.all([
     admin.from("brand_staff_accounts").select(accountColumns).eq("cafe_id", cafe.id).order("created_at"),
@@ -123,7 +121,7 @@ function firstIssue(error: z.ZodError) {
 export async function addBrandEmployee(input: z.input<typeof employeeSchema> & Omit<z.input<typeof accessSchema>, "accountId" | "cashierId" | "phone">): Promise<Result> {
   const parsed = employeeSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: firstIssue(parsed.error) };
-  const cafe = await requireLocoOwner();
+  const cafe = await requireStaffOwner();
   const phone = normalizeStaffPhone(parsed.data.phone, await getBrandPhoneCountry(cafe.id));
   if (!phone) return { ok: false, message: "أدخل رقمًا محليًا لدولة الحساب أو رقمًا دوليًا مع مفتاح الدولة" };
   const admin = createAdminClient();
@@ -146,7 +144,7 @@ export async function saveBrandStaffAccess(input: z.input<typeof accessSchema>):
   const parsedInput = accessSchema.safeParse(input);
   if (!parsedInput.success) return { ok: false, message: firstIssue(parsedInput.error) };
   const parsed = parsedInput.data;
-  const cafe = await requireLocoOwner();
+  const cafe = await requireStaffOwner();
   const admin = createAdminClient();
 
   // Resolve the employee record; a cashier gets one the first time the owner grants something
@@ -157,7 +155,7 @@ export async function saveBrandStaffAccess(input: z.input<typeof accessSchema>):
   } else if (parsed.cashierId) {
     const cashier = await admin.from("cafe_cashiers").select("id,full_name,phone").eq("id", parsed.cashierId).eq("cafe_id", cafe.id).is("owner_user_id", null).maybeSingle();
     if (!cashier.data) return { ok: false, message: "الموظف غير موجود" };
-    const existing = await admin.from("brand_staff_accounts").select(accountColumns).eq("cashier_id", cashier.data.id).maybeSingle();
+    const existing = await admin.from("brand_staff_accounts").select(accountColumns).eq("cashier_id", cashier.data.id).eq("cafe_id", cafe.id).maybeSingle();
     account = existing.data as AccountRow | null;
     if (!account) {
       const country = await getBrandPhoneCountry(cafe.id);
@@ -216,7 +214,7 @@ export async function saveBrandStaffAccess(input: z.input<typeof accessSchema>):
 export async function removeBrandEmployee(accountId: string): Promise<Result> {
   const id = z.uuid().safeParse(accountId);
   if (!id.success) return { ok: false, message: "الموظف غير موجود" };
-  const cafe = await requireLocoOwner();
+  const cafe = await requireStaffOwner();
   const admin = createAdminClient();
   const found = await admin.from("brand_staff_accounts").select("id,user_id,cashier_id").eq("id", id.data).eq("cafe_id", cafe.id).maybeSingle();
   if (!found.data) return { ok: false, message: "الموظف غير موجود" };
@@ -232,9 +230,9 @@ export async function removeBrandEmployee(accountId: string): Promise<Result> {
   return { ok: true, message: "تم حذف الموظف وإلغاء دخوله" };
 }
 
-/** Login redirect for a Loco employee with an active dashboard membership */
+/** Login redirect for an employee with a participating brand's dashboard membership */
 export async function findBrandStaffLanding(userId: string) {
   const { data } = await createAdminClient().from("cafe_members").select("permissions")
-    .eq("user_id", userId).eq("cafe_id", LOCO_CAFE_ID).eq("role", "staff").maybeSingle();
+    .eq("user_id", userId).in("cafe_id", staffDashboardCafeIds).eq("role", "staff").maybeSingle();
   return data ? brandStaffLandingPath(brandStaffAccessFromPermissions(data.permissions)) : null;
 }

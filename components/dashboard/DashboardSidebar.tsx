@@ -20,7 +20,7 @@ import { retainOwnerNotificationBrand } from "@/lib/performance/notifications-cl
 import type { CafeSettings } from "@/lib/mock/cafe-settings";
 import type { AppNotification } from "@/lib/mock/notifications";
 import type { PlatformPlan } from "@/lib/platform/admin-data";
-import { LOCO_BRAND_SLUG, supportsPrivateWhatsAppSlug } from "@/lib/whatsapp/brand-connection-types";
+import { supportsPrivateWhatsAppSlug } from "@/lib/whatsapp/brand-connection-types";
 import { isFawaselStore } from "@/lib/commerce/fawasel-profile";
 import { TRIPLE_C_LOGO, TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { usesExistingBranchWorkflow } from "@/lib/loyalty/branch-access";
@@ -71,7 +71,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
 
   // The shared package catalog also defines desktop, collapsed and mobile navigation.
   // Wait for account context; never flash guessed package permissions.
-  // Loco employees see only the sections their owner granted (user request 2026-11-17)
+  // Employees see only the sections their owner granted
   const staff = snapshot?.staff ?? null;
   const links = settings.cafeSlug && servicesAvailable && !staff ? getSidebarFeaturesForBrand({ planId: navigation.planId, plans: navigation.plans, overrides: navigation.featureOverrides, isTrial: navigation.subscription?.status === "trialing" }) : [];
   const financeActive = links.some(({ feature, access }) => feature.id === "finance" && access?.effectiveEnabled);
@@ -153,7 +153,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
         const active = pathname === section.href;
         return <Link key={section.href} href={section.href} onClick={() => onNavigate?.()} aria-label={section.title} title={collapsed ? section.title : undefined} aria-current={active ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${active ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><Icon className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>{section.title}</span>}</Link>;
       })}
-      {settings.cafeSlug === LOCO_BRAND_SLUG && servicesAvailable && !staff && <Link href="/dashboard/staff-permissions" onClick={() => onNavigate?.()} aria-label="إدارة صلاحيات الموظفين" title={collapsed ? "إدارة صلاحيات الموظفين" : undefined} aria-current={pathname === "/dashboard/staff-permissions" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/staff-permissions" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><UserCog className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>إدارة صلاحيات الموظفين</span>}</Link>}
+      {snapshot?.canManageStaffPermissions && servicesAvailable && <Link href="/dashboard/staff-permissions" onClick={() => onNavigate?.()} aria-label="إدارة صلاحيات الموظفين" title={collapsed ? "إدارة صلاحيات الموظفين" : undefined} aria-current={pathname === "/dashboard/staff-permissions" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/staff-permissions" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><UserCog className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>إدارة صلاحيات الموظفين</span>}</Link>}
       {supportsPrivateWhatsAppSlug(settings.cafeSlug) && servicesAvailable && !staff && <Link href="/dashboard/brand-phone" onClick={() => onNavigate?.()} aria-label="ربط رقم العلامة التجارية" title={collapsed ? "ربط رقم العلامة التجارية" : undefined} aria-current={pathname === "/dashboard/brand-phone" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/brand-phone" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>ربط رقم العلامة التجارية</span>}</Link>}
       {settings.cafeSlug && !financeActive && !staff && <Link href="/dashboard/settings" onClick={() => onNavigate?.()} aria-label="إعدادات البراند" title={collapsed ? "إعدادات البراند" : undefined} aria-current={pathname === "/dashboard/settings" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/settings" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><Settings className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>إعدادات البراند</span>}</Link>}
       {settings.cafeSlug && !financeActive && !staff && <Link href="/dashboard/subscription" onClick={() => onNavigate?.()}

@@ -1,8 +1,16 @@
-// Loco dashboard employee permissions (user request 2026-11-17)
+import { PASTOLA_CAFE_ID } from "@/lib/commerce/pastola-profile";
+import { LOCO_CAFE_ID } from "@/lib/whatsapp/brand-connection-types";
+
 // The keys live in cafe_members.permissions so database policies read the same grant as the app
 
 export type BrandStaffPermission = "menu" | "messages" | "rewards";
 export type BrandStaffAccess = Record<BrandStaffPermission, boolean>;
+
+export const staffDashboardCafeIds: readonly string[] = [LOCO_CAFE_ID, PASTOLA_CAFE_ID];
+
+export function canManageStaffPermissions(cafe: { id: string; role: string }) {
+  return staffDashboardCafeIds.includes(cafe.id) && (cafe.role === "owner" || cafe.role === "platform_admin");
+}
 
 /** cafe_members.permissions keys; "menu" is the existing key used by the menu write policies */
 export const brandStaffPermissionKeys: Record<BrandStaffPermission, string> = {
