@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { dispatchManualOwnerWelcome } from "@/lib/data/admin-brand-onboarding";
-import { answerWaitingChats } from "@/lib/whatsapp/agent/run";
+import { answerWaitingChats, remindOpenHandoffs } from "@/lib/whatsapp/agent/run";
 import { processApprovedDrafts, retryRefusedWelcomes } from "@/lib/whatsapp/agent/drafts";
 import { runOutreach } from "@/lib/whatsapp/agent/outreach";
 import { runSignupContact } from "@/lib/whatsapp/agent/signups";
@@ -33,5 +33,7 @@ export async function GET(request: Request) {
   // A login message the provider refused at account creation, sent again once an owner handoff sender is ready
   const welcomes = await step(() => retryRefusedWelcomes());
   const outreach = await step(() => runOutreach());
-  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, reminders, report, morning }, { headers });
+  // Hand-offs the team has not answered, sent to it again (user's word of 2026-12-07)
+  const handoffs = await step(() => remindOpenHandoffs());
+  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, reminders, report, morning, handoffs }, { headers });
 }

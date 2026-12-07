@@ -5,7 +5,7 @@ import { assessBrand, isTestBrand, type BrandMonitorRow } from "@/lib/admin/bran
 import { customerOrigin } from "@/lib/whatsapp/agent/dialect";
 import { structuredCall } from "@/lib/whatsapp/agent/brain";
 import { canStartChats, sendFromPrimary } from "@/lib/whatsapp/agent/primary";
-import { heldForTeam } from "@/lib/whatsapp/agent/hold";
+import { openHandoff } from "@/lib/whatsapp/agent/hold";
 
 const HOUR = 3_600_000;
 /** User's word of 2026-11-29: help idle brands gently. At most one reminder a week later, then silence. */
@@ -103,7 +103,7 @@ export async function runOutreach() {
     // Leave chats that are already talking or that the team is handling.
     const { data: chat } = await db.from("whatsapp_agent_chats").select("paused_until,last_in_at,escalated_at").eq("chat_id", chatId).maybeSingle();
     if (chat?.paused_until && Date.parse(chat.paused_until) > now) continue;
-    if (await heldForTeam(chatId, chat?.escalated_at)) continue;
+    if (await openHandoff(chatId, chat?.escalated_at)) continue;
     if (chat?.last_in_at && now - Date.parse(chat.last_in_at) < 72 * HOUR) continue;
 
     const origin = customerOrigin(chatId);

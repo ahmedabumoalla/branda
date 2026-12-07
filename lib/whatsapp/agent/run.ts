@@ -16,7 +16,7 @@ import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
 import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
-import { heldForTeam, resumeAfterTeam } from "@/lib/whatsapp/agent/hold";
+import { heldForTeam, openHandoff, resumeAfterTeam } from "@/lib/whatsapp/agent/hold";
 
 // A personal chat: a phone number, or a WhatsApp account with a username whose number is hidden (@lid)
 const PERSONAL_CHAT = /^(?:[1-9]\d{5,15}@c\.us|\d{6,25}@lid)$/;
@@ -557,6 +557,9 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     }
     // The team's idle-owner reminder, recorded from the primary phone or read back from the notifications number
     const reengaged = recent.some(row => row.role === "team" && isReengageText(row.body)) || isReengageText(earlierNotices);
+    // User's word of 2026-12-07: the agent answers again an hour after a hand-off, knowing the request is still with the team
+    const escalatedAt = (chat as { escalated_at?: string | null }).escalated_at ?? null;
+    const handoff = await openHandoff(chatId, escalatedAt).catch(() => false);
     const context = [
       "# بيانات المحادثة",
       ...(teamMember ? [
@@ -588,6 +591,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       line === "notifications" && !teamMember ? "العميل يراسل رقم برندة للإشعارات، مو الرقم الأساسي: طبق قسم «رقم برندة للإشعارات»" : "",
       earlierNotices && !isReengageText(earlierNotices) ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
       reengaged ? REENGAGE_CONTEXT : "",
+      handoff ? "حوّلنا طلب العميل الأخير للفريق ولسا ما ردوا عليه: إذا سأل عنه قل له إنه عند الفريق وبيتواصلون معه، بدون ما تعد بوقت محدد. ساعده بنفسك في أي سؤال ثاني تقدر تجاوبه من معلوماتك، ولا تختر escalate لنفس الطلب مرة ثانية" : "",
       teamMember && !statedPhone ? "" : await accountLines(originPhone, chatId),
       waiting ? signupContext(waiting) : "",
       brands.length ? await ownerSetupContext(brands, chatId).catch(() => "") : "",
@@ -672,7 +676,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
         if (drafted === "existing_account") await notifyTeam(chatId, "escalate", `العميل طلب الشهر المجاني لكن رقمه مرتبط بحساب موجود في برندة. ${decision.team_note.trim()}`, lastCustomer);
         else if (!["draft", "already_open", "logo_updated", "not_served"].includes(drafted)) await notifyTrialRequest(chatId, decision.brand_name.trim(), decision.location.trim(), decision.team_note.trim());
       }
-    } else if (decision.action === "escalate") await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
+    } else if (decision.action === "escalate" && !(handoff && await noticedWithin(chatId, REMIND_EVERY_MS))) await notifyTeam(chatId, "escalate", decision.team_note.trim(), lastCustomer);
     // The owner of a waiting account asked for something only the team changes, such as the brand's name:
     // the team reads it while the agent goes on with the owner, so the chat is not paused.
     // The owner of a waiting account confirmed and asked for activation. The team decides: «موافق» right after this
@@ -698,6 +702,57 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
   } finally {
     await db.from("whatsapp_agent_chats").update({ lock_until: null, lock_token: null }).eq("chat_id", chatId).eq("lock_token", token);
   }
+}
+
+const REMIND_EVERY_MS = 6 * 3_600_000;
+const REMIND_GAP_MS = 10 * 60_000;
+const REMIND_FOR_MS = 3 * 86_400_000;
+const REMINDER_HEAD = "⏰ تذكير";
+const LATEST_HEAD = "آخر ما كتبه العميل:";
+
+/** A notice about this chat reached the team within the window */
+async function noticedWithin(chatId: string, windowMs: number) {
+  const { data } = await createAdminClient().from("whatsapp_agent_messages").select("id").eq("chat_id", chatId).eq("role", "notice")
+    .in("kind", ["escalate", "failure"]).gte("created_at", new Date(Date.now() - windowMs).toISOString()).limit(1);
+  return Boolean(data?.length);
+}
+
+/**
+ * User's word of 2026-12-07 («خله يرجع يرسل لي ايش يبغى»): a hand-off the team has not answered is sent to the team
+ * again, as a notice it can quote to answer the customer. One reminder every ten minutes at most, each hand-off at most
+ * every six hours, for three days, between 9 in the morning and midnight Riyadh time.
+ */
+export async function remindOpenHandoffs() {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Riyadh", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  if (hour < 9) return { reminded: 0, reason: "night" };
+  const db = createAdminClient();
+  const now = Date.now();
+  const { data: lastReminder } = await db.from("whatsapp_agent_messages").select("id").eq("role", "notice").like("body", `${REMINDER_HEAD}%`)
+    .gte("created_at", new Date(now - REMIND_GAP_MS).toISOString()).limit(1);
+  if (lastReminder?.length) return { reminded: 0, reason: "gap" };
+  const { data: chats } = await db.from("whatsapp_agent_chats").select("chat_id,escalated_at").not("escalated_at", "is", null)
+    .gte("escalated_at", new Date(now - REMIND_FOR_MS).toISOString()).order("escalated_at", { ascending: true }).limit(200);
+  for (const chat of chats ?? []) {
+    if (!await openHandoff(chat.chat_id, chat.escalated_at)) continue;
+    const { data: notices } = await db.from("whatsapp_agent_messages").select("body,created_at").eq("chat_id", chat.chat_id).eq("role", "notice")
+      .in("kind", ["escalate", "failure"]).order("created_at", { ascending: false }).limit(1);
+    const notice = notices?.[0];
+    if (!notice?.body || now - Date.parse(notice.created_at) < REMIND_EVERY_MS) continue;
+    const { data: said } = await db.from("whatsapp_agent_messages").select("body").eq("chat_id", chat.chat_id).eq("role", "customer")
+      .order("created_at", { ascending: false }).limit(1);
+    const hours = Math.max(1, Math.round((now - Date.parse(chat.escalated_at)) / 3_600_000));
+    const original = String(notice.body).split("\n").filter((row, index) => !(index === 0 && row.startsWith(REMINDER_HEAD)) && !row.startsWith(LATEST_HEAD)).join("\n");
+    const latest = String(said?.[0]?.body ?? "").trim().slice(0, 500);
+    const message = [
+      `${REMINDER_HEAD}: هذا الاستفسار ينتظر ردك من ${hours < 48 ? `${hours} ساعة` : `${Math.round(hours / 24)} يوم`}`,
+      original,
+      latest ? `${LATEST_HEAD} ${latest}` : "",
+    ].filter(Boolean).join("\n");
+    const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
+    if (sent && sent !== "unknown") await db.from("whatsapp_agent_messages").insert({ chat_id: chat.chat_id, provider_id: sent, role: "notice", kind: "escalate", body: message.slice(0, 8000) });
+    return { reminded: sent ? 1 : 0 };
+  }
+  return { reminded: 0 };
 }
 
 /** Backstop for answers an interrupted webhook did not finish. */

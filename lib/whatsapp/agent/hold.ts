@@ -2,20 +2,34 @@ import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 /**
- * User's word of 2026-12-05: once the agent told someone it passed their question to the team and notified the team,
- * it stays silent in that chat, even when they write again, until the team answers: by quoting the notice or by
- * writing to them from the phone. The agent then carries on an hour after the team's answer.
+ * User's word of 2026-12-05 was that the agent stayed silent after a hand-off until the team answered. On 2026-12-07
+ * he replaced it («تأكد ان الوكيل قاعد يرد على الناس حتى الاستفسارات المعلقة خله يرجع يرسل لي ايش يبغى»): after a
+ * hand-off the agent is silent for one hour only, then answers again, knowing the request is still with the team,
+ * and the team is reminded of hand-offs it has not answered (see `remindOpenHandoffs`).
  */
 export const RESUME_AFTER_TEAM_MS = 3_600_000;
+export const HANDOFF_SILENCE_MS = 3_600_000;
 
-/** A chat is held while its last hand-off to the team has no team message after it */
-export async function heldForTeam(chatId: string, escalatedAt: string | null | undefined) {
-  if (!escalatedAt) return false;
+/** The team answered the hand-off: a team message after it. Null when it cannot be read */
+async function teamAnswered(chatId: string, escalatedAt: string) {
   const { data, error } = await createAdminClient().from("whatsapp_agent_messages").select("id")
     .eq("chat_id", chatId).eq("role", "team").gt("created_at", escalatedAt).limit(1);
-  // When the answer cannot be read the chat stays held: silence is the safe side
-  if (error) return true;
-  return !data?.length;
+  if (error) return null;
+  return Boolean(data?.length);
+}
+
+/** Held: handed to the team less than an hour ago and not answered yet */
+export async function heldForTeam(chatId: string, escalatedAt: string | null | undefined) {
+  if (!escalatedAt) return false;
+  if (Date.now() - Date.parse(escalatedAt) >= HANDOFF_SILENCE_MS) return false;
+  // When the answer cannot be read the chat stays held for that hour: silence is the safe side
+  return (await teamAnswered(chatId, escalatedAt)) !== true;
+}
+
+/** The hand-off is still open: the team has not answered it, however long ago it was */
+export async function openHandoff(chatId: string, escalatedAt: string | null | undefined) {
+  if (!escalatedAt) return false;
+  return (await teamAnswered(chatId, escalatedAt)) === false;
 }
 
 /** The team answered: the hand-off closes and the agent waits one hour before it speaks again */
