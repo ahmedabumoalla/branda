@@ -84,3 +84,9 @@
 .page .danger{color:#a3302e;border-color:#f0c4c1}
 .page .danger:hover:not(:disabled){background:#fdeceb}
 .page header>div{min-width:0}
+/* Report mode: same hero as a warehouse page, a light warehouse picker and clear sections */
+.heroSelect{display:grid;gap:.35rem;color:#f1e3ee;font-size:.8rem;min-width:min(100%,14rem)}
+.heroSelect select{min-height:2.75rem;padding:.55rem .9rem;border-radius:.75rem;border:1px solid #ffffff55;background:#ffffff14;color:#fff;font:inherit;font-size:.95rem}
+.heroSelect select option{color:#2f2232}
+.content h3,.content h4{margin:1.1rem 0 .7rem;padding-bottom:.55rem;border-bottom:1px dashed #ecdced;font-size:1rem;color:#2f2232}
+.content h3:first-child,.content h4:first-child{margin-top:0}

@@ -101,3 +101,4 @@
 .shell [role=dialog][class*="erp-module__"] form>svg:first-child{display:none}
 .shell [role=dialog][class*="erp-module__"] form>[class*="__toolbar"]{border:0;padding:4px 0 0;background:transparent}
 .shell [role=dialog][class*="erp-module__"] :is(select,input,textarea){border-radius:12px;border-color:var(--aldeem-line)}
+.canvas:has([data-aldeem-report]) .pageHeader { display: none; }
