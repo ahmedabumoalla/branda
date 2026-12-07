@@ -237,8 +237,8 @@ export async function readEmployeePreview(employeeId: string): Promise<AldeemEmp
 
 // ── Email and password sign-in, set by the owner ───────────────────────────────────────────────────────
 const emailSchema = z.string().trim().toLowerCase().email("أدخل بريدًا إلكترونيًا صحيحًا").max(160);
-const passwordSchema = z.string().min(8, "كلمة المرور 8 خانات على الأقل").max(72)
-  .refine(value => /[A-Za-z؀-ۿ]/.test(value) && /\d/.test(value), "كلمة المرور تجمع بين حروف وأرقام");
+// Owner's word 2026-12-07: 8 characters, digits alone are accepted
+const passwordSchema = z.string().min(8, "كلمة المرور 8 خانات على الأقل").max(72);
 
 /** The owner gives an employee an email and a password for their own page and the cashier. An existing sign-in keeps its
  *  account and gains the email; a new one is created as an Aldeem employee account only. The database grant decides the role */

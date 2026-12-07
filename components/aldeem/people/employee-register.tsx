@@ -289,7 +289,7 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
           <button type="button" className={styles.emailToggle} aria-expanded={emailOpen} onClick={() => setEmailOpen(value => !value)}><Mail size={16} aria-hidden="true" />الدخول بالبريد وكلمة مرور تحددها له<span>للكاشير والموظف بلا واتساب</span></button>
           {emailOpen && <div className={styles.emailFields}>
             <label>البريد الإلكتروني<input type="email" dir="ltr" autoComplete="off" maxLength={160} value={email} disabled={busy} onChange={event => setEmail(event.target.value)} placeholder="cashier@example.com" /></label>
-            <label>كلمة المرور<span className={styles.passwordRow}><input type="text" dir="ltr" autoComplete="new-password" maxLength={72} value={password} disabled={busy} onChange={event => setPassword(event.target.value)} placeholder="8 خانات حروف وأرقام" />
+            <label>كلمة المرور<span className={styles.passwordRow}><input type="text" dir="ltr" autoComplete="new-password" maxLength={72} value={password} disabled={busy} onChange={event => setPassword(event.target.value)} placeholder="8 خانات على الأقل" />
               <button type="button" className={p.secondary} disabled={busy} onClick={generate}><KeyRound size={15} aria-hidden="true" />توليد</button></span></label>
             {email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) && <small className={p.fieldError} role="alert">اكتب بريدًا إلكترونيًا صحيحًا</small>}
             {password.length > 0 && password.length < 8 && <small className={p.fieldError} role="alert">كلمة المرور 8 خانات على الأقل</small>}
