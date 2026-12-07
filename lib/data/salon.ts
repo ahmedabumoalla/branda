@@ -14,8 +14,8 @@ import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
 import type { AccountCurrencyCode } from "@/lib/currency/account-currency";
 import { salonLoyaltyToken } from "@/lib/salon/loyalty-link";
-import { hasManagedSalonBookings } from "@/lib/salon/degrees";
-import { bookingStatuses, type SalonBooking, type SalonCommand, type SalonFilter, type SalonMode, type SalonPage, type SalonAnnouncement } from "@/lib/salon/types";
+import { DEGREES_SALON_ID, hasManagedSalonBookings } from "@/lib/salon/degrees";
+import { bookingStatuses, salonClock, salonInputTime, type SalonBooking, type SalonCommand, type SalonFilter, type SalonMode, type SalonPage, type SalonAnnouncement } from "@/lib/salon/types";
 
 const uuid = z.string().uuid();
 // Catalogue UUIDs can use any PostgreSQL UUID bit pattern.
@@ -37,6 +37,10 @@ function rpcError(error: { message: string } | null) {
   if (error.message.includes("INVALID_TIME")) throw new Error("اختر موعدًا قادمًا خلال الأشهر الستة المقبلة");
   if (error.message.includes("BOOKING_CHANGED")) throw new Error("تغيرت حالة الحجز حدّث الصفحة قبل المحاولة");
   throw new Error("تعذر تنفيذ الطلب تحقق من البيانات وصلاحية الدخول ثم حاول مجددًا");
+}
+/** The salon's clock from its account country. Booking updates reach WhatsApp only on the notifications path of 100 درجة */
+export async function getSalonClock(cafeId: string) {
+  return salonClock(await getBrandPhoneCountry(cafeId), cafeId === DEGREES_SALON_ID);
 }
 export async function isSalonCafe(cafeId: string) {
   const { data, error } = await createAdminClient().from("cafes").select("business_category").eq("id", cafeId).eq("status", "active").is("deleted_at", null).maybeSingle();
@@ -104,10 +108,10 @@ export async function getSalonPortal(token: string) {
   if (!data) return null;
   const { data: brand } = await createAdminClient().from("cafes").select("name,slug,business_category").eq("id", data.cafe_id).is("deleted_at", null).maybeSingle();
   if (!brand || brand.business_category !== "hair_salons") return null;
-  const [features, { colors }, { currencyCode }] = await Promise.all([
-    getCafeFeatureCodes(data.cafe_id), getLoyaltyBrandAppearance(data.cafe_id, brand.slug), getBrandCurrency(data.cafe_id),
+  const [features, { colors }, { currencyCode }, clock] = await Promise.all([
+    getCafeFeatureCodes(data.cafe_id), getLoyaltyBrandAppearance(data.cafe_id, brand.slug), getBrandCurrency(data.cafe_id), getSalonClock(data.cafe_id),
   ]);
-  return { booking: mapBooking({ ...data, phone: "" }, currencyCode), brandName: String(brand.name), slug: String(brand.slug), loyaltyEnabled: features.includes("loyalty"), colors };
+  return { booking: mapBooking({ ...data, phone: "" }, currencyCode), brandName: String(brand.name), slug: String(brand.slug), loyaltyEnabled: features.includes("loyalty"), colors, clock };
 }
 export async function respondSalonBooking(token: string, version: number, accept: boolean) {
   parseToken(token); z.number().int().min(0).parse(version); z.boolean().parse(accept);
@@ -134,9 +138,10 @@ export async function getSalonBookings(input: SalonFilter = {}, mode: SalonMode 
   else if (filter.status === "reviews") query = query.not("rating", "is", null);
   else if (filter.status !== "all") query = query.eq("status", filter.status);
   if (filter.booking) query = query.eq("id", filter.booking);
+  const clock = await getSalonClock(ctx.cafeId);
   if (filter.date) {
-    const start = new Date(`${filter.date}T00:00:00+03:00`);
-    if (!Number.isFinite(start.getTime())) throw new Error("التاريخ غير صحيح");
+    let start: Date;
+    try { start = new Date(salonInputTime(`${filter.date}T00:00`, clock.timeZone)); } catch { throw new Error("التاريخ غير صحيح"); }
     const end = new Date(start.getTime() + 86400000).toISOString();
     query = query.or(`and(scheduled_start.gte.${start.toISOString()},scheduled_start.lt.${end}),and(scheduled_start.is.null,requested_start.gte.${start.toISOString()},requested_start.lt.${end})`);
   }
@@ -146,7 +151,7 @@ export async function getSalonBookings(input: SalonFilter = {}, mode: SalonMode 
     query.order("id").range(filter.page * 30, filter.page * 30 + 29), getBrandCurrency(ctx.cafeId),
   ]);
   if (error) throw new Error("تعذر تحميل الحجوزات حاول مجددًا");
-  return { bookings: (data ?? []).map(row => mapBooking(mode === "staff" ? { ...row, phone: "", rating: null, review: "" } : row, currencyCode)), total: count ?? 0, page: filter.page };
+  return { bookings: (data ?? []).map(row => mapBooking(mode === "staff" ? { ...row, phone: "", rating: null, review: "" } : row, currencyCode)), total: count ?? 0, page: filter.page, clock };
 }
 export async function commandSalonBooking(id: string, version: number, action: SalonCommand, start: string | null, mode: SalonMode) {
   uuid.parse(id); z.number().int().min(0).parse(version); z.enum(["confirm", "reject", "propose", "call", "complete"]).parse(action);

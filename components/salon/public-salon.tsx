@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import Image from "next/image";
 import { Scissors, CalendarDays, ArrowUpLeft, ArrowDown, Clock3, MapPin, Camera, Gift, Sparkles, Check, ShoppingBag, X } from "lucide-react";
 import { createSalonBookingAction } from "@/app/actions/salon";
-import { salonInputTime, salonToday, type SalonAnnouncement } from "@/lib/salon/types";
+import { defaultSalonClock, salonInputTime, salonToday, salonZoneNote, type SalonAnnouncement, type SalonClock } from "@/lib/salon/types";
 import type { StandaloneMenu, StandaloneMenuProduct } from "@/lib/menu/standalone-menu";
 import { BrandLoyaltyEntry } from "@/components/menu/brand-loyalty-entry";
 import { salonTheme } from "./salon-theme";
@@ -15,7 +15,7 @@ import { AWLAD_ASSETS, isAwladAlIzz } from "@/lib/menu/awlad-al-izz";
 import { currencyByCode, formatAccountAmount } from "@/lib/currency/account-currency";
 import { AwladBrandFooter } from "@/components/menu/awlad-brand";
 
-export function PublicSalon({ menu, announcements, colors, bookingAvailable = true }: { menu: StandaloneMenu; announcements: SalonAnnouncement[]; colors: { background: string; foreground: string; accent: string }; bookingAvailable?: boolean }) {
+export function PublicSalon({ menu, announcements, colors, bookingAvailable = true, clock = defaultSalonClock }: { menu: StandaloneMenu; announcements: SalonAnnouncement[]; colors: { background: string; foreground: string; accent: string }; bookingAvailable?: boolean; clock?: SalonClock }) {
   const awlad = isAwladAlIzz(menu.cafeId);
   const currency = currencyByCode(menu.currencyCode);
   const currencyLabel = currency.currencyCode === "SAR" ? "ر س" : currency.currencyLabel;
@@ -66,7 +66,7 @@ export function PublicSalon({ menu, announcements, colors, bookingAvailable = tr
     const form = new FormData(event.currentTarget);
     setError("");
     let start: string;
-    try { start = salonInputTime(`${form.get("date")}T${form.get("time")}`); }
+    try { start = salonInputTime(`${form.get("date")}T${form.get("time")}`, clock.timeZone); }
     catch { setError("حدد تاريخ الموعد ووقته"); return; }
     if (Date.parse(start) <= Date.now()) { setError("اختر وقتًا لاحقًا للحجز بتوقيت الصالون"); return; }
     requestId.current ??= crypto.randomUUID();
@@ -114,7 +114,7 @@ export function PublicSalon({ menu, announcements, colors, bookingAvailable = tr
           {barber55 && menu.logoUrl && <div className={styles.heroIdentity}><Image unoptimized src={menu.logoUrl} width={360} height={128} alt={menu.name} /></div>}
           <p className={styles.heroDescription}>{menu.description || (!barber55 ? "لحظة لك وإطلالة تليق بك اختر عنايتك واترك لنا التفاصيل" : "وقت لك وإطلالة تشبهك اختر عنايتك واترك للتفاصيل أثرها")}</p>
           <div className={styles.heroActions}><button className={styles.primary} onClick={() => setBookingOpen(true)}>احجز وقتك <ArrowUpLeft aria-hidden="true" /></button><a className={styles.textLink} href="#services">اكتشف الخدمات <ArrowDown aria-hidden="true" /></a></div>
-          <div className={styles.heroNote}><CalendarDays aria-hidden="true" /><span>موعدك على راحتك<small>{awlad ? "اختر خدماتك وحدد الوقت المناسب" : "اختر الوقت وسيصلك التأكيد عبر واتساب"}</small></span></div>
+          <div className={styles.heroNote}><CalendarDays aria-hidden="true" /><span>موعدك على راحتك<small>{awlad ? "اختر خدماتك وحدد الوقت المناسب" : clock.whatsapp ? "اختر الوقت وسيصلك التأكيد عبر واتساب" : "اختر الوقت وتابع رد الصالون من رابط حجزك"}</small></span></div>
         </div>
         <div className={styles.heroVisual}>
           {!barber55 && <span className={styles.fineCutEditorial} aria-hidden="true" dir="ltr">THE FINER DETAILS</span>}
@@ -149,11 +149,11 @@ export function PublicSalon({ menu, announcements, colors, bookingAvailable = tr
       <dialog ref={dialog} className={styles.bookingDialog} aria-labelledby="booking-heading" onCancel={event => { if (pending) event.preventDefault(); else setBookingOpen(false); }} onClose={() => setBookingOpen(false)}>
         <div className={styles.modalHeader}><span><Scissors aria-hidden="true" />{menu.name}</span><button type="button" aria-label="إغلاق نافذة الحجز" disabled={pending} onClick={() => setBookingOpen(false)}><X aria-hidden="true" /></button></div>
         <div className={styles.booking}>
-        <div className={styles.bookingIntro}><p className={styles.eyebrow}>حان وقتك</p><h2 id="booking-heading"><span>موعدك القادم</span>{" "}<em>يبدأ هنا</em></h2><p>خذ وقتًا لنفسك وحدد الموعد الذي يناسب يومك</p><ol className={styles.steps}><li><span>١</span><div><strong>اختر خدمتك ووقتك</strong><p>طلب واحد بكل تفاصيل موعدك</p></div></li><li><span>٢</span><div><strong>يصلك رد الصالون</strong><p>{awlad ? "تابع التأكيد أو الوقت المقترح من رابط حجزك" : "تأكيد الموعد أو اقتراح وقت آخر عبر واتساب"}</p></div></li><li><Check aria-hidden="true" /><div><strong>ننتظرك في موعدك</strong><p>اعتماد الموعد بعد تأكيد الصالون</p></div></li></ol><p className={styles.timezone}><Clock3 aria-hidden="true" />{awlad ? "جميع الأوقات بتوقيت بغداد" : "جميع الأوقات بتوقيت السعودية"}</p></div>
+        <div className={styles.bookingIntro}><p className={styles.eyebrow}>حان وقتك</p><h2 id="booking-heading"><span>موعدك القادم</span>{" "}<em>يبدأ هنا</em></h2><p>خذ وقتًا لنفسك وحدد الموعد الذي يناسب يومك</p><ol className={styles.steps}><li><span>١</span><div><strong>اختر خدمتك ووقتك</strong><p>طلب واحد بكل تفاصيل موعدك</p></div></li><li><span>٢</span><div><strong>يصلك رد الصالون</strong><p>{awlad ? "تابع التأكيد أو الوقت المقترح من رابط حجزك" : clock.whatsapp ? "تأكيد الموعد أو اقتراح وقت آخر عبر واتساب" : "تابع التأكيد أو الوقت المقترح من رابط حجزك"}</p></div></li><li><Check aria-hidden="true" /><div><strong>ننتظرك في موعدك</strong><p>اعتماد الموعد بعد تأكيد الصالون</p></div></li></ol><p className={styles.timezone}><Clock3 aria-hidden="true" />{salonZoneNote(clock)}</p></div>
         <form className={styles.form} onSubmit={submit} onChange={() => { if (!pending) requestId.current = null; }} aria-busy={pending}>
           <div className={styles.formHeading}><CalendarDays aria-hidden="true" /><div><h3>احجز موعدك</h3><p>{menu.loyaltyEnabled ? "حجزك وبطاقة ولائك في خطوة واحدة" : "خطوة بسيطة لعناية تستحقها"}</p></div></div>
           <label className={styles.field}>اسمك<input name="name" autoComplete="name" placeholder="كيف نناديك" minLength={2} maxLength={120} required disabled={pending} /></label>
-          <label className={styles.field}>جوال واتساب<input name="phone" autoComplete="tel" inputMode="tel" dir="ltr" placeholder={awlad ? "07xxxxxxxxx" : "رقم الجوال"} maxLength={30} required disabled={pending} /></label>
+          <label className={styles.field}>{clock.whatsapp ? "جوال واتساب" : "رقم الجوال"}<input name="phone" autoComplete="tel" inputMode="tel" dir="ltr" placeholder={awlad ? "07xxxxxxxxx" : "رقم الجوال"} maxLength={30} required disabled={pending} /></label>
           {(degrees || awlad) ? <fieldset className={`${styles.serviceChoices} ${styles.full}`} disabled={pending}>
             <legend>الخدمات المطلوبة</legend>
             <div className={styles.choiceList}>{services.filter(p => p.available !== false).map(p =>
@@ -164,10 +164,10 @@ export function PublicSalon({ menu, announcements, colors, bookingAvailable = tr
             <div className={styles.choiceTotal} role="status">{chosen.length ? <><span>عدد الخدمات {chosen.length}</span><strong>{quoted ? "يُحدّد الإجمالي مع الصالون" : `الإجمالي ${money(chosen.reduce((total, p) => total + p.price, 0))} ${currencyLabel}`}</strong></> : "يمكنك تحديد الخدمات مع الصالون"}</div>
           </fieldset> : <label className={`${styles.field} ${styles.full}`}>الخدمة<select value={serviceId} onChange={e => setServiceIds(e.target.value ? [e.target.value] : [])} disabled={pending}><option value="">أحدد الخدمة مع الصالون</option>{services.map(p => <option key={p.id} value={p.id}>{p.name} — {servicePrice(p)}</option>)}</select></label>}
           {!degrees && !awlad && selected && <div className={`${styles.selectedService} ${styles.full}`} role="status"><span><Scissors aria-hidden="true" />{selected.name}</span><strong>{servicePrice(selected)}</strong></div>}
-          <label className={styles.field}>التاريخ<input ref={dateInput} type="date" name="date" dir="ltr" lang="en" min={salonToday()} required disabled={pending} /></label><label className={styles.field}>الوقت<input type="time" name="time" dir="ltr" lang="en" required disabled={pending} /></label>
+          <label className={styles.field}>التاريخ<input ref={dateInput} type="date" name="date" dir="ltr" lang="en" min={salonToday(new Date(), clock.timeZone)} required disabled={pending} /></label><label className={styles.field}>الوقت<input type="time" name="time" dir="ltr" lang="en" required disabled={pending} /></label>
           {error && <p role="alert" className={`${styles.error} ${styles.full}`}>{error}</p>}
           <button className={`${styles.submit} ${styles.full}`} disabled={pending || !bookingAvailable}>{!bookingAvailable ? "معاينة الحجز فقط" : pending ? "جارٍ إرسال طلبك" : "إرسال طلب الحجز"}<ArrowUpLeft aria-hidden="true" /></button>
-          <p className={`${styles.consent} ${styles.full}`}>{menu.loyaltyEnabled ? "بإرسال الطلب توافق على التسجيل في الولاء وتلقي بطاقة الولاء ورسائل الحجز والنداء والتقييم عبر واتساب" : "بإرسال الطلب توافق على تلقي رسائل هذا الحجز والنداء والتقييم عبر واتساب"}</p>
+          <p className={`${styles.consent} ${styles.full}`}>{menu.loyaltyEnabled ? (clock.whatsapp ? "بإرسال الطلب توافق على التسجيل في الولاء وتلقي بطاقة الولاء ورسائل الحجز والنداء والتقييم عبر واتساب" : "بإرسال الطلب توافق على التسجيل في برنامج الولاء ومتابعة حجزك من رابط الحجز") : clock.whatsapp ? "بإرسال الطلب توافق على تلقي رسائل هذا الحجز والنداء والتقييم عبر واتساب" : "تابع حالة حجزك ورد الصالون من رابط الحجز بعد الإرسال"}</p>
         </form>
         </div>
       </dialog>

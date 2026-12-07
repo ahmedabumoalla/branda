@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, useTransition, type CSSProper
 import { BellRing, CalendarCheck, CalendarClock, Check, Clock3, LogOut, RefreshCw, ScanLine, X } from "lucide-react";
 import { commandSalonBookingAction, fetchSalonBookingsAction } from "@/app/actions/salon";
 import { logoutCashierAction } from "@/app/actions/cashier";
-import { salonTime, salonInputTime, salonToday, type SalonBooking, type SalonPage } from "@/lib/salon/types";
+import { defaultSalonClock, salonTime, salonInputTime, salonToday, type SalonBooking, type SalonPage } from "@/lib/salon/types";
 import { loyaltyTheme } from "@/components/rast-loyalty/loyalty-theme";
 import type { LoyaltyIdentity } from "@/lib/loyalty/experience-types";
 import loyalty from "@/components/rast-loyalty/rast-loyalty.module.css";
@@ -13,6 +13,10 @@ import styles from "./salon-cashier.module.css";
 /** Cashier sees the active queue only; history and customer reviews belong to the dashboard. */
 export function SalonCashier({ initial, identity, canUseLoyalty, showRequests = false }: { initial: SalonPage; identity: LoyaltyIdentity; canUseLoyalty?: boolean; showRequests?: boolean }) {
   const [data, setData] = useState(initial);
+  const clock = data.clock ?? initial.clock ?? defaultSalonClock;
+  const zoneTime = (value: string | null) => salonTime(value, clock.timeZone);
+  const zoneInput = (value: string) => salonInputTime(value, clock.timeZone);
+  const zoneToday = (date = new Date()) => salonToday(date, clock.timeZone);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [pending, transition] = useTransition();
@@ -52,16 +56,16 @@ export function SalonCashier({ initial, identity, canUseLoyalty, showRequests = 
     {error && <p role="alert" className={`${styles.message} ${styles.error}`}>{error}</p>}{notice && <p role="status" className={styles.message}>{notice}</p>}
     <div className={styles.heading}><h2>{showRequests ? "طلبات الحجز والمواعيد" : "المواعيد المؤكدة"}</h2><span className={styles.count}><b>{data.total}</b> موعد للخدمة</span></div>
     <div className={styles.list}>{data.bookings.length ? data.bookings.map(booking => <article key={booking.id} className={styles.appointment}>
-      <div className={styles.details}><h3 title={booking.customerName}>{booking.customerName}</h3><div className={styles.meta}><time dateTime={booking.scheduledStart || booking.requestedStart}><Clock3 aria-hidden="true" />{salonTime(booking.scheduledStart || booking.requestedStart)}</time>{booking.status === "in_service" && <span className={styles.called}>تم النداء</span>}</div>
+      <div className={styles.details}><h3 title={booking.customerName}>{booking.customerName}</h3><div className={styles.meta}><time dateTime={booking.scheduledStart || booking.requestedStart}><Clock3 aria-hidden="true" />{zoneTime(booking.scheduledStart || booking.requestedStart)}</time>{booking.status === "in_service" && <span className={styles.called}>تم النداء</span>}</div>
       {showRequests && <><p>{booking.service.name}</p><BookingPrice booking={booking} mode="staff" refresh={() => refresh(data.page)} /></>}
-      {booking.status === "proposed" && <p className={styles.awaiting}>بانتظار موافقة العميل على {salonTime(booking.proposedStart)}</p>}</div>
+      {booking.status === "proposed" && <p className={styles.awaiting}>بانتظار موافقة العميل على {zoneTime(booking.proposedStart)}</p>}</div>
       <div className={styles.actions}>{showRequests && booking.status === "pending" ? <><button className={styles.action} disabled={pending} onClick={() => command(booking, "confirm")}>تأكيد الحجز</button><button className={styles.complete} disabled={pending} onClick={() => setReschedule(booking)}>اقتراح موعد بديل</button><button className={styles.complete} disabled={pending} onClick={() => command(booking, "reject")}>رفض الحجز</button></> : booking.status === "confirmed" ? <><button className={styles.action} aria-label={`استدعاء العميل ${booking.customerName}`} disabled={pending} onClick={() => command(booking, "call")}><BellRing aria-hidden="true" /> استدعاء</button><button className={`${styles.action} ${styles.complete}`} aria-label={`تقديم أو تغيير موعد ${booking.customerName}`} disabled={pending} onClick={() => { setError(""); setReschedule(booking); }}><CalendarClock aria-hidden="true" /> تقديم أو تغيير الموعد</button></> : booking.status === "in_service" ? <button className={`${styles.action} ${styles.complete}`} aria-label={`إنهاء الخدمة ${booking.customerName}`} disabled={pending} onClick={() => command(booking, "complete")}><Check aria-hidden="true" /> إنهاء</button> : <span className={styles.called}>{booking.status === "pending" ? "بانتظار تأكيد المالك" : "بانتظار الرد"}</span>}</div>
     </article>) : <div className={styles.empty}><CalendarCheck aria-hidden="true" /><div><h3>{showRequests ? "لا توجد حجوزات حاليًا" : "لا توجد مواعيد مؤكدة"}</h3><p>{showRequests ? "تظهر الحجوزات هنا عند تقديم الطلب" : "تظهر المواعيد هنا بمجرد تأكيدها من الصالون"}</p></div></div>}</div>
     <dialog ref={dialog} className={styles.dialog} aria-labelledby="reschedule-title" onCancel={e => { if (pending) e.preventDefault(); else setReschedule(null); }} onClose={() => setReschedule(null)}>
       <header><h2 id="reschedule-title">اقتراح موعد بديل</h2><button className={styles.tool} aria-label="إغلاق" disabled={pending} onClick={() => setReschedule(null)}><X aria-hidden="true" /></button></header>
-      {reschedule && <form onSubmit={e => { e.preventDefault(); const values = new FormData(e.currentTarget); try { command(reschedule, "propose", salonInputTime(`${values.get("date")}T${values.get("time")}`)); } catch { setError("حدد تاريخ الموعد ووقته"); } }}>
-        <strong>{reschedule.customerName}</strong><p>الموعد الحالي: {salonTime(reschedule.scheduledStart || reschedule.requestedStart)}</p><p>إذا توفر وقت أبكر اقترحه على العميل عبر واتساب ويبقى موعده الحالي حتى يوافق</p>
-        <div className={styles.dateFields}><label>التاريخ<input type="date" name="date" defaultValue={salonToday(new Date(reschedule.scheduledStart || reschedule.requestedStart))} min={salonToday()} required disabled={pending} dir="ltr" /></label><label>الوقت<input type="time" name="time" required disabled={pending} dir="ltr" /></label></div>
+      {reschedule && <form onSubmit={e => { e.preventDefault(); const values = new FormData(e.currentTarget); try { command(reschedule, "propose", zoneInput(`${values.get("date")}T${values.get("time")}`)); } catch { setError("حدد تاريخ الموعد ووقته"); } }}>
+        <strong>{reschedule.customerName}</strong><p>الموعد الحالي: {zoneTime(reschedule.scheduledStart || reschedule.requestedStart)}</p><p>{clock.whatsapp ? "إذا توفر وقت أبكر اقترحه على العميل عبر واتساب ويبقى موعده الحالي حتى يوافق" : "إذا توفر وقت أبكر اقترحه على العميل ويظهر له في صفحة حجزه ويبقى موعده الحالي حتى يوافق"}</p>
+        <div className={styles.dateFields}><label>التاريخ<input type="date" name="date" defaultValue={zoneToday(new Date(reschedule.scheduledStart || reschedule.requestedStart))} min={zoneToday()} required disabled={pending} dir="ltr" /></label><label>الوقت<input type="time" name="time" required disabled={pending} dir="ltr" /></label></div>
         {error && <p role="alert" className={styles.error}>{error}</p>}<button className={styles.action} disabled={pending}>{pending ? "جارٍ إرسال الاقتراح" : "إرسال الموعد المقترح"}</button>
       </form>}
     </dialog>
