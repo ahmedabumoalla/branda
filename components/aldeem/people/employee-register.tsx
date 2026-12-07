@@ -28,6 +28,14 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
   const [data, setData] = useState<AldeemEmployeeRegister | null>(() => peekAldeem<AldeemEmployeeRegister>(`people:register:${JSON.stringify({ query: "", status: "", kind: "", page: 1 })}`));
   const [error, setError] = useState("");
   const [previewId, setPreviewId] = useState<string | null>(null);
+  const [loginCopied, setLoginCopied] = useState(false);
+  // One link for every employee: each one signs in and sees only the pages and buttons of his own permissions
+  const copyLogin = async () => {
+    const link = window.location.origin + ALDEEM_EMPLOYEE_LOGIN;
+    try { await navigator.clipboard.writeText(link); } catch { window.prompt("انسخ رابط دخول الموظفين", link); return; }
+    setLoginCopied(true);
+    window.setTimeout(() => setLoginCopied(false), 2500);
+  };
   const [accessId, setAccessId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<AldeemRegisterRow | null>(null);
   const [reload, setReload] = useState(0);
@@ -63,6 +71,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
       </div>
       <div className={p.heroActions}>
         {data?.canWrite && can("create") && <button type="button" className={p.heroButton} onClick={() => open("/dashboard/system/employees/create")}><Plus size={18} aria-hidden="true" />إضافة موظف</button>}
+        <button type="button" className={p.heroGhost} onClick={() => void copyLogin()} title={ALDEEM_EMPLOYEE_LOGIN}>{loginCopied ? <CheckCircle2 size={17} aria-hidden="true" /> : <LogIn size={17} aria-hidden="true" />}{loginCopied ? "نُسخ الرابط أرسله للموظفين" : "رابط دخول الموظفين"}</button>
         <button type="button" className={p.heroGhost} onClick={() => { invalidateAldeem("people:register"); setReload(value => value + 1); }}><RefreshCw size={17} aria-hidden="true" />تحديث</button>
       </div>
     </header>
