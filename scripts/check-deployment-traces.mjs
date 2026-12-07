@@ -42,16 +42,18 @@ try {
   assert.equal(optimizeDeploymentTraces(root).changedRoutes, 0);
   for (const asset of assets) assert.equal(readFileSync(asset, "utf8"), "binary-fixture");
 
-  // sharp: the WebAssembly fallback leaves a function only when the native addon is packed with it
+  // sharp: the musl packages and the WebAssembly fallback leave a function only when the glibc addon is packed with it
   const wasm = put(path.join(root, "node_modules/@img/sharp-wasm32/lib/sharp-wasm32.node.wasm"), "wasm-fixture");
+  const musl = put(path.join(root, "node_modules/@img/sharp-libvips-linuxmusl-x64/lib/libvips-cpp.so"), "musl-fixture");
+  const glibcVips = put(path.join(root, "node_modules/@img/sharp-libvips-linux-x64/lib/libvips-cpp.so"), "glibc-fixture");
   const native = put(path.join(root, "node_modules/@img/sharp-linux-x64/lib/sharp-linux-x64.node"), "native-fixture");
   const sharpJs = put(path.join(root, "node_modules/sharp/dist/sharp.cjs"), "module.exports = {};");
-  const withNative = trace("api/images/native", [plain, sharpJs, native, wasm]);
-  const wasmOnly = trace("api/images/wasm-only", [plain, sharpJs, wasm]);
+  const withNative = trace("api/images/native", [plain, sharpJs, native, glibcVips, musl, wasm]);
+  const wasmOnly = trace("api/images/wasm-only", [plain, sharpJs, musl, wasm]);
   const wasmOnlyBefore = readFileSync(wasmOnly, "utf8");
   const sharpResult = optimizeDeploymentTraces(root);
-  assert.equal(sharpResult.sharpWasmRoutes, 1);
-  assert.deepEqual(absolute(withNative), [plain, sharpJs, native]);
+  assert.equal(sharpResult.sharpUnusedRoutes, 1);
+  assert.deepEqual(absolute(withNative), [plain, sharpJs, native, glibcVips]);
   assert.equal(readFileSync(wasmOnly, "utf8"), wasmOnlyBefore, "Never drop the only sharp build a function has");
   assert.equal(readFileSync(wasm, "utf8"), "wasm-fixture");
   assert.equal(optimizeDeploymentTraces(root).changedRoutes, 0);
@@ -68,7 +70,7 @@ try {
   put(assets[0], "");
   assert.throws(() => optimizeDeploymentTraces(root), /Required Chromium asset missing/);
   assert.equal(readFileSync(removable, "utf8"), beforeFailure);
-  console.log("Deployment trace checks passed: non-PDF reduction, sharp wasm fallback only beside the native addon, PDF/jobs/actions preservation, no payload expansion, idempotency and fail-closed validation");
+  console.log("Deployment trace checks passed: non-PDF reduction, sharp musl and wasm only beside the glibc addon, PDF/jobs/actions preservation, no payload expansion, idempotency and fail-closed validation");
 } finally {
   // This directory is created by this test and contains only its synthetic files.
   rmSync(root, { recursive: true, force: true });
