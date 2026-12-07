@@ -7,16 +7,19 @@ import type { FinanceSnapshot, FinanceParty } from "@/lib/finance/brand-finance"
 import { inventorySalesCatalogSchema, type InvoiceCatalogProduct } from "@/lib/finance/inventory-sales";
 
 // Aldeem invoices: the owner or an employee with the invoice ticks; the scoped RPCs and action keys decide (migration 20261203230000)
-async function context() {
-  const { cafe } = await getBrandFinanceContext("khayal-aldeem");
-  if (cafe.slug !== "khayal-aldeem") throw new Error("هذه الصفحة متاحة لفريق الديم");
-  return { cafe };
-}
 const term = z.string().trim().max(100);
 export async function getAldeemInvoiceShell() {
   return actionResult(async (): Promise<FinanceSnapshot> => {
-    const { cafe } = await context();
-    return { cafe, role: cafe.role, userId: "", canManage: cafe.role === "owner" || cafe.role === "manager", canAdminister: cafe.role === "owner",
+    const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
+    if (cafe.slug !== "khayal-aldeem") throw new Error("هذه الصفحة متاحة لفريق الديم");
+    // Staff open the form when their file holds the invoice create button; the database decides the save itself
+    let canManage = cafe.role === "owner" || cafe.role === "manager";
+    if (!canManage) {
+      const self = await client.rpc("aldeem_employee_self");
+      const actions = (self.data as { actions?: Record<string, string[]> } | null)?.actions ?? {};
+      canManage = !self.error && (actions["sales-invoices"] ?? []).includes("create");
+    }
+    return { cafe, role: cafe.role, userId: "", canManage, canAdminister: cafe.role === "owner",
       settings: { vat_rate: 0, tax_inclusive: true, currency: "SAR", closed_through: null },
       accounts: [], parties: [], products: [], items: [], warehouses: [], stock: [], documents: [], shifts: [], staff: [], journal: [], movements: [], trialBalance: [], truncated: false,
       summary: { sales: 0, purchases: 0, expenses: 0, profit: 0, receivables: 0, payables: 0, inventoryValue: 0 } };
