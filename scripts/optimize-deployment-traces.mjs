@@ -5,6 +5,10 @@ import { fileURLToPath } from "node:url";
 const chromiumSegment = "/node_modules/@sparticuz/chromium/";
 const binaries = ["al2023.tar.br", "chromium.br", "fonts.tar.br", "swiftshader.tar.br"];
 const slash = value => value.replaceAll("\\", "/");
+// sharp loads its native addon first and the WebAssembly build only when no native addon loads. The wasm package
+// has no CPU restriction, so npm installs it on Vercel too and it was traced into every image route (about 9 MB each)
+const sharpWasmSegment = "/node_modules/@img/sharp-wasm32/";
+const sharpNativeAddon = /\/node_modules\/@img\/sharp-(?:linux|linuxmusl|darwin|win32)-[^/]+\/(?:lib\/)?sharp[^/]*\.node$/;
 
 function traceFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
@@ -25,6 +29,7 @@ export function optimizeDeploymentTraces(root = process.cwd()) {
   let removedBytes = 0;
   let removedEntries = 0;
   let pdfRoutes = 0;
+  let sharpWasmRoutes = 0;
   const reducedRoutes = [];
 
   for (const file of files) {
@@ -69,13 +74,24 @@ export function optimizeDeploymentTraces(root = process.cwd()) {
       });
       if (next.length !== trace.files.length) reducedRoutes.push(slash(path.relative(directory, file)));
     }
+    // Drop the WebAssembly fallback only where the native sharp addon is packed in the same function
+    if (resolved.some(value => sharpNativeAddon.test(slash(value)))) {
+      const kept = next.filter(value => {
+        const entry = path.resolve(path.dirname(file), value);
+        if (!slash(entry).includes(sharpWasmSegment)) return true;
+        removedBytes += existsSync(entry) ? statSync(entry).size : 0;
+        removedEntries++;
+        return false;
+      });
+      if (kept.length !== next.length) { sharpWasmRoutes++; next = kept; }
+    }
     if (JSON.stringify(next) !== JSON.stringify(trace.files)) plans.push({ file, trace: { ...trace, files: next } });
   }
 
   // Validate every trace before writing any changes. The original binary files
   // stay on disk; only per-route packaging manifests change.
   for (const plan of plans) writeFileSync(plan.file, JSON.stringify(plan.trace));
-  const result = { routes: files.length, pdfRoutes, changedRoutes: plans.length, removedEntries, removedBytes, reducedRoutes };
+  const result = { routes: files.length, pdfRoutes, sharpWasmRoutes, changedRoutes: plans.length, removedEntries, removedBytes, reducedRoutes };
   console.log(`[deployment-traces] ${JSON.stringify(result)}`);
   return result;
 }
