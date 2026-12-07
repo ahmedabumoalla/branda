@@ -12,7 +12,13 @@ import { financeCustomerReceiptSchema } from "@/lib/finance/customer-receipt";
 export async function readAldeemSalesInvoicePreview(id: string, slug: string) {
   if (slug !== "khayal-aldeem" || !z.uuid().safeParse(id).success) throw new Error("الفاتورة غير متاحة");
   const context = await getBrandFinanceContext(slug);
-  if (context.cafe.slug !== slug || context.cafe.role !== "owner") throw new Error("لا تملك صلاحية عرض الفاتورة");
+  if (context.cafe.slug !== slug) throw new Error("لا تملك صلاحية عرض الفاتورة");
+  // Staff with the sales invoices page open the same saved invoice the owner sees
+  if (context.cafe.role !== "owner") {
+    const self = await context.client.rpc("aldeem_employee_self");
+    const actions = (self.data as { actions?: Record<string, string[]> } | null)?.actions ?? {};
+    if (self.error || !(actions["sales-invoices"] ?? []).includes("view")) throw new Error("لا تملك صلاحية عرض الفاتورة");
+  }
   const [invoice, result] = await Promise.all([
     readIssuedCompanyInvoice(slug, id),
     context.client.rpc("aldeem_sales_invoice_receipt", { p_cafe_id: context.cafe.id, p_id: id }),
