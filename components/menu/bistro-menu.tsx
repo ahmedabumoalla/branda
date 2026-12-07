@@ -136,7 +136,7 @@ function CategoryIcon({ name, all }: { name: string; all: boolean }) {
   return <Icon aria-hidden="true" />;
 }
 
-export function ProductDetails({ product, products, close, browse, position, total, brandSlug, brandCaption, imageDisclosure, hideEmptyMedia = false }: { product: StandaloneMenuProduct; products: StandaloneMenuProduct[]; close: () => void; browse: (direction: number) => void; position: number; total: number; brandSlug?: string; brandCaption?: string; imageDisclosure?: string; hideEmptyMedia?: boolean }) {
+export function ProductDetails({ product, products, close, browse, position, total, brandSlug, brandCaption, imageDisclosure, hideEmptyMedia = false, shop = false }: { product: StandaloneMenuProduct; products: StandaloneMenuProduct[]; close: () => void; browse: (direction: number) => void; position: number; total: number; brandSlug?: string; brandCaption?: string; imageDisclosure?: string; hideEmptyMedia?: boolean; shop?: boolean }) {
   const reduce = useReducedMotion();
   const dialog = useRef<HTMLDialogElement>(null);
   const [mediaIndex, setMediaIndex] = useState(!product.primaryMediaType && brandSlug === "delicake" && !product.videos.length && product.images.length > 1 && product.images[0].url.includes("/deli-20261015/dish-") ? 1 : 0);
@@ -186,20 +186,20 @@ export function ProductDetails({ product, products, close, browse, position, tot
         <div className={s.detailPrice}><Price product={product} />{!product.available && <span className={s.unavailable}>غير متوفر حاليًا</span>}</div>
         <ProductOfferDetails product={product} products={products} detailed />
         <div className={s.facts}>
-          {product.calories != null && <span><Flame aria-hidden="true" />{product.calories} سعرة حرارية</span>}
-          {product.preparationTimeMinutes != null && <span><Clock3 aria-hidden="true" />التحضير: {product.preparationTimeMinutes} دقيقة</span>}
+          {!shop && product.calories != null && <span><Flame aria-hidden="true" />{product.calories} سعرة حرارية</span>}
+          {!shop && product.preparationTimeMinutes != null && <span><Clock3 aria-hidden="true" />التحضير: {product.preparationTimeMinutes} دقيقة</span>}
         </div>
         {product.description && <p className={s.fullDescription} dir="auto">{menuDisplayText(product.description)}</p>}
         {product.ingredients.length > 0 && <div className={s.ingredients}>
-          <h3>المكونات</h3><ul>{product.ingredients.map((ingredient, index) => <li key={`${index}-${ingredient}`}>{menuDisplayText(ingredient)}</li>)}</ul>
+          <h3>{shop ? "التفاصيل" : "المكونات"}</h3><ul>{product.ingredients.map((ingredient, index) => <li key={`${index}-${ingredient}`}>{menuDisplayText(ingredient)}</li>)}</ul>
         </div>}
-        <p className={s.detailFooter}>{brandCaption ?? (brandSlug === "delicake" ? <>Sweet moments <i>Deli details</i></> : <>Good food <i>Beautiful moments</i></>)}</p>
+        <p className={s.detailFooter}>{brandCaption ?? (brandSlug === "delicake" ? <>Sweet moments <i>Deli details</i></> : shop ? <>Quality products <i>Trusted service</i></> : <>Good food <i>Beautiful moments</i></>)}</p>
       </motion.div>
     </div>
-    {total > 1 && <nav className={s.dishNavigation} aria-label="استكشف الأطباق">
-      <button type="button" onClick={() => browse(-1)}><ChevronRight size={18} aria-hidden="true" /><span>الطبق السابق</span></button>
-      <span dir="ltr" aria-label={`الطبق ${position + 1} من ${total}`}>{position + 1} / {total}</span>
-      <button type="button" onClick={() => browse(1)}><span>الطبق التالي</span><ChevronLeft size={18} aria-hidden="true" /></button>
+    {total > 1 && <nav className={s.dishNavigation} aria-label={shop ? "استكشف المنتجات" : "استكشف الأطباق"}>
+      <button type="button" onClick={() => browse(-1)}><ChevronRight size={18} aria-hidden="true" /><span>{shop ? "المنتج السابق" : "الطبق السابق"}</span></button>
+      <span dir="ltr" aria-label={`${shop ? "المنتج" : "الطبق"} ${position + 1} من ${total}`}>{position + 1} / {total}</span>
+      <button type="button" onClick={() => browse(1)}><span>{shop ? "المنتج التالي" : "الطبق التالي"}</span><ChevronLeft size={18} aria-hidden="true" /></button>
     </nav>}
   </motion.dialog>;
 }
@@ -312,7 +312,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
   return <KathImages.Provider value={isCustomEditorial}><main className={`${s.menu} ${s.venueMenu} ${isAlarjwan ? kath.alarjwan : ""} ${s.referenceMenu} ${isEditorial ? s.rastMenu : ""}${isCustomEditorial ? ` ${kath.theme}` : ""}${isShahi ? ` ${majlis.theme}` : ""}${isTaza ? ` ${taza.theme}` : ""}${isDeli ? ` ${deli.theme}` : ""}`} dir="rtl"
     style={isCustomEditorial ? { "--product-image-background": isDeli ? "transparent" : "#fff" } as CSSProperties : undefined}>
     {isDeli && <DeliBackground />}
-    <a href={isEditorial ? "#rast-menu-items" : "#menu-catalog"} className={s.skipLink}>انتقل إلى الأصناف</a>
+    <a href={isEditorial ? "#rast-menu-items" : "#menu-catalog"} className={s.skipLink}>{shop ? "انتقل إلى المنتجات" : "انتقل إلى الأصناف"}</a>
     {isDeli ? <DeliHero menu={menu} onSelect={setSelected} onShare={share} onSearch={() => { searchInput.current?.scrollIntoView({ block: "center" }); searchInput.current?.focus({ preventScroll: true }); }} /> : isTaza ? <TazaHero menu={menu} onSelect={setSelected} onShare={share} onSearch={() => { searchInput.current?.scrollIntoView({ block: "center" }); searchInput.current?.focus({ preventScroll: true }); }} /> : isShahi ? <ShahiHero menu={menu} onShare={share} onSearch={() => { searchInput.current?.scrollIntoView({ block: "center" }); searchInput.current?.focus({ preventScroll: true }); }} /> : isEditorial ? <RastHero menu={menu} onShare={share} onSearch={() => { searchInput.current?.scrollIntoView({ block: "center" }); searchInput.current?.focus({ preventScroll: true }); }} /> : <section className={`${s.referenceHero} ${!isDoubleB ? s.brandHero : ""}`} aria-label={`مرحبًا في ${displayName}`}>
       {/* Decorative artwork from the supplied design reference, not a catalogue product photo */}
       {heroImage && <FoodImage src={heroImage} alt="" className={s.heroBackdrop} priority />}
@@ -361,12 +361,12 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
         </div>
         {filterOpen && <div id="menu-filters" data-deli-part={isDeli ? "filters" : undefined} className={s.filterPanel}>
           <label><input type="checkbox" checked={availableOnly} onChange={(event) => setAvailableOnly(event.target.checked)} />المتوفر حاليًا فقط</label>
-          <label>ترتيب الأصناف<select value={priceOrder} onChange={(event) => setPriceOrder(event.target.value as typeof priceOrder)}><option value="original">{`ترتيب ${pageWord}`}</option><option value="asc">الأقل سعرًا داخل القسم</option><option value="desc">الأعلى سعرًا داخل القسم</option></select></label>
+          <label>{shop ? "ترتيب المنتجات" : "ترتيب الأصناف"}<select value={priceOrder} onChange={(event) => setPriceOrder(event.target.value as typeof priceOrder)}><option value="original">{`ترتيب ${pageWord}`}</option><option value="asc">الأقل سعرًا داخل القسم</option><option value="desc">الأعلى سعرًا داخل القسم</option></select></label>
           {!isCustomEditorial && <div className={s.viewSwitch} role="group" aria-label={`طريقة عرض ${pageWord}`}><button type="button" aria-label="عرض الصور" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={18} aria-hidden="true" /></button><button type="button" aria-label="عرض القائمة" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={20} aria-hidden="true" /></button></div>}
           <button className={s.resetFilters} type="button" onClick={() => { setAvailableOnly(false); setPriceOrder("original"); setQuery(""); setCategory("all"); }}>إعادة ضبط التصفية</button>
         </div>}
       </div>
-      <p className={query ? s.resultCount : s.screenReaderOnly} role="status">{query ? `${visible.length} نتيجة بحث` : `${visible.length} صنفًا`}</p>
+      <p className={query ? s.resultCount : s.screenReaderOnly} role="status">{query ? `${visible.length} نتيجة بحث` : `${visible.length} ${shop ? "منتجًا" : "صنفًا"}`}</p>
       {sections.map((section, sectionIndex) => <section key={section.id} className={`${s.categorySection}${isShahi ? ` ${majlis.categorySection}` : ""}`} aria-labelledby={`category-${section.id}`}>
         <div data-deli-part={isDeli ? "section-heading" : undefined} className={`${s.sectionHeading}${isShahi ? ` ${majlis.sectionHeading}` : ""}`}><h2 id={`category-${section.id}`}>{menuDisplayText(section.name)}<small>{section.products.length}</small></h2>
           {section.description && <details className={s.categoryDescription}><summary aria-label={`عن قسم ${menuDisplayText(section.name)}`}>عن القسم</summary><p>{menuDisplayText(section.description)}</p></details>}
@@ -389,7 +389,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
                 <div className={s.productName}><h3 dir="auto">{menuDisplayText(product.name)}</h3></div>
                 {product.description && <p className={s.productDescription} dir="auto">{menuDisplayText(product.description)}</p>}
                 <ProductOfferDetails product={product} products={menu.products} />
-                <div className={s.productMeta} data-deli-part={isDeli ? "meta" : undefined}>{isDeli && <span className={deli.detailHint}>اكتشف التفاصيل<ArrowUpLeft aria-hidden="true" /></span>}{product.calories != null && <span><Flame size={13} aria-hidden="true" />{product.calories} سعرة</span>}<Price product={product} /></div>
+                <div className={s.productMeta} data-deli-part={isDeli ? "meta" : undefined}>{isDeli && <span className={deli.detailHint}>اكتشف التفاصيل<ArrowUpLeft aria-hidden="true" /></span>}{!shop && product.calories != null && <span><Flame size={13} aria-hidden="true" />{product.calories} سعرة</span>}<Price product={product} /></div>
               </div>
             </button>
           </DishMotion>)}
@@ -413,6 +413,6 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
       </a></div>
     </footer>
     {shareMessage && <div className={s.toast} role="status"><Check size={18} aria-hidden="true" />{shareMessage}</div>}
-    <AnimatePresence mode="wait">{selected && <ProductDetails brandSlug={menu.slug} key={selected.id} product={menu.products.find((product) => product.id === selected.id) ?? selected} products={menu.products} close={() => setSelected(null)} browse={browseDish} position={browseProducts.findIndex((product) => product.id === selected.id)} total={browseProducts.length} />}</AnimatePresence>
+    <AnimatePresence mode="wait">{selected && <ProductDetails brandSlug={menu.slug} shop={shop} key={selected.id} product={menu.products.find((product) => product.id === selected.id) ?? selected} products={menu.products} close={() => setSelected(null)} browse={browseDish} position={browseProducts.findIndex((product) => product.id === selected.id)} total={browseProducts.length} />}</AnimatePresence>
   </main></KathImages.Provider>;
 }
