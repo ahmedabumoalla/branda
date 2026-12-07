@@ -284,7 +284,7 @@ ${rewardsKnowledge()}
   - reward_validity_days: صلاحية المكافأة بالأيام، أو 0 بدون تغيير
   - stamp_interval_minutes: المدة بين الختم والختم بالدقائق، أو 0 بدون تغيير، أو -1 للرجوع للمعتاد
   - stamp_days_mode و stamp_days: set لحفظ أيام الأسبوع المسموح فيها بالختم في stamp_days بالأرقام (0 الأحد، 1 الاثنين، 2 الثلاثاء، 3 الأربعاء، 4 الخميس، 5 الجمعة، 6 السبت)، و all لإرجاع الختم لكل الأيام، و unchanged بدون تغيير ومعها stamp_days فاضية
-  - stamp_shape: شكل الختم اللي طلبه بالضبط: ceramic كوب سيراميك، paper كوب ورقي، meal طبق وجبة ساخنة، cutlery شوكة وسكين، star نجمة، check علامة صح، brand شعار العلامة، scissors مقص، comb مشط. أو unchanged بدون تغيير
+  - stamp_shape: شكل الختم اللي طلبه بالضبط: ceramic كوب سيراميك، paper كوب ورقي، meal طبق وجبة ساخنة، cutlery شوكة وسكين، star نجمة، check علامة صح، brand شعار العلامة، scissors مقص، comb مشط، phone جوال، sim شريحة اتصال، headphones سماعات (الثلاثة الأخيرة للمتاجر). أو unchanged بدون تغيير
   - enable_loyalty: true لتفعيل برنامج الولاء وفتح التسجيل
   - branches: الفروع اللي تنضاف أو تتحدث: name و location و address و nearby_message، والفاضي منها يبقى كما هو
   - nearby_periods_mode: set لحفظ الفترات اللي في nearby_periods (كل فترة start و end بصيغة HH:MM ورسالتها)، off لإيقاف الفترات، unchanged بدون تغيير

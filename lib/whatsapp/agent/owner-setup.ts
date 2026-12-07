@@ -2,6 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { isShopCategory } from "@/lib/commerce/business-category";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import { defaultLoyaltyExperience } from "@/lib/loyalty/experience-types";
@@ -42,9 +43,9 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const NOT_OWNER = "ما قدرنا نتحقق إن هذا الرقم هو رقم دخول صاحب الحساب";
 const NEARBY_PLACED = "ضبطنا موقع القرب للبطاقة على موقع الفرع";
 /** The stamp shapes an owner may choose, by the same rule as the rewards page of the dashboard. */
-const STAMP_SHAPES: Record<string, string> = { ceramic: "كوب سيراميك", paper: "كوب ورقي", meal: "طبق وجبة ساخنة", cutlery: "شوكة وسكين", star: "نجمة", check: "علامة صح داخل دائرة", brand: "شعار العلامة", scissors: "مقص الحلاقة", comb: "مشط العناية" };
+const STAMP_SHAPES: Record<string, string> = { ceramic: "كوب سيراميك", paper: "كوب ورقي", meal: "طبق وجبة ساخنة", cutlery: "شوكة وسكين", star: "نجمة", check: "علامة صح داخل دائرة", brand: "شعار العلامة", scissors: "مقص الحلاقة", comb: "مشط العناية", phone: "جوال", sim: "شريحة اتصال", headphones: "سماعات" };
 function allowedStampShapes(category: string): string[] {
-  const own = category === "hair_salons" ? ["scissors", "comb"] : ["ceramic", "paper", "meal"];
+  const own = category === "hair_salons" ? ["scissors", "comb"] : category === "retail_stores" ? ["phone", "sim", "headphones"] : ["ceramic", "paper", "meal"];
   return [...own, ...(canChooseCutleryStamp(category) ? ["cutlery"] : []), "star", "check", "brand"];
 }
 
@@ -90,7 +91,8 @@ async function brandFeatures(cafeId: string) {
 }
 
 function nearbyDefault(category: string) {
-  return category === "hair_salons" ? "قريب منّا؟ حان وقت العناية بإطلالتك يسعدنا نشوفك" : defaultLoyaltyExperience.nearbyMessage;
+  return category === "hair_salons" ? "قريب منّا؟ حان وقت العناية بإطلالتك يسعدنا نشوفك"
+    : isShopCategory(category) ? "قريب منّا؟ مر علينا وشوف جديدنا يسعدنا نشوفك" : defaultLoyaltyExperience.nearbyMessage;
 }
 
 function hasCoordinates(row: Row) {

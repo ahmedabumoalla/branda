@@ -2,11 +2,11 @@
 import { hulmPhotoFraming } from "@/lib/menu/hulm-framing";
 import { formatAccountAmount, menuCurrencyLabel } from "@/lib/currency/account-currency";
 
-import { ArrowDownLeft, ArrowUpLeft, ArrowRight, CakeSlice, Check, ChevronLeft, ChevronRight, Clock3, Coffee, CookingPot, Flame, GlassWater, LayoutGrid, List, Search, Share2, SlidersHorizontal, Utensils, X } from "lucide-react";
+import { ArrowDownLeft, ArrowUpLeft, ArrowRight, CakeSlice, Check, ChevronLeft, ChevronRight, Clock3, Coffee, CookingPot, Flame, GlassWater, LayoutGrid, List, Search, Share2, ShoppingBag, SlidersHorizontal, Utensils, X } from "lucide-react";
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from "motion/react";
 import { menuMotion, menuSprings } from "@/lib/menu/motion-foundations";
-import { isPharmacy } from "@/lib/commerce/business-category";
+import { isShopCategory } from "@/lib/commerce/business-category";
 import { isPromoActive, productFinalPrice } from "@/lib/mock/menu";
 import { matchesMenuSearch, menuDisplayText, type StandaloneMenu, type StandaloneMenuProduct } from "@/lib/menu/standalone-menu";
 import s from "./bistro-menu.module.css";
@@ -260,7 +260,8 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
   const isTaza = menu.slug === "taza";
   const isDeli = menu.slug === "delicake";
   // User's word of 2026-12-07: a pharmacy's page is an online store, never a menu
-  const pageWord = isPharmacy(menu.businessCategory) ? "المتجر" : "المنيو";
+  const shop = isShopCategory(menu.businessCategory);
+  const pageWord = shop ? "المتجر" : "المنيو";
   const isCustomEditorial = isKath || isShahi || isTaza || isDeli || isAlarjwan;
   const isEditorial = isRast || isCustomEditorial;
   const displayName = isDoubleB ? "دبل بي" : menuDisplayText(menu.name);
@@ -321,12 +322,13 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
         <button type="button" className={`${s.heroIcon} ${s.heroShare}`} onClick={share} aria-label={`مشاركة رابط ${pageWord}`}><Share2 aria-hidden="true" /></button>
       </header>
       <div className={s.heroCopy}>
-        <p className={s.heroKicker} dir="ltr">GOOD FOOD<br />BRIGHTER DAYS</p>
-        <h1>مذاق يليق<br /><span>بيومك</span></h1>
-        <p className={s.heroDescription}>{isDoubleB ? <>أطباق مختارة بعناية ومكونات طازجة<br />ولمسة إبداعية</> : <>اكتشف قائمة {displayName}<br />واختر ما تشتهيه اليوم</>}</p>
-        <a href="#menu-catalog" className={s.heroExplore}>استكشف قائمتنا<ArrowRight aria-hidden="true" /></a>
+        {shop ? <><p className={s.heroKicker} dir="ltr">SHOP WITH<br />CONFIDENCE</p>
+        <h1>كل ما تحتاجه<br /><span>في مكان واحد</span></h1></> : <><p className={s.heroKicker} dir="ltr">GOOD FOOD<br />BRIGHTER DAYS</p>
+        <h1>مذاق يليق<br /><span>بيومك</span></h1></>}
+        <p className={s.heroDescription}>{isDoubleB ? <>أطباق مختارة بعناية ومكونات طازجة<br />ولمسة إبداعية</> : shop ? <>اكتشف منتجات {displayName}<br />واختر ما يناسبك</> : <>اكتشف قائمة {displayName}<br />واختر ما تشتهيه اليوم</>}</p>
+        <a href="#menu-catalog" className={s.heroExplore}>{shop ? "تصفّح المنتجات" : "استكشف قائمتنا"}<ArrowRight aria-hidden="true" /></a>
       </div>
-      <p className={s.heroAside} dir="ltr">SIMPLE<br />INGREDIENTS<br />EXTRAORDINARY<br />FLAVORS</p>
+      <p className={s.heroAside} dir="ltr">{shop ? <>QUALITY<br />PRODUCTS<br />TRUSTED<br />SERVICE</> : <>SIMPLE<br />INGREDIENTS<br />EXTRAORDINARY<br />FLAVORS</>}</p>
     </section>}
     {isRast && <RastConnect />}
     {isKath && <RastConnect previewBrand={editorialBrand(menu.slug).name} />}
@@ -393,7 +395,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
           </DishMotion>)}
         </div>
       </section>)}
-      {!visible.length && <div className={s.empty}><Utensils aria-hidden="true" /><h3>{menu.products.length ? "لم نجد ما تبحث عنه" : "قائمتنا قيد التحضير"}</h3><p>{menu.products.length ? "جرّب اسمًا آخر أو تصفّح جميع الأصناف" : "عد قريبًا لاكتشاف أصنافنا"}</p>{menu.products.length > 0 && <button onClick={() => { setQuery(""); setCategory("all"); setAvailableOnly(false); setPriceOrder("original"); }}>{`عرض كل ${pageWord}`}</button>}</div>}
+      {!visible.length && <div className={s.empty}>{shop ? <ShoppingBag aria-hidden="true" /> : <Utensils aria-hidden="true" />}<h3>{menu.products.length ? "لم نجد ما تبحث عنه" : shop ? "منتجاتنا قيد التجهيز" : "قائمتنا قيد التحضير"}</h3><p>{menu.products.length ? "جرّب اسمًا آخر أو تصفّح جميع الأصناف" : shop ? "عد قريبًا لاكتشاف منتجاتنا" : "عد قريبًا لاكتشاف أصنافنا"}</p>{menu.products.length > 0 && <button onClick={() => { setQuery(""); setCategory("all"); setAvailableOnly(false); setPriceOrder("original"); }}>{`عرض كل ${pageWord}`}</button>}</div>}
     </div>
     {isShahi && <RastConnect previewBrand={editorialBrand(menu.slug).name} />}
     {isDeli && <DeliOrigins />}
@@ -402,7 +404,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
         <p className={s.rastEyebrow}>كل مرة لحظة حلوة</p><h2>نفس المكان<br /><span>مزاج يتجدّد</span></h2>
         <a href="#menu-catalog" className={s.rastClosingLink}>نرجع لشي تشتهيه<ArrowUpLeft aria-hidden="true" /></a>
         <FoodImage src={isAlarjwan ? ALARJWAN_REVERSE_LOGO : menu.logoUrl || (isCustomEditorial ? editorialBrand(menu.slug).logo : "/menu-logos/kawakib-transparent-20261008.png")} alt={menu.name} className={s.rastClosingLogo} />
-      </section> : <section className={s.brandSignature} aria-label={menu.name}>{menu.logoUrl ? <FoodImage src={menu.logoUrl} alt={menu.name} className={s.footerLogo} /> : <span className={s.footerName}>{displayName}</span>}<p>لحظتك أحلى مع {displayName}</p><a href="#menu-catalog" className={s.signatureReturn}>نرجع لشي تشتهيه <span aria-hidden="true">↑</span></a></section>}
+      </section> : <section className={s.brandSignature} aria-label={menu.name}>{menu.logoUrl ? <FoodImage src={menu.logoUrl} alt={menu.name} className={s.footerLogo} /> : <span className={s.footerName}>{displayName}</span>}<p>{shop ? `تسوّقك أسهل مع ${displayName}` : `لحظتك أحلى مع ${displayName}`}</p><a href="#menu-catalog" className={s.signatureReturn}>{shop ? "نرجع للمنتجات" : "نرجع لشي تشتهيه"} <span aria-hidden="true">↑</span></a></section>}
       <div><span>{pageWord === "المنيو" ? "المنيو الرقمي" : "المتجر الإلكتروني"}</span><a className={s.platformCredit} href="https://barndaksa.com" aria-label="بواسطة برندة — اكتشف المنصة">
         <span>بواسطة</span>
         {/* Small local asset avoids an image optimizer round trip */}
