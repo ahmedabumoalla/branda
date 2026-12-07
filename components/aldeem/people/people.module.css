@@ -196,3 +196,17 @@ a.primary, a.secondary, a.action, a.heroGhost, a.heroButton { text-decoration: n
   .stat { padding: 14px 16px; }
   .stat strong { font-size: 22px; }
 }
+
+/* Employee home: page groups as balanced columns, each page a full-width row */
+.homeHeading { margin: 6px 2px 0; font-size: 17px; font-weight: 800; color: var(--ink); }
+.homeGrid { columns: 3 300px; column-gap: 16px; }
+.homeCard { break-inside: avoid; margin-bottom: 16px; padding: 18px; border: 1px solid var(--line); border-radius: 22px; background: #fff; box-shadow: 0 18px 40px -34px rgba(70, 24, 74, .55); }
+.homeCardHead { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+.homeCardHead h3 { margin: 0; font-size: 17px; font-weight: 800; color: var(--ink); }
+.homeCardHead p { margin: 2px 0 0; font-size: 12px; color: var(--muted, #8a7a8c); }
+.homeIcon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; flex: none; color: var(--plum, #6b2a6f); background: var(--blush, #f6eef6); }
+.homeLinks { display: grid; gap: 6px; }
+.homeLink { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; padding: 10px 14px; border: 1px solid transparent; border-radius: 13px; background: #faf6fa; color: var(--ink); font: inherit; font-size: 14px; font-weight: 600; text-align: right; cursor: pointer; transition: background .15s, border-color .15s, color .15s; }
+.homeLink svg { flex: none; color: #b39bb5; }
+.homeLink:hover, .homeLink:focus-visible { background: var(--blush, #f6eef6); border-color: #dccbdd; color: var(--plum, #6b2a6f); }
+.homeLink:hover svg { color: var(--plum, #6b2a6f); }
