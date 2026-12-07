@@ -6,6 +6,7 @@ import { ArrowDownLeft, ArrowUpLeft, ArrowRight, CakeSlice, Check, ChevronLeft, 
 import { createContext, useContext, useEffect, useRef, useState, type CSSProperties } from "react";
 import { AnimatePresence, LayoutGroup, motion, useInView, useReducedMotion } from "motion/react";
 import { menuMotion, menuSprings } from "@/lib/menu/motion-foundations";
+import { isPharmacy } from "@/lib/commerce/business-category";
 import { isPromoActive, productFinalPrice } from "@/lib/mock/menu";
 import { matchesMenuSearch, menuDisplayText, type StandaloneMenu, type StandaloneMenuProduct } from "@/lib/menu/standalone-menu";
 import s from "./bistro-menu.module.css";
@@ -258,6 +259,8 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
   const isShahi = menu.slug === "shahi-w-hail";
   const isTaza = menu.slug === "taza";
   const isDeli = menu.slug === "delicake";
+  // User's word of 2026-12-07: a pharmacy's page is an online store, never a menu
+  const pageWord = isPharmacy(menu.businessCategory) ? "المتجر" : "المنيو";
   const isCustomEditorial = isKath || isShahi || isTaza || isDeli || isAlarjwan;
   const isEditorial = isRast || isCustomEditorial;
   const displayName = isDoubleB ? "دبل بي" : menuDisplayText(menu.name);
@@ -296,8 +299,8 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
 
   async function share() {
     try {
-      if (navigator.share) await navigator.share({ title: `${menu.name} — المنيو`, url: window.location.href });
-      else { await navigator.clipboard.writeText(window.location.href); setShareMessage("تم نسخ رابط المنيو"); }
+      if (navigator.share) await navigator.share({ title: `${menu.name} — ${pageWord}`, url: window.location.href });
+      else { await navigator.clipboard.writeText(window.location.href); setShareMessage(`تم نسخ رابط ${pageWord}`); }
     } catch (error) {
       if (!(error instanceof DOMException && error.name === "AbortError")) setShareMessage("يمكنك نسخ الرابط من شريط العنوان");
     }
@@ -313,9 +316,9 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
       {/* Decorative artwork from the supplied design reference, not a catalogue product photo */}
       {heroImage && <FoodImage src={heroImage} alt="" className={s.heroBackdrop} priority />}
       <header className={s.referenceHeader}>
-        <div className={s.heroActions}><MenuServices menu={menu} compact /><button type="button" className={s.heroIcon} aria-label="البحث في المنيو" onClick={() => { document.getElementById("menu-catalog")?.scrollIntoView({ block: "start" }); searchInput.current?.focus({ preventScroll: true }); }}><Search aria-hidden="true" /></button></div>
+        <div className={s.heroActions}><MenuServices menu={menu} compact /><button type="button" className={s.heroIcon} aria-label={`البحث في ${pageWord}`} onClick={() => { document.getElementById("menu-catalog")?.scrollIntoView({ block: "start" }); searchInput.current?.focus({ preventScroll: true }); }}><Search aria-hidden="true" /></button></div>
         <a href="#" className={`${s.wordmark} ${s.brandWordmark}`} aria-label={menu.name}>{menu.logoUrl ? <FoodImage src={menu.logoUrl} alt={menu.name} className={s.brandLogo} priority /> : <><span dir="auto">{displayName}</span><small>MENU</small></>}</a>
-        <button type="button" className={`${s.heroIcon} ${s.heroShare}`} onClick={share} aria-label="مشاركة رابط المنيو"><Share2 aria-hidden="true" /></button>
+        <button type="button" className={`${s.heroIcon} ${s.heroShare}`} onClick={share} aria-label={`مشاركة رابط ${pageWord}`}><Share2 aria-hidden="true" /></button>
       </header>
       <div className={s.heroCopy}>
         <p className={s.heroKicker} dir="ltr">GOOD FOOD<br />BRIGHTER DAYS</p>
@@ -342,7 +345,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
         <p>{isAlarjwan ? "من البقلاوة للكيك" : isShahi ? "من أول رشفة لآخر لقمة" : "من أول قهوة لآخر لقمة"}<br />اختَر لحظتك المفضّلة</p>
       </div>}
       <div className={s.toolbar} data-deli-part={isDeli ? "toolbar" : undefined}>
-        <LayoutGroup id={`menu-categories-${menu.slug}`}><nav className={`${s.categories}${isShahi ? ` ${majlis.categories}` : ""}`} aria-label="أقسام المنيو" data-deli-part={isDeli ? "categories" : undefined}>
+        <LayoutGroup id={`menu-categories-${menu.slug}`}><nav className={`${s.categories}${isShahi ? ` ${majlis.categories}` : ""}`} aria-label={`أقسام ${pageWord}`} data-deli-part={isDeli ? "categories" : undefined}>
           {[{ id: "all", name: "الكل" }, ...categories].map((item) => <button type="button" key={item.id} aria-pressed={category === item.id} onClick={() => selectCategory(item.id)}>
             {category === item.id && <motion.span className={s.activeCategory} layoutId={reduce ? undefined : "active-category"} initial={false} transition={reduce ? { duration: 0 } : menuSprings.snappy} />}
             <CategoryIcon name={menuDisplayText(item.name)} all={item.id === "all"} />
@@ -352,12 +355,12 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
         <div className={`${s.tools}${isCustomEditorial ? ` ${kath.compactTools}` : ""}`} data-deli-part={isDeli ? "tools" : undefined}>
           <label data-deli-part={isDeli ? "search" : undefined} className={`${s.search}${isCustomEditorial ? ` ${kath.compactSearch}` : ""}`}><Search size={18} aria-hidden="true" /><input ref={searchInput} type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={isCustomEditorial ? "ابحث عن صنف" : "ما الذي تشتهيه اليوم؟"} aria-label="ابحث في الأصناف والمكونات" /></label>
           <button data-deli-part={isDeli ? "filter" : undefined} className={`${s.filterToggle}${isCustomEditorial ? ` ${kath.compactFilter}` : ""}`} type="button" aria-label={isCustomEditorial ? availableOnly || priceOrder !== "original" ? "تصفية الأصناف مفعلة" : "تصفية الأصناف" : undefined} aria-expanded={filterOpen} aria-controls="menu-filters" onClick={() => setFilterOpen(!filterOpen)}><SlidersHorizontal aria-hidden="true" /><span>تصفية{(availableOnly || priceOrder !== "original") && <span aria-label="تصفية مفعلة"> ✓</span>}</span></button>
-          {isCustomEditorial && <div data-deli-part={isDeli ? "views" : undefined} className={`${s.viewSwitch} ${kath.compactViews}`} role="group" aria-label="طريقة عرض المنيو"><button type="button" aria-label="عرض الشبكة" title="عرض الشبكة" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={18} aria-hidden="true" /></button><button type="button" aria-label="عرض القائمة" title="عرض القائمة" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={20} aria-hidden="true" /></button></div>}
+          {isCustomEditorial && <div data-deli-part={isDeli ? "views" : undefined} className={`${s.viewSwitch} ${kath.compactViews}`} role="group" aria-label={`طريقة عرض ${pageWord}`}><button type="button" aria-label="عرض الشبكة" title="عرض الشبكة" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={18} aria-hidden="true" /></button><button type="button" aria-label="عرض القائمة" title="عرض القائمة" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={20} aria-hidden="true" /></button></div>}
         </div>
         {filterOpen && <div id="menu-filters" data-deli-part={isDeli ? "filters" : undefined} className={s.filterPanel}>
           <label><input type="checkbox" checked={availableOnly} onChange={(event) => setAvailableOnly(event.target.checked)} />المتوفر حاليًا فقط</label>
-          <label>ترتيب الأصناف<select value={priceOrder} onChange={(event) => setPriceOrder(event.target.value as typeof priceOrder)}><option value="original">ترتيب المنيو</option><option value="asc">الأقل سعرًا داخل القسم</option><option value="desc">الأعلى سعرًا داخل القسم</option></select></label>
-          {!isCustomEditorial && <div className={s.viewSwitch} role="group" aria-label="طريقة عرض المنيو"><button type="button" aria-label="عرض الصور" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={18} aria-hidden="true" /></button><button type="button" aria-label="عرض القائمة" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={20} aria-hidden="true" /></button></div>}
+          <label>ترتيب الأصناف<select value={priceOrder} onChange={(event) => setPriceOrder(event.target.value as typeof priceOrder)}><option value="original">{`ترتيب ${pageWord}`}</option><option value="asc">الأقل سعرًا داخل القسم</option><option value="desc">الأعلى سعرًا داخل القسم</option></select></label>
+          {!isCustomEditorial && <div className={s.viewSwitch} role="group" aria-label={`طريقة عرض ${pageWord}`}><button type="button" aria-label="عرض الصور" aria-pressed={view === "grid"} onClick={() => setView("grid")}><LayoutGrid size={18} aria-hidden="true" /></button><button type="button" aria-label="عرض القائمة" aria-pressed={view === "list"} onClick={() => setView("list")}><List size={20} aria-hidden="true" /></button></div>}
           <button className={s.resetFilters} type="button" onClick={() => { setAvailableOnly(false); setPriceOrder("original"); setQuery(""); setCategory("all"); }}>إعادة ضبط التصفية</button>
         </div>}
       </div>
@@ -390,7 +393,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
           </DishMotion>)}
         </div>
       </section>)}
-      {!visible.length && <div className={s.empty}><Utensils aria-hidden="true" /><h3>{menu.products.length ? "لم نجد ما تبحث عنه" : "قائمتنا قيد التحضير"}</h3><p>{menu.products.length ? "جرّب اسمًا آخر أو تصفّح جميع الأصناف" : "عد قريبًا لاكتشاف أصنافنا"}</p>{menu.products.length > 0 && <button onClick={() => { setQuery(""); setCategory("all"); setAvailableOnly(false); setPriceOrder("original"); }}>عرض كل المنيو</button>}</div>}
+      {!visible.length && <div className={s.empty}><Utensils aria-hidden="true" /><h3>{menu.products.length ? "لم نجد ما تبحث عنه" : "قائمتنا قيد التحضير"}</h3><p>{menu.products.length ? "جرّب اسمًا آخر أو تصفّح جميع الأصناف" : "عد قريبًا لاكتشاف أصنافنا"}</p>{menu.products.length > 0 && <button onClick={() => { setQuery(""); setCategory("all"); setAvailableOnly(false); setPriceOrder("original"); }}>{`عرض كل ${pageWord}`}</button>}</div>}
     </div>
     {isShahi && <RastConnect previewBrand={editorialBrand(menu.slug).name} />}
     {isDeli && <DeliOrigins />}
@@ -400,7 +403,7 @@ export function BistroMenu({ menu: sourceMenu }: { menu: StandaloneMenu }) {
         <a href="#menu-catalog" className={s.rastClosingLink}>نرجع لشي تشتهيه<ArrowUpLeft aria-hidden="true" /></a>
         <FoodImage src={isAlarjwan ? ALARJWAN_REVERSE_LOGO : menu.logoUrl || (isCustomEditorial ? editorialBrand(menu.slug).logo : "/menu-logos/kawakib-transparent-20261008.png")} alt={menu.name} className={s.rastClosingLogo} />
       </section> : <section className={s.brandSignature} aria-label={menu.name}>{menu.logoUrl ? <FoodImage src={menu.logoUrl} alt={menu.name} className={s.footerLogo} /> : <span className={s.footerName}>{displayName}</span>}<p>لحظتك أحلى مع {displayName}</p><a href="#menu-catalog" className={s.signatureReturn}>نرجع لشي تشتهيه <span aria-hidden="true">↑</span></a></section>}
-      <div><span>المنيو الرقمي</span><a className={s.platformCredit} href="https://barndaksa.com" aria-label="بواسطة برندة — اكتشف المنصة">
+      <div><span>{pageWord === "المنيو" ? "المنيو الرقمي" : "المتجر الإلكتروني"}</span><a className={s.platformCredit} href="https://barndaksa.com" aria-label="بواسطة برندة — اكتشف المنصة">
         <span>بواسطة</span>
         {/* Small local asset avoids an image optimizer round trip */}
         {/* eslint-disable-next-line @next/next/no-img-element */}

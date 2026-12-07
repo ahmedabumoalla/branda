@@ -68,7 +68,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
   const couponView = useSearchParams()?.get("view");
   const platformPlanLabel = couponsEnabledForSlug(settings.cafeSlug) ? "اشتراك برندة" : "الباقات والاشتراكات";
   const isFashion = isFawaselStore(settings.cafeSlug);
-  const isGifts = settings.businessCategory === "gifts_flowers" || settings.businessCategory === "retail_stores" || isFashion;
+  const isGifts = settings.businessCategory === "gifts_flowers" || settings.businessCategory === "retail_stores" || settings.businessCategory === "pharmacies" || isFashion;
   const ToggleIcon = collapsed ? ChevronsLeft : ChevronsRight;
   const toggleLabel = collapsed ? "توسيع القائمة الجانبية" : "طي القائمة الجانبية";
 
@@ -129,7 +129,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
       {links.filter(({ feature }) => feature.id !== "settings" && feature.id !== "pager" && feature.id !== "finance" && feature.id !== "branches" && mindTopNavigationVisible(settings.cafeSlug, feature.id) && (!loyaltyActive || feature.id !== "cashier") && (!financeActive || !["loyalty", "cashier", "settings"].includes(feature.id)) && (!menuIntegrated || feature.id !== "menu")).map(({ feature, access }) => {
         if (feature.id === "loyalty" && access?.effectiveEnabled) return <FinanceSidebarMenu key={feature.id} loyaltyOnly collapsed={collapsed} onExpand={() => onCollapsedChange?.(false)} onNavigate={onNavigate} cafeSlug={settings.cafeSlug} enabledFeatures={links.filter(link => link.access?.effectiveEnabled).map(link => link.feature.id)} />;
         const Icon = feature.id === "menu" ? (isSalon ? Scissors : Package) : feature.id === "loyalty" ? Star : feature.id === "offers" ? Gift : feature.id === "pager" ? BellRing : feature.id === "marketing_campaigns" ? Megaphone : feature.id === "finance" ? WalletCards : Settings;
-        const title = isFashion && feature.id === "menu" ? "المتجر والمنتجات" : isGifts && feature.id === "menu" ? "المنتجات والخدمات" : isGifts && feature.id === "settings" ? "إعدادات المتجر" : isSalon && feature.id === "menu" ? "الخدمات والمنتجات" : isSalon && feature.id === "settings" ? "إعدادات الصالون" : feature.sidebarLabel ?? feature.titleAr;
+        const title = settings.businessCategory === "pharmacies" && feature.id === "menu" ? "المتجر الإلكتروني" : isFashion && feature.id === "menu" ? "المتجر والمنتجات" : isGifts && feature.id === "menu" ? "المنتجات والخدمات" : isGifts && feature.id === "settings" ? "إعدادات المتجر" : isSalon && feature.id === "menu" ? "الخدمات والمنتجات" : isSalon && feature.id === "settings" ? "إعدادات الصالون" : feature.sidebarLabel ?? feature.titleAr;
         const locked = !access?.effectiveEnabled;
         const href = feature.route;
         const active = !locked && (pathname === href || pathname.startsWith(`${href}/`)) && !(feature.id === "pager" && pathname.startsWith("/dashboard/pager/reviews"));

@@ -10,7 +10,7 @@ export function resolveBusinessKind(
   if (category === "other") return "other";
   if (category === "hair_salons") return "barbershop";
   if (category === "clothing_stores") return "clothing";
-  if (category === "retail_stores") return "retail";
+  if (category === "retail_stores" || category === "pharmacies") return "retail";
   if (category === "gifts_flowers") return "gifts";
   if (category === "butcher_shops") return "butcher";
   if (category === "restaurants" || category === "restaurant") {

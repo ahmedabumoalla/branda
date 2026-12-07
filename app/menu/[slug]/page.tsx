@@ -101,8 +101,8 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   };
   return {
     ...((menu.slug === "brand-10620d3a586c" || menu.slug === "brand-58afc6014928" || menu.slug === "brand-18f326017591") && menu.logoUrl ? { icons: { icon: menu.logoUrl } } : {}),
-    title: `${menu.name}${menu.branch ? ` | ${menu.branch.name}` : ""} | ${menu.businessCategory === "gifts_flowers" ? "المنتجات والخدمات" : menu.businessCategory === "butcher_shops" ? "المنتجات" : "المنيو"}`,
-    description: menu.businessCategory === "gifts_flowers" ? `اكتشف منتجات وخدمات ${menu.name} واختر هديتك بتفاصيلها` : menu.businessCategory === "butcher_shops" ? `اكتشف منتجات ${menu.name} والأصناف والأسعار والتفاصيل` : `اكتشف منيو ${menu.name} الأصناف والأسعار والمكونات والتفاصيل`,
+    title: `${menu.name}${menu.branch ? ` | ${menu.branch.name}` : ""} | ${menu.businessCategory === "pharmacies" ? "المتجر الإلكتروني" : menu.businessCategory === "gifts_flowers" ? "المنتجات والخدمات" : menu.businessCategory === "butcher_shops" ? "المنتجات" : "المنيو"}`,
+    description: menu.businessCategory === "pharmacies" ? `تسوّق من متجر ${menu.name} الإلكتروني واطلب منتجاتك` : menu.businessCategory === "gifts_flowers" ? `اكتشف منتجات وخدمات ${menu.name} واختر هديتك بتفاصيلها` : menu.businessCategory === "butcher_shops" ? `اكتشف منتجات ${menu.name} والأصناف والأسعار والتفاصيل` : `اكتشف منيو ${menu.name} الأصناف والأسعار والمكونات والتفاصيل`,
     ...(showcase ? { robots: { index: false, follow: false }, alternates: { canonical: `/menu/${slug}` } } : {}),
   };
 }

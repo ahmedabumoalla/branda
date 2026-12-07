@@ -11,11 +11,12 @@ export type BusinessCategoryId =
   | "clinics_health_centers"
   | "gyms_fitness"
   | "retail_stores"
+  | "pharmacies"
   | "clothing_stores"
   | "furniture"
   | "events_conferences";
 
-export const AVAILABLE_BUSINESS_CATEGORY_IDS = ["cafes_coffee", "restaurants", "butcher_shops", "hair_salons", "gifts_flowers", "retail_stores", "car_washes", "massage_centers"] as const;
+export const AVAILABLE_BUSINESS_CATEGORY_IDS = ["cafes_coffee", "restaurants", "butcher_shops", "hair_salons", "gifts_flowers", "retail_stores", "pharmacies", "car_washes", "massage_centers"] as const;
 export const SELF_SIGNUP_CATEGORIES = [...AVAILABLE_BUSINESS_CATEGORY_IDS, "other"] as const;
 
 export const BUSINESS_CATEGORIES: {
@@ -36,6 +37,8 @@ export const BUSINESS_CATEGORIES: {
   { id: "clinics_health_centers", label: "العيادات والمراكز الصحية", available: false, dashboardPath: null, icon: "HeartPulse" },
   { id: "gyms_fitness", label: "صالات الرياضة واللياقة البدنية", available: false, dashboardPath: null, icon: "Dumbbell" },
   { id: "retail_stores", label: "متاجر البيع بالتجزئة والجملة والتصنيع", available: true, dashboardPath: "/dashboard", icon: "ShoppingBag" },
+  // User's word of 2026-12-07: pharmacies, run as an online store and never called a menu
+  { id: "pharmacies", label: "صيدليات", available: true, dashboardPath: "/dashboard", icon: "ShoppingBag" },
   { id: "clothing_stores", label: "متاجر الملابس", available: false, dashboardPath: null, icon: "Shirt" },
   { id: "furniture", label: "المفروشات", available: false, dashboardPath: null, icon: "Armchair" },
   { id: "events_conferences", label: "الفعاليات والمؤتمرات", available: false, dashboardPath: "/dashboard", icon: "CalendarDays" },

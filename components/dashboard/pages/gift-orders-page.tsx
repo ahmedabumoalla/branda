@@ -33,7 +33,7 @@ const defaults: GiftStoreSettings = { enabled: false, deliveryEnabled: true, pic
 export function GiftOrdersPage({ initialOrders, initialSettings, cafe, initialHasMore, finance, financeMessage, configError, canManageOffers, canManageLoyalty }: Props) {
   const meram = isMeramStore(cafe.slug);
   const labels = meram ? meramStatusLabels : giftOrderStatusLabel;
-  const retail = cafe.businessCategory === "retail_stores" || isFawaselStore(cafe.slug) || isAldeemCafe(cafe);
+  const retail = cafe.businessCategory === "retail_stores" || cafe.businessCategory === "pharmacies" || isFawaselStore(cafe.slug) || isAldeemCafe(cafe);
   const router = useRouter();
   const [orders, setOrders] = useState(initialOrders);
   const [settings, setSettings] = useState(initialSettings);
