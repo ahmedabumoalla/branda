@@ -571,6 +571,18 @@ async function applyCycleDiscount(db: Db, brand: OwnedBrand, phone: string, setu
 }
 
 const INTERVAL_FAILED = "ما قدرنا نحفظ المدة بين الأختام، بنراجعها مع الفريق";
+const DAYS_FAILED = "ما قدرنا نحفظ أيام الختم، بنراجعها مع الفريق";
+const DAY_NAMES = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+
+/** «أيام الختم»: the weekdays on which a stamp is added. all, or every day chosen, allows every day again. */
+async function applyStampDays(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
+  const days = setup.stamp_days_mode === "all" ? [] : [...new Set(setup.stamp_days)].sort((a, b) => a - b);
+  if (setup.stamp_days_mode === "set" && (!days.length || days.some(day => !Number.isInteger(day) || day < 0 || day > 6))) return [fail("حدد لي الأيام اللي تبي الختم فيها من الأحد إلى السبت")];
+  const saved = await db.rpc("agent_owner_set_stamp_days", { p_cafe: brand.id, p_phone: phone, p_days: days });
+  if (saved.error) return [rpcFailure(saved.error, DAYS_FAILED)];
+  const kept = ((saved.data as { days?: number[] | null } | null)?.days) ?? null;
+  return [ok(kept ? `ضبطنا الختم يكون بس أيام ${kept.map(day => DAY_NAMES[day]).join(" و")}، وباقي الأيام يرفض الكاشير الختم` : "رجعنا الختم متاح كل أيام الأسبوع")];
+}
 
 /** Minutes a card waits between two stamps. -1 returns to the platform's default. */
 async function applyStampInterval(db: Db, brand: OwnedBrand, phone: string, setup: AgentSetup): Promise<Result[]> {
@@ -798,11 +810,12 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
   const wantsPeriods = setup.nearby_periods_mode !== "unchanged";
   const wantsOffer = setup.front_offer_mode !== "unchanged";
   const wantsInterval = setup.stamp_interval_minutes !== 0;
+  const wantsDays = setup.stamp_days_mode !== "unchanged";
   const wantsCard = wantsCardSystem(setup);
   const wantsCycle = setup.cycle_discount_mode !== "unchanged";
   // First, so the card, the stamp shape and the printable sheet all carry the logo.
   if (setup.logo_image > 0) await part(() => applyLogo(db, chatId, brand, setup.logo_image, phone, features.loyalty && !setup.activate_account ? outcome.files : null), LOGO_FAILED);
-  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval || wantsCard || wantsCycle) && !features.loyalty) {
+  if ((wantsLoyalty || wantsBranches || wantsPeriods || wantsOffer || wantsInterval || wantsDays || wantsCard || wantsCycle) && !features.loyalty) {
     outcome.results.push(loyaltyOff);
   } else {
     // The card's system first: stamp settings and the discount are then checked against the system it ends up on.
@@ -820,6 +833,7 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
     if (wantsBranches) await part(() => applyBranches(db, brand, phone, setup), "ما قدرنا نحفظ الفروع، بنراجعها مع الفريق");
     if (wantsPeriods) await part(() => applyPeriods(db, brand, phone, setup), "ما قدرنا نحفظ فترات رسالة القرب، بنراجعها مع الفريق");
     if (wantsInterval) await part(() => applyStampInterval(db, brand, phone, setup), INTERVAL_FAILED);
+    if (wantsDays) await part(() => applyStampDays(db, brand, phone, setup), DAYS_FAILED);
     if (wantsOffer) await part(() => applyFrontOffer(db, brand, phone, setup), "ما قدرنا نحفظ العرض على وجه البطاقة، بنراجعه مع الفريق");
     // Whatever was set, the card's proximity place is filled when a branch or the opening location gives one.
     const placedBefore = outcome.results.some(result => result.line === NEARBY_PLACED);

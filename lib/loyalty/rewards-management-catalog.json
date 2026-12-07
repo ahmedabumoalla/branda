@@ -21,6 +21,7 @@
     "components/loyalty/points-program-editor.tsx": { "controls": 8, "options": [] },
     "components/loyalty/stamp-milestone-editor.tsx": { "controls": 3, "options": [] },
     "components/loyalty/wallet-front-offer-editor.tsx": { "controls": 1, "options": [] },
+    "components/loyalty/stamp-days-editor.tsx": { "controls": 1, "options": [] },
     "components/loyalty/stamp-inactivity-editor.tsx": { "controls": 1, "options": [] },
     "components/loyalty/nearby-schedule-editor.tsx": { "controls": 3, "options": [] }
   },
@@ -28,6 +29,7 @@
     "PointsProgramEditor": "card_system",
     "StampMilestoneEditor": "cycle_discount",
     "WalletFrontOfferEditor": "front_offer",
+    "StampDaysEditor": "stamp_days",
     "StampInactivityEditor": "inactivity_reset",
     "NearbyScheduleEditor": "nearby_periods",
     "RastLoyaltyDashboard": "stamps_required"
@@ -116,18 +118,33 @@
       ]
     },
     {
+      "key": "stamp_days",
+      "title": "أيام الختم",
+      "where": "قسم «أيام الختم»",
+      "about": "يختار صاحب الحساب أيام الأسبوع اللي ينضاف فيها الختم ويضغط «حفظ أيام الختم»، وفي باقي الأيام يرفض الكاشير الختم ويطلع له السبب وما ينضاف ختم من أي طريق. الأيام بتوقيت دولة الحساب، واختيار كل الأيام يرجع الختم متاح دائماً",
+      "limits": "يوم واحد على الأقل من الأحد إلى السبت",
+      "availability": "متاحة لكل الحسابات بنظام الأختام",
+      "agent": "sets",
+      "how": "stamp_days_mode و stamp_days بعد ما يحدد الأيام بوضوح، و all لإرجاع الختم لكل الأيام",
+      "proof": [
+        { "file": "components/loyalty/stamp-days-editor.tsx", "text": "أيام الختم" },
+        { "file": "components/loyalty/stamp-days-editor.tsx", "text": "حفظ أيام الختم" },
+        { "file": "components/loyalty/owner-loyalty-page.tsx", "text": "<StampDaysEditor initial={await getStampDaysSettings()} />" }
+      ]
+    },
+    {
       "key": "inactivity_reset",
       "title": "تصفير الأختام بعد الانقطاع",
       "where": "قسم «تصفير الأختام بعد الانقطاع»",
       "about": "إذا انقطع العميل عدد أيام من آخر ختم له تتصفر أختامه، والمكافآت اللي كسبها تبقى محفوظة. يكتب «مدة الانقطاع بالأيام» ويضغط «حفظ مدة الانقطاع»، وإذا تركها فاضية يتوقف التصفير",
       "limits": "من 1 إلى 3650 يوم",
-      "availability": "مفعّلة حالياً لعلامة وحدة بطلب خاص، وما تظهر في صفحة باقي الحسابات: لا تعرضها على أحد",
-      "agent": "team",
+      "availability": "متاحة لكل الحسابات بنظام الأختام",
+      "agent": "owner",
       "proof": [
         { "file": "components/loyalty/stamp-inactivity-editor.tsx", "text": "تصفير الأختام بعد الانقطاع" },
         { "file": "components/loyalty/stamp-inactivity-editor.tsx", "text": "مدة الانقطاع بالأيام" },
         { "file": "components/loyalty/stamp-inactivity-editor.tsx", "text": "days > 3650" },
-        { "file": "components/loyalty/owner-loyalty-page.tsx", "text": "dashboard.cafeId === \"ec9b4415-b68e-4554-acbd-c918bd5cc2f2\"" }
+        { "file": "components/loyalty/owner-loyalty-page.tsx", "text": "<StampInactivityEditor initial={await getStampInactivitySettings()} />" }
       ]
     },
     {

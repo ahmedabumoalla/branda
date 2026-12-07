@@ -22,6 +22,9 @@ const Setup = z.object({
   reward_terms: z.string(),
   reward_validity_days: z.number(),
   stamp_interval_minutes: z.number(),
+  /** «أيام الختم»: set saves stamp_days (0 Sunday to 6 Saturday), all allows every day again. */
+  stamp_days_mode: z.enum(["unchanged", "set", "all"]),
+  stamp_days: z.array(z.number()),
   stamp_shape: z.enum(["unchanged", "ceramic", "paper", "meal", "cutlery", "star", "check", "brand", "scissors", "comb"]),
   enable_loyalty: z.boolean(),
   branches: z.array(z.object({ name: z.string(), location: z.string(), address: z.string(), nearby_message: z.string() })),

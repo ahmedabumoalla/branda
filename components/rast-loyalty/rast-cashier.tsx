@@ -207,6 +207,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
       } else {
         const errors: Record<string, string> = { recent_scan: faroujStampWait ?? "تم تسجيل ختم قريبًا لهذه البطاقة انتظر قبل عملية جديدة", cooldown: "تم تسجيل ختم قريبًا لهذه البطاقة انتظر قبل عملية جديدة", already_redeemed: "هذه المكافأة مصروفة سابقًا", expired: "انتهت صلاحية المكافأة", inactive: "البطاقة غير نشطة", invalid: "الرمز غير صالح أو لا يتبع هذه العلامة", duplicate: "هذه العملية مسجلة بالفعل", reward_unavailable: "المكافأة المحددة صُرفت أو لم تعد متاحة أعد فحص البطاقة؛ لم تُصرف مكافأة أخرى", card_unavailable: "البطاقة أو حساب العميل غير نشط", session_invalid: "انتهت جلسة الموظف سجّل الدخول من جديد", program_disabled: "برنامج الولاء موقوف حاليًا", request_conflict: "بيانات العملية لا تطابق الطلب السابق أعد فحص الرمز", invalid_code: "الرمز غير صالح أعد فحص البطاقة", operation_failed: "لم تُسجل العملية أعد فحص الرمز وحاول مرة أخرى" };
         errors.daily_stamp_limit = "بلغ العميل الحد اليومي المسموح وهو ختمان يمكن إضافة ختم جديد غدًا";
+        errors.stamp_day_closed = "الختم غير متاح اليوم حسب أيام الختم التي حددتها العلامة";
         errors.approval_pending = "أرسل الطلب لمسؤول الموافقة أعد التأكيد بعد اعتماده من طلبات الموافقة";
         errors.approval_rejected = "رفض مسؤول الموافقة هذه العملية راجع ملاحظة الرفض في طلبات الموافقة";
         if (newMemberRequest && status === "approval_rejected") setNewMemberRequest("");
