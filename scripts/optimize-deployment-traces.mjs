@@ -93,6 +93,15 @@ export function optimizeDeploymentTraces(root = process.cwd()) {
   for (const plan of plans) writeFileSync(plan.file, JSON.stringify(plan.trace));
   const result = { routes: files.length, pdfRoutes, sharpWasmRoutes, changedRoutes: plans.length, removedEntries, removedBytes, reducedRoutes };
   console.log(`[deployment-traces] ${JSON.stringify(result)}`);
+  // Where the packed bytes go after this step: the eight heaviest packages summed over all functions, in MB
+  const heavy = new Map(), seen = new Map();
+  for (const file of files) for (const value of JSON.parse(readFileSync(file, "utf8")).files) {
+    const entry = path.resolve(path.dirname(file), value);
+    if (!seen.has(entry)) seen.set(entry, existsSync(entry) ? statSync(entry).size : 0);
+    const key = slash(entry).match(/.*\/node_modules\/((?:@[^/]+\/)?[^/]+)/)?.[1] ?? slash(path.relative(root, entry)).split("/").slice(0, 3).join("/");
+    heavy.set(key, (heavy.get(key) ?? 0) + seen.get(entry));
+  }
+  console.log(`[deployment-traces] heaviest ${JSON.stringify([...heavy].sort((x, y) => y[1] - x[1]).slice(0, 8).map(([key, bytes]) => [key, Math.round(bytes / 1048576)]))}`);
   return result;
 }
 
