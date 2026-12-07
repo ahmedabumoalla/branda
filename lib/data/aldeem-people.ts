@@ -31,7 +31,12 @@ function failure(error: { message?: string } | null, fallback: string) {
 
 async function ownerContext() {
   const context = await getBrandFinanceContext(SLUG);
-  if (context.cafe.slug !== SLUG || context.cafe.role !== "owner") throw new Error("هذه الإعدادات متاحة لمالك حساب الديم");
+  if (context.cafe.slug !== SLUG) throw new Error("هذه الإعدادات متاحة لمالك حساب الديم");
+  // The platform administrator's maintenance entry acts as the owner here; the database checks the same in assert_owner
+  if (context.cafe.role !== "owner") {
+    const admin = await context.client.rpc("is_platform_admin");
+    if (admin.error || admin.data !== true) throw new Error("هذه الإعدادات متاحة لمالك حساب الديم");
+  }
   return context;
 }
 
