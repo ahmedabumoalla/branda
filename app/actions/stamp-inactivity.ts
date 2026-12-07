@@ -6,7 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 export async function getStampInactivitySettings(days: number | null = null, revision: number | null = null) {
   try {
     const cafe = await requireOwnerCafeContext();
-    if (cafe.id !== "ec9b4415-b68e-4554-acbd-c918bd5cc2f2" || cafe.staff) {
+    // Every brand since 2026-12-07 (user's word), built first for Al Farouj
+    if (cafe.staff) {
       return { ok: false as const, message: "هذا الإعداد غير متاح لهذا الحساب" };
     }
     if ((days !== null && (!Number.isInteger(days) || days < 1 || days > 3650)) ||
