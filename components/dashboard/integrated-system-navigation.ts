@@ -100,7 +100,7 @@ export function integratedSystemGroupsForBrand(cafeSlug: string): SystemGroup[] 
     if (group.id === "customers") return { ...group, items: group.items.filter(item => ["/dashboard/system/customers", "/dashboard/system/customers/new"].includes(item.href ?? "")) };
     if (group.id === "loyalty") return hospital ? { ...group, items: group.items.filter(item => item.href !== "/dashboard/loyalty/customers") } : group;
     if (group.id === "sales") return { ...group, items: group.items.filter(item => isSalesViewVisible(cafeSlug, item.view)) };
-    if (group.id === "pos") return hospital ? { ...group, items: [...group.items, { label: "إعدادات نقاط البيع", section: "pos-settings" as const }] } : group;
+    if (group.id === "pos") return hospital ? { ...group, items: [...group.items, { label: "إعدادات نقاط البيع", section: "pos-settings" as const }, { label: "الخصومات", section: "discounts" as const }] } : group;
     // User request 2026-11-15: MIND reports list only the families of sections present in its sidebar.
     if (group.id === "reports") return { ...group, items: group.items.filter(item => item.href === "/dashboard/system/reports" || mindReportFamilies.has(item.href?.split("/").at(-1) ?? "")) };
     // User request 2026-11-15: MIND finance menu drops settlement types, bank reconciliation and finance settings.

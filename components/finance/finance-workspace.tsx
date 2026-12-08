@@ -49,6 +49,7 @@ const FinanceShiftMonitor = dynamic(() => import("./finance-shift-monitor").then
 const FinanceCashierManagement = dynamic(() => import("./finance-cashier-management").then(module => module.FinanceCashierManagement), { loading: FinanceViewLoading });
 const FinancePrinterSettings = dynamic(() => import("./finance-printer-settings").then(module => module.FinancePrinterSettings), { loading: FinanceViewLoading });
 const FinancePosSettings = dynamic(() => import("./finance-pos-settings").then(module => module.FinancePosSettings), { loading: FinanceViewLoading });
+const FinanceDiscounts = dynamic(() => import("./finance-discounts").then(module => module.FinanceDiscounts), { loading: FinanceViewLoading });
 const FinanceCustomerForm = dynamic(() => import("./finance-customer-form").then(module => module.FinanceCustomerForm), { loading: FinanceViewLoading });
 const FinanceOperationForm = dynamic(() => import("./finance-operation-form").then(module => module.FinanceOperationForm), { loading: FinanceViewLoading });
 const FinanceRefundRequests = dynamic(() => import("./finance-refund-requests").then(module => module.FinanceRefundRequests), { loading: FinanceViewLoading });
@@ -125,7 +126,7 @@ export function FinanceWorkspace({ initialSnapshot, slug }: { initialSnapshot: F
   const isInvoicePage = isCustomerPaymentsPage || isRecurringInvoicePage || isSalesReturnPage || isCreditNotePage || isInvoiceManagement || isInvoiceEditor || isQuotePage || isInvoiceDetail || isSalesSettings;
   const isShiftPage = section === "shifts";
   const isDocumentPage = isInvoicePage || isCustomerDetail || isJournalDetail || isShiftPage;
-  const ownsPageHeading = isCustomerDetail || isCustomerPaymentsPage || isSalesReturnPage || ["cashiers", "printer", "pos-settings"].includes(section);
+  const ownsPageHeading = isCustomerDetail || isCustomerPaymentsPage || isSalesReturnPage || ["cashiers", "printer", "pos-settings", "discounts"].includes(section);
   const showOverviewActions = section === "overview";
   function showInvoice(id: string, paymentId?: string | null) {
     if (slug) { setLocalRecord(null); setSection("sales"); setLocalInvoiceId(id); setLocalPaymentId(paymentId ?? null); return; }
@@ -319,6 +320,7 @@ export function FinanceWorkspace({ initialSnapshot, slug }: { initialSnapshot: F
       {section === "treasury" && <FinanceTreasury snapshot={data} slug={slug} onRefresh={state.refresh} />}
       {section === "printer" && <FinancePrinterSettings brandId={data.cafe.id} businessCategory={data.cafe.businessCategory} />}
       {section === "pos-settings" && data.cafe.slug === "mind-hospital" && data.role === "owner" && <FinancePosSettings key={data.cafe.id} slug={data.cafe.slug} />}
+      {section === "discounts" && (data.role === "owner" || data.role === "manager") && <FinanceDiscounts key={data.cafe.id} slug={data.cafe.slug} />}
       {section === "shifts" && <>
         {canFinance(data.role, "shifts_read", data.employeePermissions) && <FinanceShiftMonitor snapshot={data} slug={slug} onInvoice={showInvoice} onChanged={() => { void state.refresh(); }} />}
         <details className={styles.panel}><summary className={styles.panelTitle}>التسليم وفروقات النقدية</summary>

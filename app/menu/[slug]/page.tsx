@@ -30,6 +30,7 @@ import { isHospitalStore, MIND_HOSPITAL_SLUG } from "@/lib/commerce/hospital-pro
 import { WahedMasoubMenu } from "@/components/menu/wahed-masoub-menu";
 import { WAHED_MASOUB_SLUG, WAHED_MASOUB_COLOR } from "@/lib/menu/wahed-masoub";
 import { HospitalMenu } from "@/components/menu/hospital-menu";
+import { getMenuDiscount } from "@/lib/data/menu-discount";
 import { AwladAlIzz } from "@/components/menu/awlad-al-izz";
 import { withAwladCatalogPreview } from "@/lib/data/awlad-preview";
 import { AWLAD_SLUG, AWLAD_BLUE, isAwladAlIzz } from "@/lib/menu/awlad-al-izz";
@@ -150,9 +151,12 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
     return showcase ? <div inert>{content}</div> : <>{!catalog.preview && <PublicPageAnalytics slug={menu.slug} kind="menu_view" />}{content}</>;
   }
   if (isHospitalStore(menu.slug)) {
-    const program = menu.loyaltyEnabled ? await getPublicLoyaltyProgramBySlug(menu.slug).catch(() => null) : null;
+    const [program, discount] = await Promise.all([
+      menu.loyaltyEnabled ? getPublicLoyaltyProgramBySlug(menu.slug).catch(() => null) : null,
+      menu.cafeId ? getMenuDiscount(menu.cafeId).catch(() => null) : null,
+    ]);
     const loyalty = program?.enabled ? { purchasesRequired: program.purchasesRequired, rewardName: program.rewardName } : null;
-    const hospital = <HospitalMenu menu={menu} loyalty={loyalty} />;
+    const hospital = <HospitalMenu menu={menu} loyalty={loyalty} discount={discount} />;
     return showcase ? <div inert>{hospital}</div> : <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{hospital}</>;
   }
   if (menu.businessCategory === "hair_salons") redirect(`/salon/${menu.slug}`);

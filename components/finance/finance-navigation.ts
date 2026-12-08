@@ -1,6 +1,6 @@
 import { canFinance } from "@/lib/finance/permissions";
 import type { EmployeePermissions } from "@/lib/finance/employee-permissions";
-import { BookOpen, Boxes, Clock3, Landmark, LayoutDashboard, Printer, ReceiptText, Settings2, ShoppingBag, UserRoundCog, Users } from "lucide-react";
+import { BadgePercent, BookOpen, Boxes, Clock3, Landmark, LayoutDashboard, Printer, ReceiptText, Settings2, ShoppingBag, UserRoundCog, Users } from "lucide-react";
 
 export const financeSections = [
   { id: "overview", label: "نظرة مالية", icon: LayoutDashboard },
@@ -14,6 +14,7 @@ export const financeSections = [
   { id: "reports", label: "الدفاتر والتقارير", icon: BookOpen },
   { id: "printer", label: "إعداد الطابعة", icon: Printer },
   { id: "pos-settings", label: "إعدادات نقاط البيع", icon: Settings2 },
+  { id: "discounts", label: "الخصومات", icon: BadgePercent },
   { id: "settings", label: "الإعدادات والفريق", icon: Settings2 },
 ] as const;
 
@@ -58,6 +59,7 @@ export const financeMenuGroups: { id: string; label: string; icon: typeof BookOp
     { id: "shifts", label: "الورديات والتسليم", section: "shifts" },
     { id: "printer", label: "إعداد الطابعة", section: "printer" },
     { id: "pos-settings", label: "إعدادات نقاط البيع", section: "pos-settings" },
+    { id: "discounts", label: "الخصومات", section: "discounts" },
   ] },
   { id: "settings", label: "الإعدادات والفريق", icon: Settings2, entries: [
     { id: "settings", label: "السياسة المحاسبية والفريق", section: "settings" },
@@ -89,10 +91,11 @@ export function resolveFinanceMenuEntry(section: FinanceSection, party: string |
 }
 
 export function resolveFinanceSection(value: string | null, canAdminister: boolean, canManageCashiers = canAdminister): FinanceSection {
-  return financeSections.find(item => item.id === value && (!["settings", "pos-settings"].includes(item.id) || canAdminister) && (item.id !== "cashiers" || canManageCashiers))?.id ?? "overview";
+  return financeSections.find(item => item.id === value && (!["settings", "pos-settings", "discounts"].includes(item.id) || canAdminister) && (item.id !== "cashiers" || canManageCashiers))?.id ?? "overview";
 }
 
 export function financeSectionAllowed(section: FinanceSection, role: string, canManageCashiers = false, policy?: EmployeePermissions) {
+  if (section === "discounts") return role === "owner" || role === "manager";
   if (role !== "owner" && policy && !["cashiers", "settings", "pos-settings"].includes(section)) {
     if (section === "sales") return policy["sales.read"]?.enabled === true;
     if (section === "purchases") return policy["purchases.read"]?.enabled === true;

@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Banknote, CreditCard, Check, Eye, Clock3, ImageIcon, LogOut, Minus, Plus, ReceiptText, RefreshCw, Search, ShoppingBag, Trash2 } from "lucide-react";
 import { logoutFinanceAction } from "@/app/actions/finance-access";
+import { readActiveDiscountAction } from "@/app/actions/brand-discounts";
 import { isAldeemCafe } from "@/lib/platform/aldeem";
 import { FinancePosPoints, usePosPoints } from "./finance-pos-points";
 import { FinancePosLocaleProvider, FinancePosModal as Modal, PosNumeric as Numeric, useFinancePosLocale } from "./finance-pos-locale";
@@ -106,6 +107,17 @@ function StandardFinancePOS({ state, initialSnapshot, slug, dashboardHref, offli
   const [category, setCategory] = useState("");
   const [discountValue, setDiscountValue] = useState(0);
   const [discountKind, setDiscountKind] = useState<"amount" | "percent">("amount");
+  // «الخصومات»: a brand discount on every menu product starts each sale as a percentage discount
+  const [autoPercent, setAutoPercent] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    readActiveDiscountAction(data.cafe.slug).then(result => {
+      if (!alive || !result.ok || result.data?.scope !== "all") return;
+      setAutoPercent(result.data.percent); setDiscountKind("percent"); setDiscountValue(result.data.percent);
+    }).catch(() => { /* Offline or unavailable: the sale starts without a discount as before */ });
+    return () => { alive = false; };
+  }, [data.cafe.slug]);
+  function resetDiscount() { setDiscountValue(autoPercent); if (autoPercent) setDiscountKind("percent"); }
   const [paymentKind, setPaymentKind] = useState<"cash" | "pos" | "bank">("cash");
   const [warehouseId, setWarehouseId] = useState(data.warehouses.find((warehouse) => warehouse.active)?.id ?? "");
   const [note, setNote] = useState("");
@@ -333,7 +345,7 @@ function StandardFinancePOS({ state, initialSnapshot, slug, dashboardHref, offli
     let customerPayload: Record<string, unknown>;
     try { customerPayload = butcher ? {} : customer.payload(); } catch (cause) { setLocalError(cause instanceof Error ? cause.message : t("راجع رقم العميل قبل حفظ الفاتورة")); return; }
     const saved = await state.execute("sale", { lines: lines.map((line) => ({ productId: line.productId, quantity: line.quantity, expectedUnitPrice: line.product.price, ...(line.unitId ? { unitId: line.unitId } : {}), ...((line.unit?.priceMode === "cashier" || (!butcher && line.product.priceMode === "cashier")) ? { unitPrice: line.product.price } : {}) })), expectedTotal: totals.total, discount, accountId: paymentAccountId, ...customerPayload, ...(points.points > 0 ? { redeemPoints: points.points } : {}), warehouseId, ...(shift ? { shiftId: shift.id } : {}), note });
-    if (saved) { setShowCheckout(false); setCart([]); setQuantityDrafts({}); setDiscountValue(0); setNote(""); points.reset(); customer.reset(); setCustomerNotice(financePosCustomerNotice(saved.customer, language)); setPagerRefreshKey((value) => value + 1); setPrintQueue((queue) => queue.includes(saved.id) ? queue : [...queue, saved.id]); searchRef.current?.focus(); }
+    if (saved) { setShowCheckout(false); setCart([]); setQuantityDrafts({}); resetDiscount(); setNote(""); points.reset(); customer.reset(); setCustomerNotice(financePosCustomerNotice(saved.customer, language)); setPagerRefreshKey((value) => value + 1); setPrintQueue((queue) => queue.includes(saved.id) ? queue : [...queue, saved.id]); searchRef.current?.focus(); }
   }
 
   return <div className={`${styles.page} ${styles.posPage}`} dir={dir} lang={language} data-finance-standard-pos>
@@ -406,7 +418,7 @@ function StandardFinancePOS({ state, initialSnapshot, slug, dashboardHref, offli
           {checkoutHint && <p id="pos-checkout-hint" className={checkoutStyles.hint} role="status">{t(checkoutHint)}</p>}
           <button type="button" className={styles.primary} disabled={!!checkoutBlocker} aria-describedby={checkoutHint ? "pos-checkout-hint" : undefined} onClick={beginCheckout}>{needsShift && !checkoutBlocker ? t("بدء الوردية ومتابعة الدفع") : t("الدفع وإصدار الإيصال")}<ArrowRight size={18} aria-hidden="true" /></button>
           <div className={checkoutStyles.utilities}>
-            <button type="button" className={styles.secondary} disabled={cartDisabled || !cart.length} onClick={() => { setCart([]); setQuantityDrafts({}); setDiscountValue(0); setLocalError(""); }}><Trash2 size={15} aria-hidden="true" />{t("إفراغ السلة")}</button>
+            <button type="button" className={styles.secondary} disabled={cartDisabled || !cart.length} onClick={() => { setCart([]); setQuantityDrafts({}); resetDiscount(); setLocalError(""); }}><Trash2 size={15} aria-hidden="true" />{t("إفراغ السلة")}</button>
             <div className={shiftStyles.syncTools}><button type="button" className={styles.iconButton} disabled={pending || state.offline.syncing || loggingOut} aria-label={t("تحديث ومزامنة الكاشير")} title={t("تحديث ومزامنة الكاشير")} onClick={state.refresh}><RefreshCw size={18} aria-hidden="true" /></button><FinancePosOfflineStatus state={state.offline} /></div>
           </div>
         </section>
@@ -440,7 +452,7 @@ function StandardFinancePOS({ state, initialSnapshot, slug, dashboardHref, offli
       {(localError || error) && <div className={styles.error} role="alert">{t(localError || error)}</div>}
       {pricesChanged && <div className={styles.notice} role="alert">{t("تغيّر سعر أحد الأصناف أغلق نافذة الدفع وراجع السعر الجديد في السلة قبل التحصيل")}</div>}
       {stale && <div className={styles.notice}>{t("توقف تسجيل العمليات حتى تحديث الأرصدة")}</div>}
-        <div className={checkoutStyles.body}><section className={checkoutStyles.breakdown} aria-label={t("الخصم وتفاصيل المبلغ")}><h3 className={checkoutStyles.sectionTitle}>{t("الخصم وتفاصيل المبلغ")}</h3><div className={styles.fields}><Field label={t("الخصم")}><input type="number" min="0" max={discountKind === "percent" ? 100 : subtotal} step="0.01" value={discountValue} disabled={disabled} onChange={(event) => setDiscountValue(Number(event.target.value))} /></Field><Field label={t("نوع الخصم")}><select value={discountKind} disabled={disabled} onChange={(event) => setDiscountKind(event.target.value as "amount" | "percent")}><option value="amount">{t("مبلغ بالريال")}</option><option value="percent">{t("نسبة مئوية")}</option></select></Field></div><FinancePosPoints points={points} disabled={disabled} subtotal={subtotal} />
+        <div className={checkoutStyles.body}><section className={checkoutStyles.breakdown} aria-label={t("الخصم وتفاصيل المبلغ")}><h3 className={checkoutStyles.sectionTitle}>{t("الخصم وتفاصيل المبلغ")}</h3>{autoPercent > 0 && <p className={styles.muted}>{t("خصم عام")} <bdi dir="ltr">{autoPercent}%</bdi></p>}<div className={styles.fields}><Field label={t("الخصم")}><input type="number" min="0" max={discountKind === "percent" ? 100 : subtotal} step="0.01" value={discountValue} disabled={disabled} onChange={(event) => setDiscountValue(Number(event.target.value))} /></Field><Field label={t("نوع الخصم")}><select value={discountKind} disabled={disabled} onChange={(event) => setDiscountKind(event.target.value as "amount" | "percent")}><option value="amount">{t("مبلغ بالريال")}</option><option value="percent">{t("نسبة مئوية")}</option></select></Field></div><FinancePosPoints points={points} disabled={disabled} subtotal={subtotal} />
           <div className={styles.balanceLine}><span>{t("قبل الخصم")}</span><Numeric value={totals.subtotal} money /></div><div className={styles.balanceLine}><span>{t("الخصم")}</span><Numeric value={discount} money /></div><div className={styles.balanceLine}><span>{t("الضريبة ")}{data.settings.vat_rate}% {data.settings.tax_inclusive ? t("ضمن السعر") : ""}</span><Numeric value={totals.tax} money /></div></section><section className={checkoutStyles.payment} aria-label={t("الدفع وبيانات العميل")}>
           <div className={`${styles.form} ${styles.cartFields}`}><fieldset className={styles.paymentMethods} disabled={disabled}>
               <legend>{t("طريقة السداد")}</legend>
