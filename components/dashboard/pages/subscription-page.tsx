@@ -10,7 +10,7 @@ import { getBrandNavigationFeatures, type EffectiveBrandFeatureAccess } from "@/
 import { calculateSubscriptionPricing, formatSubscriptionDuration, getPlanDurationOptions, getPlanMonthlyAmount, isPurchasablePlan } from "@/lib/platform/subscription-durations";
 import { subscriptionWhatsappUrl, type BankSubscriptionRequest, type BankTransferDetails, type CurrentSubscription } from "@/lib/platform/subscription-bank";
 import type { PendingSubscription, SubscriptionRecord } from "@/lib/platform/subscription";
-import { createBankSubscriptionRequestAction, previewBankSubscriptionAction, refreshCardPaymentAction, refreshSubscriptionRequestsAction, submitSubscriptionWhatsappAction, uploadSubscriptionReceiptAction } from "@/app/actions/subscription";
+import { cancelSubscriptionRequestAction, createBankSubscriptionRequestAction, previewBankSubscriptionAction, refreshCardPaymentAction, refreshSubscriptionRequestsAction, submitSubscriptionWhatsappAction, uploadSubscriptionReceiptAction } from "@/app/actions/subscription";
 import { MoyasarCardPayment } from "@/components/dashboard/payments/moyasar-card-payment";
 import { SavedCardPanel } from "@/components/dashboard/payments/saved-card-panel";
 import { CARD_RETURN_MESSAGES, type SubscriptionCardState } from "@/lib/platform/subscription-card";
@@ -127,7 +127,10 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
     invalidateCoupon();
     setSelectedId(plan.id);
     setMonths(durationMonths);
-    setMessage(null);
+    // An open request holds the checkout: say so instead of silently keeping its plan and price
+    setMessage(openRequest && (openRequest.planId !== plan.id || openRequest.durationMonths !== durationMonths)
+      ? { text: openRequest.status === "awaiting_receipt" ? `عندك طلب مفتوح لباقة ${openRequest.planName} ألغه من زر «إلغاء الطلب واختيار باقة أخرى» ثم اختر الباقة الجديدة` : `طلب ${openRequest.planName} لدى فريق المراجعة انتظر اعتماده أو تواصل معنا لتغييره`, error: true }
+      : null);
     checkoutRef.current?.focus({ preventScroll: true });
     checkoutRef.current?.scrollIntoView({ block: "start" });
   }
@@ -201,6 +204,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
             <button type="button" className={styles.secondary} disabled={busy} onClick={refreshCardPayment}>تحديث حالة الدفع</button>
             <p className={styles.cardDivider}>أو ادفع بالتحويل البنكي</p>
           </div> : null}
+          {openRequest.status === "awaiting_receipt" ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => run(() => cancelSubscriptionRequestAction(openRequest.id), "ألغي الطلب اختر الباقة والمدة من جديد")}>إلغاء الطلب واختيار باقة أخرى</button> : null}
           {openRequest.status === "awaiting_receipt" ? <div className={styles.receiptOptions}>
             <div><h3><Upload size={18} aria-hidden="true" />ارفع إيصال التحويل</h3><p>صورة واضحة أو ملف PDF حتى 5 ميجابايت</p><label className={styles.fileInput}>اختيار الإيصال<input type="file" accept="image/jpeg,image/png,application/pdf" disabled={busy} onChange={event => setReceipt(event.target.files?.[0] ?? null)} /></label>{receipt ? <p className={styles.fileName}>{receipt.name}</p> : null}<button type="button" className={styles.primary} disabled={!receipt || busy} onClick={uploadReceipt}>{busy ? "جارٍ الإرسال" : "إرسال الإيصال للمراجعة"}</button></div>
             <div><h3><MessageCircle size={18} aria-hidden="true" />أو أرسله عبر واتساب</h3><p>أرسل الإيصال مع اسمك واسم الباقة ورقم الطلب</p><a href={subscriptionWhatsappUrl(customerName, openRequest.planName, openRequest.id)} target="_blank" rel="noreferrer" className={styles.secondary}>فتح واتساب<ExternalLink size={15} aria-hidden="true" /></a><label className={styles.confirmation}><input type="checkbox" checked={whatsappSent} disabled={busy} onChange={event => setWhatsappSent(event.target.checked)} />أرسلت إيصال التحويل عبر واتساب</label><button className={styles.secondary} type="button" disabled={!whatsappSent || busy} onClick={() => run(() => submitSubscriptionWhatsappAction(openRequest.id), "تم إرسال طلبك للمراجعة ستتحقق الإدارة من إيصال واتساب قبل التفعيل")}>إشعار الإدارة للمراجعة</button></div>

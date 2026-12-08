@@ -373,6 +373,22 @@ export async function createOwnerBankRequest(planId: string, durationMonths: num
   return getOwnerSubscriptionRequests();
 }
 
+// The owner drops a request still waiting for payment, to choose another plan or duration. A card payment already
+// made for it is settled first, so a paid request is never cancelled. A payment that completes after this finds the
+// request closed and is refunded by the settlement (REFUSALS in lib/payments/card-settlement.ts)
+export async function cancelOwnerOpenRequest(requestId: string) {
+  const cafe = await requireOwnerCafeContext();
+  if (cafe.role !== "owner" || !/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error("طلب غير صالح");
+  const { settleOwnerCardRequest } = await import("@/lib/data/subscription-card");
+  const state = await settleOwnerCardRequest(requestId).catch(() => null);
+  if (state === "paid") return getOwnerSubscriptionRequests();
+  const { data, error } = await createAdminClient().from("subscription_payment_requests")
+    .update({ status: "cancelled", admin_response: "ألغاه المالك لاختيار باقة أخرى", updated_at: new Date().toISOString() })
+    .eq("id", requestId).eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").select("id");
+  if (error || !data?.length) throw new Error("الطلب غير متاح للإلغاء حدّث الصفحة");
+  return getOwnerSubscriptionRequests();
+}
+
 export async function submitOwnerBankReceipt(requestId: string, formData?: FormData) {
   const cafe = await requireOwnerCafeContext();
   if (cafe.role !== "owner" || !/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error("طلب غير صالح");

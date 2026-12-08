@@ -10,6 +10,7 @@ import {
   validateOwnerPlanCoupon,
   createOwnerBankRequest,
   submitOwnerBankReceipt,
+  cancelOwnerOpenRequest,
   getOwnerSubscriptionRequests,
   previewOwnerBankSubscription,
 } from "@/lib/data/subscription";
@@ -49,6 +50,10 @@ export async function previewBankSubscriptionAction(planId: string, durationMont
 
 export async function uploadSubscriptionReceiptAction(requestId: string, formData: FormData) {
   return actionResult(() => submitOwnerBankReceipt(requestId, formData), "تعذر إرسال الإيصال حاول مجددًا");
+}
+
+export async function cancelSubscriptionRequestAction(requestId: string) {
+  return actionResult(() => cancelOwnerOpenRequest(requestId), "تعذر إلغاء الطلب حاول مجددًا");
 }
 
 export async function submitSubscriptionWhatsappAction(requestId: string) {
