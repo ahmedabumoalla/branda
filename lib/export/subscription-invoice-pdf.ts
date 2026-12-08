@@ -7,7 +7,7 @@ import type { SubscriptionInvoice } from "@/lib/platform/subscription-invoices";
 import { buildSubscriptionInvoiceHtml, type SubscriptionInvoiceAssets } from "./subscription-invoice-html";
 let cachedAssets:Promise<SubscriptionInvoiceAssets>|undefined;
 export async function createSubscriptionInvoicePdf(invoice:SubscriptionInvoice,preview=false){
-  cachedAssets??=Promise.all(['cairo.ttf','logo.png','stamp.png','riyal.png'].map(file=>readFile(path.join(process.cwd(),'assets/subscription-invoices',file),'base64'))).then(([font,logo,stamp,riyal])=>({font,logo,stamp,riyal})).catch(error=>{cachedAssets=undefined;throw error;});
+  cachedAssets??=Promise.all(['cairo.ttf','logo.png','stamp.png','riyal.png','branda-logo.png'].map(file=>readFile(path.join(process.cwd(),'assets/subscription-invoices',file),'base64'))).then(([font,logo,stamp,riyal,brandaLogo])=>({font,logo,stamp,riyal,brandaLogo})).catch(error=>{cachedAssets=undefined;throw error;});
   const html=buildSubscriptionInvoiceHtml(invoice,await cachedAssets,preview);
   const local=process.env.FINANCE_RECEIPT_CHROMIUM_PATH;
   const browser=await puppeteer.launch({executablePath:local||await chromium.executablePath(),args:local?[]:chromium.args,headless:'shell',timeout:20000});

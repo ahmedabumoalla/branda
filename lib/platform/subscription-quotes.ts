@@ -26,18 +26,18 @@ export type SubscriptionQuote = SubscriptionInvoice & { documentKind: "quote"; r
 export type SubscriptionQuoteRow = { id: string; quote_number: string; created_at: string; customer_name: string; total_cents: number; revision: number; converted_invoice_id: string | null };
 export type SubscriptionQuoteList = { rows: SubscriptionQuoteRow[]; total: number; page: number; search: string };
 
-export function quoteLineAmounts(line: QuoteLineInput, inclusive: boolean): SubscriptionInvoiceLine {
+export function quoteLineAmounts(line: QuoteLineInput): SubscriptionInvoiceLine {
   const amountCents = line.kind === "subscription" ? line.amountCents : quoteItemTotalCents(line.quantity, line.unitPriceCents);
   return { planId: "", planName: line.name, months: line.kind === "subscription" ? line.months : 0,
     description: line.kind === "subscription" ? invoiceDescription(line.name, line.months) : line.name,
     kind: line.kind, quantity: line.kind === "subscription" ? 1 : line.quantity,
     unitPriceCents: line.kind === "subscription" ? line.amountCents : line.unitPriceCents,
-    amountCents, ...invoiceLineAmounts(amountCents, inclusive) };
+    amountCents, ...invoiceLineAmounts(amountCents) };
 }
 export function previewSubscriptionQuote(input: SubscriptionQuoteDraft, id: string, now = new Date()): SubscriptionQuote {
-  const draft = subscriptionQuoteDraftSchema.parse(input), lines = draft.lines.map(line => quoteLineAmounts(line, draft.taxInclusive));
+  const draft = subscriptionQuoteDraftSchema.parse(input), lines = draft.lines.map(line => quoteLineAmounts(line));
   return { id, number: "معاينة عرض سعر", issuedAt: now.toISOString(), updatedAt: now.toISOString(), dueDate: draft.validUntil,
-    seller: INVOICE_SELLER, customer: draft.customer, taxInclusive: draft.taxInclusive, taxRate: 15, lines,
+    seller: INVOICE_SELLER, customer: draft.customer, taxInclusive: false, taxRate: 0, lines,
     netCents: lines.reduce((sum, line) => sum + line.netCents, 0), taxCents: lines.reduce((sum, line) => sum + line.taxCents, 0), totalCents: lines.reduce((sum, line) => sum + line.totalCents, 0),
     templateVersion: 1, documentKind: "quote", scopeWork: draft.scopeWork, revision: 0, convertedInvoiceId: null, draft };
 }

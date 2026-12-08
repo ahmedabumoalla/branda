@@ -97,7 +97,7 @@ let html = renderToStaticMarkup(tree);
 assert.ok(html.includes("أنت الآن في الفترة التجريبية") && html.includes("Trial"));
 assert.equal(nodes(tree).filter(node => node.type === "article").length, 2, "trial displayed as current but not offered for purchase");
 assert.ok(html.includes("المنيو والمنتجات") && html.includes("الولاء والمكافآت"));
-assert.ok(html.includes("العنوان الحصري") && html.includes("0508424401"));
+assert.ok(!html.includes("العنوان الحصري"));
 assert.ok(!html.includes("paypal") && !html.includes("Paymob"));
 assert.ok(html.includes("24 ساعة"));
 const choices = nodes(tree).filter(node => node.type === "button" && text(node) === "اختيار الباقة");
