@@ -101,6 +101,7 @@
 .requestSummary > span { font-size: 13px; }
 .requestStatus { margin-inline-start: auto; color: #795817; font-weight: 700; }
 .checkoutMain .requestId { font-size: 11px; color: var(--muted); margin: 10px 0 24px; overflow-wrap: anywhere; }
+.receiptLink { display: block; margin-top: 4px; color: #4a281d; font-weight: 700; font-size: 12px; text-decoration: underline; }
 .cancelRequest { display: flex; width: 100%; align-items: center; justify-content: center; gap: 8px; min-height: 50px; margin: -8px 0 24px; padding: 12px 18px; border: 1.5px solid #c0533f; border-radius: 10px; background: #fbe9e4; color: #8f2d1d; font-size: 15px; font-weight: 800; cursor: pointer; }
 .cancelRequest:hover:not(:disabled) { background: #f6d6cd; }
 .cancelRequest:disabled { opacity: .6; cursor: not-allowed; }

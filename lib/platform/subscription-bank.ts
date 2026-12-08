@@ -7,7 +7,7 @@ export type SubscriptionUpgradeCredit = {
 export type BankSubscriptionRequest = {
   id: string; planId: string; planName: string; amount: number; durationMonths: number;
   status: string; receiptChannel: "upload" | "whatsapp"; receiptStoragePath?: string;
-  createdAt: string; adminResponse?: string;
+  createdAt: string; adminResponse?: string; paymentMethod?: string;
   couponCode?: string; annualDiscountAmount?: number; couponDiscountAmount?: number; baseAmount?: number;
   upgradeCreditAmount?: number; upgradeCredits?: SubscriptionUpgradeCredit[]; extendedDays?: number;
 };

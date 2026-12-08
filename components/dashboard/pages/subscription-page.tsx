@@ -3,6 +3,7 @@
 import { ArrowUpLeft, Check, Clock3, Download, ExternalLink, Layers3, MessageCircle, RotateCcw, ShieldCheck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { clearDashboardShellSnapshot } from "@/lib/performance/dashboard-shell-client";
 import { DashboardPageShell } from "@/components/ui/design-system";
 import type { PlatformPlan } from "@/lib/platform/admin-data";
@@ -204,6 +205,6 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
       </div>
     </section>
 
-    <section className={styles.history} aria-labelledby="history-title"><h2 id="history-title"><Download size={20} aria-hidden="true" />سجل الاشتراكات والطلبات</h2>{requests.length || initialHistory.length ? <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="سجل الاشتراكات"><table><thead><tr><th scope="col">الباقة</th><th scope="col">التاريخ</th><th scope="col">المبلغ</th><th scope="col">الحالة</th></tr></thead><tbody>{requests.map(request => <tr key={request.id}><th scope="row">{request.planName}{request.adminResponse ? <small>{request.adminResponse}</small> : null}</th><td>{date(request.createdAt)}</td><td>{money.format(request.amount)} ر.س</td><td>{statuses[request.status] ?? "قيد المعالجة"}</td></tr>)}{initialHistory.map(record => <tr key={record.id}><th scope="row">{record.planName}</th><td>{date(record.createdAt)}</td><td>{money.format(record.amount)} ر.س</td><td>{record.paymentStatus === "paid" ? "اشتراك مسجل" : "منتهٍ أو ملغي"}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>سيظهر سجل اشتراكاتك وطلباتك هنا</p>}</section>
+    <section className={styles.history} aria-labelledby="history-title"><h2 id="history-title"><Download size={20} aria-hidden="true" />سجل الاشتراكات والطلبات</h2>{requests.length || initialHistory.length ? <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="سجل الاشتراكات"><table><thead><tr><th scope="col">الباقة</th><th scope="col">التاريخ</th><th scope="col">المبلغ</th><th scope="col">الحالة</th></tr></thead><tbody>{requests.map(request => <tr key={request.id}><th scope="row">{request.planName}{request.adminResponse ? <small>{request.adminResponse}</small> : null}</th><td>{date(request.createdAt)}</td><td>{money.format(request.amount)} ر.س</td><td>{statuses[request.status] ?? "قيد المعالجة"}{request.status === "approved" && request.paymentMethod === "card_moyasar" ? <Link href={`/dashboard/subscription/receipt/${request.id}`} className={styles.receiptLink}>عرض الإيصال</Link> : null}</td></tr>)}{initialHistory.map(record => <tr key={record.id}><th scope="row">{record.planName}</th><td>{date(record.createdAt)}</td><td>{money.format(record.amount)} ر.س</td><td>{record.paymentStatus === "paid" ? "اشتراك مسجل" : "منتهٍ أو ملغي"}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>سيظهر سجل اشتراكاتك وطلباتك هنا</p>}</section>
   </DashboardPageShell></div>;
 }

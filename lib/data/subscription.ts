@@ -287,7 +287,7 @@ export async function getOwnerSubscriptionRequests() {
   const cafe = await requireOwnerCafeContext();
   const supabase = await createClient();
   const { data, error } = await supabase.from("subscription_payment_requests")
-    .select("id,plan_id,plan_name,amount_sar,duration_count,status,receipt_channel,receipt_storage_path,created_at,admin_response,coupon_code_snapshot,annual_discount_amount_sar,coupon_discount_amount_sar,base_amount_sar,upgrade_credit_amount_sar,upgrade_credit_snapshot,upgrade_extension_seconds")
+    .select("id,plan_id,plan_name,amount_sar,duration_count,status,payment_method,receipt_channel,receipt_storage_path,created_at,admin_response,coupon_code_snapshot,annual_discount_amount_sar,coupon_discount_amount_sar,base_amount_sar,upgrade_credit_amount_sar,upgrade_credit_snapshot,upgrade_extension_seconds")
     .eq("cafe_id", cafe.id).order("created_at", { ascending: false }).limit(30);
   if (error) throw error;
   return (data ?? []).map((row): BankSubscriptionRequest => ({
@@ -299,6 +299,7 @@ export async function getOwnerSubscriptionRequests() {
     durationMonths: Number(row.duration_count), status: String(row.status), receiptChannel: row.receipt_channel === "whatsapp" ? "whatsapp" : "upload",
     receiptStoragePath: row.receipt_storage_path ? String(row.receipt_storage_path) : undefined,
     createdAt: String(row.created_at), adminResponse: row.admin_response ? String(row.admin_response) : undefined,
+    paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
   }));
 }
 
