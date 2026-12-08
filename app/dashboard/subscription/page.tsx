@@ -19,6 +19,7 @@ import {
 } from "@/lib/data/subscription";
 import { getOwnerSubscriptionCard } from "@/lib/data/subscription-card";
 import { getOwnerSubscriptionPaymentLog } from "@/lib/data/subscription-receipt";
+import { getOwnerCancellationState } from "@/lib/data/subscription-cancellation";
 import { getEffectiveBrandFeatureAccess } from "@/lib/platform/feature-access";
 
 function ServiceUnavailable() {
@@ -41,7 +42,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
 
   let pageProps: ComponentProps<typeof SubscriptionPageClient>;
   try {
-    const [plans, serviceAccess, history, pending, currentSubscriptions, bankDetails, requests, cardPayment, paymentLog, query] = await Promise.all([
+    const [plans, serviceAccess, history, pending, currentSubscriptions, bankDetails, requests, cardPayment, paymentLog, cancellation, query] = await Promise.all([
       getAvailablePlans(),
       getCafeServiceAccess(cafe.id),
       getOwnerSubscriptionHistory(),
@@ -52,6 +53,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
       // Null unless card payment is switched on for this account: the page is then exactly the bank transfer page
       getOwnerSubscriptionCard().catch(() => null),
       getOwnerSubscriptionPaymentLog().catch(() => []),
+      getOwnerCancellationState().catch(() => null),
       searchParams,
     ]);
     const initialFeatureAccess = getEffectiveBrandFeatureAccess(serviceAccess.features, []);
@@ -75,6 +77,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
       cardRequest: /^[0-9a-f-]{36}$/i.test(one(query.request) ?? "") ? one(query.request) : undefined,
       recordsTab: one(query.records) === "documents" ? "documents" : one(query.records) === "requests" ? "requests" : undefined,
       paymentLog,
+      cancellation,
     };
   } catch (error) {
     console.error("[SubscriptionPage]", error);

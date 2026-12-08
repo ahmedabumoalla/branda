@@ -32,6 +32,8 @@ function paidDocuments(requests: BankSubscriptionRequest[]) {
 export function SubscriptionRecords({ log, requests, requestsTable, initialTab }: { log: SubscriptionPaymentLogEntry[]; requests: BankSubscriptionRequest[]; requestsTable: ReactNode; initialTab?: RecordsTab }) {
   const [tab, setTab] = useState<RecordsTab>(initialTab ?? "operations");
   const documents = paidDocuments(requests);
+  // A paid subscription whose payment went back (an approved cancellation) keeps its documents, marked as refunded
+  const refunded = new Set(log.filter(entry => entry.status === "refunded" && entry.requestId).map(entry => entry.requestId as string));
   const tabs: [RecordsTab, string][] = [["operations", "سجل العمليات"], ["documents", "الفواتير والإيصالات"], ["requests", "سجل الطلبات"]];
   return <section id="subscription-records" className={styles.records} aria-labelledby="records-title">
     <h2 id="records-title"><ReceiptText size={20} aria-hidden="true" />سجل اشتراكك</h2>
@@ -57,7 +59,7 @@ export function SubscriptionRecords({ log, requests, requestsTable, initialTab }
     <div role="tabpanel" id="records-panel-documents" aria-labelledby="records-tab-documents" hidden={tab !== "documents"}>
       {documents.length ? <ul className={styles.list}>{documents.map(doc => <li key={doc.id}>
         <div className={styles.main}>
-          <strong>{doc.plans.join(" و")}</strong>
+          <strong>{doc.plans.join(" و")}{refunded.has(doc.id) ? <span className={styles.tag}>مستردة</span> : null}</strong>
           <span>{day(doc.at)}، {doc.card ? "دفع بالبطاقة" : "تحويل بنكي"}، رقم <bdi dir="ltr">{doc.id.slice(0, 8).toUpperCase()}</bdi></span>
         </div>
         <div className={styles.side}>

@@ -15,6 +15,7 @@ import { cancelSubscriptionRequestAction, createBankSubscriptionRequestAction, c
 import { MoyasarCardPayment } from "@/components/dashboard/payments/moyasar-card-payment";
 import { SavedCardPanel } from "@/components/dashboard/payments/saved-card-panel";
 import { CancelSubscriptionPanel } from "@/components/dashboard/payments/cancel-subscription-panel";
+import type { CancellationState } from "@/lib/data/subscription-cancellation";
 import { CardResultDialog, type CardResult } from "@/components/dashboard/payments/card-result-dialog";
 import { SubscriptionRecords, type RecordsTab } from "@/components/dashboard/payments/subscription-records";
 import type { SubscriptionPaymentLogEntry } from "@/lib/data/subscription-receipt";
@@ -38,6 +39,7 @@ type Props = {
   maintenance?: boolean;
   /** Card operations of the brand, the refused ones too */
   paymentLog?: SubscriptionPaymentLogEntry[];
+  cancellation?: CancellationState | null;
   /** The bank's reason for a refused payment, and the request a paid one is filed under, from the return address */
   cardReason?: string;
   cardRequest?: string;
@@ -85,7 +87,7 @@ function MonthsStepper({ plan, months, disabled, onChange }: { plan: PlatformPla
   </div>;
 }
 
-export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn, maintenance, paymentLog, cardReason, cardRequest, recordsTab }: Props) {
+export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn, maintenance, paymentLog, cardReason, cardRequest, recordsTab, cancellation }: Props) {
   const router = useRouter();
   const purchasablePlans = plans.filter(isPurchasablePlan);
   const firstMonths = (plan?: PlatformPlan) => getPlanDurationOptions(plan)[0]?.months ?? 1;
@@ -278,7 +280,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
     </section>
 
     {card?.card ? <SavedCardPanel state={card} onChange={setCard} /> : null}
-    {active && currentSubscription?.status !== "trialing" ? <CancelSubscriptionPanel /> : null}
+    {active && currentSubscription?.status !== "trialing" ? <CancelSubscriptionPanel state={cancellation ?? null} brandName={customerName} maintenance={maintenance} /> : null}
 
     {subscriptions.length > 1 ? <section className={styles.subscriptionList} aria-label="الباقات المفعلة">{subscriptions.map(item => <article key={item.id}><span className={styles.eyebrow}>باقة مفعلة</span><h3>{item.planName ?? plans.find(plan => plan.id === item.planId)?.name}</h3><p>تنتهي في {date(item.expiresAt)}</p></article>)}</section> : null}
 
