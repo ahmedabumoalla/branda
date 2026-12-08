@@ -8,6 +8,7 @@ import { manageHospitalOrderAction, readHospitalReceiptAction } from "@/app/acti
 import type { HospitalOrder, HospitalOrderCommand, HospitalOrderCommandResult, HospitalOrderStatus } from "@/lib/commerce/hospital-orders";
 import type { FinanceDocument, FinanceSnapshot } from "@/lib/finance/brand-finance";
 import { previewFinanceTotals } from "@/lib/finance/brand-finance";
+import { discountAmount } from "@/lib/finance/menu-discount";
 import { hospitalCheckoutAccounts, hospitalPricesConfirmed } from "@/lib/finance/hospital-pos-model";
 import { hospitalAccountEntryHref } from "@/lib/commerce/hospital-account-routing";
 import { FinancePosModal, useFinancePosLocale } from "./finance-pos-locale";
@@ -99,7 +100,11 @@ function HospitalOrderDetails({ order, snapshot, shiftId, saved, print, printBus
   const account = accounts.find(row => row.id === accountId) ?? accounts.find(row => row.is_primary) ?? accounts[0];
   // The price comes from the menu product card: only a product the owner marked as priced by the cashier asks for a price here, every other product is invoiced at its menu price.
   const confirmed = hospitalPricesConfirmed(order.items, prices);
-  const totals = previewFinanceTotals(order.items.map((item, index) => ({ quantity: item.quantity, price: confirmed ? Number(prices[index]) : item.unitPrice })), 0, snapshot.settings.vat_rate, snapshot.settings.tax_inclusive);
+  const priced = order.items.map((item, index) => ({ quantity: item.quantity, price: confirmed ? Number(prices[index]) : item.unitPrice }));
+  // «الخصومات»: the percent held on the order when it was placed, the database records the same amount as the invoice discount
+  const percent = order.discountPercent ?? 0;
+  const orderDiscount = discountAmount(priced.reduce((sum, line) => sum + Math.round(line.price * 100) * line.quantity, 0) / 100, percent);
+  const totals = previewFinanceTotals(priced, orderDiscount, snapshot.settings.vat_rate, snapshot.settings.tax_inclusive);
   const invoiceable = !order.financeDocumentId && ["accepted", "preparing", "ready"].includes(order.status);
   const checkoutIssue = stale ? t("حدّث الطلبات لاستعادة الاتصال قبل إصدار الفاتورة", "Refresh orders to reconnect before issuing the invoice")
     : !confirmed ? t("أدخل سعر الوحدة لكل صنف حتى يتفعّل زر إصدار الفاتورة", "Enter each item unit price to enable invoicing")
@@ -135,6 +140,7 @@ function HospitalOrderDetails({ order, snapshot, shiftId, saved, print, printBus
     {order.status === "pending" && <div className={s.actions}><button type="button" className={s.primary} disabled={busy || stale} onClick={() => void command("accept")}><Check size={18} aria-hidden="true" />{t("تأكيد الطلب", "Confirm order")}</button><button type="button" className={s.reject} disabled={busy || stale} onClick={() => setRejecting(value => !value)}><X size={18} aria-hidden="true" />{t("رفض الطلب", "Reject order")}</button></div>}
     {rejecting && <div className={s.fields}><label className={s.field}>{t("سبب رفض الطلب المرسل للدكتور", "Rejection reason sent to the doctor")}<textarea value={reason} minLength={3} maxLength={500} disabled={busy} onChange={event => setReason(event.target.value)} /></label><button type="button" className={s.reject} disabled={busy || reason.trim().length < 3 || stale} onClick={() => void command("cancel")}>{t("تأكيد الرفض وإبلاغ الدكتور", "Confirm rejection and notify doctor")}</button></div>}
     {invoiceable && <>
+      {percent > 0 && confirmed ? <div style={{ display: "flex", justifyContent: "space-between", gap: 12, padding: "4px 6px", fontWeight: 700 }}><span>{t(`خصم ${percent}%`, `Discount ${percent}%`)}</span><strong><bdi dir="ltr">- {money(orderDiscount)}</bdi></strong></div> : null}
       <div className={s.summary}><span>{t("إجمالي الفاتورة", "Invoice total")}</span><strong>{confirmed ? money(totals.total) : t("بانتظار السعر", "Awaiting price")}</strong></div>
       {!confirmed && <p className={s.muted}>{t("أدخل سعر كل صنف قبل إصدار الفاتورة", "Enter each item price before issuing the invoice")}</p>}
       <fieldset className={s.payment}><legend>{t("طريقة السداد", "Payment method")}</legend>{([["cash", "كاش", "Cash", Banknote], ["card", "شبكة", "Card", CreditCard], ["credit", "آجل على الدكتور", "Doctor account", Wallet]] as const).map(([value, ar, en, Icon]) => <button type="button" key={value} className={s.secondary} aria-pressed={method === value} disabled={busy} onClick={() => { setMethod(value); setAccountId(""); }}><Icon size={17} aria-hidden="true" />{t(ar, en)}</button>)}</fieldset>
