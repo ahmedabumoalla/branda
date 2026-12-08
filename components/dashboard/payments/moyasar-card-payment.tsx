@@ -98,7 +98,8 @@ export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, 
             return false;
           }
         },
-        on_failure: () => setError("لم يكتمل الدفع تحقق من بيانات البطاقة أو جرّب بطاقة أخرى"),
+        // The form refuses any callback that is not async ("Form configuration issue")
+        on_failure: async () => { setError("لم يكتمل الدفع تحقق من بيانات البطاقة أو جرّب بطاقة أخرى"); },
       });
       setReady(true);
     }).catch(() => {
