@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpLeft, Check, Clock3, CreditCard, Download, ExternalLink, Layers3, MessageCircle, ShieldCheck, Upload } from "lucide-react";
+import { ArrowUpLeft, Check, Clock3, CreditCard, Download, ExternalLink, Layers3, MessageCircle, RotateCcw, ShieldCheck, Upload } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { clearDashboardShellSnapshot } from "@/lib/performance/dashboard-shell-client";
@@ -198,7 +198,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
         <p className={styles.hint}>يتم التفعيل بعد مراجعة التحويل واعتماده من الإدارة خلال 24 ساعة{includesLoyalty(openRequest ? requestPlan : selected) ? " تجهيز خدمة الولاء خلال 72 ساعة من اعتماد التحويل" : ""}</p>
         {message ? <p role={message.error ? "alert" : "status"} className={message.error ? styles.error : styles.success}>{message.text}</p> : null}
         {openRequest ? <><div className={styles.requestSummary}><strong>{openRequest.planName}</strong><span>{formatSubscriptionDuration(openRequest.durationMonths)} · {money.format(openRequest.amount)} ر.س</span><span className={styles.requestStatus}>{statuses[openRequest.status]}</span></div>{openRequest.upgradeCredits?.length ? <UpgradeSummary quote={{ ...openRequest, totalAmount: openRequest.amount }} /> : null}{openRequest.couponCode ? <p className={styles.hint}>كوبون <b dir="ltr">{openRequest.couponCode}</b> خصم {money.format(openRequest.couponDiscountAmount ?? 0)} ر.س بعد خصم مدة الاشتراك {money.format(openRequest.annualDiscountAmount ?? 0)} ر.س</p> : null}<p className={styles.requestId}>رقم الطلب <b dir="ltr">{openRequest.id}</b></p>
-          {openRequest.status === "awaiting_receipt" ? <button type="button" className={styles.secondary} disabled={busy} onClick={() => run(() => cancelSubscriptionRequestAction(openRequest.id), "ألغي الطلب اختر الباقة والمدة من جديد")}>إلغاء الطلب واختيار باقة أخرى</button> : null}
+          {openRequest.status === "awaiting_receipt" ? <button type="button" className={styles.cancelRequest} disabled={busy} onClick={() => run(() => cancelSubscriptionRequestAction(openRequest.id), "ألغي الطلب اختر الباقة والمدة من جديد")}><RotateCcw size={18} aria-hidden="true" />إلغاء الطلب واختيار باقة أخرى</button> : null}
           {openRequest.status === "awaiting_receipt" && card && openRequest.amount >= 1 ? <div className={styles.cardOption}>
             <MoyasarCardPayment requestId={openRequest.id} cafeId={card.cafeId} amount={openRequest.amount} publishableKey={card.publishableKey} testMode={card.testMode} disabled={busy}
               renewalAmount={Math.max((openRequest.baseAmount ?? openRequest.amount) - (openRequest.annualDiscountAmount ?? 0), 0)} durationLabel={formatSubscriptionDuration(openRequest.durationMonths)} />
