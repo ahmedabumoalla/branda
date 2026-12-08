@@ -355,12 +355,15 @@ export async function createOwnerBankRequest(planId: string, durationMonths: num
   if (cafe.role !== "owner") throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
   if (!planId || ![1, 3, 6, 12].includes(durationMonths)) throw new Error("اختر باقة ومدة صحيحة");
   const supabase = await createClient();
+  // Payment is by card only since 2026-12-08: an unpaid request for another plan or price gives way to the new one
+  const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();
+  if (open?.id) await cancelOwnerOpenRequest(open.id);
   const { error } = await supabase.rpc("create_bank_subscription_request", { p_plan_id: planId, p_duration_months: durationMonths, p_coupon_code: normalizeCoupon(couponCode), p_expected_total_amount: expectedTotalAmount ?? null, p_expected_upgrade_credit_amount: expectedUpgradeCreditAmount ?? null, p_expected_extension_seconds: expectedExtensionSeconds ?? null });
   if (error) {
     const reasons: Record<string, string> = {
       ...bankQuoteErrors,
       "Quote changed": "تغير مبلغ الاشتراك حدّث احتساب السعر ثم تابع",
-      "An open request already exists": "لديك طلب اشتراك مفتوح بالفعل حدّث الصفحة لمتابعة الطلب وإرسال الإيصال",
+      "An open request already exists": "لديك طلب اشتراك مفتوح بالفعل حدّث الصفحة لمتابعته",
       "Plan unavailable": "هذه الباقة غير متاحة للاشتراك حاليًا اختر باقة أخرى أو حدّث الصفحة",
       "Duration unavailable": "المدة المختارة غير متاحة لهذه الباقة اختر مدة أخرى",
       "Invalid duration": "اختر مدة اشتراك صحيحة ثم تابع",
@@ -382,10 +385,10 @@ export async function cancelOwnerOpenRequest(requestId: string) {
   const { settleOwnerCardRequest } = await import("@/lib/data/subscription-card");
   const state = await settleOwnerCardRequest(requestId).catch(() => null);
   if (state === "paid") return getOwnerSubscriptionRequests();
-  const { data, error } = await createAdminClient().from("subscription_payment_requests")
-    .update({ status: "cancelled", admin_response: "ألغاه المالك لاختيار باقة أخرى", updated_at: new Date().toISOString() })
-    .eq("id", requestId).eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").select("id");
-  if (error || !data?.length) throw new Error("الطلب غير متاح للإلغاء حدّث الصفحة");
+  // The table is closed to the service role: the owner's own session calls the database function
+  const { data, error } = await (await createClient()).rpc("owner_cancel_subscription_request", { p_request_id: requestId });
+  if (error) console.error("[cancelOwnerOpenRequest]", { code: error.code, message: error.message });
+  if (error || data !== true) throw new Error("الطلب غير متاح للإلغاء حدّث الصفحة");
   return getOwnerSubscriptionRequests();
 }
 

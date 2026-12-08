@@ -8,7 +8,7 @@ import styles from "./moyasar-card-payment.module.css";
 // form and goes from the browser straight to Moyasar: this page and Branda's servers never see it. The file is
 // pinned to one version and to its fingerprint, so a changed file is refused by the browser.
 const FORM_SCRIPT = "https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.umd.js";
-const FORM_SCRIPT_INTEGRITY = "sha384-Z4pxX7FVg6WqhMp8EOdMohukfe9iIpX0t5M/O07zf04ScqJQSDYIEjympsl+Cck9";
+const FORM_SCRIPT_INTEGRITY = "sha384-Yw0SJJLPRrlQhtpLguEnZJDCfn0+hFBJ1cj1ZYGC8iUx4bZUd+qCJazzvE6lI2kw";
 const FORM_STYLE = "https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.css";
 const FORM_STYLE_INTEGRITY = "sha384-8xmocx41kQKlYH5d4hks2PDITkdEzjB9/md8m+PMgZITQzMzwS6IUo9xlf+RGQW7";
 
