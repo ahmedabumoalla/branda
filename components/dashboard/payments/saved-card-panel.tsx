@@ -41,6 +41,7 @@ export function SavedCardPanel({ state, onChange }: { state: SubscriptionCardSta
     {card.autoRenew && state.renewals.length ? <ul className={styles.savedList}>{state.renewals.map(item => <li key={item.subscriptionId}>
       <span>{item.planName} يتجدد {day(item.expiresAt)}</span><strong>{money.format(item.amount)} ر.س كل {formatSubscriptionDuration(item.durationMonths)}</strong>
     </li>)}</ul> : null}
+    {card.autoRenew && state.renewals.length > 1 ? <p>تتجدد باقاتك معًا بخصم واحد من البطاقة بقيمة {money.format(state.renewals.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) / 100)} ر.س</p> : null}
     {card.autoRenew && !state.renewals.length ? <p>لا توجد باقة مدفوعة بهذه البطاقة حاليًا ولن يُخصم منها شيء</p> : null}
     {!card.autoRenew ? <p>لن يُخصم من البطاقة أي مبلغ ويبقى اشتراكك ساريًا إلى نهاية مدته</p> : null}
     {card.autoRenew && card.failureCount > 0 ? <p className={styles.warn} role="alert">تعذر خصم آخر تجديد من البطاقة تأكد من رصيدها أو ادفع من هذه الصفحة ببطاقة أخرى</p> : null}

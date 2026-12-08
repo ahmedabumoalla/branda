@@ -125,7 +125,7 @@ export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, p
       <input type="checkbox" checked={autoRenew} disabled={disabled} onChange={event => { setReady(false); setAutoRenew(event.target.checked); }} />
       <span>جدّد اشتراكي تلقائيًا من هذه البطاقة<small>{autoRenew
         ? renewals && renewals.length > 1
-          ? `نحفظ البطاقة لدى ميسر وتتجدد كل باقة بسعرها ومدتها ${renewals.map(item => `${item.planName} ${money.format(item.amount)} ر.س كل ${item.durationLabel}`).join(" و")} وتقدر توقف التجديد أي وقت من هذه الصفحة`
+          ? `نحفظ البطاقة لدى ميسر وتتجدد باقاتك معًا بخصم واحد ${money.format(renewals.reduce((sum, item) => sum + Math.round(item.amount * 100), 0) / 100)} ر.س كل ${renewals[0].durationLabel} (${renewals.map(item => `${item.planName} ${money.format(item.amount)} ر.س`).join(" و")}) وتقدر توقف التجديد أي وقت من هذه الصفحة`
           : `نحفظ البطاقة لدى ميسر ويُخصم ${money.format(renewalAmount)} ر.س كل ${durationLabel} وتقدر توقف التجديد أي وقت من هذه الصفحة`
         : savedAutoRenew ? "لن نحفظ هذه البطاقة لكن بطاقتك المحفوظة تجدد باقاتك تلقائيًا ويمكنك إيقاف التجديد من لوحة البطاقة أعلى الصفحة" : "لن نحفظ البطاقة وينتهي الاشتراك بنهاية مدته"}</small></span>
     </label>

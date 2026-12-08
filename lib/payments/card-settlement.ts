@@ -63,16 +63,16 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
   if (payment.status === "refunded" || Number(payment.refunded) > 0) {
     // A refund retried later went through: its record stops waiting (a paid record is never overwritten)
     await createAdminClient().rpc("record_card_payment_refund", { p_payment: {
-      paymentId: payment.id, requestId, checkoutGroup: group ?? undefined, status: "refunded", kind: payment.metadata?.kind === "renewal" && !group ? "renewal" : "checkout",
+      paymentId: payment.id, requestId, checkoutGroup: group ?? undefined, status: "refunded", kind: payment.metadata?.kind === "renewal" ? "renewal" : "checkout",
       amountHalalas: payment.amount, currency: payment.currency, brand: payment.source?.company ?? "", lastFour: lastFourOf(payment), note: "returned at the gateway",
     } }).then(({ error }) => { if (error) console.error("[card-settlement:refund-record]", payment.id, error.message); });
     return { state: "refunded", requestId, reason: "returned at the gateway" };
   }
   if (payment.status !== "paid") return { state: "pending", requestId };
 
-  // The worker sets this itself when it charges a saved card. A browser can type it too, and then the approval
-  // finds no open renewal with this id and the money goes back.
-  const renewal = !group && payment.metadata?.kind === "renewal";
+  // The worker sets this itself when it charges a saved card, for one plan or for a brand's plans together. A browser
+  // can type it too, and then the approval finds no open renewal with this id and the money goes back.
+  const renewal = payment.metadata?.kind === "renewal";
   const body: Record<string, unknown> = {
     provider: "moyasar", paymentId: payment.id, kind: renewal ? "renewal" : "checkout",
     amountHalalas: String(payment.amount), currency: payment.currency,

@@ -171,7 +171,8 @@ const gateway = (w, method, pattern) => w.calls.gateway.filter(call => call.meth
   check(sent.p_group === GROUP && sent.p_payment.amountHalalas === "24000" && sent.p_payment.kind === "checkout" && !("attemptId" in sent.p_payment), "the group is given the whole amount the gateway read");
   w = world({ payments: { [PAYMENT]: groupPaid({ metadata: { kind: "renewal", checkout_group: GROUP } }) } });
   await w.settlement.settleCardPayment(PAYMENT);
-  check(rpc(w, "approve_card_paid_checkout")[0].args.p_payment.kind === "checkout", "a checkout cannot be passed off as a renewal");
+  sent = rpc(w, "approve_card_paid_checkout")[0].args.p_payment;
+  check(sent.kind === "renewal" && sent.attemptId === PAYMENT && !("token" in sent), "a group marked as a renewal is checked against the group's open tries (the database refunds a browser that types it)");
   for (const reason of ["checkout_changed", "amount_mismatch", "request_closed"]) {
     w = world({ payments: { [PAYMENT]: groupPaid() }, approveGroup: () => ({ data: { approved: false, reason, requestId: REQUEST }, error: null }) });
     result = await w.settlement.settleCardPayment(PAYMENT);
@@ -220,6 +221,15 @@ const gateway = (w, method, pattern) => w.calls.gateway.filter(call => call.meth
   check(charge.description === `Branda subscription request ${REQUEST}` && charge.metadata.kind === "renewal", "the charge names its request and says it is a renewal");
   sent = rpc(w, "approve_card_paid_subscription_request")[0].args.p_payment;
   check(sent.kind === "renewal" && sent.attemptId === PAYMENT && !("token" in sent), "the renewal is approved against its try");
+
+  // A brand's plans due together: one charge for their total, approved as one group (the owner's word of 2026-12-08)
+  w = world({ claim: [job({ checkoutGroup: GROUP, amountHalalas: 24800 })] });
+  result = await w.renewals.runCardRenewals();
+  const groupCharge = gateway(w, "POST", /^\/payments$/);
+  check(result.paid === 1 && groupCharge.length === 1 && groupCharge[0].body.amount === 24800 && groupCharge[0].body.description === `Branda subscription checkout ${GROUP}`
+    && groupCharge[0].body.metadata.checkout_group === GROUP && groupCharge[0].body.given_id === PAYMENT, "several plans: one charge of the saved card for their total");
+  sent = rpc(w, "approve_card_paid_checkout")[0]?.args;
+  check(sent?.p_group === GROUP && sent.p_payment.kind === "renewal" && sent.p_payment.attemptId === PAYMENT && rpc(w, "approve_card_paid_subscription_request").length === 0, "the group renewal is approved together against its first try");
 
   w = world({ claim: [job({ token: "token_declined00" })] });
   result = await w.renewals.runCardRenewals();

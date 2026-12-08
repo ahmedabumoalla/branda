@@ -1,13 +1,15 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { settleCardPayment } from "@/lib/payments/card-settlement";
-import { MoyasarError, cardPaymentsEnabled, chargeToken, fetchPayment, moyasarMode, requestDescription, type MoyasarPayment } from "@/lib/payments/moyasar";
+import { MoyasarError, cardPaymentsEnabled, chargeToken, checkoutDescription, fetchPayment, moyasarMode, requestDescription, type MoyasarPayment } from "@/lib/payments/moyasar";
 
 // Automatic renewal from the saved card. The database decides what is due and hands out tries; this worker only
 // carries each try to the gateway and back. A try's id is the payment's id at the gateway, so a try that was cut
 // off is read back, not charged again.
 
-type RenewalJob = { attemptId: string; requestId: string; cafeId: string; amountHalalas: number; resumed: boolean; token: string | null };
+/** Several plans of one brand due together come as one job: one charge for their total, under their checkout group
+ * (the owner's word of 2026-12-08, supabase/migrations/20261208140000) */
+type RenewalJob = { attemptId: string; requestId: string; checkoutGroup?: string | null; cafeId: string; amountHalalas: number; resumed: boolean; token: string | null };
 
 function siteUrl() {
   return (process.env.NEXT_PUBLIC_APP_URL?.trim() || process.env.APP_URL?.trim() || "https://barndaksa.com").replace(/\/+$/, "");
@@ -44,9 +46,12 @@ export async function runCardRenewals() {
         if (!job.token) { await fail(job, "the saved card is no longer there", false); continue; }
         try {
           payment = await chargeToken({
-            token: job.token, amountHalalas: job.amountHalalas, description: requestDescription(job.requestId), givenId: job.attemptId,
+            token: job.token, amountHalalas: job.amountHalalas,
+            description: job.checkoutGroup ? checkoutDescription(job.checkoutGroup) : requestDescription(job.requestId), givenId: job.attemptId,
             callbackUrl: `${siteUrl()}/dashboard/subscription`,
-            metadata: { request_id: job.requestId, cafe_id: job.cafeId, kind: "renewal" },
+            metadata: job.checkoutGroup
+              ? { request_id: job.requestId, checkout_group: job.checkoutGroup, cafe_id: job.cafeId, kind: "renewal" }
+              : { request_id: job.requestId, cafe_id: job.cafeId, kind: "renewal" },
           });
         } catch (error) {
           if (error instanceof MoyasarError && error.refused) { await fail(job, `${error.type}: ${error.message}`, error.type !== "invalid_request_error"); continue; }
