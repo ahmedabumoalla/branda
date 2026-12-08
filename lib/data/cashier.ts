@@ -500,6 +500,13 @@ export async function requireCashierPermission(
   };
 }
 
+/** A signed-in employee whose brand has no running Branda plan at all: the subscription ended */
+export async function cashierBrandSubscriptionEnded() {
+  const context = await requireCashierSessionContext().catch(() => null);
+  if (!context) return false;
+  return (await getCafeFeatureCodes(context.cafeId).catch(() => null))?.length === 0;
+}
+
 export async function getCashierLandingPath() {
   const context = await requireCashierSessionContext();
   const features = await getCafeFeatureCodes(context.cafeId);

@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { StaffWorkspace } from "@/components/cashier/staff-workspace";
 import { cashierWorkspaceKey } from "@/lib/cashier/workspace-session";
 import { getPagerPage, getStaffPagerContext } from "@/lib/data/pager";
-import { getCashierToken } from "@/lib/data/cashier";
+import { cashierBrandSubscriptionEnded, getCashierToken } from "@/lib/data/cashier";
+import { StaffSubscriptionEnded } from "@/components/cashier/staff-subscription-ended";
 import { CashierServiceUnavailable } from "@/components/cashier/cashier-unavailable";
 import { getDegreesBookingStaff, getSalonBookings, isSalonCafe, getSalonDisplayIdentity } from "@/lib/data/salon";
 import { hasManagedSalonBookings } from "@/lib/salon/degrees";
@@ -19,7 +20,7 @@ export default async function PagerPage() {
   const degrees = await getDegreesBookingStaff().catch(() => null);
   if (degrees) return <SalonCashier showRequests initial={await getSalonBookings({ status: "active" }, "staff", true)} identity={await getSalonDisplayIdentity(degrees.cafeId)} canUseLoyalty={degrees.canUseLoyalty} />;
   const context = await getStaffPagerContext().catch(() => null);
-  if (!context) return <CashierServiceUnavailable />;
+  if (!context) return await cashierBrandSubscriptionEnded() ? <StaffSubscriptionEnded /> : <CashierServiceUnavailable />;
   if (await isSalonCafe(context.cafeId)) return <SalonCashier showRequests={hasManagedSalonBookings(context.cafeId)} initial={await getSalonBookings({ status: "active" }, "staff", true)} identity={await getSalonDisplayIdentity(context.cafeId)} canUseLoyalty={context.canUseLoyalty} />;
   const initialPage = await getPagerPage({ status: "active" }, "staff");
   return <StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "pager", context, page: initialPage }} />;

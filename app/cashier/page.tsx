@@ -3,7 +3,8 @@ import { CashierCouponPanel } from "@/components/cashier/coupon-panel";
 import { couponPushPublicKey } from "@/lib/coupons/push";
 import { redirect } from "next/navigation";
 import { getLoyaltyBrand, getBranchLoyaltyBrand } from "@/lib/data/loyalty-experience";
-import { getCashierConsole, getCashierToken, getCashierLandingPath, requireCashierSessionContext } from "@/lib/data/cashier";
+import { cashierBrandSubscriptionEnded, getCashierConsole, getCashierToken, getCashierLandingPath, requireCashierSessionContext } from "@/lib/data/cashier";
+import { StaffSubscriptionEnded } from "@/components/cashier/staff-subscription-ended";
 import { hasManagedSalonBookings } from "@/lib/salon/degrees";
 import { getDegreesBookingStaff } from "@/lib/data/salon";
 import { RastCashier } from "@/components/rast-loyalty/rast-cashier";
@@ -31,7 +32,7 @@ export default async function CashierPage() {
   if (!data) {
     // A valid employee session without service access is not an expired login.
     const session = await requireCashierSessionContext().catch(() => null);
-    if (session) return <PublicServiceUnavailable />;
+    if (session) return await cashierBrandSubscriptionEnded() ? <StaffSubscriptionEnded /> : <PublicServiceUnavailable />;
     if (await getCashierToken()) {
       redirect("/cashier/session/clear?reason=invalid");
     }
