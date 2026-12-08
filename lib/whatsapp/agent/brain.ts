@@ -71,6 +71,7 @@ const Decision = z.object({
   owner_name: z.string(),
   brand_phone: z.string(),
   opt_out: z.boolean(),
+  renewal: z.enum(["none", "renew", "cancel"]),
 });
 export type AgentDecision = z.infer<typeof Decision>;
 

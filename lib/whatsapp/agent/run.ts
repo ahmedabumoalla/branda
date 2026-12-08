@@ -13,6 +13,7 @@ import { downloadPrimaryMedia, lineCanReply, markPrimaryChatRead, onLine, primar
 import { ACTIVATION_ASKED, applyOwnerSetup, brandsCreatedForChat, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
+import { handleRenewalAnswer } from "@/lib/whatsapp/agent/renewal-reminders";
 import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
@@ -657,6 +658,11 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
           executed = [executed, said].filter(Boolean).join("، ");
         }
       }
+    }
+    // A renewal reminder answered with «جدد» or «الغ الاشتراك»: the owner's own sign-in number only (user's word of 2026-12-08)
+    if (!teamMember && decision.renewal !== "none" && senderPhone && actingBrands.length) {
+      const renewal = await handleRenewalAnswer(decision.renewal, actingBrands, chatId).catch(() => null);
+      if (renewal) { reply = renewal.reply; executed = [executed, renewal.note].filter(Boolean).join("، "); }
     }
     for (const part of messageParts(reply)) {
       const sent = await sendFromPrimary(chatId, part);

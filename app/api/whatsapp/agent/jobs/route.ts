@@ -3,6 +3,7 @@ import { dispatchManualOwnerWelcome } from "@/lib/data/admin-brand-onboarding";
 import { answerWaitingChats, remindOpenHandoffs } from "@/lib/whatsapp/agent/run";
 import { processApprovedDrafts, retryRefusedWelcomes } from "@/lib/whatsapp/agent/drafts";
 import { runOutreach } from "@/lib/whatsapp/agent/outreach";
+import { runRenewalReminders } from "@/lib/whatsapp/agent/renewal-reminders";
 import { runSignupContact } from "@/lib/whatsapp/agent/signups";
 import { sendAppointmentReminders } from "@/lib/whatsapp/agent/appointment-reminders";
 import { sendAgentMorningIfDue, sendAgentReportIfDue } from "@/lib/whatsapp/agent/report";
@@ -33,7 +34,9 @@ export async function GET(request: Request) {
   // A login message the provider refused at account creation, sent again once an owner handoff sender is ready
   const welcomes = await step(() => retryRefusedWelcomes());
   const outreach = await step(() => runOutreach());
+  // Renewal reminders 72, 48, 24 and 12 hours before the end, and the card's renewal results (user's word of 2026-12-08)
+  const renewals = await step(() => runRenewalReminders());
   // Hand-offs the team has not answered, sent to it again (user's word of 2026-12-07)
   const handoffs = await step(() => remindOpenHandoffs());
-  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, reminders, report, morning, handoffs }, { headers });
+  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, renewals, reminders, report, morning, handoffs }, { headers });
 }
