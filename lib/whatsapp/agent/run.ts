@@ -473,7 +473,12 @@ async function sendingPace(chatId: string, line: AgentLine): Promise<"ok" | "loo
 }
 
 /** Answers a chat once its customer stopped typing. Safe to call more than once for the same chat. */
-export async function answerChat(chatId: string, waitForQuiet = true) {
+/**
+ * `revisit`: user's word of 2026-12-08 («خله يرجع يراجع الاستفسارات المفتوحة ويعالجها»). An open hand-off from before the
+ * agent could change colours, language, branches, passwords and services is read again: the agent does now what it
+ * can and tells the customer, or stays silent and leaves it with the team. It never hands the same request over again.
+ */
+export async function answerChat(chatId: string, waitForQuiet = true, revisit = false) {
   const db = createAdminClient();
   if (waitForQuiet) await sleep(DEBOUNCE_MS);
   const settings = await agentSettings();
@@ -488,9 +493,11 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
   rememberChatLine(chatId, line);
   // A number that is not linked cannot answer: nothing is asked of the model for an answer that could not leave.
   if (!await lineCanReply(line)) return "line_down";
-  if (chat.paused_until && new Date(chat.paused_until) > new Date()) return "paused";
-  // Handed to the team and not answered yet: silent, whoever writes and however often
-  if (await heldForTeam(chatId, (chat as { escalated_at?: string | null }).escalated_at)) return "held";
+  if (!revisit) {
+    if (chat.paused_until && new Date(chat.paused_until) > new Date()) return "paused";
+    // Handed to the team and not answered yet: silent, whoever writes and however often
+    if (await heldForTeam(chatId, (chat as { escalated_at?: string | null }).escalated_at)) return "held";
+  }
   if (chat.last_in_at && Date.now() - new Date(chat.last_in_at).getTime() < DEBOUNCE_MS - 1_000) return "typing";
 
   const token = randomUUID();
@@ -505,6 +512,10 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       .eq("chat_id", chatId).neq("role", "notice").order("created_at", { ascending: false }).limit(300);
     const recent = (rows ?? []).reverse();
     const lastAnswer = recent.findLastIndex(row => row.role !== "customer");
+    // A revisit reads a chat whose last word is ours: an internal turn stands in for the customer's
+    if (revisit && recent.length && recent[recent.length - 1].role !== "customer") {
+      recent.push({ id: 0, role: "customer", kind: "text", body: "[مراجعة داخلية من نظام برندة، وليست رسالة جديدة من العميل]", media_url: null, media_mime: null, created_at: new Date().toISOString() });
+    }
     if (!recent.length || recent[recent.length - 1].role !== "customer") {
       await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
       return "answered";
@@ -512,7 +523,8 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     await transcribeWaiting(recent.slice(lastAnswer + 1));
     await resolveWaitingMapLinks(recent.slice(lastAnswer + 1).filter(row => row.role === "customer"));
     const history: HistoryItem[] = recent.map((row, index) => ({
-      role: row.role as HistoryItem["role"], kind: row.kind, body: row.body, mediaUrl: row.media_url, mediaMime: row.media_mime, fresh: index > lastAnswer,
+      // A revisit also shows the customer's recent images again, such as a colour reference sent before the hand-off
+      role: row.role as HistoryItem["role"], kind: row.kind, body: row.body, mediaUrl: row.media_url, mediaMime: row.media_mime, fresh: revisit ? index >= recent.length - 12 : index > lastAnswer,
     }));
     // The model sees fresh images and PDFs as data, so it never depends on reaching Green API itself.
     // A menu often arrives as several photos: up to eight files, within one request's size.
@@ -593,6 +605,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       line === "notifications" && !teamMember ? "العميل يراسل رقم برندة للإشعارات، مو الرقم الأساسي: طبق قسم «رقم برندة للإشعارات»" : "",
       earlierNotices && !isReengageText(earlierNotices) ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
       reengaged ? REENGAGE_CONTEXT : "",
+      revisit ? REVISIT_CONTEXT : "",
       handoff ? "حوّلنا طلب العميل الأخير للفريق ولسا ما ردوا عليه: إذا سأل عنه قل له إنه عند الفريق وبيتواصلون معه، بدون ما تعد بوقت محدد. ساعده بنفسك في أي سؤال ثاني تقدر تجاوبه من معلوماتك، ولا تختر escalate لنفس الطلب مرة ثانية" : "",
       teamMember && !statedPhone ? "" : await accountLines(originPhone, chatId),
       waiting ? signupContext(waiting) : "",
@@ -617,6 +630,7 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
       return "failed";
     }
 
+    if (revisit && decision.action === "escalate") { decision.action = "none"; decision.reply = ""; decision.team_note = ""; }
     let reply = decision.reply.trim();
     let files: SetupOutcome["files"] = [];
     let executed = "";
@@ -704,11 +718,60 @@ export async function answerChat(chatId: string, waitForQuiet = true) {
     }
     if (decision.opt_out && !teamMember) await stopOutreachFor(senderPhone);
     if (decision.action === "escalate") await pauseChat(chatId, settings.pause_hours, true);
+    if (revisit) {
+      // Answered or done now: the hand-off closes and the agent goes on as usual. Silent: it stays with the team
+      const handled = (Boolean(reply) || Boolean(executed)) && !reply.includes("واللي ما اكتمل");
+      await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, role: "notice", kind: "revisit", body: (handled ? `عالجه الوكيل: ${executed || reply}${decision.team_note.trim() ? ` · باقي للفريق: ${decision.team_note.trim()}` : ""}` : "بقي عند الفريق").slice(0, 8000) });
+      // Part of it still with the team: the hand-off stays open and the team is still reminded
+      const leftover = decision.team_note.trim();
+      if (handled && !leftover) await db.from("whatsapp_agent_chats").update({ escalated_at: null, paused_until: null }).eq("chat_id", chatId);
+      else if (handled) await db.from("whatsapp_agent_chats").update({ paused_until: null }).eq("chat_id", chatId);
+      return handled ? "revisit_handled" : "revisit_left";
+    }
     await db.from("whatsapp_agent_chats").update({ last_reply_at: new Date().toISOString() }).eq("chat_id", chatId);
     return decision.action === "none" ? "replied" : decision.action;
   } finally {
     await db.from("whatsapp_agent_chats").update({ lock_until: null, lock_token: null }).eq("chat_id", chatId).eq("lock_token", token);
   }
+}
+
+const REVISIT_CONTEXT = [
+  "مراجعة طلب مفتوح: هذي المحادثة حوّلناها لفريق برندة قبل وما ردوا للحين، والعميل ما كتب شي جديد",
+  "صار عندك الحين أدوات ما كانت عندك وقت التحويل: ألوان البطاقة، لغة الحساب، حذف فرع، كلمة مرور جديدة، إيقاف المنيو أو تشغيل خدمة في الشهر المجاني، وكل ضبط الحساب",
+  "اقرأ آخر طلب للعميل. إذا تقدر تنفذه الحين نفذه بـ setup، أو إذا تقدر تجاوبه من معلوماتك جاوبه، واكتب له رسالة قصيرة إنك رجعت لطلبه وهذا اللي انضبط أو هذا الجواب، بدون ترحيب",
+  "وإذا بقي جزء من طلبه ما تقدر عليه، اكتب هذا الجزء بس في team_note عشان يبقى عند الفريق",
+  "إذا ما تقدر تنفذه ولا تجاوبه، اختر none واترك reply فاضي: الطلب يبقى عند الفريق ولا نكتب للعميل شي. لا تختر escalate، ولا تسأله أسئلة إلا معلومة صغيرة تحتاجها عشان تنفذ طلبه",
+].join("\n");
+// Hand-offs older than the agent's new tools (main 53054e2a, live 2026-12-08 10:41 UTC) are read again once
+const REVISIT_BEFORE = "2026-12-08T10:42:00Z";
+const REVISIT_GAP_MS = 3 * 60_000;
+
+/** One open hand-off a run, at most every three minutes, daytime in Riyadh: read again by the agent (user's word of 2026-12-08) */
+export async function revisitOpenHandoffs() {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Riyadh" }).format(new Date()));
+  if (hour < 9 || hour >= 23) return "night";
+  const settings = await agentSettings();
+  if (!settings?.enabled) return "off";
+  const db = createAdminClient();
+  const { data: last } = await db.from("whatsapp_agent_messages").select("created_at").eq("role", "notice").eq("kind", "revisit")
+    .gte("created_at", new Date(Date.now() - REVISIT_GAP_MS).toISOString()).limit(1);
+  if (last?.length) return "paced";
+  const { data: chats } = await db.from("whatsapp_agent_chats").select("chat_id,escalated_at").not("escalated_at", "is", null)
+    .lt("escalated_at", REVISIT_BEFORE).gte("escalated_at", new Date(Date.now() - 7 * 86_400_000).toISOString()).order("escalated_at", { ascending: true }).limit(200);
+  for (const chat of chats ?? []) {
+    if (!await openHandoff(chat.chat_id, chat.escalated_at)) continue;
+    const { data: done } = await db.from("whatsapp_agent_messages").select("id").eq("chat_id", chat.chat_id).eq("role", "notice").eq("kind", "revisit").limit(1);
+    if (done?.length) continue;
+    // A chat stopped for a loop of automatic replies stays stopped
+    const { data: notice } = await db.from("whatsapp_agent_messages").select("body").eq("chat_id", chat.chat_id).eq("role", "notice").in("kind", ["escalate", "failure"])
+      .order("created_at", { ascending: false }).limit(5);
+    if ((notice ?? []).some(row => (row.body ?? "").includes("رسائل كثيرة ورا بعض"))) {
+      await db.from("whatsapp_agent_messages").insert({ chat_id: chat.chat_id, role: "notice", kind: "revisit", body: "بقي عند الفريق: محادثة موقوفة لرسائل آلية" });
+      continue;
+    }
+    return await answerChat(chat.chat_id, false, true);
+  }
+  return "none_left";
 }
 
 const REMIND_EVERY_MS = 6 * 3_600_000;

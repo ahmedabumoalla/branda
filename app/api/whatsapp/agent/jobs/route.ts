@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { dispatchManualOwnerWelcome } from "@/lib/data/admin-brand-onboarding";
-import { answerWaitingChats, remindOpenHandoffs } from "@/lib/whatsapp/agent/run";
+import { answerWaitingChats, remindOpenHandoffs, revisitOpenHandoffs } from "@/lib/whatsapp/agent/run";
 import { processApprovedDrafts, retryRefusedWelcomes } from "@/lib/whatsapp/agent/drafts";
 import { runOutreach } from "@/lib/whatsapp/agent/outreach";
 import { runRenewalReminders } from "@/lib/whatsapp/agent/renewal-reminders";
@@ -37,6 +37,8 @@ export async function GET(request: Request) {
   // Renewal reminders 72, 48, 24 and 12 hours before the end, and the card's renewal results (user's word of 2026-12-08)
   const renewals = await step(() => runRenewalReminders());
   // Hand-offs the team has not answered, sent to it again (user's word of 2026-12-07)
+  // Open hand-offs from before the agent's new tools, read again one at a time (user's word of 2026-12-08)
+  const revisit = await step(() => revisitOpenHandoffs());
   const handoffs = await step(() => remindOpenHandoffs());
-  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, renewals, reminders, report, morning, handoffs }, { headers });
+  return Response.json({ answers, drafts, welcomes, manualHandoff: await manualHandoff, signups, outreach, renewals, reminders, report, morning, revisit, handoffs }, { headers });
 }
