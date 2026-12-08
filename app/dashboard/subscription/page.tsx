@@ -64,6 +64,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
       customerName: cafe.name,
       referenceTime: getSubscriptionReferenceTime(),
       cardPayment,
+      maintenance: cafe.role === "platform_admin",
       cardReturn: cardPayment && typeof query.card === "string" ? query.card : undefined,
     };
   } catch (error) {

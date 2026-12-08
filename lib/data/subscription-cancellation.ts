@@ -12,7 +12,8 @@ export type CancellationReceipt = { requestedAt: string; lastPaidAt: string | nu
  */
 export async function requestOwnerSubscriptionCancellation(): Promise<CancellationReceipt> {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.staff || cafe.role !== "owner") throw new Error("طلب الإلغاء متاح من حساب المالك");
+  // The owner, or a platform administrator inside the brand's maintenance workspace for an owner who asked on WhatsApp
+  if (cafe.staff || (cafe.role !== "owner" && cafe.role !== "platform_admin")) throw new Error("طلب الإلغاء متاح من حساب المالك");
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("owner_request_subscription_cancellation", { p_cafe_id: cafe.id });
   if (error || !data) throw new Error("تعذر تسجيل طلب الإلغاء حاول مجددًا");

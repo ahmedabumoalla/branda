@@ -386,7 +386,9 @@ export async function createOwnerBankRequest(planId: string, durationMonths: num
 // request closed and is refunded by the settlement (REFUSALS in lib/payments/card-settlement.ts)
 export async function cancelOwnerOpenRequest(requestId: string) {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.role !== "owner" || !/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error("طلب غير صالح");
+  // The owner, or a platform administrator inside the brand's maintenance workspace (the database checks both)
+  if (cafe.role !== "owner" && cafe.role !== "platform_admin") throw new Error("تغيير الطلب متاح من حساب المالك");
+  if (!/^[0-9a-f-]{36}$/i.test(requestId)) throw new Error("حدّث الصفحة ثم حاول مجددًا");
   const { settleOwnerCardRequest } = await import("@/lib/data/subscription-card");
   const state = await settleOwnerCardRequest(requestId).catch(() => null);
   if (state === "paid") return getOwnerSubscriptionRequests();

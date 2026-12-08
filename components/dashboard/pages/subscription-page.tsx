@@ -31,6 +31,8 @@ type Props = {
   cardPayment?: SubscriptionCardState | null;
   /** What the bank's return page reported in the address */
   cardReturn?: string;
+  /** A platform administrator inside the brand's maintenance workspace: he can drop an unpaid request, paying is the owner's */
+  maintenance?: boolean;
 };
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
 const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-SA", { calendar: "gregory", timeZone: "Asia/Riyadh" }) : "غير محدد";
@@ -74,7 +76,7 @@ function MonthsStepper({ plan, months, disabled, onChange }: { plan: PlatformPla
   </div>;
 }
 
-export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn }: Props) {
+export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn, maintenance }: Props) {
   const router = useRouter();
   const purchasablePlans = plans.filter(isPurchasablePlan);
   const firstMonths = (plan?: PlatformPlan) => getPlanDurationOptions(plan)[0]?.months ?? 1;
@@ -245,7 +247,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
     }
     return run(() => createSubscriptionCheckoutAction(items.map(item => ({ planId: item.planId, months: item.months })), amount), "أكمل الدفع بالبطاقة لتفعيل باقاتك");
   }
-  const canStart = verified && !quoteError && !coveredLine && !busy && !checkingCoupon && !configError && !(couponCode.trim() && single && !appliedCoupon);
+  const canStart = !maintenance && verified && !quoteError && !coveredLine && !busy && !checkingCoupon && !configError && !(couponCode.trim() && single && !appliedCoupon);
   const unselected = purchasablePlans.filter(plan => !items.some(item => item.planId === plan.id) && !coveredBy(plan));
 
 
@@ -289,7 +291,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
       <div className={styles.checkoutMain}><span className={styles.eyebrow}>خطوة واحدة قبل التفعيل</span><h2 id="checkout-title">{openRequest ? "إكمال الدفع" : "اشترك في برندة"}</h2>
         <p className={styles.hint}>يتفعّل اشتراكك فور نجاح الدفع بمدى أو فيزا أو ماستركارد{(openRequest ? openPlans.some(includesLoyalty) : lines.some(line => includesLoyalty(line.plan))) ? " وتجهيز خدمة الولاء خلال 72 ساعة من الدفع" : ""}</p>
         {message ? <p role={message.error ? "alert" : "status"} className={message.error ? styles.error : styles.success}>{message.text}</p> : null}
-        {openRequest ? <><div className={styles.orderLines}>{openOrder.map(request => <div key={request.id} className={styles.requestSummary}><strong>{request.planName}</strong><span>{formatSubscriptionDuration(request.durationMonths)} · {money.format(request.amount)} ر.س</span>{request.id === openRequest.id ? <span className={styles.requestStatus}>{statuses[openRequest.status]}</span> : null}</div>)}</div>
+        {openRequest ? <><div className={styles.orderLines}>{openOrder.map(request => <div key={request.id} className={styles.requestSummary}><strong>{request.planName}</strong><span>{formatSubscriptionDuration(request.durationMonths)} بمبلغ {money.format(request.amount)} ر.س</span>{request.id === openRequest.id ? <span className={styles.requestStatus}>{statuses[openRequest.status]}</span> : null}</div>)}</div>
           {openOrder.length > 1 ? <div className={styles.total}><span>المبلغ المطلوب لكل الباقات</span><strong>{money.format(openTotal)} <small>ر.س</small></strong></div> : null}
           {openOrder.map(request => request.upgradeCredits?.length ? <UpgradeSummary key={request.id} quote={{ ...request, totalAmount: request.amount }} /> : null)}{openRequest.couponCode ? <p className={styles.hint}>كوبون <b dir="ltr">{openRequest.couponCode}</b> خصم {money.format(openRequest.couponDiscountAmount ?? 0)} ر.س بعد خصم مدة الاشتراك {money.format(openRequest.annualDiscountAmount ?? 0)} ر.س</p> : null}<p className={styles.requestId}>رقم الطلب <b dir="ltr">{openRequest.id}</b></p>
           {openRequest.status === "awaiting_receipt" ? <button type="button" className={styles.cancelRequest} disabled={busy} onClick={() => run(() => cancelSubscriptionRequestAction(openRequest.id), "اختر الباقات والمدة من جديد")}><RotateCcw size={18} aria-hidden="true" />تغيير الباقة أو المدة</button> : null}
@@ -299,7 +301,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
               renewals={openOrder.map(request => ({ planName: request.planName, amount: Math.max((request.baseAmount ?? request.amount) - (request.annualDiscountAmount ?? 0), 0), durationLabel: formatSubscriptionDuration(request.durationMonths) }))} />
             <button type="button" className={styles.secondary} disabled={busy} onClick={refreshCardPayment}>تحديث حالة الدفع</button>
           </div> : null}
-          {openRequest.status === "awaiting_receipt" ? (!card || openTotal < 1 ? <div className={styles.reviewNotice}><MessageCircle size={26} aria-hidden="true" /><div><h3>الدفع بالبطاقة يفتح لحسابك قريبًا</h3><p>تواصل معنا عبر واتساب لإكمال اشتراكك</p><a href={subscriptionWhatsappUrl(customerName, openOrder.map(request => request.planName).join(" و"), openRequest.id)} target="_blank" rel="noreferrer" className={styles.secondary}>التواصل عبر واتساب<ExternalLink size={15} aria-hidden="true" /></a></div></div> : null) : <div className={styles.reviewNotice}><Clock3 size={26} aria-hidden="true" /><div><h3>طلبك لدى فريق المراجعة</h3><p>{openRequest.amount === 0 ? (openRequest.upgradeCreditAmount ? "رصيد باقاتك يغطي الترقية بالكامل لا تحتاج إلى دفع وستتفعّل بلس بعد اعتماد الطلب" : "لا يوجد مبلغ للدفع وسيتم تفعيل الاشتراك بعد اعتماد الطلب") : "ستظهر الباقة بعد اعتماد الطلب"}</p><button type="button" className={styles.secondary} disabled={busy} onClick={() => run(() => refreshSubscriptionRequestsAction(), "تم تحديث حالة الطلب إذا اعتمدت الباقة حدّث الصفحة لعرض خدماتها")}>تحديث حالة الطلب</button></div></div>}
+          {openRequest.status === "awaiting_receipt" ? (maintenance ? <div className={styles.reviewNotice}><ShieldCheck size={26} aria-hidden="true" /><div><h3>أنت في وضع الصيانة</h3><p>يمكنك إلغاء الطلب أو تغيير الباقة من هنا أما الدفع بالبطاقة فيتم من حساب المالك نفسه</p></div></div> : !card || openTotal < 1 ? <div className={styles.reviewNotice}><MessageCircle size={26} aria-hidden="true" /><div><h3>{openTotal < 1 ? "لا يوجد مبلغ للدفع" : "الدفع بالبطاقة غير متاح الآن"}</h3><p>تواصل معنا عبر واتساب لإكمال اشتراكك</p><a href={subscriptionWhatsappUrl(customerName, openOrder.map(request => request.planName).join(" و"), openRequest.id)} target="_blank" rel="noreferrer" className={styles.secondary}>التواصل عبر واتساب<ExternalLink size={15} aria-hidden="true" /></a></div></div> : null) : <div className={styles.reviewNotice}><Clock3 size={26} aria-hidden="true" /><div><h3>طلبك لدى فريق المراجعة</h3><p>{openRequest.amount === 0 ? (openRequest.upgradeCreditAmount ? "رصيد باقاتك يغطي الترقية بالكامل لا تحتاج إلى دفع وستتفعّل بلس بعد اعتماد الطلب" : "لا يوجد مبلغ للدفع وسيتم تفعيل الاشتراك بعد اعتماد الطلب") : "ستظهر الباقة بعد اعتماد الطلب"}</p><button type="button" className={styles.secondary} disabled={busy} onClick={() => run(() => refreshSubscriptionRequestsAction(), "تم تحديث حالة الطلب إذا اعتمدت الباقة حدّث الصفحة لعرض خدماتها")}>تحديث حالة الطلب</button></div></div>}
         </> : <div className={styles.orderForm}>
           {lines.length ? <ul className={styles.orderItems} aria-label="الباقات في طلبك">{lines.map((line, index) => { const quote = lineQuote(index); return <li key={line.planId}>
             <div><strong>{line.plan.name}</strong><span>{quote ? `${money.format(quote.totalAmount)} ر.س` : "جارٍ احتساب السعر"}{(quote?.annualDiscountAmount ?? line.pricing.discountAmount) > 0 ? ` بعد خصم ${money.format(quote?.annualDiscountAmount ?? line.pricing.discountAmount)} ر.س` : ""}</span></div>
@@ -312,6 +314,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
           {coveredLine ? <p className={styles.quoteNote} role="alert">رصيد باقاتك يغطي {coveredLine.plan.name} بالكامل اطلبها وحدها ثم أضف بقية الباقات</p> : null}
           {quoteError ? <div className={styles.quoteNote} role="alert"><p>{quoteError}</p><button type="button" className={styles.secondary} onClick={() => { invalidateCoupon(); setQuoteRefresh(value => value + 1); }}>إعادة احتساب السعر</button></div> : lines.length && !verified ? <p className={styles.quoteNote} role="status">جارٍ احتساب السعر ورصيد اشتراكاتك</p> : null}
           {lines.length ? <><dl className={styles.priceBreakdown}><div><dt>السعر الأساسي</dt><dd>{money.format(baseTotal)} ر.س</dd></div>{periodDiscount > 0 ? <div><dt>خصم مدة الاشتراك</dt><dd>− {money.format(periodDiscount)} ر.س</dd></div> : null}{appliedCoupon?.couponCode ? <div><dt>خصم الكوبون <b dir="ltr">{appliedCoupon.couponCode}</b></dt><dd>− {money.format(couponDiscount)} ر.س</dd></div> : null}{creditTotal > 0 ? <div><dt>خصم رصيد الباقات الحالية</dt><dd>− {money.format(creditTotal)} ر.س</dd></div> : null}</dl><div className={styles.total}><span>{lines.length > 1 ? `المبلغ المطلوب لـ ${money.format(lines.length)} باقات` : "المبلغ المطلوب"}</span><strong>{verified ? money.format(amount) : "—"} <small>ر.س</small></strong></div>
+          {maintenance ? <p className={styles.quoteNote} role="status">إنشاء طلب الاشتراك والدفع يتمان من حساب المالك نفسه</p> : null}
           <button className={styles.primary} type="button" disabled={!canStart} onClick={startCheckout}>{busy ? "جارٍ إنشاء الطلب" : single && amount === 0 && verified ? (lineQuote(0)?.upgradeCreditAmount ? "تأكيد الترقية من رصيد باقاتي" : "تأكيد طلب الاشتراك") : "متابعة للدفع بالبطاقة"}</button></> : null}
         </div>}
       </div>

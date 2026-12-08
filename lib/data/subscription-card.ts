@@ -55,7 +55,9 @@ export async function removeOwnerSavedCard(): Promise<SubscriptionCardState | nu
 
 /** The owner asks whether a card payment for this request went through, for when the way back from the bank was lost */
 export async function settleOwnerCardRequest(requestId: string) {
-  const cafe = await ownerWithCardPayment();
+  // Settling only reads the bank: maintenance runs it too, so a paid request is never cancelled from there
+  const context = await requireOwnerCafeContext();
+  const cafe = (context.role === "owner" || context.role === "platform_admin") && cardPaymentsOpenFor(context.id) ? context : null;
   if (!cafe || !isPaymentId(requestId)) return null;
   const supabase = await createClient();
   const { data: row } = await supabase.from("subscription_payment_requests").select("id,checkout_group").eq("id", requestId).eq("cafe_id", cafe.id).maybeSingle();
