@@ -7,6 +7,7 @@ import { calculateSubscriptionAmount, calculateSubscriptionPricing, sanitizeDura
 import type { PendingSubscription, SubscriptionRecord } from "@/lib/platform/subscription";
 import type { BankSubscriptionRequest, BankTransferDetails, CurrentSubscription, SubscriptionUpgradeCredit } from "@/lib/platform/subscription-bank";
 import { isCurrentSubscription } from "@/lib/platform/active-subscription";
+import { planOfferedTo, plansOfferedTo } from "@/lib/platform/brand-plans";
 
 /** Snapshot time accompanies server subscription data for stable hydration. */
 export function getSubscriptionReferenceTime() { return Date.now(); }
@@ -274,9 +275,9 @@ export async function failOwnerPlanPayment(): Promise<void> {
 }
 
 export async function getAvailablePlans() {
-  await requireOwnerCafeContext();
+  const cafe = await requireOwnerCafeContext();
   const plans = await getPlatformPlans();
-  return plans.filter((plan) => plan.active);
+  return plansOfferedTo(cafe.id, plans.filter((plan) => plan.active));
 }
 
 export async function getOwnerActiveSubscription() {
@@ -345,6 +346,7 @@ export type BankSubscriptionQuote = { baseAmount: number; annualDiscountAmount: 
 export async function previewOwnerBankSubscription(planId: string, durationMonths: number, couponCode?: string): Promise<BankSubscriptionQuote> {
   const cafe = await requireOwnerCafeContext();
   if (cafe.role !== "owner") throw new Error("معاينة طلب الاشتراك متاحة من حساب المالك");
+  if (!planOfferedTo(cafe.id, planId)) throw new Error("الباقة غير متاحة");
   sanitizeDurationMonths(durationMonths);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("quote_bank_subscription", { p_plan_id: planId, p_duration_months: durationMonths, p_coupon_code: normalizeCoupon(couponCode) });
@@ -356,6 +358,7 @@ export async function createOwnerBankRequest(planId: string, durationMonths: num
   const cafe = await requireOwnerCafeContext();
   if (cafe.role !== "owner") throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
   if (!planId || !Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 12) throw new Error("اختر باقة ومدة صحيحة");
+  if (!planOfferedTo(cafe.id, planId)) throw new Error("الباقة غير متاحة");
   const supabase = await createClient();
   // Payment is by card only since 2026-12-08: an unpaid request for another plan or price gives way to the new one
   const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();
@@ -412,6 +415,7 @@ export async function createOwnerSubscriptionCheckout(items: SubscriptionCheckou
   const list = Array.isArray(items) ? items.map(item => ({ planId: String(item?.planId ?? "").slice(0, 100), months: Number(item?.months) })) : [];
   if (list.length < 2 || list.length > 6 || list.some(item => !item.planId || !Number.isInteger(item.months) || item.months < 1 || item.months > 12)
     || new Set(list.map(item => item.planId)).size !== list.length || !Number.isFinite(expectedTotal)) throw new Error("اختر الباقات ومدة كل باقة من جديد");
+  if (list.some(item => !planOfferedTo(cafe.id, item.planId))) throw new Error("الباقة غير متاحة");
   const supabase = await createClient();
   // As on the single path: an unpaid request gives way, after a card payment already made for it is settled
   const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();

@@ -6,6 +6,7 @@ import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import type { PlatformFeatureCode } from "@/lib/platform/feature-registry";
 import type { PublicHomeCatalog, PublicHomeMenu, PublicHomePartner, PublicHomePlan } from "@/lib/platform/public-home-catalog";
+import { isBrandPrivatePlan } from "@/lib/platform/brand-plans";
 
 type Row = Record<string, unknown>;
 type Admin = ReturnType<typeof createAdminClient>;
@@ -72,7 +73,7 @@ async function readPlans(admin: Admin): Promise<PublicHomePlan[]> {
     // Match the brand subscription chooser, including newly added purchasable plans.
     // Trials and administrative/manual grants are not public subscription offers.
     plans.push(...(data ?? []).map(row => mapPlan(row as Row))
-      .filter(isPurchasablePlan));
+      .filter(plan => isPurchasablePlan(plan) && !isBrandPrivatePlan(plan.id)));
     if (!data || data.length < PAGE_SIZE) return plans;
   }
 }
