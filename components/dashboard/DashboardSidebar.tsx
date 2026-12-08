@@ -64,9 +64,10 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
   const cafeLogoUrl = uploadedLogoUrl || (settings.cafeSlug === TRIPLE_C_SLUG && !settings.logoAssetId && !settings.logoDataUrl ? TRIPLE_C_LOGO : undefined);
   const cafeName = tripleCDisplayName(settings.cafeSlug, settings.cafeName) || "العلامة";
   const isSalon = settings.businessCategory === "hair_salons";
-  // A brand with coupon packages has its own «الباقات والاشتراكات», so the platform plan link names itself apart
+  // The brand's own plan with Branda, card payment included. One name for every brand (user's word of 2026-12-08), apart
+  // from the brand's own «الباقات والاشتراكات» for customer coupon packages
   const couponView = useSearchParams()?.get("view");
-  const platformPlanLabel = couponsEnabledForSlug(settings.cafeSlug) ? "اشتراك برندة" : "الباقات والاشتراكات";
+  const platformPlanLabel = "إدارة اشتراكك في برندة";
   const isFashion = isFawaselStore(settings.cafeSlug);
   const isGifts = settings.businessCategory === "gifts_flowers" || settings.businessCategory === "retail_stores" || settings.businessCategory === "pharmacies" || isFashion;
   const ToggleIcon = collapsed ? ChevronsLeft : ChevronsRight;
@@ -162,7 +163,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
       {snapshot?.canManageStaffPermissions && servicesAvailable && <Link href="/dashboard/staff-permissions" onClick={() => onNavigate?.()} aria-label="إدارة صلاحيات الموظفين" title={collapsed ? "إدارة صلاحيات الموظفين" : undefined} aria-current={pathname === "/dashboard/staff-permissions" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/staff-permissions" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><UserCog className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>إدارة صلاحيات الموظفين</span>}</Link>}
       {supportsPrivateWhatsAppSlug(settings.cafeSlug) && servicesAvailable && !staff && <Link href="/dashboard/brand-phone" onClick={() => onNavigate?.()} aria-label="ربط رقم العلامة التجارية" title={collapsed ? "ربط رقم العلامة التجارية" : undefined} aria-current={pathname === "/dashboard/brand-phone" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/brand-phone" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>ربط رقم العلامة التجارية</span>}</Link>}
       {settings.cafeSlug && !financeActive && !staff && <Link href="/dashboard/settings" onClick={() => onNavigate?.()} aria-label="إعدادات البراند" title={collapsed ? "إعدادات البراند" : undefined} aria-current={pathname === "/dashboard/settings" ? "page" : undefined} className={`flex min-h-11 items-center gap-2 rounded-lg px-3 text-[13px] font-medium hover:bg-white/[0.065] ${collapsed ? "justify-center" : ""} ${pathname === "/dashboard/settings" ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}><Settings className="h-4 w-4 shrink-0" aria-hidden="true" />{!collapsed && <span>إعدادات البراند</span>}</Link>}
-      {settings.cafeSlug && !financeActive && !staff && <Link href="/dashboard/subscription" onClick={() => onNavigate?.()}
+      {settings.cafeSlug && !staff && <Link href="/dashboard/subscription" onClick={() => onNavigate?.()}
         aria-label={platformPlanLabel} title={collapsed ? platformPlanLabel : undefined}
         aria-current={pathname.startsWith("/dashboard/subscription") ? "page" : undefined}
         className={`flex min-h-11 items-center rounded-lg text-[13px] font-medium transition hover:bg-white/[0.065] hover:text-white ${collapsed ? "justify-center" : "gap-2 px-3"} ${pathname.startsWith("/dashboard/subscription") ? "bg-[#E5B85C]/10 text-[#FFD77E]" : "text-[#D8CEC5]"}`}>
