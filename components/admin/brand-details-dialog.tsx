@@ -211,7 +211,7 @@ export function BrandDetailsDialog({ cafe, plans, services, activity, toggleStat
           <div><CircleDollarSign aria-hidden="true" /><span><strong>{formatSar(cafe.totalRevenue)}</strong><small>إجمالي إيراد الطلبات</small></span></div>
         </div>
         <BrandBillingCard billing={billing} planName={planName} />
-        {!cafe.cancellation && <BrandWelcomeImage name={cafe.name} slug={cafe.slug} logoUrl={cafe.logoUrl} />}
+        {!cafe.cancellation && <BrandWelcomeImage cafeId={cafe.id} name={cafe.name} slug={cafe.slug} logoUrl={cafe.logoUrl} />}
         {cafe.cancellation ? <section className={s.dataList} aria-label="سجل إلغاء الحساب"><h3>أُلغي الحساب بطلب المستخدم وأُرشفت بياناته</h3><DataList items={[["صاحب طلب الإلغاء", cafe.cancellation.actorName || cafe.ownerName], ["معرف صاحب الطلب", cafe.cancellation.actorId], ["وقت الإلغاء", new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" }).format(new Date(cafe.cancellation.cancelledAt))], ["مصدر الإلغاء", "طلب المستخدم من حساب المالك"], ["سبب الإلغاء", cafe.cancellation.reason || "لم يذكر سببًا"]]} /><p>جميع تفاصيل العلامة محفوظة في الأرشيف ولا يمكن حذفها أو إعادة تفعيلها من أدوات الحالة المعتادة</p></section> : <BrandOwnerWelcome cafe={cafe} disabled={maintenancePending} onBusyChange={setWelcomePending} onUpdated={onUpdated} />}
         <div className={s.sectionLabel}><h3>إدارة العلامة</h3><span>اختر قسمًا لعرض التفاصيل والتحكم</span></div>
         <div className={s.actionGrid}>{sections.map(({ id, title, description, icon: Icon }) => <button type="button" key={id} className={s.actionTile}
