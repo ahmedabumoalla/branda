@@ -73,6 +73,26 @@ export async function lookupRastCashierRewardAction(value: string) {
     product: typeof terms.rewardProductName === "string" ? terms.rewardProductName : "", terms: typeof terms.terms === "string" ? terms.terms : "" }) };
 }
 
+/** Production replaces any message thrown from a server action with a generic one, so the cashier never saw why.
+ *  These return the Arabic reason as data; database or library errors in English stay hidden behind a safe line */
+type CashierRead<T> = { ok: true; data: T } | { ok: false; message: string };
+function cashierReason(error: unknown, fallback: string) {
+  const message = error instanceof Error ? error.message : "";
+  return /[\u0600-\u06ff]/.test(message) && message.length < 200 ? message : fallback;
+}
+export async function readRastCashierCardAction(value: string): Promise<CashierRead<Awaited<ReturnType<typeof lookupRastCashierCardAction>>>> {
+  try { return { ok: true, data: await lookupRastCashierCardAction(value) }; }
+  catch (error) { return { ok: false, message: cashierReason(error, "تعذر فحص البطاقة حاول مرة أخرى") }; }
+}
+export async function readRastCashierRewardAction(value: string): Promise<CashierRead<Awaited<ReturnType<typeof lookupRastCashierRewardAction>>>> {
+  try { return { ok: true, data: await lookupRastCashierRewardAction(value) }; }
+  catch (error) { return { ok: false, message: cashierReason(error, "تعذر قراءة المكافأة حاول مرة أخرى") }; }
+}
+export async function commitRastCashierScanAction(input: Parameters<typeof scanLoyaltyExperienceAction>[0]): Promise<CashierRead<Awaited<ReturnType<typeof scanLoyaltyExperienceAction>>>> {
+  try { return { ok: true, data: await scanLoyaltyExperienceAction(input) }; }
+  catch (error) { return { ok: false, message: cashierReason(error, "تعذر إتمام العملية يمكنك إعادة المحاولة بأمان") }; }
+}
+
 export async function scanLoyaltyExperienceAction(input: { value: string; requestId: string; kind: "stamp" | "redeem"; stampByPhone?: boolean; expectedScope?: { cafeId: string; cashierId: string } }) {
   const parsed = z.object({ value: z.string().trim().min(1).max(500), requestId: z.string().uuid(), kind: z.enum(["stamp", "redeem"]), stampByPhone: z.boolean().optional(), expectedScope: z.object({ cafeId: z.string().uuid(), cashierId: z.string().uuid() }).strict().optional() }).parse(input);
   const session = await requireCashierPermission("loyalty");

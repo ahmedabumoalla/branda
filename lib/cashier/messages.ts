@@ -207,7 +207,7 @@ export const cashierEnglish: Record<string, string> = {
   "تسجيل ختم": "Add a stamp", "صرف مكافأة": "Redeem a reward", "اقرأ بطاقة العميل": "Scan the customer’s card", "افحص مكافأة العميل": "Check the customer’s reward",
   "افحص البطاقة وراجع اسم العميل ورصيده بعد التأكد من الشراء أكّد تسجيل ختم واحد": "Scan the card and review the customer’s name and balance Verify the purchase, then confirm one stamp",
   "اقرأ بطاقة العميل أو رمز المكافأة ستظهر المكافأة الأقرب لانتهاء الصلاحية؛ راجع اسم العميل وشروطها قبل تأكيد صرف مكافأة واحدة": "Scan the card or reward code The reward expiring soonest will appear Review the customer and reward terms, then confirm one redemption",
-  "رمز بطاقة الولاء": "Loyalty card code", "رمز البطاقة أو المكافأة": "Card or reward code", "امسح بالقارئ أو أدخل الرمز": "Scan or enter a code",
+  "رمز بطاقة الولاء": "Loyalty card code", "رمز البطاقة أو المكافأة": "Card or reward code", "رمز البطاقة أو المكافأة أو رقم الجوال": "Card code, reward code or mobile number", "تعذر قراءة المكافأة حاول مرة أخرى": "Unable to read the reward Try again", "امسح بالقارئ أو أدخل الرمز": "Scan or enter a code",
   "جاري التحقق": "Checking", "فحص بطاقة العميل": "Check customer card", "فحص المكافأة": "Check reward",
   "لم يصل تأكيد العملية السابقة أعد التأكيد للتحقق من نتيجتها بأمان؛ لن يتم اختيار مكافأة أخرى أو تكرار الصرف لا تسلّم المكافأة مرة أخرى إذا سبق تسليمها": "The previous confirmation did not arrive Confirm again to safely check the same action A different reward will not be selected and redemption will not be duplicated Do not hand over the reward again if already delivered",
   "بطاقة العميل": "Customer card", "مكافأة العميل": "Customer reward", "رصيد الأختام": "Stamp balance", "المكافآت المتاحة": "Available rewards",

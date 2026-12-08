@@ -3585,6 +3585,8 @@
 "رقم الجوال ينشئ بطاقة تلقائيًا للعميل الجديد ويسجل أول ختم":"Mobile number. Creates a card automatically for a new customer and records the first stamp",
 "رقم جوال العميل":"Customer mobile number",
 "رمز البطاقة أو المكافأة":"Card or reward code",
+"رمز البطاقة أو المكافأة أو رقم الجوال":"Card code, reward code or mobile number",
+"تعذر قراءة المكافأة حاول مرة أخرى":"Unable to read the reward. Try again",
 "امسح البطاقة أو أدخل رقم البطاقة أو الجوال":"Scan the card or enter the card or mobile number",
 "امسح بالقارئ أو أدخل الرمز":"Scan with the reader or enter the code",
 "مفتاح اتصال مشترك":"Shared dialing code",

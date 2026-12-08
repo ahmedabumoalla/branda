@@ -49,7 +49,7 @@ const stubs={react:hooks,
   '@/components/cashier/analytics-coupon-redemption':{AnalyticsCouponRedemption:()=>null},
   '@/app/actions/cashier':{logoutCashierAction:async()=>{}},
   '@/app/actions/cashier-loyalty-phone':{lookupCashierLoyaltyPhoneAction:async()=>({ok:true,cardCode:'CARD123'})},
-  '@/app/actions/loyalty-experience':{lookupRastCashierCardAction:async()=>{throw Error('Stamp must never use blocking preview');},lookupRastCashierRewardAction:async()=>{rewardLookups++;return {sourceType:'loyalty',rewardCode:'REWARD123',canRedeem:true,customerName:'A',rewardTitle:'Coffee'};},scanLoyaltyExperienceAction:async input=>{commits.push(input);return {status:'redeemed'};}},
+  '@/app/actions/loyalty-experience':{lookupRastCashierCardAction:async()=>{throw Error('Stamp must never use blocking preview');},lookupRastCashierRewardAction:async()=>{rewardLookups++;return {sourceType:'loyalty',rewardCode:'REWARD123',canRedeem:true,customerName:'A',rewardTitle:'Coffee'};},scanLoyaltyExperienceAction:async input=>{commits.push(input);return {status:'redeemed'};},readRastCashierCardAction:async()=>{throw Error('Stamp must never use blocking preview');},readRastCashierRewardAction:async()=>{rewardLookups++;return {ok:true,data:{sourceType:'loyalty',rewardCode:'REWARD123',canRedeem:true,customerName:'A',rewardTitle:'Coffee'}};},commitRastCashierScanAction:async input=>{commits.push(input);return {ok:true,data:{status:'redeemed'}};}},
 };
 const {RastCashier}=load('components/rast-loyalty/rast-cashier.tsx',stubs,cache);
 const {CashierCustomerSummary}=load('components/rast-loyalty/cashier-customer-summary.tsx',stubs,cache);

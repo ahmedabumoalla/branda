@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { BadgeCheck, CircleCheck, CircleX, CloudUpload, Gift, LogOut, ScanLine, Search, Phone, Ticket } from "lucide-react";
 import { lookupCashierLoyaltyPhoneAction } from "@/app/actions/cashier-loyalty-phone";
-import { lookupRastCashierCardAction, lookupRastCashierRewardAction, scanLoyaltyExperienceAction } from "@/app/actions/loyalty-experience";
+import { commitRastCashierScanAction, readRastCashierCardAction, readRastCashierRewardAction } from "@/app/actions/loyalty-experience";
 import { logoutCashierAction } from "@/app/actions/cashier";
 import type { CashierConsole } from "@/lib/data/cashier";
 import type { CashierRewardPreview } from "@/lib/data/customer-rewards";
@@ -114,7 +114,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
   const [preview, setPreview] = useState<RastScanPreview | null>(null);
   const [newMemberRequest, setNewMemberRequest] = useState("");
   const faroujStampWait = initialData.cafe.id === FAROUJ_CAFE_ID ? "يمكن تسجيل الختم التالي بعد مرور 30 دقيقة من آخر ختم ناجح على هذه البطاقة" : undefined;
-  const [session] = useState(() => createRastScanSession({ lookupCard: lookupRastCashierCardAction, lookupReward: lookupRastCashierRewardAction, commit: input => scanLoyaltyExperienceAction({ ...input, expectedScope: { cafeId: initialData.cafe.id, cashierId: initialData.cashier.id } }), createRequestId: () => crypto.randomUUID() }));
+  const [session] = useState(() => createRastScanSession({ lookupCard: value => readRastCashierCardAction(value).then(unwrapRead), lookupReward: value => readRastCashierRewardAction(value).then(unwrapRead), commit: input => commitRastCashierScanAction({ ...input, expectedScope: { cafeId: initialData.cafe.id, cashierId: initialData.cashier.id } }).then(unwrapRead), createRequestId: () => crypto.randomUUID() }));
   const input = useRef<HTMLInputElement>(null);
   const focusInputAfterScan = useRef(false);
   const previewElement = useRef<HTMLElement>(null);
@@ -173,7 +173,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
     processing.current = true;
     setPending(true); setError(""); setMessage(""); setNoRewards(false);
     try {
-      const phoneInput = lookupMethod === "phone" || (kind === "stamp" && resolveReadMethod(lookupMethod, value, initialData.cafe.phoneCountry, initialData.cafe.id) === "phone");
+      const phoneInput = lookupMethod === "phone" || resolveReadMethod(lookupMethod, value, initialData.cafe.phoneCountry, initialData.cafe.id) === "phone";
       if (!confirm) {
         setPreview(null);
         let code = value;
@@ -191,7 +191,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
         setPreview(next); setNoRewards(kind === "redeem" && next === null); return;
       }
       const result: Record<string, unknown> | null = newMemberRequest && kind === "stamp"
-        ? await scanLoyaltyExperienceAction({ kind, value, requestId: newMemberRequest, stampByPhone: true, expectedScope: { cafeId: initialData.cafe.id, cashierId: initialData.cashier.id } })
+        ? await commitRastCashierScanAction({ kind, value, requestId: newMemberRequest, stampByPhone: true, expectedScope: { cafeId: initialData.cafe.id, cashierId: initialData.cashier.id } }).then(unwrapRead)
         : await session.confirm(kind as "stamp" | "redeem", phoneInput ? resolvedCode.current : value);
       if (!result) return;
       setPreview(session.preview);
@@ -255,7 +255,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
           </div>
           {!confirmedFinanceFlow && kind === "stamp" && lookupMethod === "phone" && <p className={layout.scanHelp}>{t("رقم الجوال ينشئ بطاقة تلقائيًا للعميل الجديد ويسجل أول ختم")}</p>}
           <form onSubmit={(event) => { event.preventDefault(); if (kind === "stamp") void queueStamp(); else void processScan(); }} className={layout.scanForm} aria-busy={pending}>
-            <label htmlFor="rast-scan-code" className="block text-sm font-bold">{lookupMethod === "phone" ? t("رقم جوال العميل") : kind === "stamp" ? t("رقم البطاقة أو رقم الجوال") : t("رمز البطاقة أو المكافأة")}</label>
+            <label htmlFor="rast-scan-code" className="block text-sm font-bold">{lookupMethod === "phone" ? t("رقم جوال العميل") : kind === "stamp" ? t("رقم البطاقة أو رقم الجوال") : t("رمز البطاقة أو المكافأة أو رقم الجوال")}</label>
             <input id="rast-scan-code" ref={input} dir="ltr" type={lookupMethod === "phone" ? "tel" : "text"} inputMode={lookupMethod === "phone" ? "tel" : "text"} value={value} disabled={pending} onChange={(event) => updateCode(event.target.value)} aria-describedby="rast-scan-help" autoComplete="off" autoCapitalize="off" spellCheck={false} maxLength={lookupMethod === "phone" ? 30 : 500} placeholder={lookupMethod === "phone" ? getBrandCountry(initialData.cafe.phoneCountry ?? "SA").placeholder : kind === "stamp" ? t("امسح البطاقة أو أدخل رقم البطاقة أو الجوال") : t("امسح بالقارئ أو أدخل الرمز")} className="min-h-11 w-full min-w-0 rounded-xl border border-[var(--cashier-ink)]/30 bg-white px-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--cashier-ink)]" />
             {international && lookupMethod === "phone" && <p className={layout.scanHelp} aria-live="polite">{detectedPhone?.region ? phoneRegionName(detectedPhone.region, locale) : detectedPhone ? (locale === "ar" ? "مفتاح اتصال مشترك" : "Shared calling code") : locale === "ar" ? "للرقم الدولي أدخل مفتاح الدولة" : "Include the country code for international numbers"}</p>}
             {newMemberRequest && <p className={layout.scanHelp} role="status">{t("سيُصدر لهذا الجوال بطاقة ولاء عند تأكيد تسجيل الختم")}</p>}
@@ -284,4 +284,9 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
       <InvoicePointsHistory queue={invoices} />
     </div>
   </Container>;
+}
+
+function unwrapRead<T>(result: { ok: true; data: T } | { ok: false; message: string }): T {
+  if (!result.ok) throw new Error(result.message);
+  return result.data;
 }
