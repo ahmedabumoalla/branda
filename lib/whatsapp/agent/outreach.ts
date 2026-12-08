@@ -14,6 +14,14 @@ const REMINDER_AFTER = 7 * 24 * HOUR;
 const MIN_GAP = 10 * 60_000;
 /** User's word of 2026-12-01, after the primary number was restricted: at most ten idle brands a day, never more. */
 const DAILY = 10;
+/** User's word of 2026-12-08: a brand with three loyalty cards or more that goes idle for three days is followed up
+ * automatically, without waiting for the team's switch. The team can still switch one brand off */
+const AUTO_FOLLOW_CARDS = 3;
+
+/** A brand that came back to work after its last follow-up starts again: a later idle spell is followed up anew */
+function attemptsOf(row: BrandMonitorRow) {
+  return row.lastUsage && row.outreachLast && Date.parse(row.lastUsage) > Date.parse(row.outreachLast) ? 0 : row.outreachAttempts;
+}
 
 /** The start of today in Riyadh, which keeps one offset all year. */
 function riyadhDayStart(now = Date.now()) {
@@ -68,7 +76,6 @@ export async function runOutreach() {
   // Before the column exists this read fails and only the switch for all counts, as before.
   const { data: choices } = await db.from("whatsapp_agent_outreach").select("cafe_id,follow").not("follow", "is", null);
   const chosen = new Map((choices ?? []).map(row => [String(row.cafe_id), row.follow === true]));
-  if (!settings.outreach_enabled && ![...chosen.values()].some(Boolean)) return "off";
   const hour = riyadhHour();
   if (hour < 10 || hour >= 21) return "night";
   if (!process.env.ANTHROPIC_API_KEY?.trim()) return "no_key";
@@ -89,14 +96,16 @@ export async function runOutreach() {
   const now = Date.now();
   const candidates = rows.filter(row => {
     const choice = chosen.get(row.id);
-    if (!(choice === true || (settings.outreach_enabled && choice !== false))) return false;
-    if (!row.ownerPhone || isTestBrand(row) || row.outreachOptedOut || row.outreachAttempts >= MAX_ATTEMPTS) return false;
-    if (row.outreachAttempts > 0 && row.outreachLast && now - Date.parse(row.outreachLast) < REMINDER_AFTER) return false;
+    const automatic = row.cards >= AUTO_FOLLOW_CARDS;
+    if (choice === false || !(choice === true || settings.outreach_enabled || automatic)) return false;
+    // Owners who registered themselves are never messaged (user's word of 2026-12-01)
+    if (!row.ownerPhone || row.selfSignup || isTestBrand(row) || row.outreachOptedOut || attemptsOf(row) >= MAX_ATTEMPTS) return false;
+    if (attemptsOf(row) > 0 && row.outreachLast && now - Date.parse(row.outreachLast) < REMINDER_AFTER) return false;
     if (row.outreachHold && Date.parse(row.outreachHold) > now) return false;
     if (!customerOrigin(`${row.ownerPhone}@c.us`).servable) return false;
     return assessBrand(row, now).health === "idle";
   // Newer accounts first: they are the ones a little help can still get started.
-  }).sort((a, b) => a.outreachAttempts - b.outreachAttempts || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }).sort((a, b) => attemptsOf(a) - attemptsOf(b) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
 
   for (const row of candidates.slice(0, 5)) {
     const chatId = `${row.ownerPhone}@c.us`;
@@ -109,12 +118,12 @@ export async function runOutreach() {
     const origin = customerOrigin(chatId);
     const message = await composeOutreachMessage({
       brandName: row.name, ownerName: row.ownerName, speech: origin.speech,
-      reasons: assessBrand(row, now).reasons, reminder: row.outreachAttempts > 0,
+      reasons: assessBrand(row, now).reasons, reminder: attemptsOf(row) > 0,
     });
     if (!message) return "compose_failed";
 
     // Count the attempt before sending: an uncertain send is never repeated.
-    const claimed = await db.from("whatsapp_agent_outreach").upsert({ cafe_id: row.id, chat_id: chatId, attempts: row.outreachAttempts + 1, last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "cafe_id" });
+    const claimed = await db.from("whatsapp_agent_outreach").upsert({ cafe_id: row.id, chat_id: chatId, attempts: attemptsOf(row) + 1, last_sent_at: new Date().toISOString(), updated_at: new Date().toISOString() }, { onConflict: "cafe_id" });
     if (claimed.error) return "claim_failed";
     await db.from("whatsapp_agent_chats").upsert({ chat_id: chatId, country: origin.country, updated_at: new Date().toISOString() }, { onConflict: "chat_id" });
     const sent = await sendFromPrimary(chatId, message, "primary").catch(() => null);
