@@ -94,7 +94,9 @@ export function integratedSystemGroupsForBrand(cafeSlug: string): SystemGroup[] 
   // Two entries belong to the hospital account alone: its loyalty registry sits under customers, and its POS
   // settings hold the WhatsApp invoice switch. Another brand shown the MIND options keeps the standard entries
   const hospital = isHospitalStore(cafeSlug);
-  if (isMindSalesSimplified(cafeSlug)) return groups.filter(group => !mindHiddenGroups.has(group.id)).map(group => {
+  // «تقارير الورديات» is the one report in the MIND sidebar: sales of every shift by period (user's word of 2026-12-08)
+  if (isMindSalesSimplified(cafeSlug)) return groups.filter(group => !mindHiddenGroups.has(group.id) || group.id === "reports").map(group => {
+    if (group.id === "reports") return { ...group, items: [{ label: "تقارير الورديات", href: "/dashboard/system/reports/shifts" }] };
     if (group.id === "customers") return { ...group, items: group.items.filter(item => ["/dashboard/system/customers", "/dashboard/system/customers/new"].includes(item.href ?? "")) };
     if (group.id === "loyalty") return hospital ? { ...group, items: group.items.filter(item => item.href !== "/dashboard/loyalty/customers") } : group;
     if (group.id === "sales") return { ...group, items: group.items.filter(item => isSalesViewVisible(cafeSlug, item.view)) };

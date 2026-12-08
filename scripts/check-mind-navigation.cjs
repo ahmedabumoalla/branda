@@ -88,8 +88,10 @@ async function main() {
     check(nav.isIntegratedDashboardRoute(href + '-other', true), false, 'Route boundary remains exact');
     check(groups.flatMap(group => group.items).filter(item => item.href === href).length, href === '/dashboard/branches' ? 0 : 1, 'Removed branches stay hidden and retained settings links appear once');
   }
-  const hidden = ['store', 'manufacturing', 'tasks', 'bookings', 'contracting', 'installments', 'targets', 'rentals', 'work-orders', 'workflows', 'credits', 'memberships', 'time', 'requests', 'organization', 'attendance', 'payroll', 'templates', 'reports', 'branches'];
+  const hidden = ['store', 'manufacturing', 'tasks', 'bookings', 'contracting', 'installments', 'targets', 'rentals', 'work-orders', 'workflows', 'credits', 'memberships', 'time', 'requests', 'organization', 'attendance', 'payroll', 'templates', 'branches'];
   for (const id of hidden) check(groups.some(group => group.id === id), false, 'Hidden group remains hidden: ' + id);
+  // User's word 2026-12-08: the reports section returns with one entry, «تقارير الورديات»
+  check(groups.find(group => group.id === 'reports').items.map(item => [item.label, item.href]), [['تقارير الورديات', '/dashboard/system/reports/shifts']], 'MIND reports hold the shift reports only');
   check(groups.find(group => group.id === 'sales').items.map(item => item.id), ['sales', 'sales-returns', 'sales-payments'], 'MIND simplified sales');
   check(groups.find(group => group.id === 'pos').items.filter(item => item.section === 'pos-settings').length, 1, 'POS settings appears once');
   check(nav.integratedSystemGroupsForBrand('another-brand').length, nav.integratedSystemGroups.length, 'Other brands retain all groups');
