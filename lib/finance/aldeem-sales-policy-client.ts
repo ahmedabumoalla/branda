@@ -23,5 +23,6 @@ export async function loadAldeemAccountPolicy() {
   // Another device may have won the first-save race; never overwrite it.
   const current = await getAldeemSalesPolicy();
   if (current.ok && current.data.revision > 0) return current.data;
-  throw new Error(imported.message);
+  // A viewer who may read but not save (an employee issuing invoices) keeps the account defaults instead of an error
+  return result.data;
 }

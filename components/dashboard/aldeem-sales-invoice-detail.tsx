@@ -67,6 +67,8 @@ function useInvoicePdf(id: string, slug: string) {
 /** Paint the authorized register snapshot immediately, then refresh only this invoice. */
 export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug, onBack }: { initialInvoice: FinanceDocument; initialCustomer?: FinanceParty; slug: string; onBack: () => void }) {
   const id = initialInvoice.id;
+  // Buyer tax corrections run through the till's checks: offered to the owner and maintenance, employees use the till screens
+  const { owner } = usePageCan("sales-invoices");
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
@@ -116,7 +118,7 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
         <div className={detailStyles.identityTitle}><ReceiptText size={25} aria-hidden="true" /><div><strong>{customer}</strong><span>{date(issued?.issuedAt || invoice.created_at)}</span></div></div>
         <div className={detailStyles.badges}><span className={styles.source}>{invoice.shift_id ? "نقطة بيع" : "المالية"}</span><span className={returned > 0 || invoice.refunded ? styles.neutral : invoice.outstanding > 0.009 ? styles.unpaid : styles.paid}>{status}</span></div>
       </div>
-      {invoice.shift_id&&<TaxInvoiceAction doc={id}/>}
+      {invoice.shift_id && owner && <TaxInvoiceAction doc={id} />}
       <div className={detailStyles.overview}>
         <section className={detailStyles.panel} aria-labelledby="aldeem-invoice-customer"><h3 id="aldeem-invoice-customer">بيانات العميل</h3><dl>
           <div><dt>العميل</dt><dd>{customer}</dd></div>
@@ -151,13 +153,14 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
       <section className={styles.register} aria-labelledby="aldeem-invoice-payments"><div className={detailStyles.sectionHeading}><h3 id="aldeem-invoice-payments">سجل المدفوعات</h3></div>
         {detail?.payments?.length ? <div className={styles.tableScroll} role="region" aria-label="جدول مدفوعات الفاتورة" tabIndex={0}><table><thead><tr>{["التاريخ", "طريقة الدفع", "الحساب", "المبلغ", "الحالة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{detail.payments.map(payment => <tr key={payment.id}><td>{date(payment.date)}{payment.reference && <small>{payment.reference}</small>}</td><td>{paymentMethods[payment.method] || "—"}</td><td>{payment.accountName || "—"}</td><td className={styles.money}>{money(payment.amount)}</td><td><span className={payment.status === "completed" ? styles.paid : payment.status === "pending" ? styles.unpaid : styles.neutral}>{paymentStates[payment.status]}</span></td></tr>)}</tbody></table></div> : <p className={detailStyles.empty}>{detail ? "لا توجد دفعات مسجلة لهذه الفاتورة" : refreshing ? "" : "تعذر تحميل سجل المدفوعات"}</p>}
       </section>
-    {previewOpen && <InvoicePdfPreview id={id} slug={slug} number={String(number)} phone={phone || undefined} pdf={pdf} onRetry={() => { void loadPdf(true); }} onClose={() => setPreviewOpen(false)} />}
+    {previewOpen && <InvoicePdfPreview id={id} slug={slug} number={String(number)} phone={phone || undefined} pdf={pdf} tillSale={Boolean(invoice.shift_id)} onRetry={() => { void loadPdf(true); }} onClose={() => setPreviewOpen(false)} />}
   </section>;
 }
 
-function InvoicePdfPreview({ id, slug, number, phone, pdf, onRetry, onClose }: { id: string; slug: string; number: string; phone?: string; pdf: InvoicePdf; onRetry: () => void; onClose: () => void }) {
+function InvoicePdfPreview({ id, slug, number, phone, pdf, tillSale, onRetry, onClose }: { id: string; slug: string; number: string; phone?: string; pdf: InvoicePdf; tillSale: boolean; onRetry: () => void; onClose: () => void }) {
   const invoicePage = usePageCan("sales-invoices");
-  const canSend = invoicePage.can("create") || invoicePage.can("update");
+  // Sending uses the issue permission on the server (sales.create), so the button follows the add tick
+  const canSend = invoicePage.owner || invoicePage.can("create");
   const { url: pdfUrl, error: pdfError } = pdf;
   const [frameReady, setFrameReady] = useState(false);
   const [sending, setSending] = useState(false);
@@ -194,8 +197,9 @@ function InvoicePdfPreview({ id, slug, number, phone, pdf, onRetry, onClose }: {
     setSendError(""); setMessage("");
     try {
       if (!preview.current?.contentWindow || !frameReady) return;
-      const stamp=await taxStamp(id);if(!stamp.ok){setSendError(stamp.message);return;}
-      if(!preview.current?.contentWindow)return;
+      // A till invoice records its first print (it opens the buyer tax correction window); a failed record never blocks printing
+      if (tillSale) await taxStamp(id).catch(() => null);
+      if (!preview.current?.contentWindow) return;
       preview.current.contentWindow.focus(); preview.current.contentWindow.print();
     } catch { setSendError("تعذر فتح الطباعة من المعاينة افتح الملف في نافذة مستقلة ثم اطبعه"); }
   }

@@ -2,13 +2,13 @@
 
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
-import { canFinance } from "@/lib/finance/permissions";
+import { canReadCompanyInvoices, canChangeCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { actionResult } from "@/lib/platform/action-result";
 import { invoiceShippingChargeContextSchema, invoiceShippingChargeInputSchema, invoiceShippingChargeSavedSchema, issuedShippingChargeSchema, type InvoiceShippingChargeInput } from "@/lib/finance/invoice-shipping-charge";
 
 async function context(slug: string, write = false) {
   const result = await getBrandFinanceContext(slug);
-  if (write ? !canFinance(result.cafe.role, "accounting_write") : !["owner", "manager", "accountant", "auditor"].includes(result.cafe.role)) throw new Error("لا تملك صلاحية إدارة رسوم الشحن");
+  if (write ? !canChangeCompanyInvoices(result.cafe) : !canReadCompanyInvoices(result.cafe)) throw new Error("لا تملك صلاحية إدارة رسوم الشحن");
   return result;
 }
 function rpcError(error: { code?: string; message?: string } | null) {

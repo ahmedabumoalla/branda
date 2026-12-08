@@ -30,7 +30,9 @@ export function AldeemSalesSettings() {
     setReady(false); setError(""); setMessage("");
     void Promise.all([loadAldeemAccountPolicy(), readAldeemSalesDisplay()]).then(([state, display]) => {
       if (!active) return;
-      if (display.ok) { setShowStock(display.data.showStock); setSavedShowStock(display.data.showStock); }
+      // The stock switch is part of the saved settings: never show a guessed value that a save would then overwrite
+      if (!display.ok) throw new Error(display.message);
+      setShowStock(display.data.showStock); setSavedShowStock(display.data.showStock);
       setDraft(state.policy); setSaved(state.policy); setRevision(state.revision);
       setHasSaved(state.revision > 0); setReady(true);
     }).catch(cause => { if (active) setError(cause instanceof Error ? cause.message : "تعذر تحميل إعدادات حساب الديم"); })
@@ -50,9 +52,17 @@ export function AldeemSalesSettings() {
   }
   async function save() {
     if (!ready || saveLock.current) return;
-    const parsed = policySchema.safeParse(draft);
-    if (!draft.print && !draft.whatsapp) { setError("اختر طريقة واحدة على الأقل لإصدار الفاتورة"); return; }
-    if (![draft.cash, draft.network, draft.visa, draft.transfer].some(Boolean)) { setError("اختر طريقة دفع واحدة على الأقل"); return; }
+    // A field hidden by its switch keeps the last saved value, so clearing it before switching off never blocks the save
+    const validNumber = (value: number) => Number.isInteger(value) && value >= 1 && value <= 999999999;
+    const candidate: Policy = { ...draft, taxName: draft.taxName.trim(),
+      firstNumber: draft.autoNumber || validNumber(draft.firstNumber) ? draft.firstNumber : validNumber(saved.firstNumber) ? saved.firstNumber : 1,
+      ...(draft.taxEnabled ? {} : { taxName: draft.taxName.trim() || saved.taxName.trim() || defaults.taxName, taxRate: Number.isFinite(draft.taxRate) && draft.taxRate >= 0 && draft.taxRate <= 100 ? draft.taxRate : saved.taxRate }) };
+    if (!candidate.print && !candidate.whatsapp) { setError("اختر طريقة واحدة على الأقل لإصدار الفاتورة"); return; }
+    if (![candidate.cash, candidate.network, candidate.visa, candidate.transfer].some(Boolean)) { setError("اختر طريقة دفع واحدة على الأقل"); return; }
+    if (candidate.autoNumber && !validNumber(candidate.firstNumber)) { setError("أدخل رقم أول فاتورة رقمًا صحيحًا من 1 فأكثر"); return; }
+    if (candidate.taxEnabled && !candidate.taxName) { setError("أدخل اسم الضريبة"); return; }
+    if (candidate.taxEnabled && ![0, 15].includes(candidate.taxRate)) { setError("نسبة ضريبة القيمة المضافة في الفواتير 15 أو 0"); return; }
+    const parsed = policySchema.safeParse(candidate);
     if (!parsed.success) { setError("راجع رقم أول فاتورة واسم الضريبة ونسبتها"); return; }
     try {
       saveLock.current = true; setSaving(true); setError(""); setMessage("");
@@ -109,7 +119,7 @@ export function AldeemSalesSettings() {
       <section className={styles.section}>
         <h3><ReceiptText size={18} aria-hidden="true" />الضريبة الافتراضية</h3>
         {toggle("taxEnabled", "تطبيق ضريبة افتراضية", "إضافة الضريبة المحددة تلقائيًا إلى أصناف الفواتير الجديدة")}
-        {draft.taxEnabled && <div className={styles.taxFields}><label>اسم الضريبة<input value={draft.taxName} required maxLength={80} onChange={event => change("taxName", event.target.value)} /></label><label>نسبة الضريبة %<input type="number" min={0} max={100} step="0.01" required value={draft.taxRate} onChange={event => change("taxRate", Number(event.target.value))} /></label></div>}
+        {draft.taxEnabled && <div className={styles.taxFields}><label>اسم الضريبة<input value={draft.taxName} required maxLength={80} onChange={event => change("taxName", event.target.value)} /></label><label>نسبة الضريبة %<select value={draft.taxRate} onChange={event => change("taxRate", Number(event.target.value))}><option value={15}>15</option><option value={0}>0</option>{![0, 15].includes(draft.taxRate) && <option value={draft.taxRate} disabled>{draft.taxRate}</option>}</select></label></div>}
       </section>
     </fieldset>
     <footer className={styles.footer}>

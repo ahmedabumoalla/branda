@@ -3,12 +3,13 @@ import { invalidateFinanceViews } from "@/lib/performance/finance-route-invalida
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { canFinance } from "@/lib/finance/permissions";
+import { canChangeCompanyInvoices, canReadCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { actionResult } from "@/lib/platform/action-result";
 import { customerCreditStateSchema, invoiceExtensionsStateSchema } from "@/lib/finance/invoice-extensions";
 
 async function context(slug: string, write: boolean) {
   const result = await getBrandFinanceContext(slug);
-  if (!canFinance(result.cafe.role, write ? "accounting_write" : "reports")) throw new Error("لا تملك صلاحية إدارة أرصدة العملاء والفواتير");
+  if (!canFinance(result.cafe.role, write ? "accounting_write" : "reports") && !(write ? canChangeCompanyInvoices(result.cafe) : canReadCompanyInvoices(result.cafe))) throw new Error("لا تملك صلاحية إدارة أرصدة العملاء والفواتير");
   return result;
 }
 function fail(error: { message?: string; code?: string }) {

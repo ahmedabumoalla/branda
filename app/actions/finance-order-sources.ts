@@ -3,12 +3,13 @@
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { canFinance } from "@/lib/finance/permissions";
+import { canReadCompanyInvoices, canChangeCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { actionResult } from "@/lib/platform/action-result";
 import { invoiceOrderSourceInputSchema, invoiceOrderSourceSavedSchema, issuedOrderSourceSchema, orderSourceContextSchema, orderSourceStateSchema, type InvoiceOrderSourceInput, type OrderSourceSettings } from "@/lib/finance/order-sources";
 
 async function context(slug: string, write: "settings" | "invoice" | null = null) {
   const result = await getBrandFinanceContext(slug);
-  const allowed = write ? canFinance(result.cafe.role, write === "settings" ? "settings_manage" : "accounting_write") : ["owner", "manager", "accountant", "auditor"].includes(result.cafe.role);
+  const allowed = write === "settings" ? canFinance(result.cafe.role, "settings_manage") : write ? canChangeCompanyInvoices(result.cafe) : canReadCompanyInvoices(result.cafe);
   if (!allowed) throw new Error("لا تملك صلاحية إدارة مصادر الطلب");
   return result;
 }

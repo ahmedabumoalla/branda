@@ -15,7 +15,8 @@ export async function getAldeemCustomerCredit(customerId: string) {
     if (!parsedId.success) throw new Error("اختر عميلًا صحيحًا للتحقق من البيع الآجل");
     const id = parsedId.data;
     const { client, cafe } = await getBrandFinanceContext("khayal-aldeem");
-    if (cafe.slug !== "khayal-aldeem" || cafe.role !== "owner") throw new Error("هذه الصفحة متاحة لمالك العلامة فقط");
+    // The owner, maintenance and employees with the sales or customer balance ticks: the database checks the ticks
+    if (cafe.slug !== "khayal-aldeem") throw new Error("هذه الصفحة متاحة لفريق الديم");
     const result = await client.rpc("aldeem_customer_credit_context", { p_cafe_id: cafe.id, p_customer_id: id });
     if (result.error) throw new Error("تعذر التحقق من حد العميل ومدة السداد أعد المحاولة قبل إصدار فاتورة آجلة");
     const parsed = creditContext.safeParse(result.data);

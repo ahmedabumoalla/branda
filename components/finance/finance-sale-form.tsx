@@ -245,6 +245,7 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     if (draftLock.current || disabled) return;
     if (onDemand && !aldeemPolicy) { setLocalError(accountPolicy.error || "انتظر تحميل إعدادات حساب الديم قبل الحفظ"); return; }
     if (aldeemPolicy && issue) {
+      if (totals.total <= 0) { setLocalError("إجمالي الفاتورة يجب أن يكون أكبر من صفر راجع الكميات والأسعار والخصم"); return; }
       if (!aldeemPolicy.credit && totals.total - paid > 0.005) { setLocalError("البيع الآجل مغلق في إعدادات إدارة الأقسام أكمل سداد الفاتورة"); return; }
       if (!aldeemPolicy.discounts && (invoice.discountEnabled && invoice.discountValue > 0 || invoice.lines.some(line => (line.discount ?? 0) > 0))) { setLocalError("الخصومات مغلقة في إعدادات إدارة الأقسام أزل الخصم قبل الإصدار"); return; }
     }

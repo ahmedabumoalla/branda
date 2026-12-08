@@ -5,6 +5,7 @@ import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { canFinance } from "@/lib/finance/permissions";
 import { actionResult } from "@/lib/platform/action-result";
+import { canReadCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import type { InvoiceDetail } from "@/lib/finance/invoice-management";
 import { withInvoiceLineNotes } from "@/lib/data/invoice-line-notes";
 import { getInvoiceExtensions } from "./finance-invoice-extensions";
@@ -20,7 +21,7 @@ export async function readInvoiceDetailAction(id: string, slug: string) {
   return actionResult(async () => {
     if (!z.uuid().safeParse(id).success) throw new Error("الفاتورة غير متاحة");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "reports")) throw new Error("لا تملك صلاحية عرض تفاصيل الفواتير");
+    if (!canFinance(cafe.role, "reports") && !canReadCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية عرض تفاصيل الفواتير");
     const { data, error } = await client.rpc("brand_finance_invoice_detail", { p_cafe_id: cafe.id, p_id: z.uuid().parse(id) });
     if (error || !data) throw new Error("تعذر تحميل تفاصيل الفاتورة");
     const detail = data as InvoiceDetail;

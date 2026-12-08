@@ -3,12 +3,13 @@
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { canFinance } from "@/lib/finance/permissions";
+import { canReadCompanyInvoices, canChangeCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { actionResult } from "@/lib/platform/action-result";
 import { invoiceCustomFieldStateSchema, invoiceCustomFieldContextSchema, invoiceCustomFieldValuesInputSchema, invoiceCustomFieldValuesSavedSchema, issuedInvoiceCustomFieldsSchema, invoiceCustomFieldQueryInputSchema, invoiceCustomFieldQuerySchema, type InvoiceCustomFieldSettings, type InvoiceCustomFieldValuesInput, type InvoiceCustomFieldQueryInput, type InvoiceCustomFieldSaveResult } from "@/lib/finance/invoice-custom-fields";
 
 async function context(slug: string, write: 'settings' | 'values' | null = null) {
   const result = await getBrandFinanceContext(slug);
-  if (write ? !canFinance(result.cafe.role, write === 'settings' ? 'settings_manage' : 'accounting_write') : !['owner', 'manager', 'accountant', 'auditor'].includes(result.cafe.role)) throw new Error('لا تملك صلاحية إدارة حقول الفواتير');
+  if (write === 'settings' ? !canFinance(result.cafe.role, 'settings_manage') : write ? !canChangeCompanyInvoices(result.cafe) : !canReadCompanyInvoices(result.cafe)) throw new Error('لا تملك صلاحية إدارة حقول الفواتير');
   return result;
 }
 function check(error: { code?: string; message?: string } | null) {

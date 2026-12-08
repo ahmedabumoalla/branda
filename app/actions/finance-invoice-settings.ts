@@ -7,11 +7,12 @@ import { canFinance } from "@/lib/finance/permissions";
 import { getFinanceCashierMaintenance } from "@/lib/data/finance-cashier-maintenance";
 import { invoiceSettingsSchema, invoiceSettingsStateSchema, invoiceEditorContextSchema } from "@/lib/finance/invoice-settings";
 import { actionResult } from "@/lib/platform/action-result";
+import { canReadCompanyInvoices } from "@/lib/aldeem/invoice-access";
 
 async function context(slug: string, write = false, inspectAccess = false) {
   const result = await getBrandFinanceContext(slug);
   const canEdit = canFinance(result.cafe.role, "settings_manage") || ((write || inspectAccess) && !!await getFinanceCashierMaintenance(result.cafe.id));
-  if (write ? !canEdit : !["owner", "manager", "accountant", "auditor"].includes(result.cafe.role)) {
+  if (write ? !canEdit : !canReadCompanyInvoices(result.cafe)) {
     throw new Error("لا تملك صلاحية إدارة إعدادات الفواتير");
   }
   return { ...result, canEdit };

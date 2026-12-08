@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
-import { canFinance } from "@/lib/finance/permissions";
+import { canChangeCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actionResult } from "@/lib/platform/action-result";
 import { treasuryAttachmentName } from "@/lib/finance/treasury-attachments";
@@ -12,7 +12,7 @@ type Stored = { id: string; original_name: string; size_bytes: number; storage_p
 const publicFile = (file: Stored): InvoiceFile => ({ id: file.id, name: file.original_name, size: Number(file.size_bytes) });
 async function context(slug: string) {
   const context = await getBrandFinanceContext(slug);
-  if (!canFinance(context.cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إدارة مرفقات الفواتير");
+  if (!canChangeCompanyInvoices(context.cafe)) throw new Error("لا تملك صلاحية إدارة مرفقات الفواتير");
   return context;
 }
 

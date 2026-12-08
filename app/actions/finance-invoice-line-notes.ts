@@ -2,13 +2,14 @@
 
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { canFinance } from "@/lib/finance/permissions";
+import { canChangeCompanyInvoices, canReadCompanyInvoices } from "@/lib/aldeem/invoice-access";
 import { actionResult } from "@/lib/platform/action-result";
 import { z } from "zod";
 import { invoiceLineNoteContextSchema, invoiceLineNoteOptionsSchema, invoiceLineNoteSelectionInputSchema, invoiceLineNoteSelectionSavedSchema, invoiceLineNoteStateSchema, issuedInvoiceLineNotesSchema, type InvoiceLineNoteSelectionInput, type InvoiceLineNoteSettings } from "@/lib/finance/invoice-line-notes";
 
 async function context(slug: string, write = false) {
   const result = await getBrandFinanceContext(slug);
-  if (write ? !canFinance(result.cafe.role, "settings_manage") : !["owner", "manager", "accountant", "auditor"].includes(result.cafe.role)) throw new Error("لا تملك صلاحية إدارة ملاحظات بنود الفواتير");
+  if (write ? !canFinance(result.cafe.role, "settings_manage") : !canReadCompanyInvoices(result.cafe)) throw new Error("لا تملك صلاحية إدارة ملاحظات بنود الفواتير");
   return result;
 }
 function rpcError(error: { code?: string; message?: string } | null) {
@@ -60,7 +61,7 @@ export async function saveFinanceInvoiceLineNoteSelection(slug: string, input: I
     const parsed = invoiceLineNoteSelectionInputSchema.safeParse(input);
     if (!parsed.success) throw new Error("راجع ملاحظات البنود ونسخة المسودة قبل الحفظ");
     const { client, cafe } = await context(slug);
-    if (!canFinance(cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية تعديل ملاحظات الفاتورة");
+    if (!canChangeCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية تعديل ملاحظات الفاتورة");
     const { data, error } = await client.rpc("brand_finance_set_invoice_line_notes", { p_cafe_id: cafe.id, p_draft_id: parsed.data.draftId, p_draft_revision: parsed.data.draftRevision, p_revision: parsed.data.revision, p_lines: parsed.data.lines });
     rpcError(error);
     return invoiceLineNoteSelectionSavedSchema.parse(data);

@@ -34,6 +34,7 @@ export async function saveAldeemSalesPolicy(policy: unknown, revision: number) {
     if (!parsed.success) throw new Error("راجع إعدادات الفاتورة واختر طريقة دفع وطريقة إصدار واحدة على الأقل");
     const { data, error } = await client.rpc("aldeem_sales_policy", { p_cafe_id: cafe.id, p_action: "save", p_policy: parsed.data.policy, p_revision: parsed.data.revision });
     if (error?.code === "40001") throw new Error("تغيرت إعدادات الحساب من جلسة أخرى أعد تحميل الإعدادات قبل الحفظ");
+    if (error?.code === "42501") throw new Error("إعدادات فواتير المبيعات يغيرها المالك");
     if (error) throw new Error("تعذر حفظ إعدادات حساب الديم أعد المحاولة");
     return stateSchema.parse(data);
   }, "تعذر حفظ إعدادات حساب الديم");
@@ -52,6 +53,7 @@ export async function saveAldeemSalesDisplay(showStock: boolean) {
   return actionResult(async (): Promise<{ showStock: boolean }> => {
     const { client } = await context();
     const { data, error } = await client.rpc("aldeem_sales_display", { p_show_stock: z.boolean().parse(showStock) });
+    if (error?.code === "42501") throw new Error("إعدادات فواتير المبيعات يغيرها المالك");
     if (error) throw new Error("تعذر حفظ إعداد عرض الرصيد");
     return { showStock: (data as { showStock?: boolean } | null)?.showStock === true };
   }, "تعذر حفظ إعداد عرض الرصيد");

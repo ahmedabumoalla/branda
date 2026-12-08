@@ -61,20 +61,24 @@ export async function searchAldeemInvoiceProducts(query: string, ids: string[] =
       branchPrices?: { itemId: string; price: number | null; unitFactor: number; stale: boolean }[];
     };
     const items = { data: bundle.items }, metas = { data: bundle.metas }, catalogs = { data: bundle.catalogs };
-    const inventory = inventorySalesCatalogSchema.parse((metas.data ?? []).filter(meta => meta.kind === "product").map(meta => {
-      const item = items.data.find(row => row.id === meta.item_id)!;
-      const payload = meta.payload as Record<string, unknown>;
+    // One item with an incomplete unit template, tax or price is left out of the results instead of failing the whole search
+    const product = inventorySalesCatalogSchema.element;
+    const inventory = (metas.data ?? []).filter(meta => meta.kind === "product").flatMap(meta => {
+      const item = (items.data ?? []).find(row => row.id === meta.item_id);
+      if (!item) return [];
+      const payload = (meta.payload ?? {}) as Record<string, unknown>;
       const template = catalogs.data?.find(row => row.id === meta.unit_template_id && row.active);
       const units = (template?.payload as { units?: { name: string; factor: number }[] } | undefined)?.units ?? [{ name: item.unit, factor: 1 }];
       const unitName = String(payload.saleUnitName || item.unit);
       const factor = units.find(unit => unit.name === unitName)?.factor;
-      if (!factor) throw new Error("راجع قالب وحدات الصنف");
+      if (!factor || !Number.isFinite(factor) || factor <= 0) return [];
       const vatRate = Number(payload.tax1 ?? 15) + Number(payload.tax2 ?? 0);
-      if (![0, 15].includes(vatRate)) throw new Error("راجع ضريبة الصنف قبل إضافته");
+      if (![0, 15].includes(vatRate)) return [];
       const branchPrice = bundle.branchPrices?.find(row => row.itemId === item.id && row.price !== null);
       const price = branchPrice && !branchPrice.stale ? Math.round(branchPrice.price! * factor / branchPrice.unitFactor * 100) / 100 : Number(payload.salePrice ?? 0);
-      return { id: item.id, catalogSource: "inventory", name: item.name, sku: item.sku, barcode: item.barcode, description: String(payload.description ?? ""), kind: meta.kind === "product" ? "product" : "service", available: !branchPrice?.stale, imageUrl: null, stockTracked: meta.kind === "product", itemId: item.id, quantity: 0, category: catalogs.data?.find(row => row.id === meta.category_id)?.name ?? "", unitName, unitFactor: factor, saleUnitFactor: factor, units, price, minimumPrice: Number(payload.minimumPrice ?? 0), discount: Number(payload.discount ?? 0), discountKind: payload.discountType ?? "amount", vatRate, taxCategory: vatRate === 15 ? "S" : payload.taxCategory ?? "Z", exemptionReason: String(payload.exemptionReason ?? "") };
-    }));
+      const parsed = product.safeParse({ id: item.id, catalogSource: "inventory", name: item.name ?? "", sku: item.sku ?? "", barcode: item.barcode ?? null, description: String(payload.description ?? ""), kind: meta.kind === "product" ? "product" : "service", available: !branchPrice?.stale, imageUrl: null, stockTracked: meta.kind === "product", itemId: item.id, quantity: 0, category: catalogs.data?.find(row => row.id === meta.category_id)?.name ?? "", unitName, unitFactor: factor, saleUnitFactor: factor, units, price, minimumPrice: Number(payload.minimumPrice ?? 0), discount: Number(payload.discount ?? 0), discountKind: payload.discountType ?? "amount", vatRate, taxCategory: vatRate === 15 ? "S" : payload.taxCategory ?? "Z", exemptionReason: String(payload.exemptionReason ?? "") });
+      return parsed.success ? [parsed.data] : [];
+    });
     // Inventory availability and authoritative prices are revalidated at issuance.
     return inventory;
   }, "تعذر البحث عن الأصناف");
