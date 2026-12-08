@@ -75,6 +75,8 @@ export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, 
         callback_url: `${window.location.origin}/api/payments/moyasar/return?request=${requestId}`,
         methods: ["creditcard"],
         supported_networks: ["mada", "visa", "mastercard"],
+        // Full width of the card panel (user's word of 2026-12-08); the library defaults to a narrow fixed width
+        fixed_width: false,
         language: document.documentElement.lang === "en" ? "en" : "ar",
         metadata: { request_id: requestId, cafe_id: cafeId },
         credit_card: { save_card: autoRenew },
