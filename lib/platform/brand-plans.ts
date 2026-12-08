@@ -27,3 +27,15 @@ export function planOfferedTo(cafeId: string, planId: string) {
 export function plansOfferedTo<T extends { id: string }>(cafeId: string, plans: readonly T[]): T[] {
   return plans.filter(plan => planOfferedTo(cafeId, plan.id));
 }
+
+/**
+ * What a brand-only plan card lists, in the words of that brand's own sidebar, when its sidebar is not the standard
+ * one. MND's card names the sections it works in (user's word of 2026-12-08: «طابق مزايا الباقة مع القائمة الجانبية»)
+ */
+const PLAN_HIGHLIGHTS: Readonly<Record<string, readonly string[]>> = {
+  mind_finance_system: ["المبيعات", "نقاط البيع", "العملاء", "الولاء", "المخزون", "المشتريات", "المالية", "الحسابات العامة", "الموظفون", "الإعدادات"],
+};
+
+export function planHighlights(planId: string): readonly string[] | null {
+  return PLAN_HIGHLIGHTS[planId] ?? null;
+}

@@ -15,6 +15,7 @@ import { cancelSubscriptionRequestAction, createBankSubscriptionRequestAction, c
 import { MoyasarCardPayment } from "@/components/dashboard/payments/moyasar-card-payment";
 import { SavedCardPanel } from "@/components/dashboard/payments/saved-card-panel";
 import { CancelSubscriptionPanel } from "@/components/dashboard/payments/cancel-subscription-panel";
+import { planHighlights } from "@/lib/platform/brand-plans";
 import { CARD_RETURN_MESSAGES, type SubscriptionCardState } from "@/lib/platform/subscription-card";
 import type { BankSubscriptionQuote } from "@/lib/data/subscription";
 import type { ActionResult } from "@/lib/platform/action-result";
@@ -278,7 +279,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
           <span className={styles.annualPayment}>الخصم نفسه لكل اشتراك من ٣ أشهر إلى سنة</span>
           <button className={styles.annualButton} type="button" disabled={busy || Boolean(configError)} onClick={() => addPlan(plan, offerMonths)} aria-label={`اختيار الاشتراك لثلاثة أشهر لباقة ${plan.name}`}>اختيار اشتراك ثلاثة أشهر<ArrowUpLeft size={18} aria-hidden="true" /></button>
         </div> : null}
-        <ul>{catalog.map(feature => { const included = (plan.features.includes("all") && !feature.explicitPackageOnly) || plan.features.includes(feature.id); return <li key={feature.id} className={included ? styles.included : styles.excluded}><span aria-hidden="true">{included ? "✓" : "—"}</span>{feature.sidebarLabel ?? feature.titleAr}<span className={styles.srOnly}>{included ? "مشمولة" : "غير مشمولة"}</span></li>; })}</ul>
+        <ul>{planHighlights(plan.id)?.map(label => <li key={label} className={styles.included}><span aria-hidden="true">✓</span>{label}<span className={styles.srOnly}>مشمولة</span></li>) ?? catalog.map(feature => { const included = (plan.features.includes("all") && !feature.explicitPackageOnly) || plan.features.includes(feature.id); return <li key={feature.id} className={included ? styles.included : styles.excluded}><span aria-hidden="true">{included ? "✓" : "—"}</span>{feature.sidebarLabel ?? feature.titleAr}<span className={styles.srOnly}>{included ? "مشمولة" : "غير مشمولة"}</span></li>; })}</ul>
         {inOrder ? <button className={styles.primary} type="button" aria-pressed="true" onClick={() => removePlan(plan.id)} disabled={busy || Boolean(configError)}><Check size={16} aria-hidden="true" />إزالة من طلبك</button>
           : <button className={styles.secondary} type="button" aria-pressed="false" onClick={() => addPlan(plan)} disabled={busy || Boolean(configError) || Boolean(includedIn)}>{includedIn ? `مشمولة في ${includedIn.name}` : hasAnnualOffer ? "إضافة الاشتراك الشهري" : activePlanIds.has(plan.id) ? "إضافة تجديد الباقة" : "إضافة إلى طلبك"}</button>}
       </article>})}</div>{!purchasablePlans.length && !configError ? <p className={styles.empty}>لا توجد باقات متاحة حاليًا تواصل معنا لمساعدتك</p> : null}
