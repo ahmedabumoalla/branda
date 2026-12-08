@@ -18,6 +18,7 @@ import {
   getSubscriptionReferenceTime,
 } from "@/lib/data/subscription";
 import { getOwnerSubscriptionCard } from "@/lib/data/subscription-card";
+import { getOwnerSubscriptionPaymentLog } from "@/lib/data/subscription-receipt";
 import { getEffectiveBrandFeatureAccess } from "@/lib/platform/feature-access";
 
 function ServiceUnavailable() {
@@ -29,7 +30,10 @@ function ServiceUnavailable() {
   );
 }
 
-export default async function SubscriptionPage({ searchParams }: { searchParams: Promise<{ card?: string | string[] }> }) {
+type Query = { card?: string | string[]; reason?: string | string[]; request?: string | string[]; records?: string | string[] };
+const one = (value: string | string[] | undefined) => typeof value === "string" ? value : undefined;
+
+export default async function SubscriptionPage({ searchParams }: { searchParams: Promise<Query> }) {
   if (!isSupabaseConfigured()) return <ServiceUnavailable />;
 
   const cafe = await getOwnerCafeContext().catch(() => null);
@@ -37,7 +41,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
 
   let pageProps: ComponentProps<typeof SubscriptionPageClient>;
   try {
-    const [plans, serviceAccess, history, pending, currentSubscriptions, bankDetails, requests, cardPayment, query] = await Promise.all([
+    const [plans, serviceAccess, history, pending, currentSubscriptions, bankDetails, requests, cardPayment, paymentLog, query] = await Promise.all([
       getAvailablePlans(),
       getCafeServiceAccess(cafe.id),
       getOwnerSubscriptionHistory(),
@@ -47,6 +51,7 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
       getOwnerSubscriptionRequests(),
       // Null unless card payment is switched on for this account: the page is then exactly the bank transfer page
       getOwnerSubscriptionCard().catch(() => null),
+      getOwnerSubscriptionPaymentLog().catch(() => []),
       searchParams,
     ]);
     const initialFeatureAccess = getEffectiveBrandFeatureAccess(serviceAccess.features, []);
@@ -65,7 +70,11 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
       referenceTime: getSubscriptionReferenceTime(),
       cardPayment,
       maintenance: cafe.role === "platform_admin",
-      cardReturn: cardPayment && typeof query.card === "string" ? query.card : undefined,
+      cardReturn: one(query.card),
+      cardReason: one(query.reason)?.replace(/[^a-z]/g, "").slice(0, 20),
+      cardRequest: /^[0-9a-f-]{36}$/i.test(one(query.request) ?? "") ? one(query.request) : undefined,
+      recordsTab: one(query.records) === "documents" ? "documents" : one(query.records) === "requests" ? "requests" : undefined,
+      paymentLog,
     };
   } catch (error) {
     console.error("[SubscriptionPage]", error);

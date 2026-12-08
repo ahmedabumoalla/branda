@@ -1,4 +1,5 @@
 "use server";
+import { getOwnerSubscriptionPaymentLog } from "@/lib/data/subscription-receipt";
 import { actionResult } from "@/lib/platform/action-result";
 
 import {
@@ -79,7 +80,7 @@ export async function removeSavedCardAction() {
 export async function refreshCardPaymentAction(requestId: string) {
   return actionResult(async () => {
     const state = await settleOwnerCardRequest(requestId);
-    return { state, requests: await getOwnerSubscriptionRequests(), card: await getOwnerSubscriptionCard() };
+    return { state, requests: await getOwnerSubscriptionRequests(), card: await getOwnerSubscriptionCard(), log: await getOwnerSubscriptionPaymentLog() };
   }, "تعذر تحديث حالة الدفع حاول مجددًا");
 }
 

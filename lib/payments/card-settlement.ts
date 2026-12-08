@@ -59,7 +59,15 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
   const requestId = single;
 
   if (payment.status === "initiated") return { state: "pending", requestId };
-  if (payment.status === "failed") return { state: "failed", requestId, message: String(payment.source?.message ?? "").slice(0, 200) };
+  if (payment.status === "failed") {
+    const message = String(payment.source?.message ?? "").slice(0, 200);
+    // The owner's operations log shows refused payments too, with the bank's words (never overwrites another record)
+    await createAdminClient().rpc("record_card_payment_failure", { p_payment: {
+      paymentId: payment.id, requestId: requestId ?? "", checkoutGroup: group ?? "", kind: payment.metadata?.kind === "renewal" ? "renewal" : "checkout",
+      amountHalalas: String(payment.amount), currency: payment.currency, brand: payment.source?.company ?? "", lastFour: lastFourOf(payment), note: message,
+    } }).then(({ error }) => { if (error) console.error("[card-settlement:failure-record]", payment.id, error.message); }, () => undefined);
+    return { state: "failed", requestId, message };
+  }
   if (payment.status === "refunded" || Number(payment.refunded) > 0) {
     // A refund retried later went through: its record stops waiting (a paid record is never overwritten)
     await createAdminClient().rpc("record_card_payment_refund", { p_payment: {
@@ -129,6 +137,7 @@ export async function settlePaymentsNamingRequest(requestId: string, group: stri
   let last: CardSettlement | null = null;
   for (const payment of payments.slice(0, 10)) {
     if (group ? checkoutGroupFromDescription(payment.description) !== group : requestIdFromDescription(payment.description) !== requestId) continue;
+    if (payment.status === "failed") { const refused = await settleCardPayment(payment.id, payment); last ??= refused; continue; }
     if (payment.status !== "paid") { last ??= payment.status === "initiated" ? { state: "pending", requestId } : null; continue; }
     const settled = await settleCardPayment(payment.id, payment);
     if (settled.state === "paid") return settled;

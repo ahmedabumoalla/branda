@@ -1,0 +1,15 @@
+.backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 20px; background: rgba(28, 25, 20, 0.55); }
+.dialog { width: min(440px, 100%); padding: 30px 26px 24px; border-radius: 20px; background: #fffdf8; color: #2d2922; text-align: center; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25); }
+.icon { margin: 0 auto 14px; display: block; }
+.dialog[data-tone="ok"] .icon { color: #376d4b; }
+.dialog[data-tone="wait"] .icon { color: #b3822f; }
+.dialog[data-tone="error"] .icon { color: #a13a2a; }
+.dialog h2 { font-size: 23px; font-weight: 800; color: #26392e; margin-bottom: 8px; }
+.dialog p { font-size: 15px; line-height: 1.7; color: #71695c; }
+.reason { margin-top: 14px; padding: 12px 14px; border-radius: 12px; background: #f8ece8; color: #7a2c20 !important; text-align: start; }
+.reason strong { display: block; font-size: 12px; margin-bottom: 2px; color: #a13a2a; }
+.actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 22px; }
+.primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; min-width: 130px; padding: 10px 20px; border-radius: 12px; font-weight: 700; font-size: 15px; cursor: pointer; border: 1px solid transparent; }
+.primary { background: #26392e; color: #fffdf8; }
+.secondary { background: #fffdf8; border-color: #e1dacd; color: #2d2922; }
+.primary:focus-visible, .secondary:focus-visible { outline: 2px solid #b3822f; outline-offset: 3px; }

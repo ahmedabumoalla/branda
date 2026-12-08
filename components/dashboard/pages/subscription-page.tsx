@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpLeft, Check, Clock3, Download, ExternalLink, Layers3, MessageCircle, RotateCcw, Minus, Plus, ShieldCheck, X } from "lucide-react";
+import { ArrowUpLeft, Check, Clock3, ExternalLink, Layers3, MessageCircle, RotateCcw, Minus, Plus, ShieldCheck, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -15,8 +15,11 @@ import { cancelSubscriptionRequestAction, createBankSubscriptionRequestAction, c
 import { MoyasarCardPayment } from "@/components/dashboard/payments/moyasar-card-payment";
 import { SavedCardPanel } from "@/components/dashboard/payments/saved-card-panel";
 import { CancelSubscriptionPanel } from "@/components/dashboard/payments/cancel-subscription-panel";
+import { CardResultDialog, type CardResult } from "@/components/dashboard/payments/card-result-dialog";
+import { SubscriptionRecords, type RecordsTab } from "@/components/dashboard/payments/subscription-records";
+import type { SubscriptionPaymentLogEntry } from "@/lib/data/subscription-receipt";
 import { planHighlights } from "@/lib/platform/brand-plans";
-import { CARD_RETURN_MESSAGES, type SubscriptionCardState } from "@/lib/platform/subscription-card";
+import { cardFailureCode, type SubscriptionCardState } from "@/lib/platform/subscription-card";
 import type { BankSubscriptionQuote } from "@/lib/data/subscription";
 import type { ActionResult } from "@/lib/platform/action-result";
 import styles from "./subscription-page.module.css";
@@ -33,6 +36,12 @@ type Props = {
   cardReturn?: string;
   /** A platform administrator inside the brand's maintenance workspace: he can drop an unpaid request, paying is the owner's */
   maintenance?: boolean;
+  /** Card operations of the brand, the refused ones too */
+  paymentLog?: SubscriptionPaymentLogEntry[];
+  /** The bank's reason for a refused payment, and the request a paid one is filed under, from the return address */
+  cardReason?: string;
+  cardRequest?: string;
+  recordsTab?: RecordsTab;
 };
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
 const date = (value?: string | null) => value ? new Date(value).toLocaleDateString("ar-SA", { calendar: "gregory", timeZone: "Asia/Riyadh" }) : "غير محدد";
@@ -76,7 +85,7 @@ function MonthsStepper({ plan, months, disabled, onChange }: { plan: PlatformPla
   </div>;
 }
 
-export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn, maintenance }: Props) {
+export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanId, initialHistory, initialFeatureAccess, currentSubscription, currentSubscriptions, initialRequests, customerName, referenceTime, configError, cardPayment, cardReturn, maintenance, paymentLog, cardReason, cardRequest, recordsTab }: Props) {
   const router = useRouter();
   const purchasablePlans = plans.filter(isPurchasablePlan);
   const firstMonths = (plan?: PlatformPlan) => getPlanDurationOptions(plan)[0]?.months ?? 1;
@@ -86,7 +95,9 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
   });
   const [requests, setRequests] = useState(initialRequests);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(cardReturn ? CARD_RETURN_MESSAGES[cardReturn] ?? null : null);
+  const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null);
+  const [result, setResult] = useState<CardResult | null>(cardReturn ? { state: cardReturn, reason: cardReason, requestId: cardRequest } : null);
+  const [log, setLog] = useState(paymentLog ?? []);
   const [card, setCard] = useState<SubscriptionCardState | null>(cardPayment ?? null);
   const [couponCode, setCouponCode] = useState("");
   const [couponQuote, setCouponQuote] = useState<{ key: string; data: BankSubscriptionQuote } | null>(null);
@@ -155,6 +166,10 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
     return () => clearTimeout(timer);
   }, [itemsKey, quoteRefresh, openRequest, configError]);
   useEffect(() => {
+    // The result window shows once: a reload of the page does not open it again
+    if (cardReturn) window.history.replaceState(null, "", "/dashboard/subscription");
+  }, [cardReturn]);
+  useEffect(() => {
     // Back from the bank with a paid subscription: the dashboard's side menu was drawn before the payment
     if (cardReturn !== "paid") return;
     clearDashboardShellSnapshot();
@@ -166,8 +181,11 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
     try {
       const result = await refreshCardPaymentAction(openRequest.id);
       if (!result.ok) { setMessage({ text: result.message, error: true }); return; }
-      setRequests(result.data.requests); setCard(result.data.card);
-      setMessage(result.data.state ? CARD_RETURN_MESSAGES[result.data.state === "refund_needed" ? "refund" : result.data.state] ?? null : { text: "لا توجد عملية دفع بالبطاقة لهذا الطلب حتى الآن", error: false });
+      setRequests(result.data.requests); setCard(result.data.card); setLog(result.data.log);
+      const state = result.data.state;
+      if (state) setResult({ state: state === "refund_needed" ? "refund" : state, requestId: openRequest.id,
+        reason: state === "failed" ? cardFailureCode(result.data.log.find(entry => entry.status === "failed")?.note) : undefined });
+      else setMessage({ text: "لا توجد عملية دفع بالبطاقة لهذا الطلب حتى الآن", error: false });
       if (result.data.state === "paid") { clearDashboardShellSnapshot(); window.dispatchEvent(new Event("barndaksa:subscription-updated")); router.refresh(); }
     } catch { setMessage({ text: "تعذر الاتصال لتحديث حالة الدفع حاول مجددًا", error: true }); }
     finally { pendingLock.current = false; setBusy(false); }
@@ -320,6 +338,7 @@ export function SubscriptionPageClient({ initialPlans: plans, initialActivePlanI
       </div>
     </section>
 
-    <section className={styles.history} aria-labelledby="history-title"><h2 id="history-title"><Download size={20} aria-hidden="true" />سجل الاشتراكات والطلبات</h2>{requests.length || initialHistory.length ? <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="سجل الاشتراكات"><table><thead><tr><th scope="col">الباقة</th><th scope="col">التاريخ</th><th scope="col">المبلغ</th><th scope="col">الحالة</th></tr></thead><tbody>{requests.map(request => <tr key={request.id}><th scope="row">{request.planName}{request.adminResponse ? <small>{request.adminResponse}</small> : null}</th><td>{date(request.createdAt)}</td><td>{money.format(request.amount)} ر.س</td><td>{statuses[request.status] ?? "قيد المعالجة"}{request.status === "approved" && request.paymentMethod === "card_moyasar" ? <Link href={`/dashboard/subscription/receipt/${request.id}`} className={styles.receiptLink}>عرض الإيصال</Link> : null}</td></tr>)}{initialHistory.map(record => <tr key={record.id}><th scope="row">{record.planName}</th><td>{date(record.createdAt)}</td><td>{money.format(record.amount)} ر.س</td><td>{record.paymentStatus === "paid" ? "اشتراك مسجل" : "منتهٍ أو ملغي"}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>سيظهر سجل اشتراكاتك وطلباتك هنا</p>}</section>
+    <SubscriptionRecords log={log} requests={requests} initialTab={recordsTab} requestsTable={<>{requests.length || initialHistory.length ? <div className={styles.tableScroll} tabIndex={0} role="region" aria-label="سجل الاشتراكات"><table><thead><tr><th scope="col">الباقة</th><th scope="col">التاريخ</th><th scope="col">المبلغ</th><th scope="col">الحالة</th></tr></thead><tbody>{requests.map(request => <tr key={request.id}><th scope="row">{request.planName}{request.adminResponse ? <small>{request.adminResponse}</small> : null}</th><td>{date(request.createdAt)}</td><td>{money.format(request.amount)} ر.س</td><td>{statuses[request.status] ?? "قيد المعالجة"}{request.status === "approved" && request.paymentMethod === "card_moyasar" ? <Link href={`/dashboard/subscription/receipt/${request.id}`} className={styles.receiptLink}>عرض الإيصال</Link> : null}</td></tr>)}{initialHistory.map(record => <tr key={record.id}><th scope="row">{record.planName}</th><td>{date(record.createdAt)}</td><td>{money.format(record.amount)} ر.س</td><td>{record.paymentStatus === "paid" ? "اشتراك مسجل" : "منتهٍ أو ملغي"}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>سيظهر سجل اشتراكاتك وطلباتك هنا</p>}</>} />
+    {result ? <CardResultDialog result={result} onClose={() => setResult(null)} onRetry={() => { setResult(null); checkoutRef.current?.focus({ preventScroll: true }); checkoutRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }); }} /> : null}
   </DashboardPageShell></div>;
 }

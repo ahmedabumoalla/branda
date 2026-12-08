@@ -22,6 +22,24 @@ export const CARD_RETURN_MESSAGES: Record<string, { text: string; error: boolean
   off: { text: "الدفع بالبطاقة غير متاح حاليًا تواصل معنا عبر واتساب", error: true },
 };
 
+/** The bank's words on a refused payment, as a short code the return address may carry and the owner's sentence */
+export const CARD_FAILURE_REASONS: Record<string, string> = {
+  insufficient: "رصيد البطاقة غير كافٍ أو تجاوزت حد الشراء الإلكتروني",
+  authentication: "لم يكتمل التحقق من البنك أو انتهت مهلته",
+  expired: "البطاقة منتهية الصلاحية",
+  declined: "رفض البنك العملية تواصل مع البنك أو استخدم بطاقة أخرى",
+  other: "رفض البنك العملية جرّب مرة أخرى أو استخدم بطاقة أخرى",
+};
+
+export function cardFailureCode(message: string | null | undefined) {
+  const text = String(message ?? "");
+  if (/insufficient|exceed|limit/i.test(text)) return "insufficient";
+  if (/3-?d|authenticat|otp/i.test(text)) return "authentication";
+  if (/expired card|card expired|expiry/i.test(text)) return "expired";
+  if (/declin|honou?r|not permitted|restricted|reject|blocked|stolen|lost/i.test(text)) return "declined";
+  return "other";
+}
+
 export function cardBrandName(brand: string) {
   const value = brand.toLowerCase();
   if (value === "mada") return "مدى";

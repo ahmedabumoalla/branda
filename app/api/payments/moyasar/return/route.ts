@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { settleCardPayment } from "@/lib/payments/card-settlement";
 import { isPaymentId, moyasarMode } from "@/lib/payments/moyasar";
+import { cardFailureCode } from "@/lib/platform/subscription-card";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,10 @@ export async function GET(request: Request) {
   if (!isPaymentId(paymentId)) return to("unknown");
   try {
     const settled = await settleCardPayment(paymentId);
+    // The page opens a window with the result: a refused payment carries the bank's reason as a fixed code, a paid one
+    // the request its receipt is filed under
+    if (settled.state === "failed") return to(`failed&reason=${cardFailureCode(settled.message)}`);
+    if (settled.state === "paid" && isPaymentId(settled.requestId)) return to(`paid&request=${settled.requestId}`);
     return to(settled.state === "refund_needed" ? "refund" : settled.state);
   } catch (error) {
     console.error("[moyasar:return]", error instanceof Error ? error.message : "error");
