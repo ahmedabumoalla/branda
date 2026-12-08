@@ -81,7 +81,7 @@ const mindHiddenGroups = new Set([
 ]);
 
 export function integratedSystemGroupsForBrand(cafeSlug: string): SystemGroup[] {
-  let groups = integratedSystemGroups.map(group => group.id === "settings" ? { ...group, items: [...group.items, { label: "إعدادات البراند", href: "/dashboard/settings", feature: "settings" }, { label: "الباقات والاشتراكات", href: "/dashboard/subscription" }] } : group);
+  let groups = integratedSystemGroups.map(group => group.id === "settings" ? { ...group, items: [...group.items, { label: "إعدادات البراند", href: "/dashboard/settings", feature: "settings" }, { label: "إدارة اشتراكك في برندة", href: "/dashboard/subscription" }] } : group);
   if (!usesExistingBranchWorkflow(cafeSlug)) groups = groups.map(group => group.id === "loyalty" ? { ...group, items: group.items.map(item => item.href === "/dashboard/loyalty/branches" ? { ...item, label: "الفروع", feature: "loyalty" } : item) } : group);
   if (cafeSlug === NAQWA_SLUG) return [
     { id: "overview", label: "نظرة مالية", icon: WalletCards, items: [{ label: "نظرة مالية", section: "overview" }] },

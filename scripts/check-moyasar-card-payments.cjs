@@ -16,7 +16,7 @@ function load(file, env, imports, fetcher) {
 }
 
 const REQUEST = "11111111-2222-4333-8444-555555555555", CAFE = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
-const PAYMENT = "99999999-8888-4777-8666-555555555555";
+const PAYMENT = "99999999-8888-4777-8666-555555555555", GROUP = "77777777-6666-4555-8444-333333333333";
 const testKeys = { MOYASAR_PAYMENTS: "on", MOYASAR_SECRET_KEY: "sk_test_fixture", NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY: "pk_test_fixture" };
 const liveKeys = { MOYASAR_PAYMENTS: "on", MOYASAR_SECRET_KEY: "sk_live_fixture", NEXT_PUBLIC_MOYASAR_PUBLISHABLE_KEY: "pk_live_fixture" };
 
@@ -26,7 +26,7 @@ function paid(over = {}) {
 }
 
 /** A world: what the gateway holds and how the database answers, with a record of every call made */
-function world({ payments = {}, tokens = {}, approve, env = { ...testKeys, MOYASAR_PAYMENTS_CAFE_IDS: CAFE }, refundFails = false, claim = [] } = {}) {
+function world({ payments = {}, tokens = {}, approve, approveGroup, env = { ...testKeys, MOYASAR_PAYMENTS_CAFE_IDS: CAFE }, refundFails = false, claim = [] } = {}) {
   const calls = { gateway: [], rpc: [] };
   const fetcher = async (url, init = {}) => {
     const path = url.replace("https://api.moyasar.com/v1", ""), method = init.method ?? "GET";
@@ -57,6 +57,7 @@ function world({ payments = {}, tokens = {}, approve, env = { ...testKeys, MOYAS
   const admin = { rpc: async (name, args) => {
     calls.rpc.push({ name, args });
     if (name === "approve_card_paid_subscription_request") return approve ? approve(args) : { data: { approved: true, subscriptionId: "sub" }, error: null };
+    if (name === "approve_card_paid_checkout") return approveGroup ? approveGroup(args) : { data: { approved: true, requestId: REQUEST, subscriptionId: "sub", subscriptionIds: ["sub", "sub2"] }, error: null };
     if (name === "claim_card_subscription_renewals") return { data: claim, error: null };
     return { data: null, error: null };
   } };
@@ -150,6 +151,35 @@ const gateway = (w, method, pattern) => w.calls.gateway.filter(call => call.meth
   result = await w.settlement.settleCardPayment(PAYMENT, paid({ id: "00000000-0000-4000-8000-000000000000" }));
   check(result.state === "failed", "a payment object for another id is ignored and the gateway is asked");
 
+  // ── Several plans in one payment (2026-12-08) ──────────────────────────────────────────────────────────────
+  const groupPaid = (over = {}) => paid({ amount: 24000, description: `Branda subscription checkout ${GROUP}`, metadata: { request_id: REQUEST, checkout_group: GROUP }, ...over });
+  check(w.moyasar.checkoutGroupFromDescription(w.moyasar.checkoutDescription(GROUP)) === GROUP && w.moyasar.requestIdFromDescription(w.moyasar.checkoutDescription(GROUP)) === null
+    && w.moyasar.checkoutGroupFromDescription(w.moyasar.requestDescription(REQUEST)) === null, "a checkout's line names its group and is never read as one request");
+  w = world({ payments: { [PAYMENT]: groupPaid() } });
+  result = await w.settlement.settleCardPayment(PAYMENT);
+  sent = rpc(w, "approve_card_paid_checkout")[0]?.args;
+  check(result.state === "paid" && result.requestId === REQUEST && rpc(w, "approve_card_paid_subscription_request").length === 0, "a paid checkout is approved as one group, never as a single request");
+  check(sent.p_group === GROUP && sent.p_payment.amountHalalas === "24000" && sent.p_payment.kind === "checkout" && !("attemptId" in sent.p_payment), "the group is given the whole amount the gateway read");
+  w = world({ payments: { [PAYMENT]: groupPaid({ metadata: { kind: "renewal", checkout_group: GROUP } }) } });
+  await w.settlement.settleCardPayment(PAYMENT);
+  check(rpc(w, "approve_card_paid_checkout")[0].args.p_payment.kind === "checkout", "a checkout cannot be passed off as a renewal");
+  for (const reason of ["checkout_changed", "amount_mismatch", "request_closed"]) {
+    w = world({ payments: { [PAYMENT]: groupPaid() }, approveGroup: () => ({ data: { approved: false, reason, requestId: REQUEST }, error: null }) });
+    result = await w.settlement.settleCardPayment(PAYMENT);
+    const record = rpc(w, "record_card_payment_refund")[0]?.args.p_payment;
+    check(result.state === "refunded" && gateway(w, "POST", /refund$/).length === 1 && record.checkoutGroup === GROUP && record.requestId === REQUEST && record.amountHalalas === 24000,
+      `a checkout refused as a whole (${reason}): the whole payment goes back and is filed under its group`);
+  }
+  w = world({ payments: { [PAYMENT]: groupPaid() }, approveGroup: () => ({ data: { approved: false, reason: "request_missing" }, error: null }) });
+  result = await w.settlement.settleCardPayment(PAYMENT);
+  check(result.state === "refunded" && rpc(w, "record_card_payment_refund")[0].args.p_payment.requestId === null, "an unknown group: the money goes back with no request to file it under");
+  w = world({ payments: { [PAYMENT]: groupPaid() }, approveGroup: () => ({ data: null, error: { message: "could not serialize access" } }) });
+  check((await w.settlement.settleCardPayment(PAYMENT)).state === "pending" && gateway(w, "POST", /refund$/).length === 0, "a passing database error on a checkout: nothing is sent back");
+  w = world({ payments: { [PAYMENT]: groupPaid(), "12121212-3434-4565-8787-909090909090": paid({ id: "12121212-3434-4565-8787-909090909090", description: `Branda subscription checkout 00000000-0000-4000-8000-000000000000` }) } });
+  result = await w.settlement.settlePaymentsNamingRequest(REQUEST, GROUP);
+  check(result.state === "paid" && gateway(w, "GET", /metadata\[checkout_group\]=/).length === 1 && rpc(w, "approve_card_paid_checkout").length === 1 && rpc(w, "approve_card_paid_checkout")[0].args.p_group === GROUP,
+    "the owner's refresh finds a checkout's payment by its group and settles only that group");
+
   // ── The saved card ───────────────────────────────────────────────────────────────────────────────────────
   const withToken = paid({ source: { type: "creditcard", company: "visa", number: "4111-11XX-XXXX-1111", token: "token_active0000" } });
   w = world({ payments: { [PAYMENT]: withToken }, tokens: { token_active0000: { id: "token_active0000", status: "active", brand: "visa", month: "12", year: "2030", last_four: "1111" } },
@@ -215,6 +245,9 @@ const gateway = (w, method, pattern) => w.calls.gateway.filter(call => call.meth
   check(/settleCardPayment\(paymentId\)/.test(back) && !/searchParams\.get\("status"\)/.test(back), "the return page uses the id alone, never the words in the address");
   check(/cafe\.role !== "owner"/.test(intent) && /cardPaymentsOpenFor\(cafe\.id\)/.test(intent) && /\.eq\("cafe_id", cafe\.id\)/.test(intent) && /row\.status !== "awaiting_receipt"/.test(intent), "only the owner starts a payment, for an open request of their own brand");
   check(/amountHalalas,\s*\n\s*description: requestDescription\(requestId\)/.test(intent.replace(/\r/g, "")) && !/body\.amount/.test(intent), "the amount comes from the request, never from the browser");
+  check(/\.eq\("checkout_group", group\)\.eq\("cafe_id", cafe\.id\)/.test(intent) && /reduce\(\(sum, item\) => sum \+ toHalalas\(Number\(item\.amount_sar\)\), 0\)/.test(intent) && /description: checkoutDescription\(group\)/.test(intent),
+    "a checkout's amount is the sum of its own brand's requests, never the browser's");
+  check(/if \(row\.checkout_group\) return refuse\(409/.test(intent), "a plan of a checkout cannot be paid on its own");
   check(/CRON_SECRET/.test(cron) && /timingSafeEqual/.test(cron), "the renewal worker answers the scheduler alone");
   const vercel = JSON.parse(read("vercel.json"));
   check(vercel.crons.some(item => item.path === "/api/payments/moyasar/renewals"), "the renewal worker is scheduled");
@@ -239,6 +272,16 @@ const gateway = (w, method, pattern) => w.calls.gateway.filter(call => call.meth
   check(/\(p_payment->>'amountHalalas'\)::bigint <> round\(v_request\.amount_sar \* 100\)::bigint/.test(sql) && /upper\(coalesce\(p_payment->>'currency', ''\)\) <> 'SAR'/.test(sql), "the database compares the amount and the currency itself");
   check(/md5\(pg_get_functiondef\('public\.admin_approve_subscription_request\(uuid\)'::regprocedure\)\) <> '[0-9a-f]{32}'/.test(sql), "the card approval refuses to install beside a bank approval it was not copied from");
   check(!/token/.test(sql.slice(sql.indexOf("FUNCTION public.subscription_card_state"), sql.indexOf("FUNCTION public.subscription_card_set_auto_renew"))), "the card's token is not in what the page is given");
+
+  const groups = read("supabase/migrations/20261208070000_subscription_checkout_groups.sql");
+  check(/REVOKE ALL ON FUNCTION public\.approve_card_paid_checkout\(uuid, jsonb\) FROM PUBLIC, anon, authenticated;\s+GRANT EXECUTE ON FUNCTION public\.approve_card_paid_checkout\(uuid, jsonb\) TO service_role;/.test(groups), "the group approval is the service role's alone");
+  check(/REVOKE ALL ON FUNCTION public\.create_subscription_checkout\(jsonb, numeric\), public\.owner_cancel_subscription_checkout\(uuid\) FROM PUBLIC, anon, service_role;\s+GRANT EXECUTE ON FUNCTION public\.create_subscription_checkout\(jsonb, numeric\), public\.owner_cancel_subscription_checkout\(uuid\) TO authenticated;/.test(groups), "the owner functions are for signed-in owners");
+  check(/REVOKE ALL ON FUNCTION subscription_card_private\.approve_checkout_member\([^)]*\) FROM PUBLIC, anon, authenticated, service_role;/.test(groups), "the per-plan approval is reachable from the group approval alone");
+  check(/\(p_payment->>'amountHalalas'\)::bigint <> v_sum_halalas/.test(groups) && /upper\(coalesce\(p_payment->>'currency', ''\)\) <> 'SAR'/.test(groups), "the database compares the whole payment with the sum of the group");
+  check(/IF v_known\.status = 'paid' AND v_known\.checkout_group = p_group THEN/.test(groups), "the same payment arriving twice for a group is answered from the record");
+  check(/EXCLUDE USING gist \(cafe_id WITH =, \(coalesce\(checkout_group, id\)\) WITH <>\)/.test(groups), "a brand still holds one open checkout");
+  check(/Every start before any approval/.test(groups) && groups.indexOf("v_starts := v_starts || v_start") < groups.indexOf("approve_checkout_member(v_ids[i]"), "every plan's start is taken before the shared end date moves");
+  check(/md5\(pg_get_functiondef\('public\.approve_card_paid_subscription_request\(uuid,jsonb\)'::regprocedure\)\) <> '[0-9a-f]{32}'/.test(groups), "the group approval refuses to install beside a card approval it was not copied from");
 
   console.log(`check-moyasar-card-payments: ${checks} checks passed`);
 })().catch(error => { console.error(error); process.exit(1); });

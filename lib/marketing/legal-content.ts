@@ -27,8 +27,10 @@ export type LegalDocument = { slug: "terms" | "privacy" | "refund"; title: Legal
 
 /** Written out by hand: a formatted date can differ between the server and the browser. */
 export const legalUpdated: LegalText = ["29 نوفمبر 2026", "29 November 2026"];
-/** The terms and the refund policy, changed together on the user's decisions of 2026-12-02. */
-export const paymentTermsUpdated: LegalText = ["2 ديسمبر 2026", "2 December 2026"];
+/** The terms and the refund policy, changed together on the user's decisions of 2026-12-02 and 2026-12-08. */
+export const paymentTermsUpdated: LegalText = ["8 ديسمبر 2026", "8 December 2026"];
+/** Branda's primary WhatsApp number, where cancellation and refund requests go (user's word of 2026-12-08) */
+export const supportWhatsApp = { display: "0508333556", international: "966508333556" } as const;
 
 export const termsDocument: LegalDocument = {
   slug: "terms",
@@ -67,9 +69,9 @@ export const termsDocument: LegalDocument = {
       ["عند انتهاء التجربة تتوقف خدمات الحساب إلى أن تشترك في باقة، ولا تتحول التجربة إلى اشتراك مدفوع تلقائيًا", "When the trial ends the account's services stop until you subscribe to a plan. A trial never becomes a paid subscription by itself"],
     ] },
     { id: "cancellation", title: ["الإلغاء والاسترجاع", "Cancellation and refunds"], items: [
-      ["يمكنك التوقف عن استخدام الخدمة في أي وقت، وينتهي اشتراكك بنهاية مدته المدفوعة", "You may stop using the service at any time. Your subscription ends at the end of its paid period"],
-      ["لا يُسترجع مبلغ مدة الاشتراك التي بدأت، إلا إذا خُصم المبلغ أكثر من مرة عن المدة نفسها أو تعطلت الخدمة بسبب من طرفنا", "The amount of a subscription period that has begun is not refunded, unless it was charged more than once for the same period or the service was down because of us"],
-      ["يُقدَّم طلب الاسترجاع خلال 7 أيام من تاريخ الخصم، والتفاصيل في صفحة سياسة الاسترجاع والإلغاء", "A refund request is made within 7 days of the charge. The details are on the refund and cancellation policy page"],
+      ["يمكنك طلب إلغاء اشتراكك في أي وقت من صفحة اشتراكك في المنصة أو عبر واتساب برندة 0508333556", "You may ask to cancel your subscription at any time from your subscription page on the platform or on Branda's WhatsApp 0508333556"],
+      ["يُسترجع مبلغ الاشتراك إذا رُفع طلب الإلغاء خلال 7 أيام من تاريخ الدفع، والتفاصيل في صفحة سياسة الاسترجاع والإلغاء", "The subscription amount is refunded when the cancellation request is made within 7 days of the payment date. The details are on the refund and cancellation policy page"],
+      ["بعد مرور 7 أيام من تاريخ الدفع يوقف الإلغاء التجديد ويبقى اشتراكك ساريًا إلى نهاية مدته المدفوعة دون استرجاع", "After 7 days from the payment date, cancelling stops the renewal and your subscription stays active until the end of its paid period, without a refund"],
     ] },
     { id: "content", title: ["محتوى علامتك", "Your content"], items: [
       ["تبقى ملكية محتوى علامتك لك، مثل الشعار والأصناف والأسعار والعروض، وأنت مسؤول عن صحته وعن حقك في استخدامه", "Your brand's content, such as its logo, products, prices and offers, remains yours. You are responsible for its accuracy and for your right to use it"],
@@ -107,7 +109,7 @@ export const refundDocument: LegalDocument = {
   slug: "refund",
   title: ["سياسة الاسترجاع والإلغاء", "Refund and cancellation policy"],
   intro: [
-    "توضح هذه السياسة متى يُسترجع مبلغ الاشتراك في منصة برندة، وكيف تطلب استرجاعه، وكيف توقف تجديد اشتراكك",
+    "توضح هذه السياسة كيف تلغي اشتراكك في منصة برندة، ومتى يُسترجع المبلغ، وكيف تطلب استرجاعه",
     "This policy explains when a Branda subscription amount is refunded, how to ask for a refund, and how to stop your subscription from renewing",
   ],
   updated: paymentTermsUpdated,
@@ -116,16 +118,18 @@ export const refundDocument: LegalDocument = {
       ["تبدأ العلامة بتجربة مجانية بالمدة الموضحة على باقتها، ولا تتطلب بطاقة دفع ولا أي التزام", "A brand starts with a free trial for the period shown on its plan. It needs no payment card and carries no commitment"],
       ["تتاح لك الخدمة خلال التجربة لتجربها قبل أن تدفع، والاشتراك المدفوع يبدأ باختيارك أنت", "The service is open to you during the trial so that you can try it before you pay. A paid subscription starts only when you choose it"],
     ] },
-    { id: "after-payment", title: ["بعد الدفع", "After payment"], items: [
-      ["برندة خدمة رقمية تُتاح لك كاملة فور تفعيل الاشتراك، ولذلك لا يُسترجع مبلغ مدة الاشتراك التي بدأت", "Branda is a digital service that is fully available to you as soon as the subscription is active, so the amount of a subscription period that has begun is not refunded"],
+    { id: "after-payment", title: ["الإلغاء بعد الدفع", "Cancelling after payment"], items: [
+      ["يتفعّل اشتراكك فور نجاح الدفع، ويمكنك طلب إلغائه بعد الدفع في أي وقت", "Your subscription is active as soon as the payment succeeds, and you may ask to cancel it at any time after paying"],
+      ["تطلب الإلغاء من زر «طلب إلغاء الاشتراك» في صفحة اشتراكك في المنصة أو عبر واتساب برندة 0508333556", "You ask to cancel with the «Request cancellation» button on your subscription page on the platform or on Branda's WhatsApp 0508333556"],
+      ["طلب الإلغاء من المنصة يوقف التجديد التلقائي ولا يعيد المبلغ وحده، ولاسترجاع المبلغ تواصل مع فريق برندة عبر واتساب 0508333556", "A cancellation request on the platform stops the automatic renewal but does not refund by itself. To get the amount back, contact the Branda team on WhatsApp 0508333556"],
     ] },
     { id: "refunds", title: ["متى نعيد المبلغ", "When we refund"], items: [
-      ["إذا خُصم مبلغ الاشتراك منك أكثر من مرة عن المدة نفسها نعيد المبلغ الزائد كاملًا", "If the subscription amount was charged more than once for the same period, we refund the extra amount in full"],
-      ["إذا تعطلت الخدمة بسبب من طرفنا وتعذر عليك استخدامها نعيد مبلغ المدة المتأثرة", "If the service was down because of us and you could not use it, we refund the amount of the affected period"],
-      ["يُقدَّم طلب الاسترجاع خلال 7 أيام من تاريخ الخصم", "A refund request is made within 7 days of the charge"],
+      ["يُسترجع مبلغ الاشتراك كاملًا إذا رُفع طلب الإلغاء عبر واتساب برندة أو عبر المنصة خلال مدة لا تتجاوز 7 أيام من تاريخ الدفع", "The subscription amount is refunded in full when the cancellation request is made on Branda's WhatsApp or on the platform within no more than 7 days of the payment date"],
+      ["بعد مرور 7 أيام من تاريخ الدفع لا يُسترجع المبلغ، ويبقى اشتراكك ساريًا إلى نهاية مدته المدفوعة", "After 7 days from the payment date the amount is not refunded, and your subscription stays active until the end of its paid period"],
+      ["إذا خُصم مبلغ الاشتراك منك أكثر من مرة عن المدة نفسها نعيد المبلغ الزائد كاملًا في أي وقت تطلبه", "If the subscription amount was charged more than once for the same period, we refund the extra amount in full whenever you ask"],
     ] },
     { id: "request", title: ["كيف تطلب الاسترجاع", "How to ask for a refund"], items: [
-      ["أرسل طلبك عبر قنوات التواصل الموضحة في آخر هذه الصفحة، واذكر رقم جوال الحساب وتاريخ الخصم ومبلغه", "Send your request through the contact channels at the end of this page, with the account's mobile number, the date of the charge and its amount"],
+      ["تواصل مع فريق برندة عبر واتساب 0508333556 واذكر رقم جوال الحساب وتاريخ الدفع ومبلغه أو رقم الإيصال", "Contact the Branda team on WhatsApp 0508333556 with the account's mobile number and the payment date and amount or the receipt number"],
       ["نراجع الطلب ونرد عليك، والمبلغ الذي يُقبل استرجاعه يعود إلى وسيلة الدفع نفسها التي خُصم منها", "We review the request and answer you. An accepted refund goes back to the same payment method it was charged from"],
       ["تختلف مدة ظهور المبلغ في حسابك بحسب البنك مصدر البطاقة", "How long the amount takes to appear in your account depends on the bank that issued the card"],
     ] },
@@ -135,7 +139,7 @@ export const refundDocument: LegalDocument = {
       ["بعد الإيقاف يبقى اشتراكك ساريًا إلى نهاية مدته المدفوعة، ويمكنك الاشتراك من جديد في أي وقت", "After you stop it, your subscription stays active until the end of its paid period, and you may subscribe again at any time"],
     ] },
     { id: "contact", title: ["التواصل", "Contact"], items: [
-      ["لطلبات الاسترجاع وإيقاف التجديد تواصل معنا عبر نموذج التواصل في الصفحة الرئيسية أو عبر واتساب برندة", "For refund requests and to stop a renewal, contact us through the form on the home page or on Branda's WhatsApp"],
+      ["لطلبات الإلغاء والاسترجاع تواصل مع فريق برندة عبر واتساب 0508333556", "For cancellation and refund requests, contact the Branda team on WhatsApp 0508333556"],
       providerLine,
       ["البريد الإلكتروني للدعم: support@barndaksa.com", "Support email: support@barndaksa.com"],
     ] },

@@ -13,6 +13,8 @@ import {
   cancelOwnerOpenRequest,
   getOwnerSubscriptionRequests,
   previewOwnerBankSubscription,
+  createOwnerSubscriptionCheckout,
+  type SubscriptionCheckoutItem,
 } from "@/lib/data/subscription";
 import { getOwnerSubscriptionCard, removeOwnerSavedCard, setOwnerCardAutoRenew, settleOwnerCardRequest } from "@/lib/data/subscription-card";
 
@@ -42,6 +44,11 @@ export async function failPlanPaymentAction() {
 
 export async function createBankSubscriptionRequestAction(planId: string, durationMonths: number, couponCode?: string, expectedTotalAmount?: number, expectedUpgradeCreditAmount?: number, expectedExtensionSeconds?: number) {
   return actionResult(() => createOwnerBankRequest(planId, durationMonths, couponCode, expectedTotalAmount, expectedUpgradeCreditAmount, expectedExtensionSeconds), "تعذر إنشاء طلب الاشتراك حاول مجددًا");
+}
+
+/** Two plans or more paid together in one card payment */
+export async function createSubscriptionCheckoutAction(items: SubscriptionCheckoutItem[], expectedTotal: number) {
+  return actionResult(() => createOwnerSubscriptionCheckout(items, expectedTotal), "تعذر إنشاء طلب الاشتراك حاول مجددًا");
 }
 
 export async function previewBankSubscriptionAction(planId: string, durationMonths: number, couponCode?: string) {

@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { couponsEnabled } from "@/lib/coupons/config";
+import { couponsOpenFor } from "@/lib/coupons/access";
 import type { CouponCard } from "@/lib/coupons/types";
 import { couponProductImages } from "@/lib/data/coupon-images";
 import { after } from "next/server";
@@ -42,7 +42,7 @@ export async function readCouponCard(token: string): Promise<(CouponCard & { bra
   if (error || !data) return null;
   const card = data as CouponCard;
   const { data: cafe } = await db.from("cafes").select("name,slug").eq("id", card.cafeId).is("deleted_at", null).maybeSingle();
-  if (!cafe || !couponsEnabled(card.cafeId)) return null;
+  if (!cafe || !(await couponsOpenFor(card.cafeId))) return null;
   const images = await couponProductImages(card.cafeId, [card.current, ...card.others].flatMap(item => item.items.map(meal => meal.productId)));
   const withImages = (subscription: CouponCard["current"]) => ({ ...subscription, items: subscription.items.map(meal => ({ ...meal, image: images.get(meal.productId) ?? meal.image ?? null })) });
   return { ...card, current: withImages(card.current), others: card.others.map(withImages), brand: { name: String(cafe.name ?? ""), slug: String(cafe.slug ?? "") } };

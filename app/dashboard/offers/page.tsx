@@ -19,7 +19,7 @@ import { CouponPackagesPage } from "@/components/dashboard/coupons/coupon-packag
 import { CouponsPage } from "@/components/dashboard/coupons/coupons-page";
 import { readCouponAdmin, readCouponWhatsApp } from "@/lib/data/coupons";
 import { couponPushPublicKey } from "@/lib/coupons/push";
-import { couponsEnabled } from "@/lib/coupons/config";
+import { couponsOpenFor } from "@/lib/coupons/access";
 
 type Props = { searchParams?: Promise<{ view?: string | string[] }> };
 
@@ -31,7 +31,7 @@ export default async function OffersPage({ searchParams }: Props = {}) {
   const view = (await searchParams)?.view;
   if (view === "coupons" || view === "coupon-packages") {
     const cafe = await requireOwnerCafeContext().catch(() => null);
-    if (cafe && couponsEnabled(cafe.id)) {
+    if (cafe && await couponsOpenFor(cafe.id)) {
       const initial = await readCouponAdmin().catch(() => null);
       if (!initial) return <p className="p-6 text-center font-bold text-red-800" role="alert">تعذر تحميل الكوبونات حدّث الصفحة</p>;
       return view === "coupons" ? <CouponsPage initial={initial} brandName={cafe.name} pushKey={couponPushPublicKey()} whatsapp={await readCouponWhatsApp().catch(() => ({ on: false, linked: false }))} /> : <CouponPackagesPage initial={initial} />;

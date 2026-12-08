@@ -54,7 +54,7 @@ const renew=harness({...base,planId:''},'/dashboard/subscription');assert.ok(ren
 const failed=harness(base,'/dashboard',true);failed.render();await failed.effects();const failure=renderToStaticMarkup(failed.render());assert.ok(failure.includes('تعذر التحقق من الاشتراك')&&!failure.includes('subscription expired')&&!failure.includes('PROTECTED CONTENT'));failed.cleanup();
 const blocked=load(path.resolve('components/dashboard/subscription-expired-state.tsx'),{'next/link':({href,children,...props})=>React.createElement('a',{href,...props},children)});
 const html=renderToStaticMarkup(React.createElement(blocked.SubscriptionExpiredState));assert.ok(html.includes('انتهى اشتراككم مع برندة')&&html.includes('href="/dashboard/subscription"'));
-assert.ok(html.includes('https://wa.me/966508424401')&&html.includes('0508424401'));
+assert.ok(html.includes('https://wa.me/966508333556')&&html.includes('0508333556'));
 console.log('PASS expiry gate: loading, expired trials, stale cache, live deadline, paid home, renewal exception, error state and recovery link');
 
 // Render the actual desktop/mobile sidebar with a previously loaded active plan.

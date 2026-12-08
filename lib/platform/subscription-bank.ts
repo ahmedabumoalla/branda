@@ -10,9 +10,11 @@ export type BankSubscriptionRequest = {
   createdAt: string; adminResponse?: string; paymentMethod?: string;
   couponCode?: string; annualDiscountAmount?: number; couponDiscountAmount?: number; baseAmount?: number;
   upgradeCreditAmount?: number; upgradeCredits?: SubscriptionUpgradeCredit[]; extendedDays?: number;
+  /** Set when the request is one of several plans paid together in one card payment */
+  checkoutGroup?: string;
 };
 
 export function subscriptionWhatsappUrl(customerName: string, planName: string, requestId?: string) {
   const message = `مرحبًا أرغب بالاشتراك في باقة ${planName} اسم العميل: ${customerName}${requestId ? ` رقم الطلب: ${requestId} أرجو مساعدتي في إكمال الدفع` : " أرجو مساعدتي في إكمال الاشتراك"}`;
-  return `https://wa.me/966508424401?text=${encodeURIComponent(message)}`;
+  return `https://wa.me/966508333556?text=${encodeURIComponent(message)}`;
 }

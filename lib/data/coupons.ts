@@ -2,7 +2,8 @@ import "server-only";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
-import { couponsEnabled, PAYMENT_METHODS } from "@/lib/coupons/config";
+import { PAYMENT_METHODS } from "@/lib/coupons/config";
+import { couponsOpenFor } from "@/lib/coupons/access";
 import { couponProductImages } from "@/lib/data/coupon-images";
 import { removeCouponPushDevice, saveCouponPushDevice } from "@/lib/coupons/push";
 import { couponBrandSender, couponWhatsAppOn, sendCouponReplyToCustomer } from "@/lib/coupons/whatsapp";
@@ -22,7 +23,7 @@ function reason(error: { message?: string } | null | undefined, fallback: string
 async function ownerScope() {
   const cafe = await requireOwnerCafeContext();
   if (cafe.staff || !["owner", "manager", "platform_admin"].includes(cafe.role)) throw new Error("الباقات والكوبونات متاحة للمالك والمدير");
-  if (!couponsEnabled(cafe.id)) throw new Error("الباقات والكوبونات غير مفعلة لهذا الحساب");
+  if (!(await couponsOpenFor(cafe.id))) throw new Error("الباقات والكوبونات غير مفعلة لهذا الحساب");
   return { cafeId: cafe.id, actorKind: cafe.role === "platform_admin" ? "admin" as const : "owner" as const, actorName: cafe.role === "platform_admin" ? "فريق برندة" : "المالك", cafe };
 }
 
@@ -148,7 +149,7 @@ export async function saveCouponWhatsApp(on: boolean): Promise<boolean> {
 /** Coupons for every brand (user's word of 2026-12-07): a cashier screen carries the coupon panel, and refreshes it,
  * only for a brand that has a confirmed package or a live sold one. Any doubt leaves the panel out */
 export async function couponsInUse(cafeId: string): Promise<boolean> {
-  if (!couponsEnabled(cafeId)) return false;
+  if (!(await couponsOpenFor(cafeId))) return false;
   try {
     const { data, error } = await createAdminClient().rpc("coupon_admin_read", { p_cafe: cafeId });
     if (error || !data) return false;

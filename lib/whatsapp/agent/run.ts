@@ -1,7 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { after } from "next/server";
-import { couponsEnabled } from "@/lib/coupons/config";
+import { couponsOpenFor } from "@/lib/coupons/access";
 import { COUPON_GUIDE } from "@/lib/whatsapp/agent/coupon-guide";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
@@ -360,12 +360,13 @@ async function accountLines(phone: string, chatId: string) {
     const sub = subs?.find(row => row.cafe_id === cafe.id);
     const ends = sub?.expires_at ? new Date(sub.expires_at).toLocaleDateString("ar-SA-u-ca-gregory-nu-latn", { timeZone: "Asia/Riyadh", day: "numeric", month: "long", year: "numeric" }) : "";
     return `- ${cafe.name}${cafe.status === "suspended" ? " (الحساب موقوف)" : ""}: ${sub ? statusName[sub.status] ?? sub.status : "بدون اشتراك"}${ends ? `، ينتهي ${ends}` : ""}`;
-  }).join("\n") + couponGuideFor(cafes);
+  }).join("\n") + await couponGuideFor(cafes);
 }
 
-/** A brand with prepaid coupons turned on: the agent learns them to answer its owner (user's word of 2026-12-06) */
-function couponGuideFor(cafes: { id: string; name: string }[]) {
-  const names = cafes.filter(cafe => couponsEnabled(String(cafe.id))).map(cafe => cafe.name);
+/** A brand with prepaid coupons, part of the loyalty plan since 2026-12-08: the agent learns them to answer its owner */
+async function couponGuideFor(cafes: { id: string; name: string }[]) {
+  const open = await Promise.all(cafes.map(cafe => couponsOpenFor(String(cafe.id))));
+  const names = cafes.filter((_, index) => open[index]).map(cafe => cafe.name);
   return names.length ? `\n\nالحساب: ${names.join("، ")}\n${COUPON_GUIDE}` : "";
 }
 

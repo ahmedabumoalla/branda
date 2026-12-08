@@ -38,11 +38,11 @@ export default async function SubscriptionReceiptPage({ params }: { params: Prom
       </section>
       <table className={styles.items}>
         <thead><tr><th scope="col">الوصف</th><th scope="col">المدة</th><th scope="col">المبلغ</th></tr></thead>
-        <tbody><tr>
-          <td>اشتراك {receipt.planName} في برندة{receipt.renewal ? " تجديد تلقائي" : ""}<small>{receipt.startsAt ? `من ${day(receipt.startsAt)} إلى ${day(receipt.endsAt)}` : ""}</small></td>
-          <td>{formatSubscriptionDuration(receipt.durationMonths)}</td>
-          <td>{money.format(receipt.amount)} ر.س</td>
-        </tr></tbody>
+        <tbody>{receipt.items.map(item => <tr key={item.requestId}>
+          <td>اشتراك {item.planName} في برندة{receipt.renewal ? " تجديد تلقائي" : ""}<small>{item.startsAt ? `من ${day(item.startsAt)} إلى ${day(item.endsAt)}` : ""}</small></td>
+          <td>{formatSubscriptionDuration(item.durationMonths)}</td>
+          <td>{money.format(item.amount)} ر.س</td>
+        </tr>)}</tbody>
       </table>
       <div className={styles.total}><span>المبلغ المدفوع</span><strong>{money.format(receipt.amount)} ر.س</strong></div>
       <dl className={styles.payment}>

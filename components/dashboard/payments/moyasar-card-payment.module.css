@@ -26,4 +26,6 @@
 .savedActions button { min-height: 44px; padding: 10px 16px; border: 1px solid #e1dacd; border-radius: 9px; background: #fffdf8; color: #2d2922; font-size: 14px; font-weight: 700; }
 .savedActions button:hover:not(:disabled) { background: #f5f1e8; }
 .savedActions .danger { color: #8a3127; border-color: #e9bfb7; }
+.savedActions .savedLink { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 16px; border: 1px solid #1f7a4d; border-radius: 9px; background: #effaf3; color: #17603c; font-size: 14px; font-weight: 700; text-decoration: none; }
+.cancelReceipt { display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; border: 1px solid #e1dacd; border-radius: 9px; background: #f5f1e8; }
 .saved .warn { padding: 12px 14px; border: 1px solid #e9bfb7; border-radius: 9px; background: #fff0ed; color: #8a3127; }

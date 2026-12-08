@@ -16,7 +16,7 @@ import { getCustomerRewardInstances } from "@/lib/data/customer-rewards";
 import { defaultLoyaltyExperience, type LoyaltyExperienceInput } from "@/lib/loyalty/experience-types";
 import { resolveBranchGoogleMapsUrl } from "@/lib/maps/resolve-branch-location";
 import type { WalletMember } from "@/lib/wallet/types";
-import { couponsEnabled } from "@/lib/coupons/config";
+import { couponsOpenFor } from "@/lib/coupons/access";
 import { standaloneLogoVariant } from "@/lib/menu/logo-variants";
 import { TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { getLoyaltyBrandAppearance } from "@/lib/data/loyalty-identity";
@@ -114,7 +114,7 @@ async function loadWalletMemberFromView(view: CustomerLoyaltyCardView): Promise<
     getBrandLanguage(view.card.cafeId),
     getBrandDisplayLanguage(view.card.cafeId),
     // Prepaid coupons ride on the same card for the brands that sell packages
-    couponsEnabled(view.card.cafeId) ? Promise.resolve(createAdminClient().rpc("coupon_card_summary", { p_card: view.card.id })).then(({ data }) => (data ?? null) as WalletMember["coupons"]).catch(() => null) : Promise.resolve(null),
+    couponsOpenFor(view.card.cafeId).then(open => open ? Promise.resolve(createAdminClient().rpc("coupon_card_summary", { p_card: view.card.id })).then(({ data }) => (data ?? null) as WalletMember["coupons"]).catch(() => null) : null),
   ]);
   if (!brand) return null;
   if (error) throw new Error("تعذر تحديث مكافآت البطاقة");

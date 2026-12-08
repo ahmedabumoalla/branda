@@ -11,6 +11,7 @@ import "server-only";
 const API = "https://api.moyasar.com/v1";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DESCRIPTION = /^Branda subscription request ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+const CHECKOUT = /^Branda subscription checkout ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
 
 export type MoyasarMode = "live" | "test";
 
@@ -91,6 +92,15 @@ export function requestIdFromDescription(description: string | null | undefined)
   return DESCRIPTION.exec(description ?? "")?.[1] ?? null;
 }
 
+/** The line that ties one gateway payment to a checkout of several plans (supabase/migrations/20261208070000) */
+export function checkoutDescription(group: string) {
+  return `Branda subscription checkout ${group}`;
+}
+
+export function checkoutGroupFromDescription(description: string | null | undefined) {
+  return CHECKOUT.exec(description ?? "")?.[1] ?? null;
+}
+
 export function isPaymentId(value: string | null | undefined): value is string {
   return typeof value === "string" && UUID.test(value);
 }
@@ -143,6 +153,12 @@ export async function fetchPayment(paymentId: string): Promise<MoyasarPayment | 
 /** Payments whose form said they were for this request. A lead to follow, never proof: each is verified on its own */
 export async function listPaymentsNamingRequest(requestId: string): Promise<MoyasarPayment[]> {
   const result = await call<{ payments?: MoyasarPayment[] }>("GET", `/payments?metadata[request_id]=${encodeURIComponent(requestId)}`);
+  return Array.isArray(result?.payments) ? result.payments : [];
+}
+
+/** Payments whose form said they were for this checkout of several plans. A lead to follow, never proof */
+export async function listPaymentsNamingCheckout(group: string): Promise<MoyasarPayment[]> {
+  const result = await call<{ payments?: MoyasarPayment[] }>("GET", `/payments?metadata[checkout_group]=${encodeURIComponent(group)}`);
   return Array.isArray(result?.payments) ? result.payments : [];
 }
 

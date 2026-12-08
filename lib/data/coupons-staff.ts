@@ -4,7 +4,7 @@ import { sendCouponReplyToCustomer } from "@/lib/coupons/whatsapp";
 import { z } from "zod";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { requireCashierSessionContext } from "@/lib/data/cashier";
-import { couponsEnabled } from "@/lib/coupons/config";
+import { couponsOpenFor } from "@/lib/coupons/access";
 import { parseBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
 import { isLoyaltyDisplayNumber, normalizeLoyaltyDigits } from "@/lib/loyalty/read-identifier";
 import type { CouponAdmin, CouponLookup } from "@/lib/coupons/types";
@@ -20,7 +20,7 @@ function reason(error: { message?: string } | null | undefined, fallback: string
 
 async function staffScope() {
   const session = await requireCashierSessionContext();
-  if (!couponsEnabled(session.cafeId)) throw new Error("الكوبونات غير مفعلة لهذا الحساب");
+  if (!(await couponsOpenFor(session.cafeId))) throw new Error("الكوبونات غير مفعلة لهذا الحساب");
   return { cafeId: session.cafeId, actorKind: "staff" as const, actorId: session.cashierId, actorName: session.cashierName };
 }
 

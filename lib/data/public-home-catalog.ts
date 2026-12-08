@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getBrandNavigationFeatures, getPlanIncludedFeatures } from "@/lib/platform/feature-access";
-import { calculateSubscriptionPricing, getPlanDurationOptions, isPurchasablePlan } from "@/lib/platform/subscription-durations";
+import { DEFAULT_SUBSCRIPTION_DURATIONS, calculateSubscriptionPricing, getPlanDurationOptions, isPurchasablePlan } from "@/lib/platform/subscription-durations";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
 import type { PlatformFeatureCode } from "@/lib/platform/feature-registry";
@@ -53,7 +53,8 @@ function mapPlan(row: Row): PublicHomePlan {
     features: getBrandNavigationFeatures()
       .filter(feature => included.has(feature.id) && feature.status === "active")
       .map(feature => ({ id: feature.id, label: feature.titleAr })),
-    durations: priceMonthly > 0 ? getPlanDurationOptions({ id }).map(option => ({
+    // The public pages keep showing one and three months; the owner counts any number of months on the subscription page
+    durations: priceMonthly > 0 ? (id === "finance" ? getPlanDurationOptions({ id }) : DEFAULT_SUBSCRIPTION_DURATIONS).map(option => ({
       months: option.months,
       label: option.label,
       ...calculateSubscriptionPricing({ id, priceMonthly, annualDiscountPercent }, option.months),

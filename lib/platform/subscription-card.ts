@@ -19,7 +19,7 @@ export const CARD_RETURN_MESSAGES: Record<string, { text: string; error: boolean
   refunded: { text: "تم الدفع لكن تعذر تفعيل الطلب فأعدنا المبلغ كاملًا إلى بطاقتك أنشئ طلبًا جديدًا", error: true },
   refund: { text: "تم الدفع لكن تعذر تفعيل الطلب وسنعيد المبلغ إلى بطاقتك تواصل معنا إن لم يصلك خلال أيام العمل", error: true },
   unknown: { text: "لم نتعرف على عملية الدفع حدّث الصفحة وتحقق من حالة طلبك", error: true },
-  off: { text: "الدفع بالبطاقة غير متاح حاليًا استخدم التحويل البنكي", error: true },
+  off: { text: "الدفع بالبطاقة غير متاح حاليًا تواصل معنا عبر واتساب", error: true },
 };
 
 export function cardBrandName(brand: string) {

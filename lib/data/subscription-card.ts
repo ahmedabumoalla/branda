@@ -58,7 +58,9 @@ export async function settleOwnerCardRequest(requestId: string) {
   const cafe = await ownerWithCardPayment();
   if (!cafe || !isPaymentId(requestId)) return null;
   const supabase = await createClient();
-  const { data: row } = await supabase.from("subscription_payment_requests").select("id").eq("id", requestId).eq("cafe_id", cafe.id).maybeSingle();
+  const { data: row } = await supabase.from("subscription_payment_requests").select("id,checkout_group").eq("id", requestId).eq("cafe_id", cafe.id).maybeSingle();
   if (!row) return null;
-  return (await settlePaymentsNamingRequest(requestId))?.state ?? null;
+  // One of several plans paid together: the payment is looked for under the whole checkout
+  const group = row.checkout_group && isPaymentId(String(row.checkout_group)) ? String(row.checkout_group) : null;
+  return (await settlePaymentsNamingRequest(requestId, group))?.state ?? null;
 }

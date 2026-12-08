@@ -36,7 +36,10 @@ function loadForm() {
 }
 
 type Props = {
+  /** The request paid for, or the first request of a checkout of several plans */
   requestId: string;
+  /** Several plans paid together in one payment: the payment is for the whole group */
+  checkoutGroup?: string;
   cafeId: string;
   /** The request's total in riyals, as the server stored it */
   amount: number;
@@ -45,12 +48,14 @@ type Props = {
   /** What each later period costs: the plan's price for the period, without a one-time coupon or credit */
   renewalAmount: number;
   durationLabel: string;
+  /** Several plans: what each one renews for */
+  renewals?: { planName: string; amount: number; durationLabel: string }[];
   disabled?: boolean;
 };
 
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
 
-export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, testMode, renewalAmount, durationLabel, disabled }: Props) {
+export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, publishableKey, testMode, renewalAmount, durationLabel, renewals, disabled }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [autoRenew, setAutoRenew] = useState(true);
@@ -70,15 +75,15 @@ export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, 
         element: mount,
         amount: Math.round(amount * 100),
         currency: "SAR",
-        description: `Branda subscription request ${requestId}`,
+        description: checkoutGroup ? `Branda subscription checkout ${checkoutGroup}` : `Branda subscription request ${requestId}`,
         publishable_api_key: publishableKey,
-        callback_url: `${window.location.origin}/api/payments/moyasar/return?request=${requestId}`,
+        callback_url: checkoutGroup ? `${window.location.origin}/api/payments/moyasar/return?checkout=${checkoutGroup}` : `${window.location.origin}/api/payments/moyasar/return?request=${requestId}`,
         methods: ["creditcard"],
         supported_networks: ["mada", "visa", "mastercard"],
         // Full width of the card panel (user's word of 2026-12-08); the library defaults to a narrow fixed width
         fixed_width: false,
         language: document.documentElement.lang === "en" ? "en" : "ar",
-        metadata: { request_id: requestId, cafe_id: cafeId },
+        metadata: checkoutGroup ? { request_id: requestId, checkout_group: checkoutGroup, cafe_id: cafeId } : { request_id: requestId, cafe_id: cafeId },
         credit_card: { save_card: autoRenew },
         // The amount shown above is only what the form displays. What is charged is what the server fixes here,
         // at the moment of paying, for this request alone
@@ -87,7 +92,7 @@ export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, 
           setError("");
           try {
             const response = await fetch("/api/payments/moyasar/intent", {
-              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ requestId }),
+              method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(checkoutGroup ? { checkoutGroup } : { requestId }),
             });
             const payload = (await response.json().catch(() => ({}))) as { ok?: boolean; message?: string; intentId?: string; clientSecret?: string };
             if (!response.ok || !payload.ok || !payload.intentId || !payload.clientSecret) {
@@ -108,7 +113,7 @@ export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, 
       if (!cancelled) setError("تعذر تحميل نموذج الدفع حدّث الصفحة وحاول مجددًا");
     });
     return () => { cancelled = true; target.replaceChildren(); };
-  }, [open, autoRenew, amount, cafeId, publishableKey, requestId]);
+  }, [open, autoRenew, amount, cafeId, publishableKey, requestId, checkoutGroup]);
 
   return <div className={styles.card}>
     <h3><CreditCard size={18} aria-hidden="true" />ادفع بالبطاقة وفعّل فورًا</h3>
@@ -117,7 +122,9 @@ export function MoyasarCardPayment({ requestId, cafeId, amount, publishableKey, 
     <label className={styles.renew}>
       <input type="checkbox" checked={autoRenew} disabled={disabled} onChange={event => { setReady(false); setAutoRenew(event.target.checked); }} />
       <span>جدّد اشتراكي تلقائيًا من هذه البطاقة<small>{autoRenew
-        ? `نحفظ البطاقة لدى ميسر ويُخصم ${money.format(renewalAmount)} ر.س كل ${durationLabel} وتقدر توقف التجديد أي وقت من هذه الصفحة`
+        ? renewals && renewals.length > 1
+          ? `نحفظ البطاقة لدى ميسر وتتجدد كل باقة بسعرها ومدتها ${renewals.map(item => `${item.planName} ${money.format(item.amount)} ر.س كل ${item.durationLabel}`).join(" و")} وتقدر توقف التجديد أي وقت من هذه الصفحة`
+          : `نحفظ البطاقة لدى ميسر ويُخصم ${money.format(renewalAmount)} ر.س كل ${durationLabel} وتقدر توقف التجديد أي وقت من هذه الصفحة`
         : "لن نحفظ البطاقة وينتهي الاشتراك بنهاية مدته"}</small></span>
     </label>
     {!open ? <button type="button" className={styles.pay} disabled={disabled} onClick={() => { setError(""); setOpen(true); }}>

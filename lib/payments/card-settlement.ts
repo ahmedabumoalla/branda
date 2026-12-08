@@ -1,8 +1,8 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  MoyasarError, deleteToken, fetchPayment, fetchToken, isPaymentId, lastFourOf, listPaymentsNamingRequest,
-  refundPayment, requestIdFromDescription, type MoyasarPayment,
+  MoyasarError, checkoutGroupFromDescription, deleteToken, fetchPayment, fetchToken, isPaymentId, lastFourOf,
+  listPaymentsNamingCheckout, listPaymentsNamingRequest, refundPayment, requestIdFromDescription, type MoyasarPayment,
 } from "@/lib/payments/moyasar";
 
 // One door for every card payment, whoever knocks: the page the bank sends the payer back to, the gateway's own
@@ -17,12 +17,13 @@ export type CardSettlement =
   | { state: "refund_needed"; requestId: string | null; reason: string }
   | { state: "unknown" };
 
-/** The database refused for a reason that will not change: the money goes back */
-const REFUSALS = new Set(["brand_unavailable", "request_missing", "request_closed", "nothing_due", "amount_mismatch", "plan_unavailable"]);
+/** The database refused for a reason that will not change: the money goes back. "checkout_changed": a plan of a
+ * checkout of several plans could not be approved, so none was, and the whole payment goes back */
+const REFUSALS = new Set(["brand_unavailable", "request_missing", "request_closed", "nothing_due", "amount_mismatch", "plan_unavailable", "checkout_changed"]);
 /** The request's price snapshot no longer holds. The approval rolled back whole, and the money goes back */
 const BROKEN_SNAPSHOTS = ["Upgrade source changed", "Upgrade plan changed", "Invalid upgrade credit", "Renewal attempt is not open", "Plan unavailable"];
 
-async function sendBack(payment: MoyasarPayment, requestId: string, reason: string, renewal: boolean): Promise<CardSettlement> {
+async function sendBack(payment: MoyasarPayment, requestId: string | null, reason: string, renewal: boolean, group: string | null = null): Promise<CardSettlement> {
   let status: "refunded" | "refund_needed" = "refunded";
   try {
     await refundPayment(payment.id);
@@ -36,7 +37,7 @@ async function sendBack(payment: MoyasarPayment, requestId: string, reason: stri
   }
   const { error } = await createAdminClient().rpc("record_card_payment_refund", {
     p_payment: {
-      paymentId: payment.id, requestId, status, kind: renewal ? "renewal" : "checkout", amountHalalas: payment.amount,
+      paymentId: payment.id, requestId, checkoutGroup: group ?? undefined, status, kind: renewal ? "renewal" : "checkout", amountHalalas: payment.amount,
       currency: payment.currency, brand: payment.source?.company ?? "", lastFour: lastFourOf(payment), note: reason,
     },
   });
@@ -48,9 +49,12 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
   if (!isPaymentId(paymentId)) return { state: "unknown" };
   const payment = known?.id === paymentId ? known : await fetchPayment(paymentId);
   if (!payment) return { state: "unknown" };
-  const requestId = requestIdFromDescription(payment.description);
+  const single = requestIdFromDescription(payment.description);
+  // A checkout of several plans paid at once: the database approves the whole group or none of it
+  const group = single ? null : checkoutGroupFromDescription(payment.description);
   // Not a payment for a subscription request: nothing here is ours to act on
-  if (!requestId) return { state: "unknown" };
+  if (!single && !group) return { state: "unknown" };
+  const requestId = single;
 
   if (payment.status === "initiated") return { state: "pending", requestId };
   if (payment.status === "failed") return { state: "failed", requestId, message: String(payment.source?.message ?? "").slice(0, 200) };
@@ -59,7 +63,7 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
 
   // The worker sets this itself when it charges a saved card. A browser can type it too, and then the approval
   // finds no open renewal with this id and the money goes back.
-  const renewal = payment.metadata?.kind === "renewal";
+  const renewal = !group && payment.metadata?.kind === "renewal";
   const body: Record<string, unknown> = {
     provider: "moyasar", paymentId: payment.id, kind: renewal ? "renewal" : "checkout",
     amountHalalas: String(payment.amount), currency: payment.currency,
@@ -78,21 +82,25 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
   }
 
   const admin = createAdminClient();
-  const { data, error } = await admin.rpc("approve_card_paid_subscription_request", { p_request_id: requestId, p_payment: body });
+  const { data, error } = group
+    ? await admin.rpc("approve_card_paid_checkout", { p_group: group, p_payment: body })
+    : await admin.rpc("approve_card_paid_subscription_request", { p_request_id: requestId, p_payment: body });
   if (error) {
-    if (BROKEN_SNAPSHOTS.some(message => error.message.includes(message))) return sendBack(payment, requestId, error.message.slice(0, 120), renewal);
+    if (BROKEN_SNAPSHOTS.some(message => error.message.includes(message))) return sendBack(payment, requestId, error.message.slice(0, 120), renewal, group);
     // Anything else may pass on its own (a busy row, a dropped connection). The payment stays paid at the gateway
     // and the next caller settles it.
     console.error("[card-settlement:approve]", payment.id, error.message);
     return { state: "pending", requestId };
   }
-  const result = (data ?? {}) as { approved?: boolean; reason?: string; subscriptionId?: string | null; replacedToken?: string | null };
+  const result = (data ?? {}) as { approved?: boolean; reason?: string; requestId?: string | null; subscriptionId?: string | null; replacedToken?: string | null };
+  // A group answers with its first request, the one its payment record and receipt are filed under
+  const settled = requestId ?? (isPaymentId(result.requestId ?? "") ? String(result.requestId) : null);
   if (result.approved === true) {
     if (result.replacedToken) await deleteToken(result.replacedToken).catch(() => undefined);
-    return { state: "paid", requestId, subscriptionId: result.subscriptionId ?? null };
+    return { state: "paid", requestId: settled ?? "", subscriptionId: result.subscriptionId ?? null };
   }
-  if (result.reason === "payment_refunded") return { state: "refunded", requestId, reason: "returned earlier" };
-  if (result.reason && REFUSALS.has(result.reason)) return sendBack(payment, requestId, result.reason, renewal);
+  if (result.reason === "payment_refunded") return { state: "refunded", requestId: settled, reason: "returned earlier" };
+  if (result.reason && REFUSALS.has(result.reason)) return sendBack(payment, settled, result.reason, renewal, group);
   return { state: "unknown" };
 }
 
@@ -100,11 +108,12 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
  * The payer may close the window between the bank's page and ours. This looks at the gateway for payments that
  * named the request and settles each one. Used by the owner's refresh, never trusted beyond being a list of ids.
  */
-export async function settlePaymentsNamingRequest(requestId: string): Promise<CardSettlement | null> {
-  const payments = await listPaymentsNamingRequest(requestId);
+export async function settlePaymentsNamingRequest(requestId: string, group: string | null = null): Promise<CardSettlement | null> {
+  // A checkout of several plans is found by its group, whichever of its requests the owner's page holds
+  const payments = group ? await listPaymentsNamingCheckout(group) : await listPaymentsNamingRequest(requestId);
   let last: CardSettlement | null = null;
   for (const payment of payments.slice(0, 10)) {
-    if (requestIdFromDescription(payment.description) !== requestId) continue;
+    if (group ? checkoutGroupFromDescription(payment.description) !== group : requestIdFromDescription(payment.description) !== requestId) continue;
     if (payment.status !== "paid") { last ??= payment.status === "initiated" ? { state: "pending", requestId } : null; continue; }
     const settled = await settleCardPayment(payment.id, payment);
     if (settled.state === "paid") return settled;

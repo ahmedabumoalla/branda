@@ -287,8 +287,8 @@ export async function getOwnerSubscriptionRequests() {
   const cafe = await requireOwnerCafeContext();
   const supabase = await createClient();
   const { data, error } = await supabase.from("subscription_payment_requests")
-    .select("id,plan_id,plan_name,amount_sar,duration_count,status,payment_method,receipt_channel,receipt_storage_path,created_at,admin_response,coupon_code_snapshot,annual_discount_amount_sar,coupon_discount_amount_sar,base_amount_sar,upgrade_credit_amount_sar,upgrade_credit_snapshot,upgrade_extension_seconds")
-    .eq("cafe_id", cafe.id).order("created_at", { ascending: false }).limit(30);
+    .select("id,plan_id,plan_name,amount_sar,duration_count,status,payment_method,receipt_channel,receipt_storage_path,created_at,admin_response,coupon_code_snapshot,annual_discount_amount_sar,coupon_discount_amount_sar,base_amount_sar,upgrade_credit_amount_sar,upgrade_credit_snapshot,upgrade_extension_seconds,checkout_group")
+    .eq("cafe_id", cafe.id).order("created_at", { ascending: false }).order("id").limit(30);
   if (error) throw error;
   return (data ?? []).map((row): BankSubscriptionRequest => ({
     id: String(row.id), planId: String(row.plan_id), planName: String(row.plan_name), amount: Number(row.amount_sar),
@@ -300,6 +300,7 @@ export async function getOwnerSubscriptionRequests() {
     receiptStoragePath: row.receipt_storage_path ? String(row.receipt_storage_path) : undefined,
     createdAt: String(row.created_at), adminResponse: row.admin_response ? String(row.admin_response) : undefined,
     paymentMethod: row.payment_method ? String(row.payment_method) : undefined,
+    checkoutGroup: row.checkout_group ? String(row.checkout_group) : undefined,
   }));
 }
 
@@ -354,7 +355,7 @@ export async function previewOwnerBankSubscription(planId: string, durationMonth
 export async function createOwnerBankRequest(planId: string, durationMonths: number, couponCode?: string, expectedTotalAmount?: number, expectedUpgradeCreditAmount?: number, expectedExtensionSeconds?: number): Promise<BankSubscriptionRequest[]> {
   const cafe = await requireOwnerCafeContext();
   if (cafe.role !== "owner") throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
-  if (!planId || ![1, 3, 6, 12].includes(durationMonths)) throw new Error("اختر باقة ومدة صحيحة");
+  if (!planId || !Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 12) throw new Error("اختر باقة ومدة صحيحة");
   const supabase = await createClient();
   // Payment is by card only since 2026-12-08: an unpaid request for another plan or price gives way to the new one
   const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();
@@ -387,9 +388,53 @@ export async function cancelOwnerOpenRequest(requestId: string) {
   const state = await settleOwnerCardRequest(requestId).catch(() => null);
   if (state === "paid") return getOwnerSubscriptionRequests();
   // The table is closed to the service role: the owner's own session calls the database function
-  const { data, error } = await (await createClient()).rpc("owner_cancel_subscription_request", { p_request_id: requestId });
+  const supabase = await createClient();
+  // One of several plans paid together: the whole checkout gives way
+  const { data: row } = await supabase.from("subscription_payment_requests").select("checkout_group").eq("id", requestId).eq("cafe_id", cafe.id).maybeSingle();
+  const { data, error } = row?.checkout_group
+    ? await supabase.rpc("owner_cancel_subscription_checkout", { p_group: String(row.checkout_group) })
+    : await supabase.rpc("owner_cancel_subscription_request", { p_request_id: requestId });
   if (error) console.error("[cancelOwnerOpenRequest]", { code: error.code, message: error.message });
   if (error || data !== true) throw new Error("الطلب غير متاح للإلغاء حدّث الصفحة");
+  return getOwnerSubscriptionRequests();
+}
+
+export type SubscriptionCheckoutItem = { planId: string; months: number };
+
+/**
+ * Several plans in one card payment (owner's word of 2026-12-08). Each plan becomes its own request, priced by the
+ * database exactly as a single plan is, all tied by one checkout group that one payment pays. A single plan keeps
+ * createOwnerBankRequest. `expectedTotal` is the total the owner saw; if the server's prices differ nothing is created
+ */
+export async function createOwnerSubscriptionCheckout(items: SubscriptionCheckoutItem[], expectedTotal: number): Promise<BankSubscriptionRequest[]> {
+  const cafe = await requireOwnerCafeContext();
+  if (cafe.role !== "owner") throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
+  const list = Array.isArray(items) ? items.map(item => ({ planId: String(item?.planId ?? "").slice(0, 100), months: Number(item?.months) })) : [];
+  if (list.length < 2 || list.length > 6 || list.some(item => !item.planId || !Number.isInteger(item.months) || item.months < 1 || item.months > 12)
+    || new Set(list.map(item => item.planId)).size !== list.length || !Number.isFinite(expectedTotal)) throw new Error("اختر الباقات ومدة كل باقة من جديد");
+  const supabase = await createClient();
+  // As on the single path: an unpaid request gives way, after a card payment already made for it is settled
+  const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();
+  if (open?.id) await cancelOwnerOpenRequest(open.id);
+  const { error } = await supabase.rpc("create_subscription_checkout", { p_items: list, p_expected_total: Math.round(expectedTotal * 100) / 100 });
+  if (error) {
+    const reasons: Record<string, string> = {
+      ...bankQuoteErrors,
+      "Quote changed": "تغيرت أسعار الباقات حدّث احتساب السعر ثم تابع",
+      "An open request already exists": "لديك طلب اشتراك قيد المعالجة حدّث الصفحة لمتابعته",
+      "Duration unavailable": "مدة إحدى الباقات غير متاحة اختر مدة أخرى",
+      "Coupon single plan": "الكوبون يطبق عند اختيار باقة واحدة",
+      "Duplicate plan": "كل باقة تضاف مرة واحدة",
+      "One upgrade bundle": "اختر باقة ترقية واحدة",
+      "Bundle covers plan": "باقة الترقية تشمل باقة أخرى في طلبك أزلها ثم تابع",
+      "Nothing due": "رصيد باقاتك يغطي إحدى الباقات بالكامل اطلبها وحدها",
+      "Invalid checkout": "اختر الباقات ومدة كل باقة من جديد",
+      "Unauthorized": "انتهت جلسة الدخول سجّل الدخول إلى حساب المالك ثم حاول مجددًا",
+      "Forbidden": "تعذر التحقق من ملكية الحساب سجّل الدخول إلى حساب المالك ثم حاول مجددًا",
+    };
+    console.error("[createOwnerSubscriptionCheckout]", { code: error.code, message: error.message });
+    throw new Error(reasons[error.message] ?? "تعذر إنشاء طلب الاشتراك الآن حاول مجددًا أو تواصل مع الدعم");
+  }
   return getOwnerSubscriptionRequests();
 }
 

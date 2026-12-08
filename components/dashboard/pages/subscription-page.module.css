@@ -99,6 +99,22 @@
 .requestSummary { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 10px; padding: 16px; background: var(--soft); }
 .requestSummary > strong { font-size: 18px; }
 .requestSummary > span { font-size: 13px; }
+.orderLines { display: grid; gap: 10px; }
+.orderItems { grid-column: 1/-1; display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.orderItems li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(150px, 220px) auto; align-items: end; gap: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
+.orderItems li > div { display: grid; gap: 4px; min-width: 0; align-self: center; }
+.orderItems li > div strong { font-size: 16px; }
+.orderItems li > div span { font-size: 13px; color: var(--muted); }
+.removeItem { display: inline-flex; align-items: center; justify-content: center; width: 47px; height: 47px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); color: #8a3127; }
+.removeItem:hover:not(:disabled) { background: #fff0ed; }
+.addItem { grid-column: 1/-1; }
+.stepper { display: grid; gap: 8px; min-width: 0; }
+.stepperLabel { font-size: 14px; font-weight: 700; }
+.stepper > div { display: grid; grid-template-columns: 47px minmax(0, 1fr) 47px; align-items: center; min-height: 47px; border: 1px solid var(--line); border-radius: 8px; background: white; overflow: hidden; }
+.stepper button { display: inline-flex; align-items: center; justify-content: center; height: 100%; min-height: 45px; border: 0; background: var(--paper); color: var(--dark); }
+.stepper button:hover:not(:disabled) { background: var(--soft); }
+.stepper output { text-align: center; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.stepper small { font-size: 12px; color: var(--green); }
 .requestStatus { margin-inline-start: auto; color: #795817; font-weight: 700; }
 .checkoutMain .requestId { font-size: 11px; color: var(--muted); margin: 10px 0 24px; overflow-wrap: anywhere; }
 .receiptLink { display: block; margin-top: 4px; color: #4a281d; font-weight: 700; font-size: 12px; text-decoration: underline; }
@@ -133,7 +149,7 @@
 .srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 @media (max-width: 1100px) { .checkout { grid-template-columns: 1fr; } .bankDetails { border-inline-start: 0; border-top: 1px solid var(--line); } .bankDetails dl { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 800px) { .current { grid-template-columns: 1fr; } .currentDetails { border-inline-start: 0; border-top: 1px solid #50634e; } .plans { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px) { .page > div { padding: 24px 14px 48px; } .currentIdentity, .currentDetails, .checkoutMain, .bankDetails, .history { padding: 23px 18px; } .plans, .orderForm, .receiptOptions { grid-template-columns: 1fr; } .receiptOptions > div + div { border-inline-start: 0; border-top: 1px solid var(--line); padding: 22px 0 0; } .bankDetails dl { grid-template-columns: 1fr; } .currentDetails strong { font-size: 20px; } .sectionHeading h2 { font-size: 23px; } .total strong { font-size: 25px; } }
+@media (max-width: 560px) { .page > div { padding: 24px 14px 48px; } .currentIdentity, .currentDetails, .checkoutMain, .bankDetails, .history { padding: 23px 18px; } .plans, .orderForm, .receiptOptions { grid-template-columns: 1fr; } .orderItems li { grid-template-columns: minmax(0, 1fr) auto; } .orderItems li > div { grid-column: 1/-1; } .receiptOptions > div + div { border-inline-start: 0; border-top: 1px solid var(--line); padding: 22px 0 0; } .bankDetails dl { grid-template-columns: 1fr; } .currentDetails strong { font-size: 20px; } .sectionHeading h2 { font-size: 23px; } .total strong { font-size: 25px; } }
 @media (prefers-reduced-motion: reduce) { .page * { scroll-behavior: auto; } .annualOffer { animation: none; } .annualButton { transition: none; } }
 
 .couponField,.priceBreakdown{grid-column:1/-1}.couponField>div{display:flex;gap:10px;margin-top:8px}.couponField input{flex:1;min-width:0;padding:12px;border:1px solid #958877;border-radius:8px;background:var(--paper);color:var(--ink)}.couponField small{display:block;font-size:12px;color:var(--muted);margin-top:8px}.couponField .secondary{white-space:nowrap}.priceBreakdown{display:grid;gap:10px;padding-top:14px;font-size:14px}.priceBreakdown>div{display:flex;justify-content:space-between;gap:18px}.priceBreakdown dd{white-space:nowrap;font-weight:600}.priceBreakdown b{font-size:12px}
