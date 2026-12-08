@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { useEffect, useMemo, useState, useSyncExternalStore, useTransition } from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { exitMaintenanceModeAction } from "@/app/actions/maintenance";
 import { DashboardSidebar } from "@/components/dashboard/DashboardSidebar";
 import { DashboardFeatureBlockedState } from "@/components/dashboard/feature-blocked-state";
@@ -152,7 +152,11 @@ export function DashboardAppLayout({
     return () => window.clearTimeout(timer);
   }, [expiresAt, serverNow, retry, router]);
 
+  // Prepaid packages and coupons ride on the offers page but belong to the loyalty plan (user's word of 2026-12-08)
+  const view = useSearchParams()?.get("view");
+  const couponView = pathname === "/dashboard/offers" && (view === "coupons" || view === "coupon-packages");
   const currentFeature = useMemo(() => {
+    if (couponView) return dashboardPlatformFeatures.find(feature => feature.id === "loyalty");
     if (pathname === "/dashboard/branches") return dashboardPlatformFeatures.find(feature => feature.id === "branches");
     if (pathname === "/dashboard/read-operations") return dashboardPlatformFeatures.find(feature => feature.id === "loyalty");
     if (["gifts_flowers", "clothing_stores", "retail_stores", "pharmacies"].includes(guard.snapshot?.settings.businessCategory ?? "") && (pathname === "/dashboard/orders" || pathname.startsWith("/dashboard/orders/"))) return dashboardPlatformFeatures.find(feature => feature.id === "menu");
@@ -161,7 +165,7 @@ export function DashboardAppLayout({
       if (feature.href === "/dashboard") return pathname === "/dashboard";
       return pathname === feature.href || pathname.startsWith(`${feature.href}/`);
     });
-  }, [pathname, guard.snapshot?.settings.businessCategory]);
+  }, [pathname, couponView, guard.snapshot?.settings.businessCategory]);
 
   const allowed =
     pathname === "/dashboard" ||
