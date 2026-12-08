@@ -17,6 +17,7 @@ import { downloadPrimaryMedia, sendFromPrimary } from "@/lib/whatsapp/agent/prim
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
 import { activateSignup, pendingSignups } from "@/lib/whatsapp/agent/signups";
 import type { AgentSetup } from "@/lib/whatsapp/agent/brain";
+import { accountToolsLines, applyAccountTools, wantsAccountTools } from "@/lib/whatsapp/agent/account-tools";
 
 /**
  * What the WhatsApp agent sets up for an owner in their own account. Every write goes through the
@@ -119,6 +120,7 @@ export async function ownerSetupContext(brands: OwnedBrand[], chatId: string): P
       `العلامة: ${brand.name}`,
       `الخدمات في حسابه: ${[features.loyalty ? "الولاء" : "", features.menu ? "المنيو" : ""].filter(Boolean).join(" و") || "لا الولاء ولا المنيو"}`,
       `لوقو العلامة: ${(logo.data as Row | null)?.logo_storage_path || (logo.data as Row | null)?.logo_url ? "محفوظ في الحساب" : "ما انحفظ للحين"}`,
+      ...await accountToolsLines(brand).catch(() => [] as string[]),
     ];
     if (features.loyalty) {
       // Everything the «إدارة المكافآت» page holds for this brand, in the same words as the features list.
@@ -847,6 +849,8 @@ export async function applyOwnerSetup(chatId: string, phone: string, brands: Own
     else if (features.finance || brand.slug === "khayal-aldeem" || brand.category === "butcher_shops") outcome.results.push(fail("منيو هذا الحساب يحتاج تجهيز خاص، الفريق بيساعدك فيه"));
     else await part(() => applyMenu(db, chatId, brand, phone, setup, outcome.files), "ما قدرنا نحفظ المنيو، بنراجعه مع الفريق");
   }
+
+  if (wantsAccountTools(setup)) await part(() => applyAccountTools(brand, setup), "ما قدرنا نكمل الطلب الحين");
 
   // Last, so the owner signs in to an account that is already set up.
   // `byTeam`: a team member works on the brand's number and their word activates. An owner's own request waits for the team.

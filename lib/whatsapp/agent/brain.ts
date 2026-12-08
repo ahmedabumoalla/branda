@@ -12,7 +12,7 @@ export const AGENT_MODEL = "claude-opus-5-5";
  * What an owner asked the agent to set up in their own account. Every field has a value:
  * 0, an empty text, an empty list or "unchanged"/"none" all mean "leave this as it is".
  */
-const Setup = z.object({
+export const SetupSchema = z.object({
   brand: z.string(),
   stamps_required: z.number(),
   reward_name: z.string(),
@@ -54,13 +54,23 @@ const Setup = z.object({
   cycle_discount_mode: z.enum(["unchanged", "set", "off"]),
   cycle_discount_stamp: z.number(),
   cycle_discount_percent: z.number(),
+  /**
+   * User's word of 2026-12-08: what used to reach the team, done by the agent. Plain texts, because the schema is at
+   * the provider's grammar size limit: card colours «#RRGGBB,#RRGGBB,#RRGGBB» (background, accent, text), the first
+   * language (ar, en, nb, nl), a branch name to remove, «login» for a new password, a service switch
+   * (menu_off, menu_on, loyalty_on). Empty leaves each as it is.
+   */
+  card_colors: z.string(),
+  language: z.string(),
+  remove_branch: z.string(),
+  account_action: z.string(),
 });
-export type AgentSetup = z.infer<typeof Setup>;
+export type AgentSetup = z.infer<typeof SetupSchema>;
 
 const Decision = z.object({
   reply: z.string(),
   action: z.enum(["none", "escalate", "lead", "setup"]),
-  setup: Setup,
+  setup: SetupSchema,
   team_note: z.string(),
   brand_name: z.string(),
   location: z.string(),
