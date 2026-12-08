@@ -1,9 +1,17 @@
 /**
- * Plans made for one brand. MND (mind-hospital) renews on «باقة النظام المالي» at 199 riyals a month and sees no
- * other plan (user's word of 2026-12-08). Every other brand never sees or buys a plan listed here
+ * Plans made for particular brands (user's word of 2026-12-08). A brand listed here sees only its own plans, the first
+ * one preselected for renewal, and every other brand never sees or buys them:
+ * - MND (mind-hospital) renews on «باقة النظام المالي» at 199 riyals a month
+ * - Five early brands keep «منيو و ولاء برندة» at 248 a month, or loyalty alone at 149, or the menu alone at 99
  */
+const EARLY_BRAND_PLANS = ["early_menu_loyalty_248", "early_loyalty_149", "early_menu_99"] as const;
 const BRAND_PLANS: Readonly<Record<string, readonly string[]>> = {
   "ab9323ef-ff0e-42ad-8cf8-b8b8f92a48ef": ["mind_finance_system"], // MND
+  "3c697864-d371-4190-87ab-48f183cdf2d5": EARLY_BRAND_PLANS, // مقهى الكواكب (rast)
+  "f91cbe65-1921-412b-98cc-451cccf2a86a": EARLY_BRAND_PLANS, // مقهى فايب يارد
+  "21b99cd2-69b3-4099-a462-25e4fd91ce0c": EARLY_BRAND_PLANS, // DeliCake
+  "fbd92cd0-c4b6-41b5-81dd-1d45a01d01e8": EARLY_BRAND_PLANS, // مقهى كاث
+  "83b37bcd-353a-43e2-aa1a-735ba21d65ed": EARLY_BRAND_PLANS, // شاهي وهيل
 };
 const PRIVATE_PLAN_IDS = new Set(Object.values(BRAND_PLANS).flat());
 
