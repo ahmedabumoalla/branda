@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { settleCardPayment } from "@/lib/payments/card-settlement";
-import { cardPaymentsEnabled, isPaymentId } from "@/lib/payments/moyasar";
+import { isPaymentId, moyasarMode } from "@/lib/payments/moyasar";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export const runtime = "nodejs";
@@ -38,7 +38,9 @@ export async function POST(request: Request) {
     return Response.json({ ok: true }, { headers });
   }
   if (!body || !sameSecret(body.secret_token)) return new Response(null, { status: 401, headers });
-  if (!cardPaymentsEnabled()) return Response.json({ ok: true, ignored: "off" }, { headers });
+  // The switch closes new payments only: a payment made while it was on is still settled or refunded. Without keys
+  // nothing can be read, so the gateway is asked to send the notice again later
+  if (moyasarMode() === null) return Response.json({ ok: false, state: "keys" }, { status: 503, headers });
   const paymentId = typeof body.data?.id === "string" ? body.data.id.toLowerCase() : "";
   if (body.type !== "payment_paid" || !isPaymentId(paymentId)) return Response.json({ ok: true, ignored: "event" }, { headers });
   try {

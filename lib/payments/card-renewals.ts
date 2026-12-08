@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { settleCardPayment } from "@/lib/payments/card-settlement";
-import { MoyasarError, cardPaymentsEnabled, chargeToken, fetchPayment, requestDescription, type MoyasarPayment } from "@/lib/payments/moyasar";
+import { MoyasarError, cardPaymentsEnabled, chargeToken, fetchPayment, moyasarMode, requestDescription, type MoyasarPayment } from "@/lib/payments/moyasar";
 
 // Automatic renewal from the saved card. The database decides what is due and hands out tries; this worker only
 // carries each try to the gateway and back. A try's id is the payment's id at the gateway, so a try that was cut
@@ -14,9 +14,17 @@ function siteUrl() {
 }
 
 export async function runCardRenewals() {
-  const result = { enabled: cardPaymentsEnabled(), claimed: 0, paid: 0, failed: 0, waiting: 0 };
-  if (!result.enabled) return result;
+  const result = { enabled: cardPaymentsEnabled(), claimed: 0, paid: 0, failed: 0, waiting: 0, refundsRetried: 0 };
   const admin = createAdminClient();
+  // A refund the gateway refused once is tried again here until it goes through, even with the switch off
+  if (moyasarMode() !== null) {
+    const { data: due } = await admin.rpc("card_refunds_due", { p_limit: 5 });
+    for (const paymentId of (Array.isArray(due) ? due : []) as string[]) {
+      await settleCardPayment(paymentId).catch(error => console.error("[card-renewals:refund]", paymentId, error instanceof Error ? error.message : "error"));
+      result.refundsRetried++;
+    }
+  }
+  if (!result.enabled) return result;
   const { data, error } = await admin.rpc("claim_card_subscription_renewals", { p_limit: 5 });
   if (error) throw new Error("CARD_RENEWAL_CLAIM_FAILED");
   const jobs = (Array.isArray(data) ? data : []) as RenewalJob[];

@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
 import {
-  MoyasarError, checkoutGroupFromDescription, deleteToken, fetchPayment, fetchToken, isPaymentId, lastFourOf,
+  MoyasarError, cardPaymentsOpenFor, checkoutGroupFromDescription, deleteToken, moyasarMode, fetchPayment, fetchToken, isPaymentId, lastFourOf,
   listPaymentsNamingCheckout, listPaymentsNamingRequest, refundPayment, requestIdFromDescription, type MoyasarPayment,
 } from "@/lib/payments/moyasar";
 
@@ -21,7 +21,9 @@ export type CardSettlement =
  * checkout of several plans could not be approved, so none was, and the whole payment goes back */
 const REFUSALS = new Set(["brand_unavailable", "request_missing", "request_closed", "nothing_due", "amount_mismatch", "plan_unavailable", "checkout_changed"]);
 /** The request's price snapshot no longer holds. The approval rolled back whole, and the money goes back */
-const BROKEN_SNAPSHOTS = ["Upgrade source changed", "Upgrade plan changed", "Invalid upgrade credit", "Renewal attempt is not open", "Plan unavailable"];
+const BROKEN_SNAPSHOTS = ["Upgrade source changed", "Upgrade plan changed", "Invalid upgrade credit", "Renewal attempt is not open", "Plan unavailable",
+  // The brand's plans cannot share the new end date, or the term is outside one to twelve months: neither passes on retry
+  "brand_subscription_invalid_deadline", "Subscriptions support one to twelve months only", "Request is not ready for approval"];
 
 async function sendBack(payment: MoyasarPayment, requestId: string | null, reason: string, renewal: boolean, group: string | null = null): Promise<CardSettlement> {
   let status: "refunded" | "refund_needed" = "refunded";
@@ -58,7 +60,14 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
 
   if (payment.status === "initiated") return { state: "pending", requestId };
   if (payment.status === "failed") return { state: "failed", requestId, message: String(payment.source?.message ?? "").slice(0, 200) };
-  if (payment.status === "refunded" || Number(payment.refunded) > 0) return { state: "refunded", requestId, reason: "returned at the gateway" };
+  if (payment.status === "refunded" || Number(payment.refunded) > 0) {
+    // A refund retried later went through: its record stops waiting (a paid record is never overwritten)
+    await createAdminClient().rpc("record_card_payment_refund", { p_payment: {
+      paymentId: payment.id, requestId, checkoutGroup: group ?? undefined, status: "refunded", kind: payment.metadata?.kind === "renewal" && !group ? "renewal" : "checkout",
+      amountHalalas: payment.amount, currency: payment.currency, brand: payment.source?.company ?? "", lastFour: lastFourOf(payment), note: "returned at the gateway",
+    } }).then(({ error }) => { if (error) console.error("[card-settlement:refund-record]", payment.id, error.message); });
+    return { state: "refunded", requestId, reason: "returned at the gateway" };
+  }
   if (payment.status !== "paid") return { state: "pending", requestId };
 
   // The worker sets this itself when it charges a saved card. A browser can type it too, and then the approval
@@ -82,6 +91,11 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
   }
 
   const admin = createAdminClient();
+  // Test keys approve only for the accounts named for testing: anyone can make a test payment with the public key
+  if (moyasarMode() === "test") {
+    const { data: cafeId } = await admin.rpc("card_payment_cafe", { p_request: requestId, p_group: group });
+    if (typeof cafeId !== "string" || !cardPaymentsOpenFor(cafeId)) return sendBack(payment, requestId, "test payment for an account not named for testing", renewal, group);
+  }
   const { data, error } = group
     ? await admin.rpc("approve_card_paid_checkout", { p_group: group, p_payment: body })
     : await admin.rpc("approve_card_paid_subscription_request", { p_request_id: requestId, p_payment: body });
@@ -99,7 +113,8 @@ export async function settleCardPayment(paymentId: string, known?: MoyasarPaymen
     if (result.replacedToken) await deleteToken(result.replacedToken).catch(() => undefined);
     return { state: "paid", requestId: settled ?? "", subscriptionId: result.subscriptionId ?? null };
   }
-  if (result.reason === "payment_refunded") return { state: "refunded", requestId: settled, reason: "returned earlier" };
+  // Recorded as returned, yet the gateway still holds it as paid: the earlier refund was refused, so it is tried again
+  if (result.reason === "payment_refunded") return sendBack(payment, settled, "refund retried", renewal, group);
   if (result.reason && REFUSALS.has(result.reason)) return sendBack(payment, settled, result.reason, renewal, group);
   return { state: "unknown" };
 }

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { settleCardPayment } from "@/lib/payments/card-settlement";
-import { cardPaymentsEnabled, isPaymentId } from "@/lib/payments/moyasar";
+import { isPaymentId, moyasarMode } from "@/lib/payments/moyasar";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -12,7 +12,8 @@ export const maxDuration = 60;
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const to = (state: string) => NextResponse.redirect(new URL(`/dashboard/subscription?card=${state}`, url), { status: 303, headers: { "cache-control": "no-store" } });
-  if (!cardPaymentsEnabled()) return to("off");
+  // The switch closes new payments only. A payment already made while it was on is still settled or refunded
+  if (moyasarMode() === null) return to("off");
   const paymentId = url.searchParams.get("id")?.toLowerCase() ?? "";
   if (!isPaymentId(paymentId)) return to("unknown");
   try {

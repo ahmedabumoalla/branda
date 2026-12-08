@@ -59,6 +59,7 @@ function world({ payments = {}, tokens = {}, approve, approveGroup, env = { ...t
     if (name === "approve_card_paid_subscription_request") return approve ? approve(args) : { data: { approved: true, subscriptionId: "sub" }, error: null };
     if (name === "approve_card_paid_checkout") return approveGroup ? approveGroup(args) : { data: { approved: true, requestId: REQUEST, subscriptionId: "sub", subscriptionIds: ["sub", "sub2"] }, error: null };
     if (name === "claim_card_subscription_renewals") return { data: claim, error: null };
+    if (name === "card_payment_cafe") return { data: CAFE, error: null };
     return { data: null, error: null };
   } };
   const imports = { "@/lib/supabase/admin": { createAdminClient: () => admin } };
@@ -144,7 +145,15 @@ const gateway = (w, method, pattern) => w.calls.gateway.filter(call => call.meth
   check((await w.settlement.settleCardPayment(PAYMENT)).state === "paid" && gateway(w, "POST", /refund$/).length === 0, "the same payment arriving twice is answered from the record");
 
   w = world({ payments: { [PAYMENT]: paid() }, approve: () => ({ data: { approved: false, already: true, reason: "payment_refunded" }, error: null }) });
-  check((await w.settlement.settleCardPayment(PAYMENT)).state === "refunded" && gateway(w, "POST", /refund$/).length === 0, "a payment sent back earlier is not sent back again");
+  check((await w.settlement.settleCardPayment(PAYMENT)).state === "refunded" && gateway(w, "POST", /refund$/).length === 1, "recorded as sent back while the gateway still holds it as paid: the refund is tried again");
+  w = world({ payments: { [PAYMENT]: paid({ status: "refunded" }) } });
+  check((await w.settlement.settleCardPayment(PAYMENT)).state === "refunded" && gateway(w, "POST", /refund$/).length === 0 && rpc(w, "record_card_payment_refund")[0]?.args.p_payment.status === "refunded", "a payment the gateway already returned is not sent back again and its record stops waiting");
+  // Test keys: a test payment for an account that is not named for testing never activates a real plan
+  w = world({ payments: { [PAYMENT]: paid() }, env: { ...testKeys, MOYASAR_PAYMENTS_CAFE_IDS: REQUEST } });
+  check((await w.settlement.settleCardPayment(PAYMENT)).state === "refunded" && rpc(w, "approve_card_paid_subscription_request").length === 0, "test keys: a payment for an unnamed account is sent back, nothing is activated");
+  // An approval that can never pass (the brand's plans cannot share the end date) sends the money back
+  w = world({ payments: { [PAYMENT]: paid() }, approve: () => ({ data: null, error: { message: "brand_subscription_invalid_deadline" } }) });
+  check((await w.settlement.settleCardPayment(PAYMENT)).state === "refunded", "a permanent approval error is refunded, not left pending");
 
   // A caller cannot hand in its own version of a payment under another id
   w = world({ payments: { [PAYMENT]: paid({ status: "failed" }) } });

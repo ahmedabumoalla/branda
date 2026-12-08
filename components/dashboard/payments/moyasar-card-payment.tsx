@@ -51,11 +51,13 @@ type Props = {
   /** Several plans: what each one renews for */
   renewals?: { planName: string; amount: number; durationLabel: string }[];
   disabled?: boolean;
+  /** A card is already saved with automatic renewal on: it renews every plan of the brand bought by card */
+  savedAutoRenew?: boolean;
 };
 
 const money = new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 2 });
 
-export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, publishableKey, testMode, renewalAmount, durationLabel, renewals, disabled }: Props) {
+export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, publishableKey, testMode, renewalAmount, durationLabel, renewals, disabled, savedAutoRenew }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [autoRenew, setAutoRenew] = useState(true);
@@ -125,7 +127,7 @@ export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, p
         ? renewals && renewals.length > 1
           ? `نحفظ البطاقة لدى ميسر وتتجدد كل باقة بسعرها ومدتها ${renewals.map(item => `${item.planName} ${money.format(item.amount)} ر.س كل ${item.durationLabel}`).join(" و")} وتقدر توقف التجديد أي وقت من هذه الصفحة`
           : `نحفظ البطاقة لدى ميسر ويُخصم ${money.format(renewalAmount)} ر.س كل ${durationLabel} وتقدر توقف التجديد أي وقت من هذه الصفحة`
-        : "لن نحفظ البطاقة وينتهي الاشتراك بنهاية مدته"}</small></span>
+        : savedAutoRenew ? "لن نحفظ هذه البطاقة لكن بطاقتك المحفوظة تجدد باقاتك تلقائيًا ويمكنك إيقاف التجديد من لوحة البطاقة أعلى الصفحة" : "لن نحفظ البطاقة وينتهي الاشتراك بنهاية مدته"}</small></span>
     </label>
     {!open ? <button type="button" className={styles.pay} disabled={disabled} onClick={() => { setError(""); setOpen(true); }}>
       <Lock size={16} aria-hidden="true" />ادفع {money.format(amount)} ر.س بالبطاقة
