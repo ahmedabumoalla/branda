@@ -158,7 +158,7 @@ async function withOutboxHook(run) {
     const source=fs.readFileSync(path.join(root,"components/rast-loyalty/use-read-outbox.ts"),"utf8");
     const output=ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText;
     const exports={};new Function("require","exports",output)(name=>name==="react"?react:name.includes("read-outbox")?{
-      createReadOutbox:()=>outbox,createIndexedReadStore:()=>({}),readScopeKey:()=>"scope-a",
+      createReadOutbox:()=>outbox,createIndexedReadStore:()=>({}),createDeviceReadStore:()=>({volatile:false}),readScopeKey:()=>"scope-a",
     }:{},exports);
     exports.useReadOutbox(scope);await flush();
     const advance=async ms=>{const until=now+ms;while(true){const entry=[...timers].filter(([,v])=>v.at<=until).sort((a,b)=>a[1].at-b[1].at)[0];if(!entry)break;timers.delete(entry[0]);now=entry[1].at;entry[1].fn();await flush();}now=until;await flush();};

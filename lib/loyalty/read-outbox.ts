@@ -72,6 +72,43 @@ export function createIndexedReadStore<Row extends { requestId: string; scope: s
   } };
 }
 
+/**
+ * Device storage first, page memory when the browser refuses it. Seen on 2026-12-09 on an iPhone in Lockdown Mode
+ * («تم تمكين نمط المنع»): IndexedDB would not open, every stamp was refused before it was sent and the cashier could
+ * not stamp at all. The read now lives in the page until the server confirms it, `volatile` turns true and the page
+ * keeps its warning not to close before the read is confirmed. Nothing changes where IndexedDB opens.
+ */
+export function createDeviceReadStore<Row extends { requestId: string; scope: string } = LocalRead>(databaseName = "branda-loyalty-reads"): ReadStore<Row> & { readonly volatile: boolean } {
+  const device = createIndexedReadStore<Row>(databaseName);
+  const memory = new Map<string, Row[]>();
+  let volatile = false;
+  const copy = (rows: Row[]) => rows.map(row => JSON.parse(JSON.stringify(row)) as Row);
+  function inMemory<T>(scope: string, change: (rows: Row[]) => { rows: Row[]; result: T }) {
+    const next = change(copy(memory.get(scope) ?? []));
+    memory.set(scope, copy(next.rows));
+    return next.result;
+  }
+  return {
+    get volatile() { return volatile; },
+    async read(scope) {
+      if (volatile) return copy(memory.get(scope) ?? []);
+      try { return await device.read!(scope); } catch { volatile = true; return copy(memory.get(scope) ?? []); }
+    },
+    async change<T>(scope: string, change: (rows: Row[]) => { rows: Row[]; result: T }) {
+      if (volatile) return inMemory(scope, change);
+      let reached = false;
+      try {
+        return await device.change(scope, rows => { reached = true; return change(rows); });
+      } catch (cause) {
+        // The database opened and answered: the failure is the change's own (a full queue), never a reason to switch
+        if (reached) throw cause;
+        volatile = true;
+        return inMemory(scope, change);
+      }
+    },
+  };
+}
+
 type Result = { ok: true; operation: LoyaltyReadOperation } | { ok: false; message: string; code?: string; retryable?: boolean };
 type LoadResult = { ok: true; operations: LoyaltyReadOperation[] } | { ok: false; message: string; code?: string; retryable?: boolean };
 async function withDeadline<T>(request: Promise<T>): Promise<T> {

@@ -11,7 +11,7 @@ function load(relative) {
   new Function("require", "exports", output)(name => load(name.startsWith("@/") ? `${name.slice(2)}.ts` : path.join(path.dirname(relative), `${name}.ts`)), exports);
   return exports;
 }
-const { createReadOutbox, createIndexedReadStore, readScopeKey } = load("lib/loyalty/read-outbox.ts");
+const { createReadOutbox, createIndexedReadStore, createDeviceReadStore, readScopeKey } = load("lib/loyalty/read-outbox.ts");
 const { createBarndaksaQrPayload } = load("lib/loyalty/secure-qr-payload.ts");
 const scope = { cafeId: "cafe-a", cashierId: "cashier-a" };
 let now = Date.parse("2026-11-08T12:00:00Z"), serial = 0;
@@ -41,6 +41,18 @@ await check("storage failure never sends or claims a save", async () => {
   const queue = make({ change: async () => { throw Error("disk full"); } }, { send: async () => { sent++; } });
   await assert.rejects(queue.save("code", "CARD123")); assert.equal(sent, 0);
   await assert.rejects(createIndexedReadStore().change("scope", rows => ({ rows, result: true })), /storage_unavailable/);
+  // 2026-12-09: a phone that refuses device storage (Lockdown Mode) keeps the read in page memory instead of refusing the stamp
+  {
+    const device = createDeviceReadStore();
+    assert.equal(await device.change("scope", rows => ({ rows: [...rows, { requestId: "r1", scope: "scope" }], result: "saved" })), "saved");
+    assert.equal(device.volatile, true);
+    assert.deepEqual((await device.read("scope")).map(row => row.requestId), ["r1"]);
+    await assert.rejects(device.change("scope", () => { throw new Error("outbox_full"); }), /outbox_full/);
+    assert.deepEqual((await device.read("scope")).map(row => row.requestId), ["r1"], "a refused change leaves the rows as they were");
+    const outbox = createReadOutbox({ scope: { cafeId: "c1", cashierId: "k1" }, store: createDeviceReadStore(), send: async () => ({ ok: false, code: "network_error", message: "x" }), load: async () => ({ ok: true, operations: [] }) });
+    const saved = await outbox.save("code", "ABC123");
+    assert.equal(saved.duplicate, false, "the stamp is accepted without device storage");
+  }
 });
 await check("IndexedDB adapter waits for transaction commit and rejects an aborted write", async () => {
   const previous = globalThis.indexedDB;

@@ -3,7 +3,7 @@
 import type { BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { useEffect, useMemo, useState } from "react";
 import type { enqueueLoyaltyReadAction, loadCashierLoyaltyReadsAction } from "@/app/actions/loyalty-read-operations";
-import { createIndexedReadStore, createReadOutbox, readScopeKey, type LocalRead, type ReadScope } from "@/lib/loyalty/read-outbox";
+import { createDeviceReadStore, createReadOutbox, readScopeKey, type LocalRead, type ReadScope } from "@/lib/loyalty/read-outbox";
 
 async function postRead<T>(body: object): Promise<T> {
   const controller = new AbortController();
@@ -22,11 +22,13 @@ async function postRead<T>(body: object): Promise<T> {
 
 export function useReadOutbox({ cafeId, cashierId }: ReadScope, phoneCountry: BrandPhoneCountry = "SA") {
   const scopeKey = readScopeKey({ cafeId, cashierId });
+  // Page memory stands in when the phone refuses device storage (Lockdown Mode), so a stamp is never refused for it
+  const store = useMemo(() => createDeviceReadStore(), []);
   const outbox = useMemo(() => createReadOutbox({
-    phoneCountry, scope: { cafeId, cashierId }, store: createIndexedReadStore(),
+    phoneCountry, scope: { cafeId, cashierId }, store,
     send: input => postRead<Awaited<ReturnType<typeof enqueueLoyaltyReadAction>>>({ step: "enqueue", input }),
     load: (ids, scope) => postRead<Awaited<ReturnType<typeof loadCashierLoyaltyReadsAction>>>({ step: "status", ids, scope }),
-  }), [cafeId, cashierId, phoneCountry]);
+  }), [cafeId, cashierId, phoneCountry, store]);
   const [rows, setRows] = useState<LocalRead[]>([]);
   const [storageFailedFor, setStorageFailedFor] = useState<string | null>(null);
   const [authPaused, setAuthPaused] = useState(false);
@@ -39,7 +41,7 @@ export function useReadOutbox({ cafeId, cashierId }: ReadScope, phoneCountry: Br
     let timer: number | undefined;
     let latest: LocalRead[] = [];
     async function refresh() {
-      try { const next = await outbox.list(); latest = next; if (alive) setRows(next); return true; }
+      try { const next = await outbox.list(); latest = next; if (alive) { setRows(next); if (store.volatile) setStorageFailedFor(scopeKey); } return true; }
       catch { storageStopped = true; if (alive) setStorageFailedFor(scopeKey); return false; }
     }
     function schedule() {
@@ -74,11 +76,12 @@ export function useReadOutbox({ cafeId, cashierId }: ReadScope, phoneCountry: Br
     window.addEventListener("pageshow", wake);
     window.addEventListener("branda-loyalty-read-saved", saved);
     return () => { alive = false; window.clearTimeout(timer); window.removeEventListener("online", reconnect); window.removeEventListener("pageshow", wake); window.removeEventListener("branda-loyalty-read-saved", saved); };
-  }, [outbox, scopeKey]);
+  }, [outbox, scopeKey, store]);
   async function save(method: "code" | "phone", value: string) {
     try {
       const saved = await outbox.save(method, value);
-      setStorageFailedFor(null);
+      // Kept in page memory: the warning not to close the page stays until the device stores again
+      setStorageFailedFor(store.volatile ? scopeKey : null);
       setRows(current => [saved.row, ...current.filter(row => row.requestId !== saved.row.requestId)]);
       // Queue the upload after the caller can release the input for the next customer.
       window.setTimeout(() => window.dispatchEvent(new Event("branda-loyalty-read-saved")), 0);
