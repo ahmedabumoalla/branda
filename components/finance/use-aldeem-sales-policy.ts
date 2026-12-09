@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { type Policy } from "@/lib/finance/aldeem-sales-policy";
+import { ALDEEM_INVOICE_VAT_RATE, type Policy } from "@/lib/finance/aldeem-sales-policy";
 import { loadAldeemAccountPolicy, aldeemPolicyChanged } from "@/lib/finance/aldeem-sales-policy-client";
 import { defaultInvoiceSettings, type InvoiceSettings } from "@/lib/finance/invoice-settings";
 
@@ -37,6 +37,7 @@ export function aldeemInvoiceSettings(policy: Policy): InvoiceSettings {
       advancedPricing: policy.minimumPrice, profitEnabled: policy.showCost,
       socialEnabled: policy.whatsapp, socialPlatforms: policy.whatsapp ? ["whatsapp"] : [],
       defaultPaymentKind: policy.cash ? "cash" : policy.network || policy.visa ? "pos" : "bank",
-      taxMode: policy.taxEnabled ? "specific" : "none", specificTaxRate: policy.taxRate as 0 | 15,
+      // Every Aldeem sale is a tax invoice: the database issues it at the Saudi rate whatever the stored tax switch says
+      taxMode: "specific", specificTaxRate: ALDEEM_INVOICE_VAT_RATE, activityKind: "both",
     } };
 }

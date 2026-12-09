@@ -14,7 +14,12 @@ import f from "./form.module.css";
 
 const count = (value: number) => value.toLocaleString("ar-SA");
 type Draft = { id?: string; revision?: number; name: string; description: string; portalRole: AldeemPortalRole; active: boolean; actions: PageActions };
-type Can = { create: boolean; update: boolean; delete: boolean; owner: boolean };
+type Can = { create: boolean; update: boolean; delete: boolean; owner: boolean; myRole?: AldeemPortalRole | null };
+/** The finance roles the viewer may put on a role, as the database allows: the owner and a manager any, anyone else
+ *  «عرض ومتابعة» or his own finance role; an edited role keeps showing its saved one, which may stay unchanged */
+const portalChoices = (can: Can | undefined, keep?: AldeemPortalRole) => ALDEEM_PORTAL_ROLES.filter(item =>
+  !can || can.owner || can.myRole === "manager" || item.id === "auditor" || item.id === can.myRole || item.id === keep);
+const portalFor = (can: Can | undefined, role: AldeemPortalRole) => portalChoices(can).some(item => item.id === role) ? role : "auditor";
 const buttonsOf = (actions: PageActions) => Object.entries(actions).reduce((sum, [id, list]) => sum + list.filter(action => action !== "view" && actionsOf(id).includes(action)).length, 0);
 
 /** «الأدوار الوظيفية»: named sets of pages and buttons; linking an employee to a role gives them its buttons, and editing the
@@ -105,7 +110,7 @@ export function AldeemJobRoles() {
           </div>
           {(data?.can.update || data?.can.create || data?.can.delete) && <div className={s.cardActions}>
             {data?.can.update && <button type="button" className={s.action} disabled={busy} onClick={() => setDraft({ id: role.id, revision: role.revision, name: role.name, description: role.description, portalRole: role.portalRole, active: role.active, actions: role.actions })}><PencilLine size={15} aria-hidden="true" />تعديل</button>}
-            {data?.can.create && <button type="button" className={s.action} disabled={busy} onClick={() => setDraft({ name: `${role.name} نسخة`, description: role.description, portalRole: role.portalRole, active: true, actions: role.actions })}><Copy size={15} aria-hidden="true" />نسخ</button>}
+            {data?.can.create && <button type="button" className={s.action} disabled={busy} onClick={() => setDraft({ name: `${role.name} نسخة`, description: role.description, portalRole: portalFor(data?.can, role.portalRole), active: true, actions: role.actions })}><Copy size={15} aria-hidden="true" />نسخ</button>}
             {data?.can.update && <button type="button" className={s.action} disabled={busy} onClick={() => void toggle(role)}><Power size={15} aria-hidden="true" />{role.active ? "تعطيل" : "تفعيل"}</button>}
             {data?.can.delete && <button type="button" className={s.action} data-tone="danger" disabled={busy || role.employees > 0} title={role.employees ? "انقل موظفي الدور أولًا أو عطّله" : undefined} onClick={() => setRemoving(role)}><Trash2 size={15} aria-hidden="true" />حذف</button>}
           </div>}
@@ -124,7 +129,7 @@ export function AldeemJobRoles() {
         <div className={f.grid}>
           <label className={f.field}><span className={f.label}>اسم الدور<em data-required="true">مطلوب</em></span><input value={draft.name} aria-required="true" maxLength={80} onChange={event => setDraft({ ...draft, name: event.target.value })} placeholder="مثل كاشير الفرع" /></label>
           <label className={f.field}><span className={f.label}>دوره في المالية</span>
-            <select value={draft.portalRole} onChange={event => setDraft({ ...draft, portalRole: event.target.value as AldeemPortalRole })}>{ALDEEM_PORTAL_ROLES.map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
+            <select value={draft.portalRole} onChange={event => setDraft({ ...draft, portalRole: event.target.value as AldeemPortalRole })}>{portalChoices(data?.can, data?.roles.find(role => role.id === draft.id)?.portalRole).map(item => <option key={item.id} value={item.id}>{item.title}</option>)}</select></label>
           <label className={`${f.field} ${f.wide}`}><span className={f.label}>الوصف<em>اختياري</em></span><input value={draft.description} maxLength={300} onChange={event => setDraft({ ...draft, description: event.target.value })} placeholder="ما الذي يعمله صاحب هذا الدور" /></label>
         </div>
         <PageActionsEditor value={draft.actions} onChange={actions => setDraft({ ...draft, actions })} disabled={busy} />

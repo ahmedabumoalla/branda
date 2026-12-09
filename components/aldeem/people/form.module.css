@@ -31,3 +31,6 @@
 .label { display: inline-flex; align-items: center; gap: 8px; }
 .label em { font-style: normal; padding: 1px 8px; border-radius: 999px; background: #f3f0f3; color: #8a7c8c; font-size: 11px; font-weight: 600; }
 .label em[data-required="true"] { background: #f6eef6; color: #9b4aa0; font-weight: 700; }
+
+/* Helper lines inside a field read as hints, not labels */
+.field > small { color: #776a79; font-size: 12.5px; font-weight: 400; line-height: 1.8; }

@@ -101,3 +101,31 @@
 .pdfLoading { display: grid; place-items: center; min-height: 240px; border: 1px dashed var(--finance-line); border-radius: 12px; background: #fcf9fc; color: var(--finance-muted); }
 @media(max-width:900px) { .filtersWithAction { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filtersWithAction > :first-child { grid-column: 1 / -1; } }
 @media(max-width:560px) { .filtersWithAction { grid-template-columns: minmax(0, 1fr); } .filtersWithAction > :first-child { grid-column: auto; } .reviewForm .actions > button { flex: 1 1 auto; } }
+/* 2026-12-09 design audit: a register or record header reads as the Aldeem hero (plum gradient, light copy, glass buttons, gold main action) like the overview and the settings pages
+   The sticky invoice toolbar of the editors and the small headers inside cards stay as they are */
+.page header.toolbar:not([data-invoice-toolbar]) { position: relative; overflow: hidden; padding: clamp(20px, 3vw, 30px); border-radius: 24px; background: radial-gradient(120% 140% at 100% 0%, #8c3f91 0%, #5b235f 46%, #3a163d 100%); color: #fff; box-shadow: 0 24px 60px -32px rgba(78, 31, 82, .7); }
+.page header.toolbar:not([data-invoice-toolbar])::after { content: ""; position: absolute; width: 240px; height: 240px; inset-inline-end: 30%; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(232, 196, 120, .26), transparent 70%); pointer-events: none; }
+.page header.toolbar:not([data-invoice-toolbar]) > * { position: relative; z-index: 1; min-width: 0; }
+.page header.toolbar:not([data-invoice-toolbar]) h2 { color: #fff; font-size: clamp(20px, 2.4vw, 26px); font-weight: 700; overflow-wrap: anywhere; }
+.page header.toolbar:not([data-invoice-toolbar]) p { color: #eadcec; font-size: 14px; }
+.page header.toolbar:not([data-invoice-toolbar]) :is(button, a) { min-height: 46px; border-color: rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; }
+.page header.toolbar:not([data-invoice-toolbar]) :is(button, a):hover:not(:disabled) { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .5); }
+.page header.toolbar:not([data-invoice-toolbar]) :is(button, a) svg { color: inherit; }
+.page header.toolbar:not([data-invoice-toolbar]) .primary, .page header.toolbar:not([data-invoice-toolbar]) .primary:hover:not(:disabled) { background: linear-gradient(180deg, #f6e2b6, #e3bf78); border-color: transparent; color: #3a1f12; font-weight: 700; }
+.page header.toolbar:not([data-invoice-toolbar]) [role=status] { color: #f6eef6; }
+
+/* The quote editor's sticky action bar is the page's purple hero toolbar, matching the purchase and list pages */
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] { overflow: hidden; padding: clamp(16px, 2.4vw, 24px); border: 0; border-radius: 22px; background: radial-gradient(120% 140% at 100% 0%, #8c3f91 0%, #5b235f 46%, #3a163d 100%); color: #fff; box-shadow: 0 24px 60px -32px rgba(78, 31, 82, .7); }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar]::after { content: ""; position: absolute; width: 240px; height: 240px; inset-inline-end: 30%; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(232, 196, 120, .26), transparent 70%); pointer-events: none; }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] > * { position: relative; z-index: 1; min-width: 0; }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] h2 { color: #fff; font-size: clamp(20px, 2.4vw, 26px); font-weight: 700; }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] p { color: #eadcec; font-size: 13px; }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] > .actions > :is(button, a) { min-height: 44px; border-color: rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] > .actions > :is(button, a):hover:not(:disabled) { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .5); }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] > .actions > :is(button, a) svg { color: inherit; }
+.editor.editor.editor > header.toolbar[data-invoice-toolbar] > .actions > .primary, .editor.editor.editor > header.toolbar[data-invoice-toolbar] > .actions > .primary:hover:not(:disabled) { border-color: transparent; background: linear-gradient(180deg, #f6e2b6, #e3bf78); color: #3a1f12; font-weight: 700; }
+@media (max-width: 600px) { .editor.editor.editor > header.toolbar[data-invoice-toolbar] { position: relative; } }
+/* The record switch of the returns page is a direct child of the page, where every div is a full-width grid; it stays one Aldeem segmented row */
+.page > .tabs:not([hidden]) { display: flex; flex-wrap: wrap; gap: 6px; justify-self: start; max-width: 100%; padding: 6px; border: 1px solid #ece2ed; border-radius: 16px; background: #fff; box-shadow: 0 14px 34px -30px rgba(78,31,82,.45); }
+.page > .tabs button { min-height: 40px; padding: 8px 18px; border-color: transparent; border-radius: 12px; font-weight: 600; }
+.page > .tabs button[aria-pressed=true] { background: #6d2f71; border-color: #6d2f71; color: #fff; }

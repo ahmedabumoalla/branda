@@ -5,6 +5,7 @@ import { Search } from 'lucide-react';
 import { normalizeAccountQuery } from '@/lib/aldeem/account-tree';
 import styles from './account-tree.module.css';
 import workspace from './operational-workspace.module.css';
+import { AldeemReportExport } from './report-export';
 
 export function CostCenterDirectory({ centers }: { centers: Readonly<Record<string, string | null>> }) {
   const [query, setQuery] = useState('');
@@ -16,6 +17,8 @@ export function CostCenterDirectory({ centers }: { centers: Readonly<Record<stri
       <input type="search" aria-label="ابحث برمز المركز أو اسمه" placeholder="ابحث برمز المركز أو اسمه"
         value={query} onChange={event => setQuery(event.target.value)} />
     </label>
+    <AldeemReportExport disabled={!visible.length} build={() => ({ title: 'دليل مراكز التكلفة', filters: [query.trim() ? `البحث: ${query.trim()}` : null],
+      columns: ['رمز المركز', 'اسم المركز'], rows: visible.map(([code, name]) => [code, name ?? 'بدون اسم']) })} />
     {visible.length ? <div className={workspace.table}><table aria-label="مراكز التكلفة">
       <thead><tr><th scope="col">رمز المركز</th><th scope="col">اسم المركز</th></tr></thead>
       <tbody>{visible.map(([code, name]) => <tr key={code}>

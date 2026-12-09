@@ -87,6 +87,7 @@ export function EmployeeEditor({initial,data,busy,error,onSave,today,slug}:{init
    {field('officialId',paper?`رقم ${paper}`:'رقم الإثبات')}
    {field('idExpiry',paper?`تاريخ انتهاء ${paper}`:'تاريخ انتهاء الإثبات','date')}
    {value.idType==='iqama'&&<>{field('idIssuePlace','مصدر الإقامة','text',false,120)}{field('idProfession','المهنة في الإقامة','text',false,120)}</>}
+   <label className={s.field}><span>رقم الآيبان لصرف الراتب</span><input dir="ltr" inputMode="text" maxLength={34} value={value.iban} placeholder="SA0000000000000000000000" onChange={e=>update('iban',e.target.value.replace(/\s+/g,'').toUpperCase())}/></label>
    <p className={`${s.muted} ${s.full}`}>يظهر تنبيه في سجل الموظفين وملف الموظف قبل انتهاء الإثبات بستين يومًا</p>
  </>;
  const contact = <>

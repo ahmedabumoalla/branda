@@ -11,7 +11,7 @@ export function buildFinanceThermalReceiptHtml(receipt: FinanceCustomerReceipt, 
   if (![fonts.regular, fonts.bold].every(font => /^[a-z0-9+/=]+$/i.test(font))) throw new Error("INVALID_RECEIPT_FONT");
   if (logoDataUrl && !/^data:image\/png;base64,[a-z0-9+/=]+$/i.test(logoDataUrl)) throw new Error("INVALID_RECEIPT_LOGO");
   const document: FinanceDocument = {
-    id: "receipt", kind: "sale", number: data.number, created_at: data.createdAt, receipt_seller: data.receiptSeller,
+    id: "receipt", kind: "sale", number: data.number, display_number: data.displayNumber, created_at: data.createdAt, receipt_seller: data.receiptSeller,
     local_reference: data.localReference ?? undefined, customer_phone: data.customerPhone,
     party_id: data.customerName ? "customer" : null, account_id: data.paymentMethod || null,
     shift_id: null, warehouse_id: null, reference_id: null,
@@ -32,7 +32,8 @@ export function buildFinanceThermalReceiptHtml(receipt: FinanceCustomerReceipt, 
   const brand: ReceiptBrand = { name: data.brandName, logoUrl: logoDataUrl, color: "#3a2117" };
   // The embedded Tajawal font has no Arabic decimal or thousands separator glyphs, so the PDF showed empty boxes
   const article = renderToStaticMarkup(createElement(FinanceReceipt, { document, snapshot, brand, copy: "customer" }))
-    .replace(/٫/g, ".").replace(/٬/g, ",");
+    .replace(/٫/g, ".").replace(/٬/g, ",")
+    + (data.footerMessage ? renderToStaticMarkup(createElement("p", { "data-receipt-footer": "", style: { textAlign: "center", margin: "8px 0 0", fontWeight: 700 } }, data.footerMessage)) : "");
   const css = thermalReceiptCss("80", "https://barndaksa.com")
     .replace('https://barndaksa.com/fonts/tajawal-regular.ttf', `data:font/ttf;base64,${fonts.regular}`)
     .replace('https://barndaksa.com/fonts/tajawal-bold.ttf', `data:font/ttf;base64,${fonts.bold}`);

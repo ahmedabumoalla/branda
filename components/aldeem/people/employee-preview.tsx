@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Eye, ShieldAlert } from "lucide-react";
 import { readAldeemEmployeePreviewAction } from "@/app/actions/aldeem-people";
-import { ALDEEM_OWNER_ONLY_SECTIONS, ALDEEM_SIDEBAR_CATALOG } from "@/lib/aldeem/sidebar-catalog";
+import { ALDEEM_SIDEBAR_CATALOG, aldeemEmployeeSections } from "@/lib/aldeem/sidebar-catalog";
 import { normalizeActions, type PageActions } from "@/lib/aldeem/page-permissions";
 import { portalRoleTitle } from "@/lib/aldeem/people";
 import { hrName } from "@/lib/erp/hr";
@@ -25,8 +25,8 @@ export function useEmployeePreview(employeeId: string | null) {
       const employee = result.data.employee;
       const actions = normalizeActions((result.data.actions ?? employee.pageActions) as PageActions | null, employee.sidebarSections);
       setPreview({ id: employee.id, name: hrName(employee), role: result.data.role, loginActive: result.data.loginActive,
-        // «إدارة أقسام النظام» and the warehouse rights matrix stay with the owner
-        allowed: new Set(Object.keys(actions).filter(id => !ALDEEM_OWNER_ONLY_SECTIONS.has(id))), actions });
+        // The warehouse rights matrix stays with the owner; «إدارة أقسام النظام» opens with any of its ticked settings pages
+        allowed: aldeemEmployeeSections(Object.keys(actions)), actions });
     }, () => undefined);
     return () => { live = false; };
   }, [employeeId]);

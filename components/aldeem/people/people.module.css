@@ -210,3 +210,8 @@ a.primary, a.secondary, a.action, a.heroGhost, a.heroButton { text-decoration: n
 .homeLink svg { flex: none; color: #b39bb5; }
 .homeLink:hover, .homeLink:focus-visible { background: var(--blush, #f6eef6); border-color: #dccbdd; color: var(--plum, #6b2a6f); }
 .homeLink:hover svg { color: var(--plum, #6b2a6f); }
+
+/* Checkbox lists inside form fields (department managers) keep real checkboxes instead of the field's full width input box */
+.checks .check { min-height: 44px; padding: 8px 12px; border: 1px solid var(--line, #ece2ed); border-radius: 12px; background: #fff; color: #3e2a40; font-weight: 600; overflow-wrap: normal; }
+.checks .check input { flex: none; width: 18px; min-height: 0; height: 18px; margin: 0; padding: 0; border-radius: 4px; box-shadow: none; }
+.checks .check:has(input:checked) { border-color: #d9c3da; background: #faf5fa; color: var(--plum, #6b2a6f); }

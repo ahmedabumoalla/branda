@@ -20,7 +20,7 @@ export type CompanyInvoicePreview = {
   taxPreview?: { sellerName: string; sellerVat: string; issuedAt: string };
   quote?: { number?: number; displayNumber?: string; date: string; validUntil: string; warehouse: string; draft: boolean };
   creditNote?: { number?: number; displayNumber?: string; date: string; issueDate: string; warehouse: string; draft: boolean; reason: string };
-  salesReturn?: { number: number; date: string; sourceNumber: string; warehouse: string; paid: number; debtReduced: number; taxInclusive: boolean;
+  salesReturn?: { number: number | string; date: string; sourceNumber: string; warehouse: string; paid: number; debtReduced: number; taxInclusive: boolean;
     fiscal?: { sellerName: string; sellerVat: string; sellerAddress: string; customerAddress: string; invoiceType: "standard" | "simplified"; issuedAt: string; sourceDate: string } };
   recurring?: { name: string; date: string; issueDate: string; dueDate: string; periodStart?: string; periodEnd?: string; taxInclusive: boolean };
   issued?: { id?: string; number: number; displayNumber?: string; invoiceType?: "standard" | "simplified"; issuedAt: string; supplyDate: string; sellerName: string; sellerVat: string; sellerAddress: string; customerAddress: string; taxInclusive: boolean };

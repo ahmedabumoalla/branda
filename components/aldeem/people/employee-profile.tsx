@@ -84,9 +84,8 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
     !employee.branchId && "الفرع", !employee.idType && "نوع الإثبات", !employee.officialId && "رقم الإثبات", !employee.idExpiry && "تاريخ انتهاء الإثبات"].filter(Boolean) as string[], [employee]);
   const ageYears = employee.birthDate ? Math.floor(span(employee.birthDate, today) / 12) : null;
   const edit = () => router.push(`${root}/${employee.id}/edit`);
-  // Onboarding and offboarding flows create tasks that no Aldeem page opens yet, so they are not started from here (2026-12-05 audit)
-  const flowsAvailable: ("onboarding" | "offboarding")[] = [];
-  void data.settings;
+  // A flow starts when «إعدادات الموظفين» enables it with a task template from «قوالب مهام الموظفين», once per employee
+  const flowsAvailable = (["onboarding", "offboarding"] as const).filter(kind => data.settings[`${kind}Enabled`] && data.settings[`${kind}TemplateId`] && !data.flows.some(item => item.kind === kind));
 
   return <div className={s.page} dir="rtl">
     <div className={e.topbar}>
@@ -137,7 +136,7 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
       <article className={s.stat}><span><ShieldCheck size={21} aria-hidden="true" /></span><div><strong className={e.statText}>{manager ?? "نفسه"}</strong><small>{manager ? "يعتمد طلباته" : `المعتمد النهائي لقسم ${department ?? "—"}`}</small></div></article>
     </section>
 
-    <nav className={s.tabs} aria-label="أقسام الملف">{([["overview", "نظرة عامة", UserRound], ["documents", "الصورة والمستندات", FileText], ["tasks", "مسارات المهام", ListChecks], ["activity", "سجل النشاط", History]] as const).map(([id, label, Icon]) =>
+    <nav className={s.tabs} aria-label="أقسام الملف">{([["overview", "نظرة عامة", UserRound], ["documents", "الصورة والمستندات", FileText], ["tasks", "مسارات المهام", ListChecks], ["activity", "سجل النشاط", History]] as const).filter(([id]) => id !== "tasks" || flowsAvailable.length > 0 || data.flows.length > 0).map(([id, label, Icon]) =>
       <button key={id} type="button" aria-current={tab === id ? "page" : undefined} onClick={() => setTab(id)}><Icon size={16} aria-hidden="true" />{label}</button>)}</nav>
 
     {tab === "overview" && <div className={e.columns}>
@@ -152,6 +151,7 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
         [<Globe2 key="i" size={14} />, "الجنسية", employee.country ? regions.of(employee.country) : null], [<IdCard key="i" size={14} />, "نوع الإثبات", paper],
         [<IdCard key="i" size={14} />, paper ? `رقم ${paper}` : "رقم الإثبات", employee.officialId ? <bdi>{employee.officialId}</bdi> : null],
         [<CalendarDays key="i" size={14} />, "تاريخ الانتهاء", employee.idExpiry ? longDate(employee.idExpiry) : null],
+        [<IdCard key="i" size={14} />, "آيبان الراتب", employee.iban ? <bdi dir="ltr">{employee.iban}</bdi> : null],
         [<MapPin key="i" size={14} />, "مصدر الإقامة", employee.idType === "iqama" ? employee.idIssuePlace : null], [<Briefcase key="i" size={14} />, "المهنة في الإقامة", employee.idType === "iqama" ? employee.idProfession : null],
         [<CalendarDays key="i" size={14} />, "تاريخ الميلاد", employee.birthDate ? `${longDate(employee.birthDate)} · ${count(ageYears ?? 0)} سنة` : null],
         [<UserRound key="i" size={14} />, "النوع", employee.gender === "male" ? "ذكر" : employee.gender === "female" ? "أنثى" : null],
@@ -171,9 +171,9 @@ export function AldeemEmployeeProfile({ employee, data, slug, today, busy, error
     {tab === "documents" && <section className={e.panel}><EmployeeDocuments slug={slug} employee={employee} data={data} busy={busy} perform={perform} error={error} /></section>}
 
     {tab === "tasks" && <section className={e.panel}>{data.flows.length ? <ul className={e.list}>{data.flows.map(item => <li key={item.id}>
-      {/* The tasks screen is not part of the Aldeem sidebar, so the flow is listed here without a link that would refuse to open */}
-      <Flag size={16} aria-hidden="true" /><div><strong>{item.kind === "onboarding" ? "مسار التهيئة" : "مسار المغادرة"}</strong><small>بدأ {stamp(item.createdAt)}</small></div></li>)}</ul>
-      : <div className={s.empty}><span><ListChecks size={28} aria-hidden="true" /></span><h2>لا توجد مسارات مهام</h2><p>{flowsAvailable.length ? "ابدأ مسار التهيئة أو المغادرة من أعلى الصفحة" : "فعّل قوالب التهيئة والمغادرة من إعدادات الموظفين"}</p></div>}</section>}
+      <Flag size={16} aria-hidden="true" /><div><strong>{item.kind === "onboarding" ? "مسار التهيئة" : "مسار المغادرة"}</strong><small>بدأ {stamp(item.createdAt)}</small></div>
+      <button type="button" className={s.secondary} onClick={() => router.push(`/dashboard/system/tasks/flows/${item.flowId}`)}>فتح المهام</button></li>)}</ul>
+      : <div className={s.empty}><span><ListChecks size={28} aria-hidden="true" /></span><h2>لا توجد مسارات مهام</h2><p>{flowsAvailable.length ? "ابدأ مسار التهيئة أو المغادرة من أعلى الصفحة" : "لم يبدأ أي مسار مهام لهذا الموظف"}</p></div>}</section>}
 
     {tab === "activity" && <section className={e.panel}>{data.events.length ? <ol className={e.timeline}>{data.events.map(item => <li key={item.id}>
       <strong>{actionNames[item.action] ?? "تحديث على الملف"}</strong><span>{stamp(item.created_at)}</span></li>)}</ol>

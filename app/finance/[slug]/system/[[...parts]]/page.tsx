@@ -1,4 +1,5 @@
 import {notFound,redirect} from 'next/navigation';
+import { redirectAldeemHome } from "@/lib/aldeem/finance-home";
 import Link from 'next/link';
 import {createClient} from '@/lib/supabase/server';
 import {getActiveUser} from '@/lib/auth/active-user';
@@ -54,6 +55,8 @@ export const runtime='nodejs';
 export default async function Page({params,searchParams}:{params:Promise<{slug:string;parts?:string[]}>;searchParams:Promise<Record<string,string|string[]|undefined>>}) {
  const {slug,parts=[]}=await params;
  if(!/^[a-z0-9-]{1,120}$/.test(slug))notFound();
+  // Khayal Aldeem: this page lives in the Aldeem dashboard, where the page ticks apply
+  await redirectAldeemHome(slug);
  const client=await createClient();
  const user=await getActiveUser(client);
  if(!user)redirect(`/finance/${slug}/system/login`);

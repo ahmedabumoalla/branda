@@ -17,7 +17,8 @@ function Details({ value }: { value: unknown }) {
   if (Array.isArray(value)) return <ol className={styles.lines}>{value.map((entry, i) => <li key={i}><Details value={entry} /></li>)}</ol>;
   return <dl className={styles.details}>{Object.entries(value).filter(([key]) => !/password|token|secret|p_cafe|p_user|session/i.test(key)).map(([key, entry]) => <div key={key}><dt>{labels[key] ?? key}</dt><dd><Details value={entry} /></dd></div>)}</dl>;
 }
-export function EmployeeApprovalWorkspace({ slug, name, initial }: { slug: string; name: string; initial: EmployeeApproval[] }) {
+// back: where the way back leads (Khayal Aldeem returns to its own dashboard instead of the generic finance page)
+export function EmployeeApprovalWorkspace({ slug, name, initial, back }: { slug: string; name: string; initial: EmployeeApproval[]; back?: string }) {
   const [rows, setRows] = useState(initial);
   const [filter, setFilter] = useState("pending");
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -30,7 +31,7 @@ export function EmployeeApprovalWorkspace({ slug, name, initial }: { slug: strin
     start(async () => { const result = await reviewEmployeeApproval(slug, { requestId: row.request_id, permission: row.permission, decision, note: notes[`${row.request_id}:${row.permission}`] ?? "" }); if (result.ok) { setRows(result.rows); setMessage(decision === "approved" ? "تم الاعتماد يستطيع الموظف الآن إعادة تنفيذ العملية بنفس البيانات" : "تم رفض الطلب"); } else setMessage(result.message); });
   }
   return <main className={styles.page} dir="rtl">
-    <header className={styles.header}><div className={styles.title}><ShieldCheck /><div><small>{name}</small><h1>طلبات اعتماد الموظفين</h1><p>راجع تفاصيل الإجراء قبل الموافقة عليه</p></div></div><div className={styles.tools}><Link href={`/finance/${slug}`}>العودة للمالية</Link><button onClick={refresh} disabled={busy}><RefreshCw size={16} />تحديث</button></div></header>
+    <header className={styles.header}><div className={styles.title}><ShieldCheck /><div><small>{name}</small><h1>طلبات اعتماد الموظفين</h1><p>راجع تفاصيل الإجراء قبل الموافقة عليه</p></div></div><div className={styles.tools}><Link href={back ?? `/finance/${slug}`}>{back ? "العودة إلى اللوحة" : "العودة للمالية"}</Link><button onClick={refresh} disabled={busy}><RefreshCw size={16} />تحديث</button></div></header>
     <div className={styles.notice}><Clock3 size={19} /><span>الموافقة تسمح للموظف بإعادة تنفيذ الطلب بنفس البيانات ولا تنفذ العملية المالية تلقائيًا</span></div>
     <nav className={styles.tabs} aria-label="تصفية طلبات الاعتماد">{[["pending", `المعلقة (${pending})`], ["all", "كل الطلبات"]].map(([key, label]) => <button key={key} aria-pressed={filter === key} onClick={() => setFilter(key)}>{label}</button>)}</nav>
     {message && <div role="status" className={styles.notice}>{message}</div>}

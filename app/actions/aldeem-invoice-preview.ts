@@ -23,7 +23,7 @@ export async function sendSalesInvoiceWhatsAppAction(id: string, slug: string) {
     // Render before claiming so a PDF failure cannot consume a send attempt.
     const pdf = await createAldeemSalesInvoicePreviewPdf(preview);
     const claimed = await preview.client.rpc("aldeem_claim_sales_invoice_delivery", { p_cafe_id: preview.cafe.id, p_id: id });
-    if (claimed.error || !claimed.data) throw new Error("تعذر بدء الإرسال أعد المحاولة");
+    if (claimed.error || !claimed.data) throw new Error(/[\u0600-\u06ff]/.test(claimed.error?.message ?? "") ? claimed.error!.message : "تعذر بدء الإرسال أعد المحاولة");
     const claim = z.discriminatedUnion("claimed", [
       z.object({ claimed: z.literal(true), id: z.uuid(), leaseToken: z.uuid() }),
       z.object({ claimed: z.literal(false), status: z.enum(["sending", "queued", "rejected", "unknown"]) }),

@@ -1,9 +1,13 @@
+@font-face{font-family:Aldeem;src:url(/fonts/bistro-sans-regular-ar.woff2) format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Aldeem;src:url(/fonts/bistro-sans-semibold-ar.woff2) format("woff2");font-weight:600 900;font-display:swap}
 .backdrop {
   position: fixed; inset: 0; z-index: 120; display: flex; align-items: center; justify-content: center; padding: 20px;
   background: rgba(36, 14, 38, .48); backdrop-filter: blur(6px); animation: fade .16s ease-out; overscroll-behavior: contain;
 }
 .panel {
   /* The window renders in a portal outside the page, so it carries the whole Aldeem palette the page classes read */
+  /* and the Aldeem typeface: outside the shell it would fall back to the system font */
+  font-family: Aldeem, "Segoe UI", Tahoma, sans-serif;
   --plum: #6d2f71; --plum-strong: #4e1f52; --orchid: #9b4aa0; --blush: #f6eef6; --mist: #faf7fa; --line: #ebe1ec;
   --ink: #2f2232; --muted: #776a79; --gold: #b88a3a; --green: #2f7a55; --red: #a3302e;
   position: relative; display: flex; flex-direction: column; width: min(100%, 620px); min-width: 0;

@@ -8,11 +8,17 @@ import { getFinanceCashierMaintenance } from "@/lib/data/finance-cashier-mainten
 import { invoiceSettingsSchema, invoiceSettingsStateSchema, invoiceEditorContextSchema } from "@/lib/finance/invoice-settings";
 import { actionResult } from "@/lib/platform/action-result";
 import { canReadCompanyInvoices } from "@/lib/aldeem/invoice-access";
+import { aldeemSettingsAllowed } from "@/lib/data/erp-settings";
+
+const ALDEEM_INVOICE_SETTINGS_PAGES = ["config-sales-invoices", "config-price-lists", "config-payments", "config-taxes", "config-numbering"];
 
 async function context(slug: string, write = false, inspectAccess = false) {
   const result = await getBrandFinanceContext(slug);
-  const canEdit = canFinance(result.cafe.role, "settings_manage") || ((write || inspectAccess) && !!await getFinanceCashierMaintenance(result.cafe.id));
-  if (write ? !canEdit : !canReadCompanyInvoices(result.cafe)) {
+  const aldeemStaff = result.cafe.slug === "khayal-aldeem" && result.cafe.role !== "owner";
+  const canEdit = canFinance(result.cafe.role, "settings_manage") || ((write || inspectAccess) && !!await getFinanceCashierMaintenance(result.cafe.id))
+    || (aldeemStaff && (write || inspectAccess) && await aldeemSettingsAllowed(result.client, ALDEEM_INVOICE_SETTINGS_PAGES, "update"));
+  const canRead = canReadCompanyInvoices(result.cafe) || (aldeemStaff && await aldeemSettingsAllowed(result.client, ALDEEM_INVOICE_SETTINGS_PAGES, "view"));
+  if (write ? !canEdit : !canRead) {
     throw new Error("لا تملك صلاحية إدارة إعدادات الفواتير");
   }
   return { ...result, canEdit };
@@ -42,12 +48,19 @@ export async function getFinanceInvoiceContext(slug: string, partyId: string, pr
     return result.data;
   }, "تعذر تحميل قواعد الفاتورة");
 }
-export async function saveFinanceInvoiceSettings(slug: string, settings: unknown, revision: number) {
+/** loaded: the settings the page opened with. A numbering «next» the user did not change is sent as null, and the database keeps
+ *  the real next number, so a save made after invoices were issued since the page opened never moves numbering backwards */
+export async function saveFinanceInvoiceSettings(slug: string, settings: unknown, revision: number, loaded?: unknown) {
   return actionResult(async () => {
     const { client, cafe } = await context(slug, true);
     const parsed = z.object({ settings: invoiceSettingsSchema, revision: z.number().int().nonnegative() }).safeParse({ settings, revision });
     if (!parsed.success) throw new Error("راجع خيارات إعدادات الفواتير ثم احفظ مجددًا");
-    const { data, error } = await client.rpc("brand_finance_invoice_settings", { p_cafe_id: cafe.id, p_action: "save", p_settings: parsed.data.settings, p_revision: parsed.data.revision });
+    const base = invoiceSettingsSchema.safeParse(loaded);
+    const untouched = (key: "numbering" | "debitNumbering") => base.success && base.data.advanced[key].next === parsed.data.settings.advanced[key].next;
+    const payload = { ...parsed.data.settings, advanced: { ...parsed.data.settings.advanced,
+      numbering: { ...parsed.data.settings.advanced.numbering, next: untouched("numbering") ? null : parsed.data.settings.advanced.numbering.next },
+      debitNumbering: { ...parsed.data.settings.advanced.debitNumbering, next: untouched("debitNumbering") ? null : parsed.data.settings.advanced.debitNumbering.next } } };
+    const { data, error } = await client.rpc("brand_finance_invoice_settings", { p_cafe_id: cafe.id, p_action: "save", p_settings: payload, p_revision: parsed.data.revision });
     if (error?.code === "40001") throw new Error("تغيرت الإعدادات في جلسة أخرى أعد تحميلها قبل الحفظ");
     if (error?.code === "42501") throw new Error("لا تملك صلاحية تعديل إعدادات الفواتير");
     if (error?.code === "22023" && error.message === "Invalid user discount cap") throw new Error("راجع حدود الخصم للمستخدمين اختر مالك المنشأة أو مديرًا أو محاسبًا نشطًا واحذف صف حساب الصيانة إن وجد");

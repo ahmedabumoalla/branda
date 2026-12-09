@@ -1,7 +1,7 @@
 'use client';
 
 import {useRef,useState} from 'react';
-import {Layers3,Pencil,Plus} from 'lucide-react';
+import {Layers3,Pencil,Plus,Trash2} from 'lucide-react';
 import {executeInventory} from '@/app/actions/erp-inventory';
 import {Modal} from '@/components/dashboard/ui/modal';
 import {withBranchScope} from '@/components/erp/branches/context';
@@ -66,12 +66,28 @@ function unitNames(template:InventoryCatalog){
 export function UnitTemplateManager({snapshot,disabled=false}:{snapshot:InventorySnapshot;disabled?:boolean}){
  const[editing,setEditing]=useState<InventoryCatalog|'new'|null>(null);
  const[savedTemplates,setSavedTemplates]=useState<InventoryCatalog[]>([]);
- const[notice,setNotice]=useState('');
- const templates=snapshot.catalogs.filter(row=>row.kind==='unit_template').map(row=>{
+ const[notice,setNotice]=useState(''),[failure,setFailure]=useState('');
+ const[confirming,setConfirming]=useState(''),[removing,setRemoving]=useState(false),[removed,setRemoved]=useState<string[]>([]);
+ // The Aldeem card deletes a template no product uses; a used one is refused here and by the database link of the product to its template
+ const deletable=snapshot.slug==='khayal-aldeem'&&snapshot.canDelete;
+ const inUse='القالب مستخدم في أصناف مسجلة غيّر قالب هذه الأصناف أولًا ثم احذفه';
+ async function remove(template:InventoryCatalog){
+  if(removing)return;
+  setNotice('');setFailure('');
+  if(snapshot.items.some(item=>item.meta?.unit_template_id===template.id)){setFailure(inUse);setConfirming('');return;}
+  setRemoving(true);
+  try{
+   const result=await executeInventory(withBranchScope({action:'delete',id:template.id,revision:template.revision,payload:{entity:'catalog'},requestId:crypto.randomUUID()},snapshot),snapshot.slug);
+   if(!result.ok){setFailure(result.message==='السجل مرتبط ببيانات أخرى أو مرفقات'?inUse:result.message);return;}
+   setRemoved(previous=>[...previous,template.id]);setSavedTemplates(previous=>previous.filter(row=>row.id!==template.id));setNotice('تم حذف قالب الوحدات');
+  }catch{setFailure('تعذر الاتصال أعد المحاولة');}
+  finally{setRemoving(false);setConfirming('');}
+ }
+ const templates=snapshot.catalogs.filter(row=>row.kind==='unit_template'&&!removed.includes(row.id)).map(row=>{
   const saved=savedTemplates.find(value=>value.id===row.id);
   return saved&&saved.revision>=row.revision?saved:row;
  });
- templates.push(...savedTemplates.filter(row=>!snapshot.catalogs.some(value=>value.id===row.id)));
+ templates.push(...savedTemplates.filter(row=>!snapshot.catalogs.some(value=>value.id===row.id)&&!removed.includes(row.id)));
 
  return <>
   <section className={styles.manager} aria-label="قالب الوحدات">
@@ -86,8 +102,11 @@ export function UnitTemplateManager({snapshot,disabled=false}:{snapshot:Inventor
      {!template.active&&<span className={styles.inactive}>غير نشط</span>}
      <Pencil size={16} className={styles.editIcon} aria-hidden="true"/>
     </button>
+    {deletable&&(confirming===template.id?<span className={styles.confirm}><button type="button" className={styles.deleteButton} data-confirm="true" disabled={disabled||removing} onClick={()=>void remove(template)}>{removing?'جار الحذف':'تأكيد الحذف'}</button><button type="button" className={styles.deleteButton} disabled={removing} onClick={()=>setConfirming('')}>تراجع</button></span>
+     :<button type="button" className={styles.deleteButton} disabled={disabled||removing} aria-label={`حذف قالب ${template.name}`} onClick={()=>{setNotice('');setFailure('');setConfirming(template.id);}}><Trash2 size={15} aria-hidden="true"/></button>)}
    </li>)}</ul>:<p className={styles.empty}>لا توجد قوالب بعد أضف قالبًا لاستخدام نفس ترتيب الوحدات مع أصنافك</p>}
    {notice&&<p className={styles.notice} role="status">{notice}</p>}
+   {failure&&<p className={styles.failure} role="alert">{failure}</p>}
   </section>
   {editing!==null&&<UnitTemplateDialog key={editing==='new'?'new':`${editing.id}-${editing.revision}`} snapshot={snapshot} initialTemplate={editing==='new'?undefined:editing} onClose={()=>setEditing(null)} onSaved={template=>{setSavedTemplates(previous=>[...previous.filter(row=>row.id!==template.id),template]);setNotice('تم حفظ قالب الوحدات');}}/>}
  </>;

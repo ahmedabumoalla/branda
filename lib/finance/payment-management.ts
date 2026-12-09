@@ -3,6 +3,8 @@ import type { InvoiceFile } from "./company-invoice-options";
 
 export type InvoicePayment = {
   id: string; invoiceId: string; initial: boolean; number: number; revision: number;
+  /** The account payment number when the account numbers invoice payments (Aldeem) */
+  displayNumber?: string | null;
   status: "completed" | "pending" | "deleted";
   amount: number; effectiveAmount: number; date: string;
   accountId: string; accountName: string; method: "cash" | "bank" | "pos" | "credit";

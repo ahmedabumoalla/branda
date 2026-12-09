@@ -25,3 +25,11 @@
 .dialogBody { min-width:0; }
 .editorFields { min-width:0; margin:0; padding:0; border:0; }
 @media(max-width:560px) { .manager { padding:15px; }.heading { flex-wrap:wrap; gap:10px; }.intro { flex-basis:calc(100% - 56px); }.addButton { width:100%; }.templateList { grid-template-columns:1fr; }.dialog { max-height:94dvh; border-radius:16px; } }
+.templateList li:has(.deleteButton) { display:flex; align-items:stretch; gap:6px; }
+.confirm { display:flex; flex-direction:column; gap:6px; flex-shrink:0; }
+.deleteButton { display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; min-width:44px; min-height:32px; padding:6px 10px; border:1px solid var(--unit-line); border-radius:10px; color:#a23a2c; background:var(--unit-paper); font:inherit; font-size:12px; cursor:pointer; }
+.deleteButton[data-confirm="true"] { border-color:#a23a2c; color:#fff; background:#a23a2c; }
+.deleteButton:not(:disabled):hover { border-color:#a23a2c; }
+.deleteButton:disabled { cursor:not-allowed; opacity:.5; }
+.deleteButton:focus-visible { outline:3px solid var(--unit-accent); outline-offset:3px; }
+.failure { margin:12px 0 0; color:#a23a2c; font-size:13px; }

@@ -12,7 +12,7 @@ export async function readAldeemItemCard(input: unknown) {
     const days = (Date.parse(p.to) - Date.parse(p.from)) / 86400000;
     if (days < 0 || days > 365) throw new Error("اختر فترة صحيحة لا تتجاوز سنة");
     const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
-    if (cafe.slug !== "khayal-aldeem" || cafe.role !== "owner") throw new Error("بطاقة الصنف متاحة لمالك حساب الديم");
+    if (cafe.slug !== "khayal-aldeem") throw new Error("بطاقة الصنف متاحة لحساب الديم");
     const result = await client.rpc("aldeem_item_card_read", { p_cafe: cafe.id, p_item: p.itemId, p_from: p.from, p_to: p.to, p_branch: p.branchId, p_offset: p.offset });
     if (result.error?.code === "22023") throw new Error(result.error.message);
     if (result.error || !result.data) throw new Error("تعذر قراءة سجل الصنف أعد المحاولة");

@@ -7,10 +7,12 @@ import { overviewPeriod, type OverviewDepartment, type OverviewFilters, type Ove
 import { writeAldeemLocation } from "@/lib/aldeem/location";
 import styles from "./real-overview.module.css";
 import { AldeemSkeleton } from "./skeleton";
+import { AldeemReportExport } from "./report-export";
+import { periodLabel, type AldeemReport, type ReportColumn } from "@/lib/export/aldeem-report";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
 
 const departments: [OverviewDepartment, string, typeof Store][] = [["all", "كل الأقسام", LayoutGrid], ["sales", "الفروع والمبيعات", Store], ["lab", "المعمل", FlaskConical], ["manufacturing", "المصنع", Factory], ["loyalty", "نقاط الولاء", Gift]];
-const statusLabels: Record<string, string> = { requested: "طلب جديد", preparing: "قيد التجهيز", on_hold: "موقوف للجودة", prepared: "جاهز للتسليم", out_for_delivery: "في التوصيل", delivered: "تم التسليم", recalled: "مستدعى", cancelled: "ملغي", draft: "مسودة", ready: "جاهز للإنتاج", in_progress: "قيد التصنيع", completed: "مكتمل", active: "نشط", inactive: "غير نشط" };
+const statusLabels: Record<string, string> = { requested: "طلب جديد", preparing: "قيد التجهيز", on_hold: "موقوف للجودة", prepared: "جاهز للتسليم", out_for_delivery: "في التوصيل", delivered: "تم التسليم", recalled: "مستدعى", cancelled: "ملغي", draft: "مسودة", ready: "جاهز للإنتاج", in_progress: "قيد التصنيع", completed: "مكتمل", active: "نشط", inactive: "غير نشط" , approved: "مقبول قيد التجهيز", dispatched: "في الطريق", received: "مستلم", rejected: "مرفوض" };
 // Latin digits read clearly at a glance on the figures page: the Arabic zero «٠» looks like an empty dot
 const locale = "ar-SA-u-nu-latn";
 const number = new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format;
@@ -81,6 +83,22 @@ export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavig
     ...manufacturingByBranch.keys(), ...loyaltyByBranch.keys(),
   ]);
   const show = (department: OverviewDepartment) => filters.department === "all" || filters.department === department;
+  // The branch comparison on screen as a report, with the period, branch and department chosen and the headline figures
+  const scopeFilters = () => [`الفرع: ${data?.filters.branch ? branchName(data.filters.branch) : data?.scopeBranch ? "فرع العمل الحالي" : "جميع الفروع"}`, `القسم: ${departments.find(([key]) => key === filters.department)?.[1] ?? "الكل"}`];
+  function comparisonReport(): AldeemReport | null {
+    if (!data) return null;
+    const columns: ReportColumn[] = [{ label: "الفرع" }];
+    if (show("sales")) columns.push({ label: "صافي المبيعات", kind: "money", total: true }, { label: "فواتير البيع", kind: "number", total: true });
+    if (show("lab")) columns.push({ label: "طلبات المعمل", kind: "number", total: true });
+    if (show("manufacturing")) columns.push({ label: "أوامر المصنع", kind: "number", total: true });
+    if (show("loyalty")) columns.push({ label: "نقاط مكتسبة", kind: "quantity", total: true }, { label: "نقاط مستبدلة", kind: "quantity", total: true });
+    return { title: "نظرة عامة مقارنة الفروع", period: periodLabel(data.filters.from, data.filters.to), filters: scopeFilters(), columns,
+      rows: [...branchIds].map(id => [branchName(id), ...(show("sales") ? [sales ? salesByBranch.get(id)?.sales ?? 0 : null, sales ? salesByBranch.get(id)?.invoices ?? 0 : null] : []), ...(show("lab") ? [lab ? labByBranch.get(id)?.count ?? 0 : null] : []), ...(show("manufacturing") ? [manufacturing ? manufacturingByBranch.get(id)?.count ?? 0 : null] : []), ...(show("loyalty") ? [loyalty ? loyaltyByBranch.get(id)?.earned ?? 0 : null, loyalty ? loyaltyByBranch.get(id)?.redeemed ?? 0 : null] : [])]),
+      notes: [sales && show("sales") ? `صافي المبيعات بعد المرتجعات ${money(sales.net)} · فواتير البيع ${number(sales.invoices)} · المرتجعات ${money(sales.refunds)} في ${number(sales.refundCount)} مستند · صافي الضريبة ${money(sales.tax)}` : null,
+        loyalty && show("loyalty") ? `النقاط المكتسبة ${number(loyalty.earned)} · المستبدلة ${number(loyalty.redeemed)} بقيمة ${money(loyalty.redeemedValue)} · عملاء لديهم حركة ${number(loyalty.customers)}` : null, "المبالغ شاملة الضريبة"] };
+  }
+  const dailyReport = (): AldeemReport | null => sales ? { title: "حركة المبيعات اليومية", period: periodLabel(data!.filters.from, data!.filters.to), filters: scopeFilters(),
+    columns: [{ label: "اليوم", kind: "date" }, { label: "صافي المبيعات", kind: "money", total: true }], rows: sales.days.map(day => [day.day, Number(day.sales)]) } : null;
   const workTable = (rows: OverviewWork[]) => {
     return rows.length ? <div className={styles.tableScroll}><table><thead><tr><th>الطلب</th><th>الفرع</th><th>الحالة الحالية</th><th>إنشاء الطلب</th></tr></thead><tbody>{rows.map(row => <tr key={row.id}><td><strong>{row.name || `#${row.number}`}</strong>{row.name && <small>{row.number}</small>}</td><td>{branchName(row.branchId)}</td><td><span className={styles.status}>{statusLabels[row.status] ?? row.status}</span></td><td>{date(row.createdAt)}{row.requiredAt && <small>التسليم المطلوب {date(row.requiredAt)}</small>}</td></tr>)}</tbody></table></div> : <p className={styles.empty}>لا توجد طلبات مسجلة ضمن الفترة والفرع المحددين</p>;
   };
@@ -139,7 +157,7 @@ export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavig
             </div>
           </div>
           <div className={styles.chart}>
-            <div className={styles.chartHead}><h4>حركة المبيعات اليومية</h4>{sales.days.length > 0 && <small>أعلى يوم {money(peakDailySales)}</small>}</div>
+            <div className={styles.chartHead}><h4>حركة المبيعات اليومية</h4>{sales.days.length > 0 && <small>أعلى يوم {money(peakDailySales)}</small>}{sales.days.length > 0 && <AldeemReportExport build={dailyReport} />}</div>
             {sales.days.length ? <div className={styles.chartBars} role="list" aria-label="صافي المبيعات لكل يوم في الفترة">{sales.days.map(day => <div key={day.day} role="listitem" className={styles.day} title={`${day.day}: ${money(day.sales)}`}><span>{number(Math.round(day.sales))}</span><div className={styles.barTrack}><i className={day.sales < 0 ? styles.negative : ""} style={{ height: `${Math.max(3, Math.abs(day.sales) / peakDailySales * 100)}%` }} /></div><small>{day.day.slice(5)}</small></div>)}</div>
               : <div className={styles.emptyChart}><TrendingUp size={26} aria-hidden="true" /><p>لا توجد مبيعات أو مرتجعات في الفترة المحددة</p><small>تظهر هنا حركة كل يوم بمجرد إصدار أول فاتورة</small></div>}
           </div>
@@ -147,7 +165,7 @@ export function AldeemRealOverview({ onNavigate = navigateToSection }: { onNavig
       </section>}
 
       <section className={styles.panel}>
-        <Title icon={<LayoutGrid size={19} />} title="مقارنة الفروع" text="إجماليات الفترة حسب القسم المختار والسجلات غير المرتبطة بفرع معروضة منفصلة">{go("إدارة نقاط البيع", "branch-pos-management")}</Title>
+        <Title icon={<LayoutGrid size={19} />} title="مقارنة الفروع" text="إجماليات الفترة حسب القسم المختار والسجلات غير المرتبطة بفرع معروضة منفصلة"><AldeemReportExport disabled={!branchIds.size} build={comparisonReport} />{go("إدارة نقاط البيع", "branch-pos-management")}</Title>
         <div className={styles.tableScroll}><table><thead><tr><th>الفرع</th>{show("sales") && <><th>صافي المبيعات</th><th>فواتير البيع</th></>}{show("lab") && <th>طلبات المعمل</th>}{show("manufacturing") && <th>أوامر المصنع</th>}{show("loyalty") && <><th>نقاط مكتسبة</th><th>نقاط مستبدلة</th></>}</tr></thead><tbody>{[...branchIds].map(id => <tr key={id ?? "unassigned"}><td><span className={styles.branchCell}><i aria-hidden="true">{branchName(id).slice(0, 1)}</i>{branchName(id)}</span></td>{show("sales") && <><td className={styles.num}>{sales ? money(salesByBranch.get(id)?.sales ?? 0) : "غير متاح"}</td><td className={styles.num}>{sales ? number(salesByBranch.get(id)?.invoices ?? 0) : "غير متاح"}</td></>}{show("lab") && <td className={styles.num}>{lab ? number(labByBranch.get(id)?.count ?? 0) : "غير متاح"}</td>}{show("manufacturing") && <td className={styles.num}>{manufacturing ? number(manufacturingByBranch.get(id)?.count ?? 0) : "غير متاح"}</td>}{show("loyalty") && <><td className={styles.num}>{loyalty ? number(loyaltyByBranch.get(id)?.earned ?? 0) : "غير متاح"}</td><td className={styles.num}>{loyalty ? number(loyaltyByBranch.get(id)?.redeemed ?? 0) : "غير متاح"}</td></>}</tr>)}</tbody></table>{branchIds.size === 0 && <p className={styles.empty}>لا توجد فروع أو عمليات ضمن الاختيار الحالي</p>}</div>
       </section>
 

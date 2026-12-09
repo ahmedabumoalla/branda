@@ -22,7 +22,7 @@ const finance = (readKeys: string[], domain: string, keyPrefix: string): Partial
 });
 const erpOnly = (domain: string, actions: ("create" | "update" | "delete" | "approve")[]): Partial<Record<PageAction, PageGrant>> => Object.fromEntries([
   ["view", { erp: [[domain, "read"]] }],
-  ...actions.map(action => [action, { erp: [[domain, action], ...(action === "update" && domain === "hr" ? [[domain, "files"]] : [])] }]),
+  ...actions.map(action => [action, { erp: [[domain, action], ...(action === "update" && domain === "hr" ? [[domain, "files"]] : []), ...(action === "update" && domain === "organization" ? [[domain, "approve"]] : [])] }]),
 ]);
 const purchases: Partial<Record<PageAction, PageGrant>> = {
   view: { keys: ["purchases.read", "suppliers.read"], erp: [["purchases", "read"]] },
@@ -43,6 +43,9 @@ const accounting: Partial<Record<PageAction, PageGrant>> = {
   view: { keys: ["accounting.read"], erp: [["accounting", "read"]] }, create: { keys: ["accounting.create"], erp: [["accounting", "create"]] },
   update: { keys: ["accounting.update"], erp: [["accounting", "update"]] }, delete: { keys: ["accounting.delete"], erp: [["accounting", "delete"]] },
 };
+const inventoryView: PageGrant = { keys: ["inventory.read"], erp: [["inventory", "read"]] };
+const inventorySettings: PageGrant = { keys: ["inventory.settings"] };
+const inventoryCatalog: Partial<Record<PageAction, PageGrant>> = { view: inventoryView, create: inventorySettings, update: inventorySettings, delete: inventorySettings };
 const manufacturing: Partial<Record<PageAction, PageGrant>> = { view: { keys: ["inventory.read"], erp: [["manufacturing", "read"]] }, create: { erp: [["manufacturing", "create"]] }, update: { erp: [["manufacturing", "update"]] } };
 
 export const ALDEEM_PAGE_PERMISSIONS: PagePermissionMap = {
@@ -88,9 +91,9 @@ export const ALDEEM_PAGE_PERMISSIONS: PagePermissionMap = {
   "customer-management": { view: { keys: ["loyalty.read"], erp: [["customers", "read"]] }, create: { erp: [["customers", "create"]] }, update: { erp: [["customers", "update"]] } },
   "customer-balances": { view: { keys: ["loyalty.read"], erp: [["customers", "read"]] } },
   "customer-points": { view: { keys: ["loyalty.read"] }, create: { keys: ["loyalty.stamp", "loyalty.redeem"] }, update: { page: true } },
-  "manufacturing-monitor": manufacturing, "manufacturing-operations": manufacturing, "manufacturing-quality": { ...manufacturing, approve: { page: true } }, "manufacturing-quality-reports": { view: manufacturing.view }, "manufacturing-batches": { view: manufacturing.view },
+  "manufacturing-monitor": manufacturing, "manufacturing-operations": { ...manufacturing, approve: { erp: [["manufacturing", "approve"]] } }, "manufacturing-quality": { ...manufacturing, approve: { page: true } }, "manufacturing-quality-reports": { view: manufacturing.view }, "manufacturing-batches": { view: manufacturing.view },
   "finance-warehouse-report": { view: { keys: ["inventory.read", "reports.read"], erp: [["inventory", "read"], ["reports", "read"]] } },
-  "finance-treasuries": { view: { keys: ["finance.read"], erp: [["finance", "read"]] }, create: { keys: ["finance.create"], erp: [["finance", "create"]] }, approve: { keys: ["finance.approve"], erp: [["finance", "approve"]] } },
+  "finance-treasuries": { view: { keys: ["finance.read"], erp: [["finance", "read"]] }, create: { keys: ["finance.create"], erp: [["finance", "create"]] }, update: { keys: ["finance.update"], erp: [["finance", "update"]] }, delete: { keys: ["finance.delete"], erp: [["finance", "delete"]] }, approve: { keys: ["finance.approve"], erp: [["finance", "approve"]] } },
   "finance-journal": { ...accounting, approve: { keys: ["accounting.approve"], erp: [["accounting", "approve"]] } },
   "finance-reports": { view: { keys: ["accounting.read", "reports.read"], erp: [["accounting", "read"], ["reports", "read"]] } },
   "finance-disbursements": finance(["finance.read"], "finance", "finance"), "finance-receipts": finance(["finance.read"], "finance", "finance"),
@@ -102,6 +105,24 @@ export const ALDEEM_PAGE_PERMISSIONS: PagePermissionMap = {
   "branch-management": erpOnly("branches", ["create", "update", "delete"]),
   // Job roles and employee permissions: a holder grants only buttons they hold themselves and never edits their own access
   "employee-roles": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true } },
+  // «إعدادات أقسام النظام»: each settings page on its own (migration 20261209100000). View opens the page with the domain read it
+  // shows, update saves it with exactly the key its write checks, and the record lists also add and delete their records
+  "config-sales-invoices": { view: { page: true }, update: { page: true } },
+  "config-price-lists": { view: inventoryView, update: { page: true } },
+  "config-inventory": { view: inventoryView, update: inventorySettings }, "config-barcodes": { view: inventoryView, update: inventorySettings },
+  "config-units": inventoryCatalog, "config-categories": inventoryCatalog, "config-brands": inventoryCatalog,
+  "config-employee-warehouses": { view: inventoryView, update: inventorySettings },
+  "config-accounting": { view: { keys: ["accounting.read"], erp: [["accounting", "read"]] }, update: { page: true }, approve: { page: true } },
+  "config-finance": { view: { keys: ["finance.read"], erp: [["finance", "read"]] }, create: { keys: ["finance.settings"] }, update: { keys: ["finance.settings"] }, delete: { keys: ["finance.settings"] } },
+  "config-payments": { view: { page: true }, update: { page: true } }, "config-taxes": { view: { page: true }, update: { page: true } },
+  "config-numbering": { view: { page: true }, update: { page: true } },
+  "config-employees": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true } },
+  "config-attendance": { view: { page: true }, update: { page: true } }, "config-payroll": { view: { page: true }, update: { page: true } },
+  "config-branches": { view: { page: true }, update: { page: true } },
+  // Task templates, commissions and payroll templates (migration 20261209130000): the database checks each tick on every read and save
+  "config-employee-tasks": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true } },
+  "config-commissions": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true }, approve: { page: true } },
+  "config-payroll-templates": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true } },
 };
 
 export type PageActions = Record<string, PageAction[]>;
@@ -128,8 +149,30 @@ const plain = (value: unknown): value is Record<string, unknown> => !!value && t
 export function capPageFlags<T>(props: T, can: (action: PageAction) => boolean, depth = 0): T {
   if (!plain(props)) return props;
   const out: Record<string, unknown> = { ...props };
+  // import is its own tick: read the database create flag before the create tick narrows it
+  const dbCreate = out.canCreate;
   for (const [key, rule] of Object.entries(FLAG_ACTIONS)) if (typeof out[key] === "boolean") out[key] = out[key] && rule(can);
-  if (typeof out.canCreate === "boolean") out.canImport = out.canCreate && can("import");
+  if (typeof dbCreate === "boolean") out.canImport = dbCreate && can("import");
   if (depth < 1) for (const [key, value] of Object.entries(out)) if (plain(value)) out[key] = capPageFlags(value, can, depth + 1);
+  return out as T;
+}
+
+const SETTINGS_FLAGS = ["canCreate", "canUpdate", "canDelete", "canWrite", "canFiles", "canSettings", "canConfigure", "canApprove", "canPay", "canImport"] as const;
+/** A settings page of «إعدادات أقسام النظام» opened by an employee: its flags follow his ticks on that page alone, since the
+ *  database checks the same ticks on every save there. A page without records saves with update; approve follows its own
+ *  tick (closing and reopening accounting periods) and pay stays off */
+export function settingsPageFlags<T>(props: T, section: string, can: (action: PageAction) => boolean, depth = 0): T {
+  if (!plain(props)) return props;
+  const records = !!ALDEEM_PAGE_PERMISSIONS[section]?.create;
+  const out: Record<string, unknown> = { ...props };
+  const value: Record<(typeof SETTINGS_FLAGS)[number], boolean> = {
+    canCreate: can(records ? "create" : "update"), canUpdate: can("update"), canDelete: can(records ? "delete" : "update"),
+    canWrite: can("update") || (records && (can("create") || can("delete"))), canFiles: can("update"), canSettings: can("update"), canConfigure: can("update"),
+    canApprove: can("approve"), canPay: false, canImport: false,
+  };
+  for (const key of SETTINGS_FLAGS) if (typeof out[key] === "boolean") out[key] = value[key];
+  // A page that answers with one write flag (the employee document types) also receives the add, edit and delete flags
+  if (typeof out.canWrite === "boolean") for (const key of ["canCreate", "canUpdate", "canDelete"] as const) if (!(key in out)) out[key] = value[key];
+  if (depth < 1) for (const [key, inner] of Object.entries(out)) if (plain(inner)) out[key] = settingsPageFlags(inner, section, can, depth + 1);
   return out as T;
 }

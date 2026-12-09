@@ -65,7 +65,7 @@ export function FinanceReceipt({ document, snapshot, brand, copy = "customer", p
       {brand?.logoUrl && <img src={brand.logoUrl} alt={brand.name} />}
       <h3>{document.receipt_seller?.name || brand?.name || snapshot.cafe.name}</h3>
       {!preparation && document.receipt_seller?.vatNumber && <p>الرقم الضريبي <bdi dir="ltr">{document.receipt_seller.vatNumber}</bdi></p>}
-      <p data-receipt-title>{title}</p>{preview ? <p><strong>معاينة فقط لم تُسجل الفاتورة</strong></p> : <><p>{document.number ? `#${document.number}` : document.local_reference}</p>{document.local_reference && document.number > 0 && <p>المرجع المحلي {document.local_reference}</p>}{document.sync_status && document.sync_status !== "synced" && <p>محفوظة على الجهاز بانتظار المزامنة</p>}</>}
+      <p data-receipt-title>{title}</p>{preview ? <p><strong>معاينة فقط لم تُسجل الفاتورة</strong></p> : <><p>{document.display_number ? <bdi dir="ltr">{document.display_number}</bdi> : document.number ? `#${document.number}` : document.local_reference}</p>{document.local_reference && document.number > 0 && <p>المرجع المحلي {document.local_reference}</p>}{document.sync_status && document.sync_status !== "synced" && <p>محفوظة على الجهاز بانتظار المزامنة</p>}</>}
       <p>{financeDate(document.local_created_at || document.created_at)}</p>
     </header>
     <div data-receipt-meta>

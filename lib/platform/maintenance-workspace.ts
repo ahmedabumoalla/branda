@@ -21,3 +21,12 @@ export function maintenanceRequestScope(url: URL, referer: string | null, worksp
   if (!workspace || scope !== workspace || (previousScope && previousScope !== workspace)) return { blocked: true };
   return { blocked: false, scope, canonicalize: isPage && !current };
 }
+
+/** A client request to /api/ carries the page's open workspace in its URL, as a server action does through the page URL,
+ *  so it never depends on the Referer (dropped by noreferrer links and by a different local host name) */
+export function withMaintenance(path: string) {
+  const scope = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get(maintenanceParam);
+  if (!scope) return path;
+  const [head, ...hash] = path.split("#");
+  return `${head}${head.includes("?") ? "&" : "?"}${maintenanceParam}=${encodeURIComponent(scope)}${hash.length ? "#" + hash.join("#") : ""}`;
+}

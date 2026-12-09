@@ -24,8 +24,8 @@ export function salesReturnPreview(record: SalesReturnDetail, snapshot: Pick<Fin
     note: record.note, subtotal: record.subtotal, discount: record.discount, tax: record.tax, total: record.total,
     lines: record.lines.map(line => ({ name: line.name, description: line.description, quantity: line.quantity,
       price: line.price, discount: line.discount, tax: line.tax, total: line.total })),
-    salesReturn: { number: record.number, date: date(record.createdAt),
-      sourceNumber: archived?.displayNumber || String(archived?.number ?? record.sourceNumber),
+    salesReturn: { number: record.displayNumber || record.number, date: date(record.createdAt),
+      sourceNumber: archived?.displayNumber || record.sourceDisplayNumber || String(archived?.number ?? record.sourceNumber),
       warehouse: record.warehouseName || "بدون حركة مخزنية", paid: record.paid, debtReduced: record.debtReduced,
       taxInclusive: record.taxInclusive, fiscal },
   };

@@ -11,6 +11,8 @@ import css from "./aldeem-sales-quotes.module.css";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
 import { AldeemSkeleton } from "@/components/aldeem/skeleton";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { collectPages, type AldeemReport } from "@/lib/export/aldeem-report";
 
 type Success<T> = T extends { ok: true; data: infer D } ? D : never;
 type Detail = Success<Awaited<ReturnType<typeof readAldeemPurchaseRecord>>>;
@@ -45,6 +47,19 @@ export function AldeemPurchaseReturns() {
     } catch (e) { setError(errorText(e)); } finally { lock.current = false; setBusy(false); }
   }
   const canReturn = usePageCan("purchase-returns").can("return");
+  // Every page of the search applied on screen, read with the same reader and rights
+  async function report(): Promise<AldeemReport> {
+    const search = appliedQuery.current;
+    const all = await collectPages(async next => {
+      const result = await listAldeemPurchases("return", search, next);
+      if (!result.ok) throw new Error(result.message);
+      return { rows: result.data.items, more: result.data.hasMore };
+    });
+    return { title: "سجل مرتجعات المشتريات", filters: [search ? `البحث: ${search}` : null],
+      columns: ["المرتجع", "المورد", { label: "تاريخ الإصدار", kind: "datetime" }, { label: "الإجمالي بالريال", kind: "money", total: true }, "الحالة"],
+      rows: all.rows.map(row => [String(row.displayNumber || row.number), row.supplierName || null, row.createdAt, Number(row.total), "مرحل"]),
+      notes: [all.capped ? `يعرض الملف أول ${all.rows.length} مرتجع ضيّق البحث لاستخراج البقية` : null] };
+  }
   // The register opens with the latest returns; it stays mounted, so coming back never reloads it
   useAldeemAutoLoad(() => load());
   async function open(id: string, button?: HTMLButtonElement) {
@@ -63,7 +78,7 @@ export function AldeemPurchaseReturns() {
   }
   return <div className={css.page} dir="rtl">
     {creating ? <ReturnEditor onBack={() => setCreating(false)} onSaved={id => { setCreating(false); setSavedId(id); setRows([]); setLoaded(false); setHasMore(false); setOffset(0); cache.current.clear(); void load(0); }} /> : detail ? <ReturnDetail key={detail.document!.id} detail={detail} onBack={() => { setDetail(null); requestAnimationFrame(() => trigger.current?.focus({ preventScroll: true })); }} /> : <>
-      <header className={css.toolbar}><div><p>أعد الأصناف للمورد مع تسوية المبلغ على فاتورة الشراء الأصلية</p></div><div className={css.actions}><button type="button" disabled={busy} onClick={() => void load()}><RefreshCw size={17} aria-hidden="true" />{error ? "إعادة المحاولة" : busy ? "جار التحديث" : "تحديث السجل"}</button>{canReturn && <button type="button" className={css.primary} disabled={busy} onClick={() => { setError(""); setCreating(true); }}><Plus size={18} aria-hidden="true" />إنشاء مرتجع مشتريات</button>}</div></header>
+      <header className={css.toolbar}><div><p>أعد الأصناف للمورد مع تسوية المبلغ على فاتورة الشراء الأصلية</p></div><div className={css.actions}><button type="button" disabled={busy} onClick={() => void load()}><RefreshCw size={17} aria-hidden="true" />{error ? "إعادة المحاولة" : busy ? "جار التحديث" : "تحديث السجل"}</button><AldeemReportExport disabled={!rows.length} build={report} />{canReturn && <button type="button" className={css.primary} disabled={busy} onClick={() => { setError(""); setCreating(true); }}><Plus size={18} aria-hidden="true" />إنشاء مرتجع مشتريات</button>}</div></header>
       {error && <p role="alert" className={css.error}>{error}</p>}
       {savedId && <div role="status" className={css.notice}>تم تسجيل مرتجع المشتريات وتسويته على الفاتورة الأصلية <button type="button" disabled={busy} onClick={event => void open(savedId, event.currentTarget)}>عرض المرتجع المحفوظ</button></div>}
       <form className={css.filters} onSubmit={event => { event.preventDefault(); void load(); }}><label>المورد أو رقم المرتجع<input type="search" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} /></label><button type="submit" disabled={busy}><Search size={16} aria-hidden="true" />بحث</button></form>
@@ -166,13 +181,13 @@ function ReturnDetail({ detail, onBack }: { detail: Detail; onBack: () => void }
     lock.current = true; setBusy(true); setError("");
     try {
       const { createAldeemPurchasePdf } = await import("@/lib/export/aldeem-purchase-pdf");
-      const blob = await createAldeemPurchasePdf({ brand: detail.brand, title: "مرتجع مشتريات", number: document.display_number || String(document.number), date: date(document.created_at), supplier: detail.supplier?.name || "المورد", currency: "SAR", status: "مرحل", sourceNumber: document.reference_number ? String(document.reference_number) : undefined, note: document.note, lines: document.lines.map(line => ({ name: line.name, unit: line.unit_label || undefined, quantity: line.quantity, price: line.unit_price, discount: Math.max(0, round(line.quantity * line.unit_price - line.net - (document.tax_inclusive ? line.tax : 0))), tax: line.tax, total: round(line.net + line.tax) })), total: document.total, tax: document.tax, paid: document.paid, paidLabel: "المستلم من المورد" });
+      const blob = await createAldeemPurchasePdf({ brand: detail.brand, title: "مرتجع مشتريات", number: document.display_number || String(document.number), date: date(document.created_at), supplier: detail.supplier?.name || "المورد", currency: "SAR", status: "مرحل", sourceNumber: document.reference_display || (document.reference_number ? String(document.reference_number) : undefined), note: document.note, lines: document.lines.map(line => ({ name: line.name, unit: line.unit_label || undefined, quantity: line.quantity, price: line.unit_price, discount: Math.max(0, round(line.quantity * line.unit_price - line.net - (document.tax_inclusive ? line.tax : 0))), tax: line.tax, total: round(line.net + line.tax) })), total: document.total, tax: document.tax, paid: document.paid, paidLabel: "المستلم من المورد" });
       if (mounted.current) { url.current = URL.createObjectURL(blob); setPdf(url.current); }
     } catch (e) { if (mounted.current) setError(errorText(e)); } finally { lock.current = false; if (mounted.current) setBusy(false); }
   }
   return <div className={css.editor}>
     <header className={css.toolbar}><div><h2>مرتجع مشتريات {document.display_number || `#${document.number}`}</h2><p>{date(document.created_at)}</p></div><div className={css.actions}><TrailButton kind="finance_document" id={document.id} /><button type="button" onClick={onBack}><ArrowRight size={17} aria-hidden="true" />سجل المرتجعات</button><button type="button" className={css.primary} onClick={() => void preview()}><Printer size={17} aria-hidden="true" />استعراض وطباعة المرتجع</button></div></header>
-    <div className={css.metadata}><section className={css.card}><h3>{detail.supplier?.name || "المورد"}</h3>{detail.supplier?.phone && <p dir="ltr">{detail.supplier.phone}</p>}{detail.supplier?.taxNumber && <p>الرقم الضريبي {detail.supplier.taxNumber}</p>}<p>الفاتورة الأصلية {document.reference_number ? `#${document.reference_number}` : "مرتبطة بالسجل"}</p><span className={css.badge}>مرحل</span></section><section className={css.card}><h3>سبب المرتجع</h3><p className={css.note}>{document.note || "—"}</p></section></div>
+    <div className={css.metadata}><section className={css.card}><h3>{detail.supplier?.name || "المورد"}</h3>{detail.supplier?.phone && <p dir="ltr">{detail.supplier.phone}</p>}{detail.supplier?.taxNumber && <p>الرقم الضريبي {detail.supplier.taxNumber}</p>}<p>الفاتورة الأصلية <bdi>{document.reference_display || (document.reference_number ? `#${document.reference_number}` : "مرتبطة بالسجل")}</bdi></p>{document.payment_display_number && <p>سند استرداد المبلغ <bdi>{document.payment_display_number}</bdi></p>}<span className={css.badge}>مرحل</span></section><section className={css.card}><h3>سبب المرتجع</h3><p className={css.note}>{document.note || "—"}</p></section></div>
     <section className={css.register}><div className={css.tableScroll} role="region" tabIndex={0} aria-label="أصناف المرتجع"><table><thead><tr><th>الصنف</th><th>الكمية</th><th>القيمة قبل الضريبة</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>{document.lines.map(line => <tr key={line.id}><td>{line.name}</td><td>{line.quantity} {line.unit_label}</td><td>{money(line.net)}</td><td>{money(line.tax)}</td><td>{money(line.net + line.tax)}</td></tr>)}</tbody></table></div></section>
     <div className={css.totals}>{[["القيمة قبل الضريبة", document.total - document.tax], ["الضريبة", document.tax], ["تخفيض المستحق للمورد", document.total - document.paid], ["المبلغ المستلم من المورد", document.paid], ["الإجمالي بالريال", document.total]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{money(Number(value))}</strong></div>)}</div>
     <Modal open={printOpen} title="استعراض مرتجع المشتريات" onClose={() => setPrintOpen(false)} panelClassName={css.previewDialog}><div className={css.preview}>{error && <p role="alert" className={css.error}>{error}</p>}<div className={css.actions}><button type="button" disabled={!pdf} className={css.primary} onClick={() => { try { frame.current?.contentWindow?.print(); } catch { setError("استخدم زر الطباعة داخل عارض المستند"); } }}><Printer size={16} aria-hidden="true" />طباعة المرتجع</button>{pdf && <a href={pdf} download={`purchase-return-${document.number}.pdf`}><Download size={16} aria-hidden="true" />تنزيل المستند</a>}{!pdf && !busy && <button type="button" onClick={() => void preview()}>إعادة تجهيز المستند</button>}</div>{pdf ? <iframe ref={frame} className={css.pdf} src={pdf} title={`مرتجع مشتريات ${document.number}`} /> : busy ? <AldeemSkeleton label="جار تجهيز المرتجع للطباعة" rows={3} /> : <p role="status">تعذر تجهيز المستند</p>}</div></Modal>

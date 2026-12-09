@@ -29,3 +29,13 @@ export async function readAldeemChartTreeAction() {
 export async function readAldeemAccountLedgerAction(account: string) {
   return actionResult(() => chart<AccountLedger>('ledger', z.uuid().parse(account)), 'تعذر تحميل حركات الحساب');
 }
+/** One account's ledger from an offset, for the report export; aldeem_chart_read keeps the accounting read check */
+export async function readAldeemAccountLedgerPageAction(account: string, offset: number) {
+  return actionResult(async () => {
+    const { client, cafe } = await getBrandFinanceContext('khayal-aldeem');
+    if (cafe.slug !== 'khayal-aldeem') throw new Error('هذه المساحة خاصة بحساب الديم');
+    const { data, error } = await client.rpc('aldeem_chart_read_page', { p_account: z.uuid().parse(account), p_offset: z.number().int().min(0).max(1000000).parse(offset) });
+    if (error) throw new Error(/[؀-ۿ]/.test(error.message) ? error.message : 'تعذر تحميل حركات الحساب');
+    return data as AccountLedger;
+  }, 'تعذر تحميل حركات الحساب');
+}

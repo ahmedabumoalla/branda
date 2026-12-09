@@ -36,6 +36,17 @@ export async function searchAldeemInvoiceCustomers(query: string, ids: string[] 
   }, "تعذر البحث عن العملاء");
 }
 
+/** The customer search from an offset, 500 a page, for the customers report export; aldeem_customer_lookup keeps its section check */
+export async function searchAldeemCustomersPage(query: string, offset: number) {
+  return actionResult(async (): Promise<FinanceParty[]> => {
+    const text = term.parse(query);
+    const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
+    const result = await client.rpc("aldeem_customer_lookup_page", { p_cafe_id: cafe.id, p_query: text, p_offset: z.number().int().min(0).max(1000000).parse(offset) });
+    if (result.error) throw new Error("تعذر عرض قائمة العملاء أعد المحاولة");
+    return result.data as FinanceParty[];
+  }, "تعذر البحث عن العملاء");
+}
+
 export async function getAldeemInvoicePaymentOptions() {
   return actionResult(async () => {
     const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
@@ -67,7 +78,7 @@ export async function searchAldeemInvoiceProducts(query: string, ids: string[] =
       const item = (items.data ?? []).find(row => row.id === meta.item_id);
       if (!item) return [];
       const payload = (meta.payload ?? {}) as Record<string, unknown>;
-      const template = catalogs.data?.find(row => row.id === meta.unit_template_id && row.active);
+      const template = catalogs.data?.find(row => row.id === meta.unit_template_id);
       const units = (template?.payload as { units?: { name: string; factor: number }[] } | undefined)?.units ?? [{ name: item.unit, factor: 1 }];
       const unitName = String(payload.saleUnitName || item.unit);
       const factor = units.find(unit => unit.name === unitName)?.factor;

@@ -1,0 +1,49 @@
+/* «إعدادات نقاط البيع الرئيسية»: the same hero and card language as the Aldeem overview and settings pages */
+.root{--plum:#6d2f71;--plum-strong:#4e1f52;--orchid:#9b4aa0;--blush:#f6eef6;--line:#ece2ed;--ink:#2f2232;--muted:#776a79;
+ box-sizing:border-box;display:grid;gap:22px;width:min(100%,1280px);min-width:0;margin:0 auto;padding:clamp(14px,2.6vw,34px) clamp(12px,2.6vw,34px) 48px;color:var(--ink)}
+.root *,.root *::before,.root *::after{box-sizing:border-box}
+.root :is(h1,h2,p){margin:0}
+.root button{font:inherit}
+.root button:focus-visible{outline:2px solid var(--orchid);outline-offset:3px}
+
+.hero{position:relative;overflow:hidden;display:grid;grid-template-columns:minmax(0,1fr);gap:18px;padding:clamp(22px,3.2vw,36px);border-radius:26px;background:radial-gradient(120% 140% at 100% 0%,#8c3f91 0%,#5b235f 46%,#3a163d 100%);color:#fff;box-shadow:0 24px 60px -32px rgba(78,31,82,.7)}
+.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;pointer-events:none}
+.hero::before{width:360px;height:360px;inset-inline-start:-130px;top:-170px;background:radial-gradient(circle,rgba(255,255,255,.16),transparent 70%)}
+.hero::after{width:240px;height:240px;inset-inline-end:32%;bottom:-150px;background:radial-gradient(circle,rgba(232,196,120,.28),transparent 70%)}
+.heroText{position:relative;z-index:1;display:grid;gap:10px;min-width:0}
+.eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:#f1d9a6}
+.hero h1{font-size:clamp(24px,3.2vw,34px);line-height:1.25;font-weight:700;overflow-wrap:anywhere}
+.hero p{max-width:640px;font-size:15px;line-height:1.9;color:#eadcec}
+.heroMeta{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.heroMeta span{display:inline-flex;align-items:center;gap:7px;padding:7px 12px;border:1px solid rgba(255,255,255,.18);border-radius:999px;background:rgba(255,255,255,.1);color:#f6eef6;font-size:12.5px}
+
+.pending{display:flex;flex-wrap:wrap;align-items:center;gap:10px 12px;padding:14px 18px;border:1px solid #ecd2a2;border-radius:18px;background:#fff8ea;color:#7a4f12}
+.pending strong{flex:1 1 220px;min-width:0;font-weight:700}
+.pending b{min-width:28px;padding:2px 10px;border-radius:999px;background:var(--plum);color:#fff;font-size:13px;text-align:center}
+.pending button{min-height:42px;padding:8px 18px;border:0;border-radius:12px;background:linear-gradient(180deg,#f6e2b6,#e3bf78);color:#3a1f12;font-weight:700;cursor:pointer}
+
+.group{display:grid;gap:14px;min-width:0;padding:clamp(16px,2.2vw,22px);border:1px solid var(--line);border-radius:22px;background:#fff;box-shadow:0 14px 34px -30px rgba(78,31,82,.5)}
+.groupHead{display:flex;align-items:center;gap:12px;min-width:0}
+.groupHead>div{min-width:0}
+.groupIcon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:12px;background:var(--plum);color:#fff}
+.groupHead h2{font-size:17px;font-weight:700;line-height:1.4}
+.groupHead p{font-size:13px;color:var(--muted)}
+
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr));gap:12px}
+.card{display:flex;align-items:center;gap:12px;min-width:0;min-height:84px;padding:14px 16px;border:1px solid var(--line);border-radius:18px;background:#fcf9fc;color:var(--ink);text-align:start;cursor:pointer;transition:border-color .15s,box-shadow .15s,transform .15s}
+.card:hover{border-color:#d6b9d8;background:#fff;box-shadow:0 16px 32px -24px rgba(78,31,82,.55);transform:translateY(-1px)}
+.cardIcon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:12px;background:var(--blush);color:var(--plum)}
+.cardText{display:grid;gap:3px;flex:1;min-width:0}
+.cardText strong{font-size:14.5px;font-weight:700;line-height:1.5;overflow-wrap:anywhere}
+.cardText small{font-size:12.5px;line-height:1.7;color:var(--muted)}
+.arrow{flex:none;color:#b9a2bb;transition:color .15s,transform .15s}
+.card:hover .arrow{color:var(--plum);transform:translateX(-3px)}
+.badge{flex:none;min-width:26px;padding:2px 9px;border-radius:999px;background:var(--plum);color:#fff;font-size:12px;text-align:center}
+
+@media(max-width:640px){
+ .hero{border-radius:22px}
+ .hero p{font-size:14px}
+ .group{border-radius:18px}
+ .card{min-height:76px}
+}
+@media(prefers-reduced-motion:reduce){.card,.arrow{transition:none}.card:hover{transform:none}}

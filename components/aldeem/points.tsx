@@ -5,6 +5,8 @@ import { adjustPoints, getPoints, savePointsSettings } from "@/app/actions/erp-p
 import { Action, Dialog, Field, Help, aldeem as s, day, dayTime, money, quantity } from "./aldeem-ui";
 import { localPhone, pointsKindLabels, type PointsSettings, type PointsSnapshot } from "@/lib/erp/points";
 import { usePageCan } from "./people/page-capability";
+import { AldeemReportExport } from "./report-export";
+import type { AldeemReport } from "@/lib/export/aldeem-report";
 
 export const pointViews = [["ledger", "سجل النقاط"], ["customers", "أرصدة العملاء"], ["branches", "حسب الفرع"], ["settings", "الحدود والإعدادات"]] as const;
 export type PointView = (typeof pointViews)[number][0];
@@ -20,6 +22,9 @@ export function PointsWorkspace({ initialSnapshot, initialView = "ledger" }: { i
   const [pending, start] = useTransition();
   const branchName = new Map(snapshot.branches.map(row => [row.id, row.name]));
   const settings = snapshot.settings;
+  const pointsPage = usePageCan("customer-points");
+  const canAdjust = pointsPage.owner ? snapshot.canManage : pointsPage.can("create");
+  const canSettings = pointsPage.owner ? snapshot.canManage : pointsPage.can("update");
 
   function load(next: { phone?: string | null; query?: string }, message = "") {
     setError("");
@@ -31,13 +36,32 @@ export function PointsWorkspace({ initialSnapshot, initialView = "ledger" }: { i
     });
   }
 
+  // The view on screen as a report: the rows this viewer already received
+  function report(): AldeemReport | null {
+    const brand = snapshot.brand;
+    if (view === "ledger") return { brand, title: focus ? `سجل نقاط العميل ${localPhone(focus)}` : "سجل حركات النقاط",
+      columns: [{ label: "الوقت", kind: "datetime" }, "العميل", "الحركة", { label: "النقاط", kind: "quantity", total: true }, "الفرع", "مقابل", { label: "المبلغ بالريال", kind: "money" }, { label: "تنتهي", kind: "date" }, "بواسطة"],
+      rows: snapshot.ledger.map(row => [row.createdAt, localPhone(row.phone), pointsKindLabels[row.kind], Number(row.points), row.branchId ? branchName.get(row.branchId) ?? "" : "بدون فرع", row.documentId && row.documentNumber ? `${row.documentKind === "sale" ? "فاتورة" : "مرتجع"} ${row.documentNumber}` : row.note || null, row.amount ? Number(row.amount) : null, row.expiresAt, row.actor]),
+      notes: [focus && snapshot.customer ? `الرصيد الحالي ${quantity(snapshot.customer.balance)} نقطة` : null] };
+    if (view === "customers") return { brand, title: "أرصدة نقاط العملاء", filters: [query.trim() ? `البحث: ${query.trim()}` : null],
+      columns: ["العميل", "الجوال", { label: "الرصيد الصالح", kind: "quantity", total: true }, { label: "قيمته بالريال", kind: "money", total: true }, { label: "مكتسب", kind: "quantity", total: true }, { label: "مستبدل", kind: "quantity", total: true }, { label: "آخر حركة", kind: "datetime" }],
+      rows: snapshot.customers.map(row => [row.name || "عميل", localPhone(row.phone), Number(row.balance), Number(row.balance) * settings.pointValue, Number(row.earned), Number(row.redeemed), row.lastAt]) };
+    if (view === "branches") return { brand, title: "النقاط حسب الفرع",
+      columns: ["الفرع", { label: "نقاط اكتسبت فيه", kind: "quantity", total: true }, { label: "نقاط صرفت فيه", kind: "quantity", total: true }, { label: "قيمة المصروف بالريال", kind: "money", total: true }],
+      rows: snapshot.byBranch.map(row => [row.branchId ? branchName.get(row.branchId) ?? "فرع" : "بدون فرع محدد", Number(row.earned), Number(row.redeemed), Number(row.redeemed) * settings.pointValue]) };
+    return null;
+  }
+  const reportRows = view === "ledger" ? snapshot.ledger.length : view === "customers" ? snapshot.customers.length : view === "branches" ? snapshot.byBranch.length : 0;
+
   return <main className={s.page} dir="rtl">
     <header className={s.hero}>
       <div><span className={s.eyebrow}>{snapshot.brand}</span><h1>نقاط الولاء</h1>
         <p>{settings.enabled ? `كل ريال يكسب ${quantity(settings.earnPerRiyal)} نقطة والنقطة تساوي ${money(settings.pointValue)} ريال عند الاستبدال في أي فرع` : "النقاط متوقفة حاليًا فعلها من الإعدادات ليبدأ العملاء بالاكتساب مع كل فاتورة"}</p></div>
-      {snapshot.canManage && <div className={s.heroActions}>
-        <Action tone="primary" side="end" help="يضيف أو يخصم نقاطًا من رصيد عميل مع سبب مكتوب يظهر في السجل" onClick={() => setAdjusting({ phone: focus ? localPhone(focus) : "" })}><SlidersHorizontal aria-hidden="true" />تعديل رصيد عميل</Action>
-        <Action side="end" help="يفتح حدود النقاط: معدل الاكتساب وقيمة النقطة والحد الأدنى للاستبدال ومدة الصلاحية" onClick={() => setView("settings")}><Settings2 aria-hidden="true" />حدود النقاط</Action>
+      {(canAdjust || canSettings) && <div className={s.heroActions}>
+        {canAdjust && <Action tone="primary" side="end" help="يضيف أو يخصم نقاطًا من رصيد عميل مع سبب مكتوب يظهر في السجل" onClick={() => setAdjusting({ phone: focus ? localPhone(focus) : "" })}><SlidersHorizontal aria-hidden="true" />تعديل رصيد عميل</Action>
+}
+        {canSettings && <Action side="end" help="يفتح حدود النقاط: معدل الاكتساب وقيمة النقطة والحد الأدنى للاستبدال ومدة الصلاحية" onClick={() => setView("settings")}><Settings2 aria-hidden="true" />حدود النقاط</Action>
+}
       </div>}
     </header>
 
@@ -61,6 +85,7 @@ export function PointsWorkspace({ initialSnapshot, initialView = "ledger" }: { i
           <Action small type="submit" help="يعرض العملاء الذين يحتوي رقم جوالهم على الأرقام المكتوبة" disabled={pending}>بحث</Action>
         </form>}
         {focus && <Action small help="يلغي تصفية السجل على عميل واحد ويعرض كل الحركات" disabled={pending} onClick={() => load({ phone: null })}>عرض كل العملاء</Action>}
+        {view !== "settings" && <AldeemReportExport end disabled={!reportRows || pending} build={report} />}
       </div>
 
       {view === "ledger" && <section className={s.panel}>
@@ -88,7 +113,7 @@ export function PointsWorkspace({ initialSnapshot, initialView = "ledger" }: { i
             <td data-num>{quantity(row.balance)}</td><td data-num>{money(row.balance * settings.pointValue)}</td><td data-num>{quantity(row.earned)}</td><td data-num>{quantity(row.redeemed)}</td><td>{dayTime(row.lastAt)}</td>
             <td><div className={s.rowActions}>
               <Action small side="end" help="يعرض سجل هذا العميل: أين كسب كل نقطة وأين صرفها" disabled={pending} onClick={() => { setView("ledger"); load({ phone: row.phone }); }}>السجل</Action>
-              {snapshot.canManage && <Action small side="end" help="يضيف أو يخصم نقاطًا من رصيد هذا العميل مع ذكر السبب" onClick={() => setAdjusting({ phone: localPhone(row.phone) })}>تعديل</Action>}
+              {canAdjust && <Action small side="end" help="يضيف أو يخصم نقاطًا من رصيد هذا العميل مع ذكر السبب" onClick={() => setAdjusting({ phone: localPhone(row.phone) })}>تعديل</Action>}
             </div></td>
           </tr>)}</tbody>
         </table></div> : <div className={s.empty}><strong>لا يوجد عملاء لديهم نقاط</strong></div>}
@@ -109,8 +134,8 @@ export function PointsWorkspace({ initialSnapshot, initialView = "ledger" }: { i
 }
 
 function SettingsPanel({ snapshot, onSaved }: { snapshot: PointsSnapshot; onSaved: () => void }) {
-  const pointsOwner = usePageCan("customer-points").owner;
-  const manage = snapshot.canManage && pointsOwner;
+  const pointsPage = usePageCan("customer-points");
+  const manage = pointsPage.owner ? snapshot.canManage : pointsPage.can("update");
   const [form, setForm] = useState<PointsSettings>(snapshot.settings);
   const [pending, start] = useTransition();
   const [error, setError] = useState("");

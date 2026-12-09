@@ -7,6 +7,7 @@ import { saveQuoteAction } from "@/app/actions/finance-quotes";
 import { searchAldeemInvoiceProducts } from "@/app/actions/aldeem-invoice-lookups";
 import { executeBrandFinanceAction } from "@/app/actions/brand-finance";
 import { newAldeemQuote } from "@/lib/finance/aldeem-quotation";
+import { ALDEEM_INVOICE_VAT_RATE } from "@/lib/finance/aldeem-sales-policy";
 import { quoteAmounts, quotePreview, quoteStatus, quoteStatusLabels, type QuotePayload, type QuoteRecord } from "@/lib/finance/quotation";
 import { displayRecordNumber } from "@/lib/erp/settings-numbering";
 import type { FinanceParty } from "@/lib/finance/brand-finance";
@@ -23,7 +24,7 @@ type Options = Extract<Awaited<ReturnType<typeof getAldeemQuoteDefaults>>, { ok:
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
 export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRecord; onBack: () => void; onSaved: (record: QuoteRecord) => void }) {
-  const [payload, setPayload] = useState<QuotePayload>(() => saved?.payload ?? newAldeemQuote());
+  const [payload, setPayload] = useState<QuotePayload>(() => { const start = saved?.payload ?? newAldeemQuote(); return { ...start, document: { ...start.document, invoice: { ...start.document.invoice, vatRate: ALDEEM_INVOICE_VAT_RATE } } }; });
   const [record, setRecord] = useState(saved);
   const [options, setOptions] = useState<Options | null>(null);
   const [optionsLoading, setOptionsLoading] = useState(false);
@@ -58,7 +59,6 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
   const identity = useRef({ id: saved?.id ?? "", revision: saved?.revision ?? 0 });
   const defaultsRequest = useRef<Promise<Options> | null>(null);
   const defaultsValue = useRef<Options | null>(null);
-  const taxEdited = useRef(!!saved);
   const inclusiveEdited = useRef(!!saved);
   const payloadRef = useRef(payload);
   const locked = useRef(false), customerLocked = useRef(false);
@@ -87,7 +87,8 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
   function applyDefaults(current: QuotePayload, data: Options): QuotePayload {
     return { ...current, document: { ...current.document, invoice: { ...current.document.invoice,
       warehouseId: current.document.invoice.warehouseId || (!saved ? data.warehouses[0]?.id : "") || "",
-      ...(!taxEdited.current ? { vatRate: data.taxRate } : {}),
+      // Every Aldeem sale is a tax invoice at the Saudi rate, so a quote is priced at the same rate the invoice will charge
+      vatRate: ALDEEM_INVOICE_VAT_RATE,
       ...(!inclusiveEdited.current ? { taxInclusive: data.taxInclusive } : {}),
     } } };
   }
@@ -114,7 +115,7 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
     return rows.map(product => product.id);
   }, []);
   async function prepare() {
-    if (taxEdited.current && payloadRef.current.document.invoice.warehouseId) return payloadRef.current;
+    if (payloadRef.current.document.invoice.vatRate === ALDEEM_INVOICE_VAT_RATE && payloadRef.current.document.invoice.warehouseId) return payloadRef.current;
     const data = await ensureDefaults();
     const next = applyDefaults(payloadRef.current, data);
     setPayload(next);
@@ -188,7 +189,7 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
         <div className={css.metadata} data-invoice-metadata><section className={css.card} aria-label="العميل والمستودع"><h3 className={aldeem.heading}><span>01</span>بيانات العميل</h3><label>العميل</label><div className={aldeem.customerRow}><InvoiceCustomerSearch customer={customer} disabled={disabled} onSelect={party => { setCustomer(party); patchInvoice({ partyId: party.id }); }} /><button type="button" onClick={() => { setCustomerError(""); setCustomerOpen(true); }}><Plus size={16} aria-hidden="true" />إضافة</button></div><label>مستودع البيع<select value={invoice.warehouseId} onFocus={() => { void ensureDefaults().catch(() => undefined); }} onChange={event => patchInvoice({ warehouseId: event.target.value })}><option value="">{"اختيار المستودع"}</option>{invoice.warehouseId && !options?.warehouses.some(warehouse => warehouse.id === invoice.warehouseId) && <option value={invoice.warehouseId}>{record?.warehouseName || "المستودع المحدد"}</option>}{options?.warehouses.map(warehouse => <option value={warehouse.id} key={warehouse.id}>{warehouse.name}</option>)}</select></label>{optionsError && <div className={css.error} role="alert">{optionsError}<button type="button" onClick={() => { void ensureDefaults().catch(() => undefined); }}>إعادة المحاولة</button></div>}</section>
         <section className={css.card}><h3 className={aldeem.heading}><span>02</span>بيانات عرض السعر</h3><div className={css.fields}><label>رقم العرض<input readOnly value={record ? displayRecordNumber(record) : "يُحدد عند الحفظ"} /></label><label>تاريخ العرض<input type="date" required value={payload.date} onChange={event => patch({ date: event.target.value })} /></label><label>صالح حتى<input type="date" min={payload.date} value={payload.validUntil} onChange={event => patch({ validUntil: event.target.value })} /></label><label>الحالة<select value={payload.status} onChange={event => patch({ status: event.target.value as QuotePayload["status"] })}>{(["draft", "ready", "accepted", "rejected"] as const).map(status => <option key={status} value={status}>{quoteStatusLabels[status]}</option>)}</select></label></div></section></div>
         <section className={css.lines}><h3>أصناف عرض السعر</h3><CompanyInvoiceLines lines={invoice.lines} products={products} vatRate={invoice.vatRate ?? 0} disabled={disabled} amounts={amounts.rows} onSearchProducts={searchProducts} onChange={lines => patchInvoice({ lines })} summary={<div className={css.totals}>{[["المجموع الفرعي", money(amounts.subtotal)], ["الخصم", money(amounts.discount)], ["الضريبة", taxReady ? money(amounts.tax) : "حسب إعدادات الحساب"], ["الإجمالي", taxReady ? money(amounts.total) : "يُحسب بعد تحديد الضريبة"]].map(([label, value]) => <div key={label}><span>{label}</span><strong>{value}</strong></div>)}</div>} /></section>
-        <section className={css.card}><h3>الخصم والضريبة</h3><div className={css.fields}><label>ضريبة العرض<select value={taxReady ? String(invoice.vatRate ?? 0) : "account"} onChange={event => { if (event.target.value === "account") { taxEdited.current = false; setDirty(true); setNotice(""); setError(""); void ensureDefaults().then(data => { setPayload(current => applyDefaults(current, data)); setTaxReady(true); }).catch(() => undefined); } else { taxEdited.current = true; setTaxReady(true); patchInvoice({ vatRate: Number(event.target.value) }); } }}><option value="account">حسب إعدادات الحساب</option><option value="0">بدون ضريبة</option><option value="15">ضريبة القيمة المضافة 15%</option>{invoice.vatRate !== undefined && ![0, 15].includes(invoice.vatRate) && <option value={invoice.vatRate}>{invoice.vatRate}%</option>}</select></label><label className={css.check}><input type="checkbox" checked={invoice.taxInclusive} onChange={event => { inclusiveEdited.current = true; patchInvoice({ taxInclusive: event.target.checked }); }} />الأسعار شاملة الضريبة</label><label className={css.check}><input type="checkbox" checked={invoice.discountEnabled} onChange={event => patchInvoice({ discountEnabled: event.target.checked })} />يوجد خصم على العرض</label>{invoice.discountEnabled && <><label>الخصم<input type="number" required min="0" max={invoice.discountKind === "percent" ? 100 : amounts.subtotal} step="0.01" value={invoice.discountValue} onChange={event => patchInvoice({ discountValue: Number(event.target.value) })} /></label><label>نوع الخصم<select value={invoice.discountKind} onChange={event => patchInvoice({ discountKind: event.target.value as "amount" | "percent" })}><option value="amount">مبلغ بالريال</option><option value="percent">نسبة مئوية</option></select></label></>}</div></section>
+        <section className={css.card}><h3>الخصم والضريبة</h3><div className={css.fields}><label>ضريبة العرض<input readOnly value={"ضريبة القيمة المضافة "+ALDEEM_INVOICE_VAT_RATE+"%"} /></label><label className={css.check}><input type="checkbox" checked={invoice.taxInclusive} onChange={event => { inclusiveEdited.current = true; patchInvoice({ taxInclusive: event.target.checked }); }} />الأسعار شاملة الضريبة</label><label className={css.check}><input type="checkbox" checked={invoice.discountEnabled} onChange={event => patchInvoice({ discountEnabled: event.target.checked })} />يوجد خصم على العرض</label>{invoice.discountEnabled && <><label>الخصم<input type="number" required min="0" max={invoice.discountKind === "percent" ? 100 : amounts.subtotal} step="0.01" value={invoice.discountValue} onChange={event => patchInvoice({ discountValue: Number(event.target.value) })} /></label><label>نوع الخصم<select value={invoice.discountKind} onChange={event => patchInvoice({ discountKind: event.target.value as "amount" | "percent" })}><option value="amount">مبلغ بالريال</option><option value="percent">نسبة مئوية</option></select></label></>}</div></section>
         <section className={css.card}><label>الملاحظات والشروط<textarea maxLength={500} value={invoice.note} rows={3} placeholder="أضف شروط عرض السعر أو ملاحظات العميل" onChange={event => patchInvoice({ note: event.target.value })} /></label></section>
       </fieldset>
     </form>

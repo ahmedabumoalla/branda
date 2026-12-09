@@ -8,6 +8,8 @@ import s from './franchise-workspace.module.css';
 import { usePageCan } from './people/page-capability';
 import { AldeemSkeleton } from '@/components/aldeem/skeleton';
 import { cachedAldeem, invalidateAldeem, peekAldeem } from '@/lib/aldeem/client-cache';
+import { AldeemReportExport } from './report-export';
+import { collectPages, type AldeemReport } from '@/lib/export/aldeem-report';
 
 export { FRANCHISE_SECTIONS } from '@/lib/aldeem/franchise';
 const money = (value: number) => new Intl.NumberFormat('ar-SA', { style: 'currency', currency: 'SAR' }).format(value);
@@ -75,8 +77,34 @@ export function AldeemFranchiseWorkspace({ section }: { section: string }) {
       locked.current = false; await load(offset, applied, statement.partner.id);
     } catch { setError('تعذر الاتصال أعد المحاولة بنفس البيانات'); } finally { locked.current = false; setBusy(false); }
   }
+  // Every page of the search applied on screen (or of the chosen partner's statement), read with the same reader and rights
+  async function report(): Promise<AldeemReport> {
+    if (paymentMode) {
+      const partner = statement!.partner;
+      const all = await collectPages(async pageOffset => {
+        const response = await readAldeemFranchise({ mode: 'statement', query: applied, offset: pageOffset, partnerId: partner.id });
+        if (!response.ok) throw new Error(response.message);
+        const data = response.data as FranchiseStatement;
+        return { rows: data.invoices, more: data.hasMore };
+      });
+      return { title: `تسويات الفرنشايز ${partner.name}`, fileName: `تسويات-فرنشايز-${partner.name}`,
+        columns: ['الفاتورة', { label: 'التاريخ', kind: 'date' }, { label: 'الإجمالي', kind: 'money', total: true }, { label: 'المدفوع', kind: 'money', total: true }, { label: 'المتبقي', kind: 'money', total: true }, 'الحالة'],
+        rows: all.rows.map(invoice => [`#${invoice.number}`, invoice.created_at, Number(invoice.total), Number(invoice.paid), Number(invoice.outstanding), invoice.outstanding > 0 ? 'غير مسددة' : 'مسددة']),
+        notes: statement!.history.length ? [`آخر حركات الحساب: ${statement!.history.map(row => `${row.kind === 'refund' ? 'مرتجع' : 'دفعة'} #${row.number} ${money(row.total)}`).join(' · ')}`] : [] };
+    }
+    const kind = config.kind as FranchiseInput['kind'];
+    const all = await collectPages(async pageOffset => {
+      const response = await readAldeemFranchise({ mode: kind, query: applied, offset: pageOffset, partnerId: null });
+      if (!response.ok) throw new Error(response.message);
+      const data = response.data as FranchiseRegister;
+      return { rows: data.rows, more: data.hasMore };
+    });
+    return { title: config.title, filters: [applied ? `البحث: ${applied}` : null],
+      columns: ['الاسم', kind === 'partner' ? 'حساب العميل' : 'الشريك', ...(kind === 'product' ? ['منتج المنيو', { label: 'سعر التوريد', kind: 'money' as const }] : []), ...(kind === 'agreement' ? ['المرجع', { label: 'من', kind: 'date' as const }, { label: 'إلى', kind: 'date' as const }, { label: 'النسبة %', kind: 'number' as const }] : []), 'الحالة'],
+      rows: all.rows.map(row => [row.name, (kind === 'partner' ? row.party_name : row.partner_name) ?? null, ...(kind === 'product' ? [row.product_name ?? null, Number(row.payload.price)] : []), ...(kind === 'agreement' ? [row.payload.reference ?? null, row.payload.from || null, row.payload.to || null, Number(row.payload.royalty)] : []), row.active ? 'نشط' : 'غير نشط']) };
+  }
   return <section className={s.workspace} dir="rtl">
-    <header className={s.header}><div><p>{paymentMode ? 'فواتير الشريك ودفعاته من حساب العميل' : config.kind === 'product' ? 'ربط منتجات المنيو بالشريك وتحديد سعر التوريد المتفق عليه' : config.kind === 'agreement' ? 'الاتفاقيات والمناطق ومدد السريان والنسب المتفق عليها' : 'ربط كل شريك بحساب العميل المعتمد في النظام'}</p></div>{!paymentMode && franchisePage.can("create") && <button className={s.primary} disabled={busy || !!editor} onClick={() => { setRecord(undefined); setEditor(draft(config.kind as FranchiseInput['kind'])); setError(''); setMessage(''); }}><Plus size={17}/>إضافة سجل</button>}</header>
+    <header className={s.header}><div><p>{paymentMode ? 'فواتير الشريك ودفعاته من حساب العميل' : config.kind === 'product' ? 'ربط منتجات المنيو بالشريك وتحديد سعر التوريد المتفق عليه' : config.kind === 'agreement' ? 'الاتفاقيات والمناطق ومدد السريان والنسب المتفق عليها' : 'ربط كل شريك بحساب العميل المعتمد في النظام'}</p></div><AldeemReportExport end disabled={busy || (paymentMode ? !statement?.invoices.length : !register?.rows.length)} build={report} />{!paymentMode && franchisePage.can("create") && <button className={s.primary} disabled={busy || !!editor} onClick={() => { setRecord(undefined); setEditor(draft(config.kind as FranchiseInput['kind'])); setError(''); setMessage(''); }}><Plus size={17}/>إضافة سجل</button>}</header>
     {error && <p role="alert" className={s.error}>{error}</p>}{message && <p role="status" className={s.success}>{message}</p>}
     {editor ? <Editor initial={editor} record={record} busy={busy} onSave={save} onClose={() => { setEditor(null); setRecord(undefined); }}/>
       : <>

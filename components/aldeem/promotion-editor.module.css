@@ -13,3 +13,8 @@
 .tableWrap { overflow-x: auto; }
 .table { width: 100%; border-collapse: collapse; }
 .table td, .table th { padding: 9px 14px; border-block-end: 1px solid var(--aldeem-line); text-align: start; white-space: nowrap; }
+/* 2026-12-09 design audit: the definitions card matches the Aldeem cards */
+.panel { border-color: #ece2ed; border-radius: 20px; box-shadow: 0 14px 34px -30px rgba(78, 31, 82, .45); }
+.panelHead h2 { color: #4a1f4e; font-weight: 800; }
+.form input:not([type=checkbox]), .form select { min-height: 42px; border-radius: 11px; }
+.table th { background: #fbf6fb; color: #5d4a5f; font-size: .86rem; }

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, Eye, Plus, Search, Pencil, UsersRound, X } from "lucide-react";
-import { searchAldeemInvoiceCustomers } from "@/app/actions/aldeem-invoice-lookups";
+import { searchAldeemCustomersPage, searchAldeemInvoiceCustomers } from "@/app/actions/aldeem-invoice-lookups";
 import { executeBrandFinanceAction } from "@/app/actions/brand-finance";
 import { AldeemCustomerForm } from "@/components/finance/aldeem-customer-form";
 import { saveAldeemCustomerAction } from "@/app/actions/aldeem-customer-save";
@@ -13,6 +13,8 @@ import { readAldeemCustomerAccount } from "@/app/actions/aldeem-pos";
 import type { AldeemCustomerAccount } from "@/lib/aldeem/pos";
 import { AldeemCustomerAccountView } from "./aldeem-customer-account";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { collectPages } from "@/lib/export/aldeem-report";
 
 const locale = "ar-SA-u-nu-latn";
 const money = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
@@ -59,6 +61,18 @@ export function AldeemCustomers() {
         <form className={styles.filterRow} role="search" onSubmit={event => { event.preventDefault(); search(); }}>
           <label className={styles.search}><Search size={17} aria-hidden="true" /><input type="search" aria-label="البحث عن العميل" placeholder="اسم العميل أو رقمه أو الباركود" maxLength={100} value={query} onChange={event => setQuery(event.target.value)} />{query && <button type="button" className={styles.clearSearch} aria-label="مسح البحث" onClick={() => { setQuery(""); search(""); }}><X size={15} aria-hidden="true" /></button>}</label>
           <button type="submit" className={styles.ghost} disabled={loading}><Search size={16} aria-hidden="true" />{loading ? "جار البحث" : query.trim() ? "بحث" : "عرض أحدث العملاء"}</button>
+          <AldeemReportExport end disabled={!rows.length} build={async () => {
+            // Every customer the search matches, 500 at a time through the paged reader; until it exists in the database the shown rows stay
+            let paged = true;
+            const all = await collectPages(async from => {
+              const result = await searchAldeemCustomersPage(request.query, from);
+              if (!result.ok) { if (from) throw new Error(result.message); paged = false; return { rows, more: false }; }
+              return { rows: result.data, more: result.data.length >= 500 };
+            });
+            return { title: "العملاء", filters: [request.query ? `البحث: ${request.query}` : "كل العملاء"],
+            columns: ["العميل", "الجوال", "البريد الإلكتروني", "البيع الآجل", { label: "الحد الائتماني", kind: "money" }, { label: "مدة السداد بالأيام", kind: "number" }],
+            rows: all.rows.map(party => [party.name, party.phone || null, party.email || null, credit(party) ? "مفعّل" : "غير مفعّل", credit(party) ? Number(party.details?.creditLimit ?? 0) : null, credit(party) ? Number(party.details?.creditDays ?? 0) : null]),
+            notes: [!paged ? `يعرض الملف أول ${rows.length} عميل كما في الشاشة` : all.capped ? `يعرض الملف أول ${all.rows.length} عميل ضيّق البحث لاستخراج البقية` : null] }; }} />
         </form>
       </section>
       {error && <div role="alert" className={styles.error}><CircleAlert size={18} aria-hidden="true" /><span>{error}</span><button type="button" className={styles.ghost} disabled={loading} onClick={() => search()}>إعادة المحاولة</button></div>}
@@ -98,6 +112,6 @@ export function AldeemCustomers() {
         finally { setSaving(false); }
       }} />}
     </Modal>
-    {account && <Modal open title="حساب العميل" onClose={() => setAccount(null)} panelClassName={customerDesign.dialog}><AldeemCustomerAccountView account={account} /></Modal>}
+    {account && <Modal open title="حساب العميل" onClose={() => setAccount(null)} panelClassName={customerDesign.dialog}><AldeemCustomerAccountView account={account} exportable /></Modal>}
   </div>;
 }

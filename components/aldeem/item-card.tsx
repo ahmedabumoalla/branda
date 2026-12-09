@@ -12,6 +12,8 @@ import { TrailButton } from "./trail/record-trail";
 import css from "./item-card.module.css";
 import { itemInsightExample } from "@/lib/aldeem/item-insight-example";
 import { useAldeemLocation } from "./use-location";
+import { usePageCan } from "./people/page-capability";
+import { useAldeemInventoryPreferences } from "./use-inventory-preferences";
 
 const itemPages = [["movements", "سجل الحركة"], ["stock", "المخزون والصلاحية"], ["sources", "المورد والأسرة المنتجة"], ["prices", "أسعار الفروع"], ["insights", "الدوران والطلب والخصم"]] as const;
 type ItemPage = typeof itemPages[number][0];
@@ -30,6 +32,15 @@ function Panel({ id, title, note, icon, children }: { id?: string; title: string
 }
 function Table({ label, children }: { label: string; children: ReactNode }) {
   return <div className={css.tableScroll} role="region" tabIndex={0} aria-label={label}><table>{children}</table></div>;
+}
+/** A custom field value as the item card reads it: lists joined, a switch as yes or no, a location as its coordinates */
+function fieldText(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "غير مسجل";
+  if (typeof value === "boolean") return value ? "نعم" : "لا";
+  if (typeof value === "number") return number(value);
+  if (Array.isArray(value)) return value.length ? value.every(entry => typeof entry === "string") ? value.join("، ") : `${number(value.length)} صف` : "غير مسجل";
+  if (typeof value === "object" && "latitude" in value && "longitude" in value) return `${String(value.latitude)}, ${String(value.longitude)}`;
+  return typeof value === "string" ? value : "غير مسجل";
 }
 function Expiry({ days }: { days: number | null }) {
   const tone = days === null ? undefined : days < 0 ? "expired" : days <= 7 ? "soon" : "good";
@@ -115,6 +126,9 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
   const [data, setData] = useState<ItemCardData | null>(null), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [refresh, setRefresh] = useState(0), [blocks, setBlocks] = useState<Set<string>>(() => new Set());
   const blocked = blocks.size > 0;
+  // Branch prices are saved by the owner only; everyone else reads them
+  const { owner } = usePageCan("inventory-products");
+  const preferences = useAldeemInventoryPreferences();
   useEffect(() => { onPendingChange?.(blocked); return () => onPendingChange?.(false); }, [blocked, onPendingChange]);
   const request = useRef<{ key: string; promise: ReturnType<typeof readAldeemItemCard> } | null>(null);
   useEffect(() => {
@@ -134,6 +148,12 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
     return () => window.removeEventListener("beforeunload", warn);
   }, [blocked]);
   const units = (value: number | null) => value === null ? "بيانات غير كافية" : `${number(value)} ${data?.item.unit ?? ""}`;
+  const display = preferences?.displayUnit === "buy" ? { name: data?.item.buyUnitName, factor: data?.item.buyUnitFactor } : preferences?.displayUnit === "sale" ? { name: data?.item.saleUnitName, factor: data?.item.saleUnitFactor } : null;
+  const shownFactor = display?.name && display.factor && display.factor > 0 ? display.factor : 1, shownUnit = shownFactor === 1 ? data?.item.unit ?? "" : display?.name ?? "";
+  const shown = (value: number) => number(value / shownFactor);
+  const stockUnits = (value: number | null) => value === null ? "بيانات غير كافية" : `${shown(value)} ${shownUnit}`;
+  const reserved = preferences?.showAvailableStock === true;
+  const fields = (preferences?.itemFields ?? []).filter(field => !["separator", "static", "formatted"].includes(field.type ?? ""));
   const onBlock = useCallback((branchId: string, value: boolean) => { setBlocks(current => { if (current.has(branchId) === value) return current; const next = new Set(current); if (value) next.add(branchId); else next.delete(branchId); return next; }); }, []);
   function onPriceSaved() { setRefresh(value => value + 1); }
   return <div className={css.root} dir="rtl">
@@ -149,14 +169,15 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
     {loading ? null : !error && data && <>
       <h2 className={css.pageTitle}>{itemPages.find(([id]) => id === page)?.[1]}</h2>
       {page === "stock" && data.item.barcode && <Panel title="باركود الصنف الموحد" note="نفس الباركود المحفوظ للصنف في جميع الفروع"><InventoryBarcode code={data.item.barcode} format={data.item.barcodeFormat} /></Panel>}
-      <p className={css.note}>آخر قراءة {dateTime(data.asOf)} بتوقيت الرياض، والكميات أدناه بالوحدة الأساسية {data.item.unit}</p>
+      <p className={css.note}>آخر قراءة {dateTime(data.asOf)} بتوقيت الرياض، {page === "stock" && shownFactor !== 1 ? `والأرصدة أدناه بوحدة العرض ${shownUnit} = ${number(shownFactor)} ${data.item.unit}` : `والكميات أدناه بالوحدة الأساسية ${data.item.unit}`}</p>
+      {page === "stock" && !!fields.length && <Panel title="الحقول الإضافية للصنف" note="الحقول المعرفة في إعدادات المخزون وقيمها المحفوظة للصنف"><dl className={css.fields}>{fields.map(field => <div key={field.id}><dt>{field.label}</dt><dd><bdi>{fieldText(data.item.customValues?.[field.id])}</bdi></dd></div>)}</dl></Panel>}
       {page !== "insights" && !!data.notes.length && <div className={css.warning}>{data.notes.map(note => <p key={note}>{note}</p>)}</div>}
       {page === "stock" && <><Panel title="أين يوجد الصنف الآن" icon={<Boxes size={20} aria-hidden="true" />} note="الرصيد الحالي مستقل عن الفترة المحددة لسجل الحركة">
-        <div className={css.metrics}><Metric title="الرصيد المسجل" value={units(data.analyticsRaw.stock.onHand)} /><Metric title="الكميات المحجوزة" value={units(data.analyticsRaw.stock.reserved)} /><Metric title="منتهي الصلاحية" value={units(data.analyticsRaw.stock.expired)} /><Metric title="رصيد بلا صلاحية موثقة" value={units(data.analyticsRaw.stock.expiryUnknown)} /></div>
-        {data.warehouses.length ? <Table label="رصيد الصنف حسب المستودع"><thead><tr><th>المستودع</th><th>الفرع</th><th>الرصيد</th><th>المحجوز</th><th>الرصيد بعد الحجز</th></tr></thead><tbody>{data.warehouses.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.branchName ?? "غير مرتبط بفرع"}</td><td>{number(row.quantity)}</td><td>{number(row.reserved)}</td><td>{number(row.available)}</td></tr>)}</tbody></Table> : <p className={css.empty}>لا يوجد رصيد مستودعات مسجل للصنف ضمن الفرع المحدد</p>}
+        <div className={css.metrics}><Metric title="الرصيد المسجل" value={stockUnits(data.analyticsRaw.stock.onHand)} />{reserved && <Metric title="الكميات المحجوزة" value={stockUnits(data.analyticsRaw.stock.reserved)} />}<Metric title="منتهي الصلاحية" value={stockUnits(data.analyticsRaw.stock.expired)} /><Metric title="رصيد بلا صلاحية موثقة" value={stockUnits(data.analyticsRaw.stock.expiryUnknown)} /></div>
+        {data.warehouses.length ? <Table label="رصيد الصنف حسب المستودع"><thead><tr><th>المستودع</th><th>الفرع</th><th>الرصيد</th>{reserved && <><th>المحجوز</th><th>المتاح بعد الحجز</th></>}</tr></thead><tbody>{data.warehouses.map(row => <tr key={row.id}><td>{row.name}</td><td>{row.branchName ?? "غير مرتبط بفرع"}</td><td>{shown(row.quantity)}</td>{reserved && <><td>{shown(row.reserved)}</td><td>{shown(row.available)}</td></>}</tr>)}</tbody></Table> : <p className={css.empty}>لا يوجد رصيد مستودعات مسجل للصنف ضمن الفرع المحدد</p>}
       </Panel>
       <Panel title="الدفعات وتواريخ الصلاحية" icon={<CalendarClock size={20} aria-hidden="true" />} note="كل دفعة لها تاريخها ورصيدها ومكانها ولا نفترض تاريخ انتهاء غير مسجل">
-        {data.lots.length ? <Table label="دفعات الصنف وتواريخ انتهائها"><thead><tr><th>الدفعة</th><th>المستودع</th><th>الكمية</th><th>تاريخ الانتهاء</th><th>المدة المتبقية</th></tr></thead><tbody>{data.lots.map(row => <tr key={`${row.id}-${row.warehouseId}`}><td>{row.lot || row.serial || "دفعة بدون رقم"}{row.lot && row.serial && <small>{row.serial}</small>}</td><td>{row.warehouse}</td><td>{number(row.quantity)}</td><td>{row.expiresOn ? dateOnly(row.expiresOn) : "غير مسجل"}</td><td><Expiry days={row.daysRemaining} /></td></tr>)}</tbody></Table> : <p className={css.empty}>لا توجد دفعات بصلاحية مسجلة للصنف سجّل بيانات الدفعة عند الاستلام لتظهر هنا</p>}
+        {data.lots.length ? <Table label="دفعات الصنف وتواريخ انتهائها"><thead><tr><th>الدفعة</th><th>المستودع</th><th>الكمية</th><th>تاريخ الانتهاء</th><th>المدة المتبقية</th></tr></thead><tbody>{data.lots.map(row => <tr key={`${row.id}-${row.warehouseId}`}><td>{row.lot || row.serial || "دفعة بدون رقم"}{row.lot && row.serial && <small>{row.serial}</small>}</td><td>{row.warehouse}</td><td>{shown(row.quantity)}</td><td>{row.expiresOn ? dateOnly(row.expiresOn) : "غير مسجل"}</td><td><Expiry days={row.daysRemaining} /></td></tr>)}</tbody></Table> : <p className={css.empty}>لا توجد دفعات بصلاحية مسجلة للصنف سجّل بيانات الدفعة عند الاستلام لتظهر هنا</p>}
       </Panel>
       </>}
       {page === "sources" && <><Panel title="المورد والأسرة المنتجة" icon={<Truck size={20} aria-hidden="true" />} note="الجهات مرتبطة بسجلات التوريد أو الربط المسجل للصنف">
@@ -173,7 +194,8 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
       </>}
       {page === "prices" && <><Panel title="سعر الصنف في كل فرع" icon={<Store size={20} aria-hidden="true" />} note={`نفس الصنف ونفس الباركود في جميع الفروع والأسعار لكل ${data.item.saleUnitName} = ${number(data.item.saleUnitFactor)} ${data.item.unit}`}>
         <p className={css.note}>السعر الخاص بنقطة البيع يسبق سعر الفرع ثم يستخدم سعر الصنف الافتراضي عند عدم تخصيص سعر</p>
-        <div className={css.priceList}>{data.branchPrices.map(row => <BranchPrice key={`${row.branchId}-${data.item.id}`} row={row} item={data.item} blocked={blocked} onBlock={onBlock} onSaved={onPriceSaved} />)}</div>
+        {owner ? <div className={css.priceList}>{data.branchPrices.map(row => <BranchPrice key={`${row.branchId}-${data.item.id}`} row={row} item={data.item} blocked={blocked} onBlock={onBlock} onSaved={onPriceSaved} />)}</div>
+          : !!data.branchPrices.length && <Table label="أسعار الصنف في الفروع"><thead><tr><th>الفرع</th><th>السعر</th></tr></thead><tbody>{data.branchPrices.map(row => <tr key={row.branchId}><td>{row.branch}</td><td>{row.price === null ? "السعر الافتراضي" : money(row.price)}</td></tr>)}</tbody></Table>}
         {!data.branchPrices.length && <p className={css.empty}>لا توجد فروع متاحة لتحديد أسعارها</p>}
         {!!data.pointOverrides.length && <div className={css.priceOverrides}><h4>نقاط بيع لها سعر خاص لهذا الصنف</h4><p className={css.note}>هذه النقاط تستخدم السعر الموضح هنا حتى عند تعديل سعر الفرع</p><Table label="أسعار نقاط البيع الخاصة"><thead><tr><th>الفرع</th><th>نقطة البيع</th><th>السعر الخاص</th></tr></thead><tbody>{data.pointOverrides.map(row => <tr key={row.pointId}><td>{row.branch}</td><td>{row.point}</td><td>{money(row.price)}</td></tr>)}</tbody></Table></div>}
       </Panel>

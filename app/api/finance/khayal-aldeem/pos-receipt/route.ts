@@ -17,7 +17,13 @@ export async function GET(request: Request) {
     if(correction){
       const r=await client.rpc("aldeem_cashier_tax",{p_cafe:cafe.id,p_op:"file",p_input:{doc:document,kind:correction}});
       if(r.error||!r.data)return new Response(null,{status:403});
-      const copy=financeCustomerReceiptSchema.parse(r.data);if(copy.cafeId!==cafe.id)return new Response(null,{status:403});
+      // The correction copy carries its kind and the buyer address for the screen, the receipt takes the rest
+      const {correctionKind:_kind,customerAddress:_address,...correctionFields}=r.data as Record<string,unknown>;void _kind;void _address;
+      const copy=financeCustomerReceiptSchema.parse(correctionFields);if(copy.cafeId!==cafe.id)return new Response(null,{status:403});
+      // The counter's return message on the credit note and its sales message on the replacement invoice; a missing message prints nothing
+      const message=await client.rpc("aldeem_pos_counter_message",{p_cafe:cafe.id,p_document:document,p_kind:correction==="credit"?"return":"sale"});
+      const footer=!message.error&&typeof message.data==="string"?message.data.trim().slice(0,200):"";
+      if(footer)copy.footerMessage=footer;
       return new Response(new Uint8Array(await renderAldeemReceiptPdf(copy)),{headers:{"Content-Type":"application/pdf","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}});
     }
     const result=await client.rpc("aldeem_cashier_receipt",{p_cafe:cafe.id,p_point:point,p_document:document});

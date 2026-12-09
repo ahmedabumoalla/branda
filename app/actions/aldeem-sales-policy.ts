@@ -2,13 +2,16 @@
 
 import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
+import { aldeemSettingsAllowed } from "@/lib/data/erp-settings";
 import { actionResult } from "@/lib/platform/action-result";
 import { defaults, policySchema, type AldeemSalesPolicyState } from "@/lib/finance/aldeem-sales-policy";
 
-const stateSchema = z.object({ policy: policySchema, revision: z.number().int().positive() }).strict();
+// nextNumber: the number the next automatic invoice will really take (migration 20261209120000)
+const stateSchema = z.object({ policy: policySchema, revision: z.number().int().positive(), nextNumber: z.number().int().positive().optional() }).strict();
 async function context() {
   const result = await getBrandFinanceContext("khayal-aldeem");
-  if (result.cafe.slug !== "khayal-aldeem" || result.cafe.role !== "owner") throw new Error("لا تملك صلاحية إدارة إعدادات الديم");
+  if (result.cafe.slug !== "khayal-aldeem") throw new Error("لا تملك صلاحية إدارة إعدادات الديم");
+  if (result.cafe.role !== "owner" && !await aldeemSettingsAllowed(result.client, ["config-sales-invoices", "config-payments"], "update")) throw new Error("لا تملك صلاحية إدارة إعدادات الديم");
   return result;
 }
 // Reading the policy: the owner, or an employee who issues invoices (the database checks the sales ticks)
@@ -22,6 +25,7 @@ export async function getAldeemSalesPolicy() {
   return actionResult(async (): Promise<AldeemSalesPolicyState> => {
     const { client, cafe } = await readContext();
     const { data, error } = await client.rpc("aldeem_sales_policy", { p_cafe_id: cafe.id });
+    if (error?.code === "42501") throw new Error("عرض إعدادات فواتير المبيعات يحتاج صلاحية فواتير المبيعات أو صفحة إعداداتها");
     if (error) throw new Error("تعذر تحميل إعدادات حساب الديم أعد المحاولة");
     return data === null ? { policy: { ...defaults }, revision: 0 } : stateSchema.parse(data);
   }, "تعذر تحميل إعدادات حساب الديم");
@@ -59,7 +63,8 @@ export async function saveAldeemSalesDisplay(showStock: boolean) {
   }, "تعذر حفظ إعداد عرض الرصيد");
 }
 /** Stock of the invoice items in the chosen warehouse, in each item's base unit */
-export async function readAldeemInvoiceStock(itemIds: string[], warehouseId: string) {
+/** available: «إظهار الكمية المحجوزة والمتاحة» is on, so the balance less what pending sales requisitions hold (migration 20261209110000) */
+export async function readAldeemInvoiceStock(itemIds: string[], warehouseId: string, available = false) {
   return actionResult(async (): Promise<Record<string, number>> => {
     const ids = z.array(z.uuid()).max(100).parse([...new Set(itemIds)]);
     const warehouse = z.uuid().parse(warehouseId);
@@ -67,6 +72,6 @@ export async function readAldeemInvoiceStock(itemIds: string[], warehouseId: str
     const { client } = await readContext();
     const { data, error } = await client.rpc("aldeem_invoice_item_stock", { p_items: ids, p_warehouse: warehouse });
     if (error) throw new Error("تعذر قراءة رصيد المستودع");
-    return Object.fromEntries(((data ?? []) as { itemId: string; quantity: number }[]).map(row => [row.itemId, Number(row.quantity)]));
+    return Object.fromEntries(((data ?? []) as { itemId: string; quantity: number; reserved?: number }[]).map(row => [row.itemId, Number(row.quantity) - (available ? Number(row.reserved ?? 0) : 0)]));
   }, "تعذر قراءة رصيد المستودع");
 }

@@ -6,7 +6,7 @@ import { cashPrice, labelPrices, labelSvg, printLabels, type LabelProduct } from
 import s from "./cashier-tools.module.css";
 
 type Props = {
-  products: LabelProduct[]; lookup?:(query:string)=>Promise<LabelProduct[]>; vat: number; inclusive: boolean; counter:string; count:number;
+  products: LabelProduct[]; barcodeFormat?: string; lookup?:(query:string)=>Promise<LabelProduct[]>; vat: number; inclusive: boolean; counter:string; count:number;
   busy:boolean; demo?:boolean; drawerAllowed:boolean; printAllowed?:boolean; search:()=>void; repeat:()=>void;
   clear:()=>void; remove:()=>void; submit:()=>void; last:()=>Promise<void>; canRepeat:boolean;
 };
@@ -36,10 +36,10 @@ export function CashierTools(p:Props) {
   useEffect(()=>{
     if(!code)return;
     let active=true;
-    labelSvg({barcode:code}).then(svg=>{if(active)setPreview({code,svg,error:""});})
+    labelSvg({barcode:code},p.barcodeFormat).then(svg=>{if(active)setPreview({code,svg,error:""});})
       .catch(()=>{if(active)setPreview({code,svg:"",error:"تعذر ترميز الباركود المحفوظ"});});
     return()=>{active=false;};
-  },[code]);
+  },[code,p.barcodeFormat]);
   useEffect(()=>{if(tool)dialog.current?.showModal();else dialog.current?.close();},[tool]);
   const pending=useRef(false);
   async function run(action:()=>Promise<void>) {

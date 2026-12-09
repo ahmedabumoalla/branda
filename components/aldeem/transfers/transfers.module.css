@@ -86,3 +86,6 @@
   .toolbarRow > * { flex: 1 1 100%; max-width: 100%; }
   .footer button { flex: 1 1 auto; justify-content: center; }
 }
+
+/* Phones: the order lines fit the window instead of hiding the quantity and delete columns off screen */
+@media (max-width: 640px) { .lines { min-width: 0; } .lines th, .lines td { padding: 9px 8px; } .lines input { width: 76px; } }

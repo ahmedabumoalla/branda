@@ -21,7 +21,8 @@ function preview(sale: AldeemExchangeSale, quantities: Record<string, number>) {
   return { lines, total, paid: round(total - Math.min(total, sale.outstanding)) };
 }
 
-export type ExchangeRights = { other: boolean; payout: boolean; showInvoice: boolean; loadLines: boolean; whole: boolean; cash: boolean; card: boolean };
+/** counterPayout and counterCashReturn come from the bound counter's «سند صرف لاستبدال» and «مرتجعات نقدية», the database checks them too */
+export type ExchangeRights = { other: boolean; payout: boolean; showInvoice: boolean; loadLines: boolean; whole: boolean; cash: boolean; card: boolean; counterPayout?: boolean; counterCashReturn?: boolean };
 
 /** «مرتجعات استبدال»: returns items from an earlier sale and sells the current basket in one operation at this counter */
 export function CashierExchange({ pointId, rights, disabled, replacementTotal, issue, buildPayload, onDone, className }: {
@@ -42,6 +43,8 @@ export function CashierExchange({ pointId, rights, disabled, replacementTotal, i
     : view.lines.some(row => row.quantity > row.available || row.quantity < 0 || !Number.isFinite(row.quantity)) ? "الكمية المرتجعة تتجاوز المتبقي في الفاتورة"
     : whole && !rights.whole ? "إرجاع الفاتورة بكاملها غير مسموح لك في تعريف البائع"
     : difference < 0 && !rights.payout ? "صرف فرق الاستبدال للعميل غير مسموح لك اختر أصنافًا بقيمة المرتجع أو أكثر"
+    : difference < 0 && rights.counterPayout === false ? "هذا الكاونتر لا يصرف فرق الاستبدال للعميل اختر أصنافًا بقيمة المرتجع أو أكثر"
+    : difference < 0 && method === "cash" && rights.counterCashReturn === false ? "هذا الكاونتر لا يرد المبالغ نقدًا اختر تسوية الفرق بالشبكة"
     : method === "cash" && !rights.cash ? "البيع النقدي غير مسموح لك في تعريف البائع" : method === "card" && !rights.card ? "الدفع بالشبكة غير مسموح لك في تعريف البائع" : "");
 
   function reset() { setQuery(""); setResults([]); setSale(null); setQuantities({}); setListed([]); setScan(""); setNote(""); setAuthorization(""); setError(""); request.current = null; }
@@ -78,10 +81,10 @@ export function CashierExchange({ pointId, rights, disabled, replacementTotal, i
     try {
       const result = await writeAldeemPos(command, request.current.id);
       if (!result.ok) { setError(result.message); if (!result.uncertain) request.current = null; return; }
-      const data = result.data as typeof result.data & { refundNumber?: number; difference?: number };
+      const data = result.data as typeof result.data & { refundNumber?: number; refundDisplayNumber?: string; displayNumber?: string; difference?: number };
       const diff = Number(data.difference ?? difference);
-      onDone(`تم الاستبدال: مرتجع رقم ${data.refundNumber ?? ""} وفاتورة رقم ${data.number ?? ""} · ${diff > 0 ? "المحصّل من العميل " + posMoney(diff) : diff < 0 ? "المصروف للعميل " + posMoney(-diff) : "دون فرق"} ر س`,
-        { id: data.id, number: String(data.number ?? data.id), total: replacementTotal });
+      onDone(`تم الاستبدال: مرتجع رقم ${data.refundDisplayNumber ?? data.refundNumber ?? ""} وفاتورة رقم ${data.displayNumber ?? data.number ?? ""} · ${diff > 0 ? "المحصّل من العميل " + posMoney(diff) : diff < 0 ? "المصروف للعميل " + posMoney(-diff) : "دون فرق"} ر س`,
+        { id: data.id, number: String(data.displayNumber ?? data.number ?? data.id), total: replacementTotal });
       setOpen(false); reset();
     } catch { setError("تعذر تأكيد الاستبدال أعد المحاولة بنفس البيانات"); } finally { setBusy(false); }
   }

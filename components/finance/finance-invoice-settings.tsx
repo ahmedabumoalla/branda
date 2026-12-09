@@ -107,7 +107,7 @@ function InvoiceSettingsForm({ slug, snapshot, settings, canEdit, disabled, onBa
     if (lock.current || blocked || !dirty) return;
     lock.current = true; setSaving(true); setError(""); setMessage("");
     try {
-      const result = await saveFinanceInvoiceSettings(slug, draft, saved.revision);
+      const result = await saveFinanceInvoiceSettings(slug, draft, saved.revision, saved.settings);
       if (!result.ok) { setError(result.message); return; }
       setSaved(result.data); setDraft(result.data.settings); setMessage("تم حفظ إعدادات الفاتورة");
       invoiceSettingsCache(snapshot).write(slug, { ...result.data, canEdit }, invoiceSettingsCacheTtl);

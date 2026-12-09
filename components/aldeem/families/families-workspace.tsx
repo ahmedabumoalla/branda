@@ -9,7 +9,8 @@ import {
   FAMILY_MODES, SETTLEMENT_STATUS, familyDate, familyMoney, familyQty,
   type FamilyOptions, type FamilyRow, type FamilySalesReport, type FamilySettlementRow,
 } from "@/lib/aldeem/families";
-import { downloadAldeemSheet } from "@/lib/export/aldeem-sheet";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { periodLabel } from "@/lib/export/aldeem-report";
 import { useAldeemConfirm } from "@/components/aldeem/use-confirm";
 import { FamilyEditor, FamilyWindow, PayDialog, ReturnDialog, useFamilyWrite } from "./family-dialogs";
 import p from "@/components/aldeem/people/people.module.css";
@@ -70,9 +71,9 @@ function FamilyAccounts({ section, options, version, onChanged }: { section: Fam
     </section>
     <div className={`${s.toolbar} ${s.spread}`}>
       <label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="اسم الأسرة أو الجوال أو المدينة" aria-label="بحث في الأسر" onChange={event => setQuery(event.target.value)} /></label>
-      <button type="button" className={s.ghost} disabled={!visible.length} onClick={() => void downloadAldeemSheet("حسابات-الأسر", "الأسر المنتجة",
-        ["الرقم", "الأسرة", "الجوال", "المدينة", "التسوية", "المنتجات", "إجمالي الاستلام", "المستحق", "تسويات بانتظار السداد", "آخر استلام"],
-        visible.map(row => [row.number, row.name, row.phone, row.city, FAMILY_MODES[row.mode], row.items, row.received, row.owed, row.approvedUnpaid, row.lastReceipt ? familyDate(row.lastReceipt) : ""])).catch(() => setError("تعذر تجهيز ملف Excel"))}>تصدير Excel</button>
+      <AldeemReportExport end disabled={!visible.length} build={() => ({ title: isReturns ? "مرتجعات الأسر" : "حسابات الأسر المنتجة", filters: [query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["الرقم", "الأسرة", "الجوال", "المدينة", "التسوية", { label: "المنتجات", kind: "number" }, { label: "إجمالي الاستلام", kind: "money", total: true }, { label: "المستحق", kind: "money", total: true }, { label: "تسويات بانتظار السداد", kind: "money", total: true }, { label: "آخر استلام", kind: "datetime" }],
+        rows: visible.map(row => [row.number, row.name, row.phone, row.city, FAMILY_MODES[row.mode], row.items, Number(row.received), Number(row.owed), Number(row.approvedUnpaid), row.lastReceipt]) })} />
     </div>
     {error && <p className={p.error} role="alert">{error}</p>}
     {!rows && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الأسر" aria-busy="true" />
@@ -113,8 +114,8 @@ function FamilySales() {
     <div className={s.toolbar}>
       <label className={s.field}>من<input type="date" value={period.from} max={period.to} onChange={event => setPeriod({ ...period, from: event.target.value })} /></label>
       <label className={s.field}>إلى<input type="date" value={period.to} min={period.from} onChange={event => setPeriod({ ...period, to: event.target.value })} /></label>
-      <button type="button" className={s.ghost} disabled={!flat.length} onClick={() => void downloadAldeemSheet(`مبيعات-الأسر-${period.from}-${period.to}`, "مبيعات الأسر",
-        ["الأسرة", "الفرع", "المنتج", "الكمية", "القيمة قبل الضريبة"], flat.map(row => [row.family, row.branch, row.item, row.quantity, row.value])).catch(() => setError("تعذر تجهيز ملف Excel"))}>تصدير Excel</button>
+      <AldeemReportExport end disabled={!flat.length} build={() => ({ title: "مبيعات الأسر", fileName: `مبيعات-الأسر-${period.from}-${period.to}`, period: periodLabel(period.from, period.to),
+        columns: ["الأسرة", "الفرع", "المنتج", { label: "الكمية", kind: "quantity", total: true }, { label: "القيمة قبل الضريبة", kind: "money", total: true }], rows: flat.map(row => [row.family, row.branch, row.item, Number(row.quantity), Number(row.value)]) })} />
     </div>
     {error && <p className={p.error} role="alert">{error}</p>}
     {!data && !error ? <div className={p.skeleton} style={{ height: 200 }} role="status" aria-label="جار تحميل مبيعات الأسر" aria-busy="true" />
@@ -160,7 +161,10 @@ function FamilySettlements({ options, version, onChanged }: { options: FamilyOpt
     {(error || message) && <p className={error || message?.error ? p.error : p.notice} role="status">{error || message?.text}</p>}
     {!rows && !error ? <div className={p.skeleton} style={{ height: 200 }} role="status" aria-label="جار تحميل التسويات" aria-busy="true" />
       : visible.length ? <section className={t.records}>
-        <header className={t.caption}><h2>التسويات</h2><span>{visible.length.toLocaleString("ar-SA")}</span></header>
+        <header className={t.caption}><h2>التسويات</h2><span>{visible.length.toLocaleString("ar-SA")}</span>
+          <AldeemReportExport end build={() => ({ title: "تسويات الأسر", filters: [`الحالة: ${filter ? SETTLEMENT_STATUS[filter].label : "الكل"}`],
+            columns: ["الرقم", "الأسرة", "ملاحظة", { label: "المبلغ", kind: "money", total: true }, "الحالة", "اعتمدها", { label: "تاريخ الاعتماد", kind: "datetime" }, "سددها", { label: "تاريخ السداد", kind: "datetime" }, "الحساب"],
+            rows: visible.map(row => [`#${row.number}`, row.family, row.note || null, Number(row.amount), SETTLEMENT_STATUS[row.status].label, row.approvedBy, row.approvedAt, row.paidBy ?? null, row.paidAt ?? null, row.account ?? null]) })} /></header>
         <div className={t.tableWrap}><table className={t.registerTable}><thead><tr><th>الرقم</th><th>الأسرة</th><th>المبلغ</th><th>الحالة</th><th>الاعتماد</th><th>السداد</th><th><span className={t.srOnly}>إجراء</span></th></tr></thead>
           <tbody>{visible.map(row => <tr key={row.id}>
             <td>#{row.number}</td><td><button type="button" className={t.person} onClick={() => setOpenId(row.familyId)}><span><strong>{row.family}</strong>{row.note && <small>{row.note}</small>}</span></button></td>

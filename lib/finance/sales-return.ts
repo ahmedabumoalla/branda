@@ -12,6 +12,8 @@ export type SalesReturnSummary = {
   total: number; tax: number; paid: number; debtReduced: number; paymentStatus: "cash" | "credit" | "mixed";
   paymentMethod: string | null; accountName: string; stockStatus: "none" | "pending" | "received" | "rejected";
   warehouseName: string; stockRevision: number;
+  /** Account numbers of the return, its refund payment and the source invoice where the account numbers them (Aldeem) */
+  displayNumber?: string | null; paymentNumber?: string | null; sourceDisplayNumber?: string | null;
 };
 export type SalesReturnDetail = SalesReturnSummary & {
   note: string; taxInclusive: boolean; stockDocumentId: string | null;

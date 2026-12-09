@@ -5,7 +5,7 @@ import { PackagePlus, Search, Truck } from "lucide-react";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { readAldeemFamilyOptionsAction, readAldeemFamilyReceiptsAction } from "@/app/actions/aldeem-families";
 import { FAMILY_MODES, familyDate, familyMoney, type FamilyOptions, type FamilyReceiptRow } from "@/lib/aldeem/families";
-import { downloadAldeemSheet } from "@/lib/export/aldeem-sheet";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
 import { FamilyWindow, ReceiveDialog } from "./family-dialogs";
 import { CounterReceiptsPanel } from "./counter-receipt";
 import p from "@/components/aldeem/people/people.module.css";
@@ -72,9 +72,9 @@ export function AldeemFamilyReceiving() {
     </header>
     <div className={`${s.toolbar} ${s.spread}`}>
       <label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="الأسرة أو المستودع أو رقم الاستلام" aria-label="بحث في الاستلامات" onChange={event => setQuery(event.target.value)} /></label>
-      <button type="button" className={s.ghost} disabled={!visible.length} onClick={() => void downloadAldeemSheet("استلامات-الأسر", "استلامات الأسر",
-        ["الرقم", "التاريخ", "الأسرة", "المستودع", "الفرع", "طريقة التسوية", "الأصناف", "الإجمالي", "بواسطة"],
-        visible.map(row => [row.number, familyDate(row.at), row.family, row.warehouse, row.branch, FAMILY_MODES[row.mode], row.lines, row.total, row.by])).catch(() => setError("تعذر تجهيز ملف Excel"))}>تصدير Excel</button>
+      <AldeemReportExport end disabled={!visible.length} build={() => ({ title: "استلامات الأسر", filters: [term ? `البحث: ${term}` : null],
+        columns: ["الرقم", { label: "التاريخ", kind: "datetime" }, "الأسرة", "المستودع", "الفرع", "طريقة التسوية", { label: "الأصناف", kind: "number" }, { label: "الإجمالي", kind: "money", total: true }, "بواسطة"],
+        rows: visible.map(row => [row.number, row.at, row.family, row.warehouse, row.branch, FAMILY_MODES[row.mode], row.lines, Number(row.total), row.by]) })} />
     </div>
     {error && <div className={s.errorRow} role="alert"><span>{error}</span><button type="button" className={s.ghost} onClick={() => setVersion(value => value + 1)}>إعادة المحاولة</button></div>}
     <CounterReceiptsPanel options={options} onApproved={() => setVersion(value => value + 1)} />

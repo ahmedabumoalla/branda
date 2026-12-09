@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Camera, Download, FileText, Paperclip, RefreshCw } from "lucide-react";
 import { compressTreasuryImage, type TreasuryAttachment } from "@/lib/finance/treasury-attachments";
 import { uploadTreasuryFile } from "@/lib/finance/treasury-upload";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 import styles from "@/components/finance/finance-treasury-attachments.module.css";
 
 type PendingFile = { id: string; file: File; error?: string };
@@ -20,7 +21,8 @@ export function FinanceTreasuryAttachments(props: Props) {
 function TreasuryAttachments({ slug, documentId, readOnly = false, initialFiles, onInitialFilesUploaded }: Props) {
   const {scope}=useTreasuryApi();
   const base = `/api/erp/finance/${encodeURIComponent(slug)}/treasury-attachments`;
-  const query = `?documentId=${encodeURIComponent(documentId)}&branchScope=${encodeURIComponent(JSON.stringify(scope))}`;
+  const mw = (url: string) => slug === "khayal-aldeem" ? withMaintenance(url) : url;
+  const query = mw(`?documentId=${encodeURIComponent(documentId)}&branchScope=${encodeURIComponent(JSON.stringify(scope))}`);
   const [files, setFiles] = useState<TreasuryAttachment[]>([]);
   const [pending, setPending] = useState<PendingFile[]>([]);
   const [loading, setLoading] = useState(true);
@@ -44,7 +46,7 @@ function TreasuryAttachments({ slug, documentId, readOnly = false, initialFiles,
         setStatus(`جار رفع الملف ${index + 1} من ${entries.length}`);
         try {
           if (entry.file.size < 1) throw new Error("اختر ملفًا غير فارغ");
-          const response = await fetch(base, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ branchScope:scope, documentId, id: entry.id, name: entry.file.name, size: entry.file.size }) });
+          const response = await fetch(mw(base), { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ branchScope:scope, documentId, id: entry.id, name: entry.file.name, size: entry.file.size }) });
           const prepared = await response.json() as Prepared;
           if (!response.ok) throw new Error(prepared.error || "تعذر تجهيز المرفق");
           let attachment = prepared.attachment;

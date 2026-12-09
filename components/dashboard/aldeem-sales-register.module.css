@@ -118,3 +118,34 @@
   .kpi > span { width: 40px; height: 40px; }
   .kpi strong { font-size: 19px; }
 }
+/* 2026-12-09 design audit
+   1 On a phone the filter row stacks in a column, where the search box's 280px basis became its height and left a tall empty gap
+   2 The register header reads as the Aldeem hero like the overview and the settings pages */
+@media (max-width: 760px) { .filterRow > .search, .filterRow > .period { flex: 0 0 auto; } }
+.toolbar { position: relative; overflow: hidden; padding: clamp(20px, 3vw, 30px); border-radius: 24px; background: radial-gradient(120% 140% at 100% 0%, #8c3f91 0%, #5b235f 46%, #3a163d 100%); color: #fff; box-shadow: 0 24px 60px -32px rgba(78, 31, 82, .7); }
+.toolbar::after { content: ""; position: absolute; width: 240px; height: 240px; inset-inline-end: 30%; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(232, 196, 120, .26), transparent 70%); pointer-events: none; }
+.toolbar > * { position: relative; z-index: 1; min-width: 0; }
+.toolbar h2 { color: #fff; }
+.toolbar p { color: #eadcec; }
+.toolbar .ghost { border-color: rgba(255, 255, 255, .32); background: rgba(255, 255, 255, .1); color: #fff; }
+.toolbar .ghost:hover:not(:disabled) { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .5); color: #fff; }
+.toolbar .primary { background: linear-gradient(180deg, #f6e2b6, #e3bf78); color: #3a1f12; box-shadow: 0 10px 24px -12px rgba(0, 0, 0, .5); }
+/* Inside a POS settings page the page header is already the hero, so the customers register header stays a white card */
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar { padding: 16px 20px; border: 1px solid #ece2ed; border-radius: 20px; background: #fff; color: inherit; box-shadow: 0 14px 34px -30px rgba(78, 31, 82, .45); }
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar::after { display: none; }
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar h2 { color: var(--plum-strong); }
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar p { color: var(--muted); }
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar .ghost { border-color: #e3d6e3; background: #fff; color: #4a1f4e; }
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar .primary { background: #6d2f71; color: #fff; box-shadow: none; }
+/* A visually hidden header cell is absolutely placed, and with no positioned ancestor it stood at the far start of the wide
+   table and widened the whole document on a phone. The scroll box holds it so it is clipped with the table */
+.tableScroll { position: relative; }
+/* «تحميل Excel» and «طباعة / PDF» in the plum hero are glass buttons like the hero's other secondary actions, and stay white on the white counter toolbar */
+.toolbar [data-no-help] button { min-height: 44px; border-color: rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; font-size: 13px; }
+.toolbar [data-no-help] button:hover:not(:disabled) { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .18); }
+.toolbar [data-no-help] button svg { color: currentColor; }
+:is([class*="counter-definitions_page__"], [class*="counter-definitions-module__"][class*="__page"]) .toolbar [data-no-help] button { border-color: #e3d6e3; background: #fff; color: #4a1f4e; }
+@media (max-width: 600px) {
+  .toolbarActions > [data-no-help] { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+  .toolbarActions > [data-no-help] button { width: 100%; }
+}

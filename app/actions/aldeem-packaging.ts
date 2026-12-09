@@ -3,7 +3,7 @@
 import { z } from 'zod';
 import { getBrandFinanceContext } from '@/lib/data/brand-finance';
 import { actionResult } from '@/lib/platform/action-result';
-import type { EntryField, EntryOperation, EntryOption, PackData, PackSite, PackView } from '@/lib/aldeem/packaging';
+import type { EntryField, EntryOperation, EntryOption, PackData, PackDisposal, PackSite, PackView } from '@/lib/aldeem/packaging';
 
 async function connection() {
   const {client,cafe} = await getBrandFinanceContext('khayal-aldeem');
@@ -33,7 +33,7 @@ export async function loadMovementOptions(warehouse:string, operation:EntryOpera
 }
 export async function loadPackView(view: Exclude<PackView,'entry'>, warehouse?: string) {
   return actionResult(async () => {
-    z.enum(['stock','items','count','report','settings','staff','alerts']).parse(view);
+    z.enum(['stock','items','count','report','settings','staff','alerts','bundles','sales']).parse(view);
     if (warehouse) z.uuid().parse(warehouse);
     const {client,scope} = await connection();
     async function read<T>(mode: string, site: string | null): Promise<T> {
@@ -42,7 +42,9 @@ export async function loadPackView(view: Exclude<PackView,'entry'>, warehouse?: 
       return data as T;
     }
     const sites = await read<PackSite[]>('sites',null);
-    const site = warehouse ? sites.find(s=>s.id===warehouse) : sites[0];
+    // the report opens on a warehouse whose report the viewer may read, not merely the first assigned one
+    const reportable = (s: PackSite) => s.rights.some(r=>r==='report'||r==='owner');
+    const site = warehouse ? sites.find(s=>s.id===warehouse) : view==='report' ? sites.find(reportable) ?? sites[0] : sites[0];
     if (!site) throw new Error('لا يوجد مستودع مسند لهذا الموظف');
     const output: PackData={sites,site,items:[],history:[],accounts:[],suppliers:[],catalog:[],centers:[],staff:[],pending:[]};
     const jobs:Promise<void>[]=[];
@@ -53,6 +55,8 @@ export async function loadPackView(view: Exclude<PackView,'entry'>, warehouse?: 
     if (view==='settings') jobs.push(read<PackData['centers']>('settings',site.id).then(v=>{output.centers=v;}),
       Promise.resolve(client.rpc('aldeem_branch_directory')).then(({data})=>{output.branches=((data as {branches?:{id:string;name:string;active:boolean}[]}|null)?.branches??[]).filter(b=>b.active).map(b=>({id:b.id,name:b.name}));}));
     if (view==='staff') jobs.push(read<PackData['staff']>('staff',site.id).then(v=>{output.staff=v;}));
+    if (view==='bundles') jobs.push(read<NonNullable<PackData['bundles']>>('bundles',site.id).then(v=>{output.bundles=v;}));
+    if (view==='sales') jobs.push(read<NonNullable<PackData['sales']>>('sales',site.id).then(v=>{output.sales=v;}));
     await Promise.all(jobs);
     return output;
   }, 'تعذر تحميل بيانات المستودع');
@@ -60,7 +64,7 @@ export async function loadPackView(view: Exclude<PackView,'entry'>, warehouse?: 
 export async function savePackAction(request: string, action: string, payload: Record<string,unknown>) {
   return actionResult(async () => {
     z.uuid().parse(request);
-    z.enum(['warehouse','permissions','supplier','item','opening','receipt','issue','count','approve','cancel_count']).parse(action);
+    z.enum(['warehouse','permissions','supplier','item','opening','receipt','issue','count','approve','cancel_count','disposal','approve_disposal','reject_disposal','assembly','disassembly','deliver_sale','reject_sale']).parse(action);
     const {client,scope} = await connection();
     const {data,error} = await client.rpc('aldeem_pack_write',{p_cafe:scope,p_request:request,p_action:action,p:payload});
     if (error) {
@@ -70,4 +74,34 @@ export async function savePackAction(request: string, action: string, payload: R
     }
     return String(data);
   }, 'تعذر حفظ العملية');
+}
+/** The disposal orders of one warehouse: only the fields the page shows, newest first, at most 200 */
+export async function loadDisposalsAction(warehouse: string) {
+  return actionResult(async () => {
+    z.uuid().parse(warehouse);
+    const {client,scope} = await connection();
+    const {data,error} = await client.rpc('aldeem_pack_read',{p_cafe:scope,p_mode:'disposals',p_warehouse:warehouse});
+    if (error) throw new Error(error.message);
+    return data as PackDisposal[];
+  }, 'تعذر تحميل أوامر الإتلاف');
+}
+
+/** The disposal list from an offset, for the report export; aldeem_pack_read keeps the page tick and warehouse right */
+export async function loadDisposalsPageAction(warehouse: string, offset: number) {
+  return actionResult(async () => {
+    z.uuid().parse(warehouse);
+    const {client,scope} = await connection();
+    const {data,error} = await client.rpc('aldeem_pack_read_page',{p_cafe:scope,p_mode:'disposals',p_warehouse:warehouse,p_offset:z.number().int().min(0).max(1000000).parse(offset)});
+    if (error) throw new Error(error.message);
+    return data as PackDisposal[];
+  }, 'تعذر تحميل أوامر الإتلاف');
+}
+/** Workshop orders waiting for the viewer: to accept or send from the workshop, or to confirm receipt at the branch */
+export async function readWorkshopPendingAction() {
+  return actionResult(async () => {
+    const {client,scope} = await connection();
+    const {data,error} = await client.rpc('aldeem_transfer_read',{p_cafe:scope,p_mode:'pending',p_id:null,p_filter:{}});
+    if (error) throw new Error(error.message);
+    return data as {prepare:number; receive:number};
+  }, 'تعذر قراءة طلبات المعمل');
 }

@@ -1,5 +1,7 @@
 
 import { taxStamp } from "@/app/actions/aldeem-cashier-tax";
+import { labelFormat } from "@/lib/aldeem/scale-barcode";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 export type LabelProduct = { id: string; sku: string; barcode: string; name: string; unit: string; price: number };
 export const cashPrice = (n: number) => new Intl.NumberFormat("ar-SA", {minimumFractionDigits: 2, maximumFractionDigits: 2}).format(n);
 const escape = (s: unknown) => String(s ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[char]!);
@@ -27,7 +29,7 @@ async function printFrame(url: string, beforePrint?:()=>Promise<void>) {
   });
 }
 export async function printCashierPdf(point: string, doc?: string) {
-  const url = "/api/finance/khayal-aldeem/pos-receipt?point="+encodeURIComponent(point)+(doc?"&document="+encodeURIComponent(doc):"");
+  const url = withMaintenance("/api/finance/khayal-aldeem/pos-receipt?point="+encodeURIComponent(point)+(doc?"&document="+encodeURIComponent(doc):""));
   const result = await fetch(url,{cache:"no-store"});
   if (!result.ok || !result.headers.get("content-type")?.includes("application/pdf")) throw new Error(result.status===404?"لا توجد فاتورة محفوظة لهذا الكاونتر":"تعذرت قراءة الإيصال من سجل الكاونتر");
   const id=result.headers.get("X-Aldeem-Document");
@@ -38,11 +40,11 @@ function printPaper(title: string, css: string, body: string,beforePrint?:()=>Pr
   const html='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><title>'+escape(title)+'</title><style>*{box-sizing:border-box}body{font:12px Tahoma,Arial,sans-serif;color:#161216;margin:0}h2,p{margin:3px 0}'+css+'</style><body>'+body+'</body></html>';
   return printFrame(URL.createObjectURL(new Blob([html],{type:"text/html;charset=utf-8"})),beforePrint);
 }
-export async function labelSvg(product: Pick<LabelProduct,"barcode">) {
+export async function labelSvg(product: Pick<LabelProduct,"barcode">, format?: string) {
   const {default: barcode}=await import("jsbarcode");
   const svg=document.createElementNS("http://www.w3.org/2000/svg","svg");
   if(!product.barcode.trim()) throw new Error("لا يوجد باركود محفوظ لهذا الصنف");
-  barcode(svg,product.barcode,{format:"CODE128",width:2,height:42,margin:10,displayValue:false});
+  barcode(svg,product.barcode,{format:labelFormat(product.barcode,format),width:2,height:42,margin:10,displayValue:false});
   return new XMLSerializer().serializeToString(svg);
 }
 export function printLabels(product:LabelProduct, gross:number, count:number, size:"50x30"|"60x40", svg:string, trace?:string) {

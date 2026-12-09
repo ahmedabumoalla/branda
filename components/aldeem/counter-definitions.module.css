@@ -67,3 +67,32 @@
   :global(body):has(.page) :global(div):has(> :global(aside) + :global(main)) { display: block; }
   .form fieldset { break-inside: avoid; }
 }
+/* 2026-12-09 design audit: every POS settings page opens with the Aldeem hero like the settings hub, and its
+   forms sit in the same rounded white cards as the rest of the account */
+.page > .header { position: relative; overflow: hidden; gap: 14px 18px; margin-bottom: 22px; padding: clamp(20px, 3vw, 30px); border: 0; border-radius: 24px; background: radial-gradient(120% 140% at 100% 0%, #8c3f91 0%, #5b235f 46%, #3a163d 100%); color: #fff; box-shadow: 0 24px 60px -32px rgba(78, 31, 82, .7); }
+.page > .header::after { content: ""; position: absolute; width: 240px; height: 240px; inset-inline-end: 30%; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(232, 196, 120, .26), transparent 70%); pointer-events: none; }
+.page > .header > * { position: relative; z-index: 1; min-width: 0; }
+.page > .header span { color: #f1d9a6; font-size: .82rem; font-weight: 700; }
+.page > .header h1 { margin: 4px 0 0; color: #fff; font-size: clamp(1.4rem, 3vw, 1.95rem); font-weight: 800; line-height: 1.35; }
+.page > .header button { min-height: 44px; padding: 8px 16px; border-color: rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; font-weight: 700; }
+.page > .header button:hover:enabled { border-color: rgba(255, 255, 255, .5); background: rgba(255, 255, 255, .18); }
+.page > .header button:focus-visible { outline-color: #f1d9a6; }
+.page > .header > div:has(> button) { display: flex; flex-wrap: wrap; gap: 10px; }
+.page button { border-radius: 11px; }
+.page .primary { font-weight: 700; }
+.toolbar { border: 1px solid #efe3ef; border-radius: 18px; }
+.form fieldset { border-color: #ece2ed; border-radius: 20px; box-shadow: 0 14px 34px -30px rgba(78, 31, 82, .45); }
+.form legend { color: #4a1f4e; }
+.field input, .field select { border-radius: 11px; border-color: #e3d6e3; }
+.flag { border-radius: 11px; }
+.employeePicker summary { border-radius: 13px; background: #fff; }
+.alert, .notice { border-radius: 14px; background: #fff; }
+.actions { border-top-color: #efe3ef; }
+@media (max-width: 540px) {
+  .page > .header { flex-direction: column; align-items: stretch; }
+  .page > .header button { width: 100%; }
+}
+.page > .header .actions { border-top: 0; padding-top: 0; }
+.page > .header a { display: inline-flex; align-items: center; min-height: 44px; padding: 8px 16px; border: 1px solid rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; font-weight: 700; text-decoration: none; }
+/* A page with nothing to list shows the Aldeem empty card, not a lone muted line under the hero */
+.page > p.hint { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin: 22px 0 0; padding: 36px 20px; border: 1px dashed #e3d3e5; border-radius: 20px; background: #fff; color: #776a79; font-size: .95rem; text-align: center; }

@@ -70,3 +70,14 @@
 @media (max-width: 680px) { .metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .metrics article { padding: 14px 12px; border-radius: 16px; } .metrics strong { font-size: 20px; } .page h2 { font-size: 21px; } .pointCard { padding: 16px; } }
 @media (max-width: 400px) { .pointSplit { grid-template-columns: minmax(0, 1fr); } .dialog .priceRow { grid-template-columns: minmax(0, 1fr); } .priceSearch { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .page *, .dialog * { transition: none; } }
+/* 2026-12-09 design audit: the page keeps the same side margins as every Aldeem page (it ran edge to edge) and its header reads as the Aldeem hero */
+.page { margin: 0 clamp(14px, 3.4vw, 44px) 44px; }
+.heading { position: relative; overflow: hidden; padding: clamp(20px, 3vw, 30px); border-radius: 24px; background: radial-gradient(120% 140% at 100% 0%, #8c3f91 0%, #5b235f 46%, #3a163d 100%); color: #fff; box-shadow: 0 24px 60px -32px rgba(78, 31, 82, .7); }
+.heading::after { content: ""; position: absolute; width: 240px; height: 240px; inset-inline-end: 30%; bottom: -160px; border-radius: 50%; background: radial-gradient(circle, rgba(232, 196, 120, .26), transparent 70%); pointer-events: none; }
+.heading > * { position: relative; z-index: 1; }
+.heading p { color: #eadcec; font-size: 14px; }
+.page .heading button { min-height: 46px; border-color: rgba(255, 255, 255, .32); border-radius: 13px; background: rgba(255, 255, 255, .1); color: #fff; }
+.page .heading button:hover:not(:disabled) { background: rgba(255, 255, 255, .18); border-color: rgba(255, 255, 255, .5); color: #fff; }
+.page .heading .primary, .page .heading .primary:hover:not(:disabled) { background: linear-gradient(180deg, #f6e2b6, #e3bf78); border-color: transparent; color: #3a1f12; }
+@media (max-width: 560px) { .heading .actions { width: 100%; } .heading .actions > button { flex: 1 1 auto; } }
+.heading [role=status] { color: #f6eef6; }

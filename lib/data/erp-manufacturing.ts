@@ -13,7 +13,8 @@ export function manufacturingError(error: { code?: string; message?: string } | 
 }
 export async function manufacturingContext(write = false, settings = false, slug?: string) {
   const context = await getBrandFinanceContext(slug);
-  if (!["owner", "manager", "accountant", "auditor"].includes(context.cafe.role) || write && context.cafe.role === "auditor" || settings && context.cafe.role !== "owner") throw new Error("لا تملك صلاحية التصنيع المطلوبة");
+  // Aldeem staff reach manufacturing by the owner's page ticks, checked by the database whatever their finance role card is
+  if (context.cafe.slug !== "khayal-aldeem" && (!["owner", "manager", "accountant", "auditor"].includes(context.cafe.role) || write && context.cafe.role === "auditor") || settings && context.cafe.role !== "owner") throw new Error("لا تملك صلاحية التصنيع المطلوبة");
   return context;
 }
 export async function readManufacturing(query: ManufacturingQuery, slug?: string): Promise<ManufacturingSnapshot> {
@@ -25,6 +26,7 @@ export async function readManufacturing(query: ManufacturingQuery, slug?: string
   const formsResult = await client.rpc('erp_manufacturing_forms_read', {p_cafe:cafe.id,p_kind:q.kind === 'plans' ? 'plans' : 'orders',p_record:q.id || null});
   manufacturingError(formsResult.error);
   const assetResult = await client.rpc("erp_asset_read", {p_cafe:cafe.id});
-  if(assetResult.error && !["PGRST202","42883"].includes(assetResult.error.code)) manufacturingError(assetResult.error);
+  // the asset list is optional here: an employee without the assets page still opens manufacturing
+  if(assetResult.error && !["PGRST202","42883","42501"].includes(assetResult.error.code)) manufacturingError(assetResult.error);
   return { ...data, forms:formsResult.data, slug: cafe.slug, cafeName:cafe.name, lookups:{...data.lookups,assets:assetResult.data?.assetOptions||[]} } as ManufacturingSnapshot;
 }

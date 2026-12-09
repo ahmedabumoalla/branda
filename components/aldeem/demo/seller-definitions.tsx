@@ -5,6 +5,7 @@ import { ChevronRight, Save, Undo2 } from "lucide-react";
 import { SettingHelp } from "../counter-help";
 import s from "../counter-definitions.module.css";
 import { readAldeemSellerPermissions, saveAldeemSellerPermissions } from "@/app/actions/aldeem-seller-permissions";
+import { usePageCan } from "../people/page-capability";
 
 export type DemoSellerEmployee = { id: string; code: string; name: string; phone: string; branch: string };
 
@@ -41,7 +42,7 @@ const flagHelp: Record<Flag, string> = {
   "عرض فاتورة البيع في المرتجع": "يعرض الفاتورة الأصلية ليراجع البائع أصنافها وأسعارها أثناء تسجيل المرتجع",
   "إدخال بالباركود فقط": "يقصر إضافة الأصناف إلى الفاتورة على إدخال الباركود أو مسحه بالقارئ",
   "السماح بخروج البائع": "يسمح للبائع بإنهاء جلسة دخوله على الكاونتر",
-  "منع تكرار الصنف": "يمنع إضافة الصنف نفسه في أكثر من سطر داخل الفاتورة الواحدة",
+  "منع تكرار الصنف": "عند التفعيل تزيد كمية السطر الموجود إذا أُضيف الصنف مرة أخرى، وعند الإيقاف يُضاف الصنف في سطر مستقل كل مرة مثل علبتين بوزنين مختلفين",
   "استبدال من كاونتر آخر": "يسمح بإجراء الاستبدال هنا حتى لو صدرت فاتورة البيع من كاونتر آخر",
   "إيقاف الأصناف التي تجاوزت الحد": "يوقف إضافة الصنف عند تجاوز الحد المحدد له في إعداداته",
   "سند صرف لاستبدال": "يتيح توثيق المبلغ المصروف للعميل عند الاستبدال، مثل فرق السعر إذا اختار صنفًا أرخص",
@@ -93,13 +94,13 @@ const limitHelp: Record<(typeof limits)[number][1], string> = {
 
 type Definition = { flags: string[]; modes: Record<string, string>; numbers: Record<string, string> };
 // The options the live account enforces (POS sale and refund checks in the database, basket, drawer and held invoices at the cashier)
-const enforcedFlags = new Set<string>(["حذف الأصناف", "فتح الدرج", "إلغاء فاتورة", "إدخال مرتجعات", "إدخال الشبكات", "رقم المصادقة إجباري", "إدخال بالباركود فقط", "السماح بخروج البائع", "تحديد الإرجاع بعدد أيام", "مرتجع من سنوات سابقة", "قبول المرتجع لفاتورة بيع فقط", "استخدام العروض", "استخدام كروت الحسم", "مبيعات نقدية", "مرتجعات نقدية", "مرتجعات شبكة", "مبيعات آجلة", "تشغيل الفواتير المعلقة", "حذف الفواتير المعلقة", "بائع الصالة إجباري", "مقبوضات", "مصروفات", "مرتجعات استبدال", "سند صرف لاستبدال", "استبدال من كاونتر آخر", "عرض فاتورة البيع في المرتجع", "إنزال الأصناف في المرتجع", "إرجاع الفاتورة بكاملها", "منع الجمع بين الخصم والبونص", "المدفوع نقدًا", "المدفوع شبكة", "إيقاف الأصناف التي تجاوزت الحد", "عدم تكرار إصدار العهدة", "طباعة الفواتير المعلقة", "منع تكرار الصنف", "إضافة عملاء نقديين", "إدخال عميل نقدي", "استخدام الكروت الخاصة", "إصدار التصحيح الضريبي مباشرة", "تنبيه في الجرد"]);
+const enforcedFlags = new Set<string>(["منع تكرار الصنف", "حذف الأصناف", "فتح الدرج", "إلغاء فاتورة", "إدخال مرتجعات", "إدخال الشبكات", "رقم المصادقة إجباري", "إدخال بالباركود فقط", "السماح بخروج البائع", "تحديد الإرجاع بعدد أيام", "مرتجع من سنوات سابقة", "قبول المرتجع لفاتورة بيع فقط", "استخدام العروض", "استخدام كروت الحسم", "مبيعات نقدية", "مرتجعات نقدية", "مرتجعات شبكة", "مبيعات آجلة", "تشغيل الفواتير المعلقة", "حذف الفواتير المعلقة", "بائع الصالة إجباري", "مقبوضات", "مصروفات", "مرتجعات استبدال", "سند صرف لاستبدال", "استبدال من كاونتر آخر", "عرض فاتورة البيع في المرتجع", "إنزال الأصناف في المرتجع", "إرجاع الفاتورة بكاملها", "منع الجمع بين الخصم والبونص", "المدفوع نقدًا", "المدفوع شبكة", "إيقاف الأصناف التي تجاوزت الحد", "عدم تكرار إصدار العهدة", "طباعة الفواتير المعلقة", "إضافة عملاء نقديين", "إدخال عميل نقدي", "استخدام الكروت الخاصة", "إصدار التصحيح الضريبي مباشرة", "تنبيه في الجرد"]);
 const enforcedChoices = new Set<string>(["طباعة الفاتورة", "إدخال بيانات العميل", "الكمية", "سعر البيع", "القيمة", "السعر شامل الضريبة", "حذف أجزاء العملة", "استخدام الخصم", "حد الحسم"]);
 const enforcedLimits = new Set<string>(["percent", "days", "digits"]);
 // What a switch actually does in the live account, where its demo name says more
 const liveLabels: Partial<Record<Flag, { label: string; help: string }>> = { "إلغاء فاتورة": { label: "تفريغ سلة البيع", help: "يسمح للبائع بإفراغ سلة البيع الحالية وبدء فاتورة جديدة" } };
 const defaults = (): Definition => ({
-  flags: ["حذف الأصناف", "فتح الدرج", "إدخال مرتجعات", "مبيعات نقدية", "مرتجعات نقدية", "المدفوع نقدًا", "إدخال الشبكات", "المدفوع شبكة", "مرتجعات شبكة"],
+  flags: ["حذف الأصناف", "فتح الدرج", "إدخال مرتجعات", "مبيعات نقدية", "مرتجعات نقدية", "المدفوع نقدًا", "إدخال الشبكات", "المدفوع شبكة", "مرتجعات شبكة", "منع تكرار الصنف"],
   modes: Object.fromEntries(choices.map(([label, options]) => [label, options[0]])),
   numbers: { percent: "", days: "", digits: "" },
 });
@@ -113,6 +114,9 @@ export function demoSellerMayOpenDrawer(id:string) {
 
 export function SellerPermissions({ employee, onDirty, account = false }: { employee?: DemoSellerEmployee; onDirty?: (dirty: boolean) => void; account?: boolean }) {
   const demo = Boolean(onDirty) && !account;
+  // Saving a seller needs «اعتماد» on «إدارة نقاط البيع» or «تعديل» on «إعدادات نقاط البيع الرئيسية», as the database checks
+  const branchPos = usePageCan("branch-pos-management"), mainSettings = usePageCan("pos-main-settings");
+  const canEdit = !account || branchPos.can("approve") || mainSettings.can("update");
   const [revision, setRevision] = useState(0);
   const [stored, setStored] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -175,9 +179,10 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
     return <div className={s.flag} key={label}><SettingHelp label={live?.label ?? label} explanation={live?.help ?? flagHelp[label]}><label><input type="checkbox" checked={values.flags.includes(label)} onChange={e =>
       edit({ ...values, flags: e.target.checked ? [...values.flags, label] : values.flags.filter(item => item !== label) })} />{live?.label ?? label}</label></SettingHelp></div>;
   }
-  return <form onSubmit={event => void save(event)}><fieldset className={s.form} disabled={!ready || saving}>
+  return <form onSubmit={event => void save(event)}><fieldset className={s.form} disabled={!ready || saving || !canEdit}>
     {account && employee && ready && <p className={s.hint} role="status">{stored ? "تعريف محفوظ لهذا البائع وتطبقه نقطة البيع" : "لا يوجد تعريف محفوظ لهذا البائع وتطبق نقطة البيع الخيارات الافتراضية الظاهرة حتى تحفظها"}</p>}
     {account && !employee && <p className={s.hint}>اختر البائع من الموظفين لعرض خياراته وحفظها</p>}
+    {account && employee && ready && !canEdit && <p className={s.hint}>تعديل تعريف البائعين ليس ضمن صلاحياتك ويظهر لك للاطلاع</p>}
     {account && employee && !ready && !failed && <p className={s.hint} role="status">جار تحميل تعريف البائع</p>}
     <fieldset><legend>بيانات الموظف</legend><dl className={s.grid}>
       {Object.entries({ "رقم الموظف": employee?.code, "اسم البائع": employee?.name, "الفرع": employee?.branch, "الهاتف": employee?.phone }).map(([label, value]) =>
@@ -190,7 +195,7 @@ export function SellerPermissions({ employee, onDirty, account = false }: { empl
       {limits.filter(([, key]) => !account || enforcedLimits.has(key)).map(([label, key]) => <div className={s.field} key={key}><SettingHelp label={label} explanation={limitHelp[key]}><label htmlFor={`seller-limit-${key}`}>{label}</label></SettingHelp><input id={`seller-limit-${key}`} type="number" min="0" step={key === "percent" ? "0.01" : "1"} max={key === "percent" ? 100 : undefined} value={values.numbers[key] ?? ""} onChange={e => edit({ ...values, numbers: { ...values.numbers, [key]: e.target.value } })} /></div>)}
     </div></fieldset>
     {(() => { const shown = account ? extras.filter(label => enforcedFlags.has(label)) : extras; return shown.length ? <fieldset><legend>الفواتير والعملاء</legend><div className={s.options}>{shown.map(checkbox)}</div></fieldset> : null; })()}
-    {account && employee && <div className={s.actions}>
+    {account && employee && canEdit && <div className={s.actions}>
       <button className={s.primary} type="submit" disabled={!ready || saving || JSON.stringify(values) === JSON.stringify(saved) && stored}><Save size={16} />{saving ? "جار الحفظ" : "حفظ تعريف البائع"}</button>
       <button type="button" disabled={saving || JSON.stringify(values) === JSON.stringify(saved)} onClick={() => { setValues(saved); setFeedback(""); }}><Undo2 size={16} />تراجع</button>
     </div>}

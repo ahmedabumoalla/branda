@@ -13,6 +13,7 @@ import { saveInvoiceDraftAction } from "@/app/actions/finance-invoice-drafts";
 import { companyAmounts, moneyRound } from "@/lib/finance/company-invoice";
 import type { InvoiceDraftPayload } from "@/lib/finance/invoice-draft";
 import type { InvoiceCatalogProduct } from "@/lib/finance/inventory-sales";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 import type { FinanceParty, FinanceSnapshot } from "@/lib/finance/brand-finance";
 import form from "@/components/finance/aldeem-customer-form.module.css";
 import css from "./aldeem-invoice-editor.module.css";
@@ -103,7 +104,7 @@ export function AldeemInvoiceEditor({ snapshot, pending, error: parentError, onC
       <header className={css.toolbar}><div>
         <button type="button" disabled={disabled} onClick={() => void save(false)}>حفظ كمسودة</button>
       </div><div>
-        {issued ? <a href={`/api/finance/${slug}/company-invoices/${issued.id}/pdf`} target="_blank" rel="noreferrer"><Printer size={16} />طباعة الفاتورة</a> : <button className={css.primary} disabled={disabled} type="submit"><Save size={16} />{busy ? "جار الحفظ" : "إصدار الفاتورة"}</button>}
+        {issued ? <a href={withMaintenance(`/api/finance/${slug}/company-invoices/${issued.id}/pdf`)} target="_blank" rel="noreferrer"><Printer size={16} />طباعة الفاتورة</a> : <button className={css.primary} disabled={disabled} type="submit"><Save size={16} />{busy ? "جار الحفظ" : "إصدار الفاتورة"}</button>}
         <button type="button" disabled={busy} onClick={onCancel}>إلغاء</button>
       </div></header>
       {(error || parentError) && <p className={css.error} role="alert">{error || parentError}</p>}

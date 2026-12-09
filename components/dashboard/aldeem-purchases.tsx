@@ -11,6 +11,8 @@ import css from "./aldeem-sales-quotes.module.css";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
 import { AldeemSkeleton } from "@/components/aldeem/skeleton";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { collectPages, type AldeemReport } from "@/lib/export/aldeem-report";
 
 const labels = { request: ["طلبات الشراء", "طلب شراء"], order: ["أوامر الشراء", "أمر شراء"], invoice: ["فواتير المشتريات", "فاتورة مشتريات"] } as const;
 const statuses: Record<string, string> = { draft: "مسودة", pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض", converted: "محوّل", posted: "مرحل", cancelled: "ملغى" };
@@ -66,6 +68,18 @@ export function AldeemPurchases({ kind }: { kind: Exclude<AldeemPurchaseKind, "r
   }
   function back() { setEditor(null); requestAnimationFrame(() => returnButton.current?.focus({ preventScroll: true })); }
   const visible = rows.filter(row => status === "all" || row.status === status);
+  // The report reads every page of the search applied on screen with the same reader and rights, then the chosen status
+  async function report(): Promise<AldeemReport> {
+    const all = await collectPages(async pageOffset => {
+      const result = await listAldeemPurchases(kind, appliedQuery, pageOffset);
+      if (!result.ok) throw new Error(result.message);
+      return { rows: result.data.items, more: result.data.hasMore };
+    });
+    return { title: `سجل ${labels[kind][0]}`, filters: [appliedQuery ? `البحث: ${appliedQuery}` : null, status !== "all" ? `الحالة: ${statuses[status]}` : null],
+      columns: ["المستند", "المورد", { label: "التاريخ", kind: "date" }, { label: "الإجمالي بالريال", kind: "money", total: true }, "الحالة"],
+      rows: all.rows.filter(row => status === "all" || row.status === status).map(row => [String(row.displayNumber || row.number || "مسودة"), row.supplierName || "غير محدد", row.date, Number(row.total), statuses[row.status] ?? row.status]),
+      notes: [all.capped ? `يعرض الملف أول ${all.rows.length} مستند ضيّق البحث لاستخراج البقية` : null] };
+  }
   const editorKind = editor?.detail?.record?.kind;
   return <div className={css.page}>
     {editor && error && <p className={css.error} role="alert">{error}</p>}
@@ -76,6 +90,7 @@ export function AldeemPurchases({ kind }: { kind: Exclude<AldeemPurchaseKind, "r
     <div hidden={!!editor}>
       <header className={css.toolbar}><div><p>{kind === "request" ? "حدّد احتياجك من الأصناف ثم أرسل الطلب للاعتماد" : kind === "order" ? "جهّز أمر المورد وتابع اعتماده وتحويله إلى فاتورة" : "أضف فواتير الموردين وتابع اعتمادها واستلامها"}</p></div><div className={css.actions}>
         <button type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={17} aria-hidden="true" />{error ? "إعادة المحاولة" : loading ? "جار التحديث" : "تحديث السجل"}</button>
+        <AldeemReportExport disabled={!visible.length} build={report} />
         {canCreate && <button type="button" className={css.primary} disabled={loading} onClick={event => { returnButton.current = event.currentTarget; generation.current++; setEditor({ key: ++key.current }); }}><Plus size={18} aria-hidden="true" />إنشاء {labels[kind][1]}</button>}
       </div></header>
       {error && <p className={css.error} role="alert">{error}</p>}

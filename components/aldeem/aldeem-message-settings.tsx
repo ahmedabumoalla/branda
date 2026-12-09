@@ -51,13 +51,13 @@ function MessageWorkspace({ demo, customers = [], onExit }: Props) {
         const stored = { sms: typeof saved?.sms === "string" ? saved.sms : "", phone: typeof saved?.phone === "string" ? saved.phone : "" };
         setDemoSettings(stored); setSender(stored.sms); setPhone(stored.phone);
       } catch { setError("تعذرت قراءة إعدادات العرض على الجهاز"); }
-    } else if (reload) {
+    } else if (reload && owner) {
       void readAldeemMessageSettings().then(result => {
         if (active) { if (result.ok) { setSettings(result.data); setError(""); } else setError(result.message); }
       }).catch(() => { if (active) setError("تعذرت قراءة إعدادات الرسائل"); });
     }
     return () => { active = false; };
-  }, [demo, reload]);
+  }, [demo, reload, owner]);
 
   useEffect(() => {
     // An empty search shows nothing: the list and its error are hidden while rendering, not reset here
@@ -108,6 +108,11 @@ function MessageWorkspace({ demo, customers = [], onExit }: Props) {
     } catch { setError("تعذر تأكيد نتيجة الإرسال أعد التحقق بنفس الرسالة"); }
     finally { lock.current = false; setBusy(false); }
   }
+  // The account's WhatsApp number and SMS provider are the owner's: the server refuses an employee, so the page says so instead of failing
+  if (!demo && !owner) return <section className={s.page} dir="rtl">
+    <header className={s.header}><h1>رسائل SMS وواتساب</h1>{onExit && <button type="button" onClick={onExit}><ArrowRight size={16} />إعدادات نقاط البيع</button>}</header>
+    <p className={s.hint}>ربط رقم واتساب الديم ومزود الرسائل النصية والإرسال لعملاء نقاط البيع يتولاه مالك الحساب</p>
+  </section>;
   return <section className={s.page} dir="rtl">
     <header className={s.header}><h1>رسائل SMS وواتساب</h1>{onExit && <button type="button" onClick={onExit}><ArrowRight size={16} />إعدادات نقاط البيع</button>}</header>
     <p className={s.toolbar}>{demo ? "عرض تجريبي محلي للربط والإرسال" : "تُرسل الرسائل من رقم واتساب الديم أو من مزود الرسائل النصية المرتبط بحساب الديم"}</p>
@@ -117,7 +122,7 @@ function MessageWorkspace({ demo, customers = [], onExit }: Props) {
           <div className={css.tools}>{demoSettings.phone ? <><span>مرتبط في العرض التجريبي</span><button type="button" onClick={() => { if (saveDemo({ ...demoSettings, phone: "" }, "فُصل الرقم التجريبي")) setPairing(false); }}>فصل الرقم التجريبي</button></> : pairing ? <><span>بانتظار محاكاة مسح رمز الربط</span><button type="button" onClick={() => { if (saveDemo({ ...demoSettings, phone: phone.trim() }, "ارتبط الرقم في العرض التجريبي")) setPairing(false); }}>محاكاة مسح رمز الربط</button><button type="button" onClick={() => setPairing(false)}>إلغاء</button></> : <button type="button" onClick={() => {
             if (!/^(?:05|(?:\+?966|00966)5)\d{8}$/.test(normalizeInputDigits(phone).replace(/[\s()-]/g, ""))) { setError("أدخل رقم جوال سعوديًا صحيحًا"); return; }
             setError(""); setPairing(true);
-          }}>ربط رقم تجريبي</button>}</div></> : <><div className={css.tools}><span>{!settings ? "" : waReady ? `متصل · +${wa?.connection?.verifiedPhone}` : "رقم واتساب غير جاهز للإرسال"}</span><button type="button" onClick={() => { setReload(n => n + 1); setShowPairing(!showPairing); }}>{showPairing ? "إنهاء إدارة الربط وتحديث الحالة" : "إدارة ربط رقم واتساب"}</button></div>{showPairing && wa && <><p className={s.hint}>اشتراك ربط الرقم الخاص ٣٠ دولارًا أمريكيًا شهريًا</p><BrandPhonePage initialDashboard={wa ?? null} /></>}</>}
+          }}>ربط رقم تجريبي</button>}</div></> : <><div className={css.tools}><span>{!settings ? "" : waReady ? `متصل · +${wa?.connection?.verifiedPhone}` : "رقم واتساب غير جاهز للإرسال"}</span><button type="button" onClick={() => { setReload(n => n + 1); setShowPairing(!showPairing); }}>{showPairing ? "إنهاء إدارة الربط وتحديث الحالة" : "إدارة ربط رقم واتساب"}</button></div>{showPairing && wa && <BrandPhonePage initialDashboard={wa ?? null} />}</>}
       </fieldset>
       <fieldset><legend>مزود الرسائل النصية</legend>{demo ? <><div className={s.grid}>{field("اسم المرسل التجريبي", "الاسم الذي يظهر عند تجربة قناة الرسائل النصية على هذا الجهاز", "aldeem-sender", <input id="aldeem-sender" maxLength={50} value={sender} onChange={e => setSender(e.target.value)} />)}</div><div className={css.tools}><button type="button" disabled={!sender.trim()} onClick={() => saveDemo({ ...demoSettings, sms: sender.trim() }, "حُفظ مرسل الرسائل النصية التجريبي")}>حفظ المرسل التجريبي</button></div></> :
         <div className={css.tools}><span>{!settings ? "" : smsReady ? `متصل · ${settings?.sms?.name}` : "لا يوجد اتصال نصي مفعّل ومتحقق منه"}</span>{owner && <button type="button" className={css.link} onClick={() => {

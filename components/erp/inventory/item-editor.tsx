@@ -15,6 +15,7 @@ import type {ErpCustomField} from '@/lib/erp/custom-fields';
 import {Select, type SaveInventory} from './ui';
 import s from './item-editor.module.css';
 import {isAldeemStockCatalog} from '@/lib/aldeem/catalog';
+import {useAldeemInventoryPreferences} from '@/components/aldeem/use-inventory-preferences';
 
 function Field({label, children, wide = false, hint}: {label: string; children: ReactNode; wide?: boolean; hint?: string}) {
   return <label className={`${s.field} ${wide ? s.wide : ''}`}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
@@ -26,7 +27,9 @@ function SectionTitle({icon, title, note}: {icon: ReactNode; title: string; note
 export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySnapshot; item?: InventoryItem; save: SaveInventory; busy: boolean}) {
   const retail = isAldeemStockCatalog(snapshot.slug);
   const [d, setD] = useState(() => {
-    const value = inventoryItemInput(item);
+    const loaded = inventoryItemInput(item);
+    // The discount type the form shows is the one saved: new items start as a percentage, older items without one keep the amount the database applies
+    const value = loaded.payload.discountType ? loaded : {...loaded, payload: {...loaded.payload, discountType: item ? 'amount' : 'percent'}};
     const defaults = !item && snapshot.productDefaults ? {...value, kind: snapshot.productDefaults.soldItemType, payload: {...value.payload, tax1: snapshot.productDefaults.tax1, tax2: snapshot.productDefaults.tax2}} : value;
     return !item && retail ? {...defaults, kind: 'product' as const} : defaults;
   });
@@ -121,8 +124,17 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
       return recalculate ? applyMargin(next, template) : next;
     });
   }
-  const showTrackingMode = retail || Boolean(snapshot.settings.payload.trackingEnabled || item?.meta.tracking_mode && item.meta.tracking_mode !== 'quantity');
+  // «تتبع المنتجات» of the inventory settings decides, as the database does; an item already tracked keeps showing its mode
+  const showTrackingMode = Boolean(snapshot.settings.payload.trackingEnabled || item?.meta.tracking_mode && item.meta.tracking_mode !== 'quantity');
+  // Aldeem has no assembly document a recipe acts on: the recipe shows only to clear one saved before
+  // A gift box is a product with components: the section follows «تجميع المنتجات وتفكيكها» and stays for a box that already has them
   const showBundle = d.kind === 'product' && Boolean(snapshot.settings.payload.bundlesEnabled || Array.isArray(d.payload.bundleComponents) && d.payload.bundleComponents.length > 0);
+  // Aldeem's advanced pricing is the minimum price switch of its sales settings; a recorded minimum stays visible because it still applies
+  const preferences = useAldeemInventoryPreferences(retail);
+  const showMinimum = !retail || preferences?.advancedPricing === true || Number(d.payload.minimumPrice ?? 0) > 0;
+  // «استخدام وحدات متعددة لكل صنف» and «اللغة الثانوية» switched off in the Aldeem inventory settings; an item on a template keeps it
+  const showTemplates = !retail || snapshot.settings.payload.multiUnits !== false || !!item?.meta.unit_template_id;
+  const showSecondaryName = !retail || snapshot.settings.payload.secondaryLanguage !== false;
   const priceInput = (key: string, label: string, suffix?: string) => <Field label={label}><span className={s.amountInput}><input type="number" aria-label={label} min={0} max={key.startsWith('tax') ? 100 : 1e9} step="0.01" value={Number(d.payload[key] ?? 0)} onChange={event => detail(key, Number(event.target.value))}/>{suffix && <span aria-hidden="true">{suffix}</span>}</span></Field>;
 
   return <><form className={s.form} dir="rtl" aria-busy={busy || lookupPending} aria-describedby={error ? errorId : undefined} onSubmit={async event => {
@@ -142,7 +154,7 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
           <div className={s.cardBody}>
             <div className={s.identityRow}>
               <Field label="اسم الصنف *"><input required maxLength={150} placeholder={retail ? 'مثل كليجا القصيم أو معمول التمر أو بوكس حلويات' : 'مثل حبوب قهوة أو أكواب ورقية'} autoComplete="off" value={d.name} onChange={event => set('name', event.target.value)}/></Field>
-              <Field label="رمز الصنف SKU"><input dir="ltr" maxLength={60} placeholder="اختياري" value={d.sku} onChange={event => set('sku', event.target.value)}/></Field>
+              <Field label="رمز الصنف SKU"><input dir="ltr" maxLength={60} placeholder={!item && retail ? `اتركه فارغًا ليأخذ ${String(snapshot.settings.payload.itemPrefix ?? 'INV-')}${String(Number(snapshot.settings.payload.nextItemNumber ?? 1)).padStart(6, '0')} أو التالي له` : "اختياري"} value={d.sku} onChange={event => set('sku', event.target.value)}/></Field>
             </div>
             <Field label="الوصف (اختياري)"><textarea rows={3} placeholder="تفاصيل تساعدك على تمييز الصنف" value={String(d.payload.description ?? '')} onChange={event => detail('description', event.target.value)}/></Field>
             <div className={s.grid}>
@@ -150,8 +162,14 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
               <CreatableSelect label="الماركة" value={d.brandId} onChange={value => set('brandId', value)} options={catalog('brand')} onCreate={name => createLookup('brand', name)} canCreate={snapshot.canCreate} disabled={disabled} maxLength={150} onPendingChange={markLookupPending}/>
               {(!retail || item && item.meta.kind !== 'product') && <Field label="نوع الصنف"><select value={d.kind} onChange={event => set('kind', event.target.value)}><option value="product">صنف مخزني</option><option value="service">خدمة</option><option value="work">بند عمل</option></select></Field>}
               <div><CreatableSelect label="الوحدة الأساسية" value={d.unitId} onChange={value => set('unitId', value)} options={units} onCreate={name => createLookup('unit', name)} canCreate={snapshot.canCreate} disabled={disabled || !!selectedTemplate} maxLength={30} onPendingChange={markLookupPending}/>{selectedTemplate && <p className={s.unitHint}>الوحدة الأساسية مرتبطة بالقالب المختار</p>}</div>
-              <div className={s.field}><label htmlFor={templateFieldId}>قالب الوحدات</label><select id={templateFieldId} value={d.unitTemplateId} onChange={event => applyTemplate(catalog('unit_template').find(row => row.id === event.target.value))}><option value="">بدون قالب وحدات</option>{catalog('unit_template').map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>{snapshot.canCreate && <button type="button" className={s.addTemplate} onClick={() => setTemplateOpen(true)}><Plus size={15} aria-hidden="true"/>إضافة قالب وحدات</button>}</div>
+              {showTemplates && <div className={s.field}><label htmlFor={templateFieldId}>قالب الوحدات</label><select id={templateFieldId} value={d.unitTemplateId} onChange={event => applyTemplate(catalog('unit_template').find(row => row.id === event.target.value))}><option value="">بدون قالب وحدات</option>{catalog('unit_template').map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</select>{snapshot.canCreate && <button type="button" className={s.addTemplate} onClick={() => setTemplateOpen(true)}><Plus size={15} aria-hidden="true"/>إضافة قالب وحدات</button>}</div>}
               <Field label="الباركود"><span className={s.barcodeInput}><Barcode size={20} aria-hidden="true"/><input dir="ltr" maxLength={64} placeholder="اكتب الباركود أو استخدم القارئ" value={d.barcode} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} onChange={event => set('barcode', event.target.value)}/></span></Field>
+              {retail && <>
+                <Field label="النكهة"><input maxLength={80} placeholder="مثل فستق أو تمر" autoComplete="off" value={String(d.payload.flavor ?? '')} onChange={event => detail('flavor', event.target.value)}/></Field>
+                <Field label="الوزن"><input maxLength={80} placeholder="مثل 500 جرام" autoComplete="off" value={String(d.payload.weight ?? '')} onChange={event => detail('weight', event.target.value)}/></Field>
+                <Field label="التعبئة"><input maxLength={80} placeholder="مثل علبة كرتون أو صندوق" autoComplete="off" value={String(d.payload.packaging ?? '')} onChange={event => detail('packaging', event.target.value)}/></Field>
+                <Field label="الشكل"><input maxLength={80} placeholder="مثل دائري أو أصابع" autoComplete="off" value={String(d.payload.shape ?? '')} onChange={event => detail('shape', event.target.value)}/></Field>
+              </>}
             </div>
           </div>
         </section>
@@ -162,7 +180,7 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
             {retail && <Field label="سعر الجملة" hint="اختياري لنفس وحدة البيع"><span className={s.amountInput}><input type="number" inputMode="decimal" min="0.01" max="1000000000" step="0.01" value={String(d.payload.wholesalePrice ?? '')} onChange={event => detail('wholesalePrice', event.target.value === '' ? undefined : Number(event.target.value))}/><span aria-hidden="true">ر.س</span></span></Field>}
             <div className={s.priceSummary}><span>سعر البيع المسجّل{selectedTemplate ? ` لكل ${String(d.payload.saleUnitName || units.find(unit => unit.id === d.unitId)?.name || '')}` : ''}</span><strong>{money(d.payload.salePrice)} <small>ر.س</small></strong></div>
             {selectedTemplate && <div className={s.unitEquivalents}>{templateUnits.filter(unit => Number(unit.factor) !== 1).map(unit => <span key={unit.name}>{unit.name} = {Number(unit.factor).toLocaleString('ar-SA', {maximumFractionDigits: 6})} {units.find(base => base.id === d.unitId)?.name}</span>)}</div>}
-            <div className={s.grid}>{priceInput('minimumPrice', 'أقل سعر بيع', 'ر.س')}{priceInput('margin', 'هامش الربح', '%')}{priceInput('tax1', 'الضريبة الأولى', '%')}{priceInput('tax2', 'الضريبة الثانية', '%')}{retail && priceInput('maxPerSale', 'الحد الأقصى للبيع في الفاتورة')}</div>
+            <div className={s.grid}>{showMinimum && priceInput('minimumPrice', 'أقل سعر بيع', 'ر.س')}{priceInput('margin', 'هامش الربح', '%')}{priceInput('tax1', 'الضريبة الأولى', '%')}{priceInput('tax2', 'الضريبة الثانية', '%')}{retail && priceInput('maxPerSale', 'الحد الأقصى للبيع في الفاتورة')}</div>
             <div className={s.discountSection}><h3><Tags size={17} aria-hidden="true"/> خصم الصنف</h3><div className={s.grid}>
               {priceInput('discount', 'قيمة الخصم', d.payload.discountType === 'amount' ? 'ر.س' : '%')}
               <Field label="نوع الخصم"><select value={String(d.payload.discountType ?? 'percent')} onChange={event => detail('discountType', event.target.value)}><option value="percent">نسبة مئوية</option><option value="amount">مبلغ ثابت</option></select></Field>
@@ -181,7 +199,7 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
       <details className={s.disclosure} open={fields.length > 0 || !!d.payload.note || !!d.payload.secondaryName || !!d.payload.tags ? true : undefined}>
         <summary><span><SlidersHorizontal size={20} aria-hidden="true"/><strong>تفاصيل إضافية</strong><small>الاسم الثانوي والملاحظات والوسوم</small></span><ChevronDown size={18} aria-hidden="true"/></summary>
         <div className={s.cardBody}><div className={s.grid}>
-          <Field label="الاسم باللغة الثانوية"><input maxLength={150} value={String(d.payload.secondaryName ?? '')} onChange={event => detail('secondaryName', event.target.value)}/></Field>
+          {showSecondaryName && <Field label="الاسم باللغة الثانوية"><input maxLength={150} value={String(d.payload.secondaryName ?? '')} onChange={event => detail('secondaryName', event.target.value)}/></Field>}
           <Field label="الوسوم"><input placeholder="كلمات تسهّل البحث عن الصنف" value={String(d.payload.tags ?? '')} onChange={event => detail('tags', event.target.value)}/></Field>
           <Field label="ملاحظات داخلية" wide><textarea rows={3} placeholder="ملاحظات لفريق العمل" value={String(d.payload.note ?? '')} onChange={event => detail('note', event.target.value)}/></Field>
         </div><ErpFieldValues fields={fields} values={(d.payload.customValues ?? {}) as Record<string, unknown>} update={(key, value) => detail('customValues', {...(d.payload.customValues as object ?? {}), [key]: value})} fileContext={item ? {slug: snapshot.slug, recordId: item.id, entityType: 'inventory_item'} : undefined}/></div>

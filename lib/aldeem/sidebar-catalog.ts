@@ -57,6 +57,19 @@ export const ALDEEM_SIDEBAR_CATALOG: AldeemSidebarGroup[] = [
     { id: 'account-settings', title: 'إعدادات الحساب' }, { id: 'account-information', title: 'معلومات الحساب' },
     { id: 'system-sections', title: 'إدارة أقسام النظام' },
   ] },
+  // Each page of «إدارة أقسام النظام» on its own: an employee holding the view of any of them sees that page in his sidebar
+  // with only his ticked settings listed. The POS settings open with «إعدادات نقاط البيع الرئيسية» above
+  { id: 'system-settings', title: 'إعدادات أقسام النظام', children: [
+    { id: 'config-sales-invoices', title: 'إعدادات فواتير المبيعات' }, { id: 'config-price-lists', title: 'قوائم الأسعار' },
+    { id: 'config-inventory', title: 'إعدادات المخزون والمنتجات' }, { id: 'config-barcodes', title: 'إعدادات الباركود' },
+    { id: 'config-units', title: 'قوالب الوحدات' }, { id: 'config-categories', title: 'التصنيفات' }, { id: 'config-brands', title: 'الماركات' },
+    { id: 'config-employee-warehouses', title: 'المستودعات الافتراضية للموظفين' },
+    { id: 'config-accounting', title: 'إعدادات المحاسبة' }, { id: 'config-finance', title: 'إعدادات المالية' },
+    { id: 'config-payments', title: 'طرق الدفع' }, { id: 'config-taxes', title: 'الضرائب' }, { id: 'config-numbering', title: 'الترقيم المتسلسل' },
+    { id: 'config-employees', title: 'إعدادات الموظفين' }, { id: 'config-attendance', title: 'إعدادات الحضور' }, { id: 'config-payroll', title: 'إعدادات الرواتب' },
+    { id: 'config-employee-tasks', title: 'قوالب مهام الموظفين' }, { id: 'config-commissions', title: 'العمولات' }, { id: 'config-payroll-templates', title: 'قوالب الرواتب' },
+    { id: 'config-branches', title: 'إعدادات الفروع' },
+  ] },
 ];
 
 export const ALDEEM_SIDEBAR_SECTION_IDS = ALDEEM_SIDEBAR_CATALOG.flatMap(group => group.children.map(child => child.id));
@@ -75,7 +88,26 @@ export const ALDEEM_STAFF_READY_SECTIONS = new Set([
   'manufacturing-monitor', 'manufacturing-operations', 'manufacturing-quality', 'manufacturing-quality-reports', 'manufacturing-batches',
   'finance-warehouse-report', 'finance-journal', 'finance-reports', 'finance-disbursements', 'finance-receipts', 'finance-chart-of-accounts', 'finance-cost-centers',
   'employee-management', 'employee-departments', 'employee-designations', 'employee-types', 'employee-schedules', 'employee-payroll', 'employee-organization',
-  'branch-management',
+  'branch-management', 'system-sections',
+  'config-sales-invoices', 'config-price-lists', 'config-inventory', 'config-barcodes', 'config-units', 'config-categories', 'config-brands',
+  'config-employee-warehouses', 'config-accounting', 'config-finance', 'config-payments', 'config-taxes', 'config-numbering',
+  'config-employees', 'config-attendance', 'config-payroll', 'config-branches',
+  'config-employee-tasks', 'config-commissions', 'config-payroll-templates',
 ]);
 /** Pages that stay with the owner whatever an employee is given */
 export const ALDEEM_OWNER_ONLY_SECTIONS = new Set(['system-sections', 'employee-warehouse-access', 'account-settings', 'account-information']);
+
+
+/** The settings pages ticked one by one (the «إعدادات أقسام النظام» group) */
+export const ALDEEM_SETTINGS_PAGE_IDS: readonly string[] = ALDEEM_SIDEBAR_CATALOG.find(group => group.id === 'system-settings')!.children.map(child => child.id);
+/** The tick a page of «إدارة أقسام النظام» opens with: the sales invoice settings under their own id, the POS settings with the POS page */
+export function aldeemSettingsTick(id: string) {
+  return id === 'sales-invoices' ? 'config-sales-invoices' : id === 'config-pos' ? 'pos-main-settings' : id;
+}
+/** The sections an employee opens: his viewed pages, never the owner's own, and «إدارة أقسام النظام» once any settings page is his */
+export function aldeemEmployeeSections(viewed: Iterable<string>) {
+  const ids = [...viewed];
+  const open = new Set(['overview', ...ids.filter(id => !ALDEEM_OWNER_ONLY_SECTIONS.has(id))]);
+  if (ids.some(id => ALDEEM_SETTINGS_PAGE_IDS.includes(id))) open.add('system-sections');
+  return open;
+}

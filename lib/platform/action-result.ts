@@ -8,7 +8,7 @@ export async function actionResult<T>(operation: () => Promise<T>, fallback: str
     if (error instanceof Error && error.name === "ZodError") {
       // Show the field's own Arabic message (a password rule, an email), the plan wording only when there is none
       const issue = (error as Error & { issues?: { message?: string }[] }).issues?.[0]?.message ?? "";
-      return { ok: false, message: /[\u0600-\u06ff]/.test(issue) && issue.length < 200 ? issue : "راجع بيانات الباقة: الاسم والأسعار والمدة ثم احفظ مجددًا" };
+      return { ok: false, message: /[\u0600-\u06ff]/.test(issue) && issue.length < 200 ? issue : "راجع البيانات المدخلة ثم احفظ مجددًا" };
     }
     // Only application-authored Arabic Error messages are user-facing.
     // Raw database objects, stack traces and framework errors stay on the server.

@@ -15,9 +15,10 @@ import { downloadFinanceCsv, Field } from "./finance-ui";
 import styles from "./finance.module.css";
 import css from "./finance-credit-notes.module.css";
 import local from "./finance-price-lists.module.css";
+import { isAldeemStockCatalog } from "@/lib/aldeem/catalog";
 
 type PriceList = AdvancedInvoiceSettings["priceLists"][number];
-type Props = { slug: string; snapshot: FinanceSnapshot; canEdit: boolean; disabled: boolean; onBack: () => void };
+type Props = { slug: string; snapshot: FinanceSnapshot; canEdit: boolean; disabled: boolean; onBack?: () => void };
 type ListDraft = { id: string; name: string; active: boolean };
 const priceText = (value: number) => new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 6 }).format(value);
 
@@ -41,7 +42,7 @@ export function FinancePriceLists(props: Props) {
     return () => { active = false; };
   }, [props.slug, attempt]);
   const current = result?.attempt === attempt ? result : null;
-  if (!current?.data) return <section className={css.page} dir="rtl"><div className={css.bar}><h2>قوائم الأسعار</h2><button type="button" className={styles.secondary} onClick={props.onBack}><ArrowRight size={16} aria-hidden="true" />إعدادات المبيعات</button></div>{!current ? <p role="status">جار تحميل قوائم الأسعار</p> : <div role="alert" className={styles.error}><p>{current.error}</p><button type="button" className={styles.secondary} onClick={() => setAttempt(value => value + 1)}>إعادة المحاولة</button></div>}</section>;
+  if (!current?.data) return <section className={css.page} dir="rtl"><div className={css.bar}><h2>قوائم الأسعار</h2>{props.onBack && <button type="button" className={styles.secondary} onClick={props.onBack}><ArrowRight size={16} aria-hidden="true" />إعدادات المبيعات</button>}</div>{!current ? <p role="status">جار تحميل قوائم الأسعار</p> : <div role="alert" className={styles.error}><p>{current.error}</p><button type="button" className={styles.secondary} onClick={() => setAttempt(value => value + 1)}>إعادة المحاولة</button></div>}</section>;
   return <>{inventoryCatalog.error && <div role="alert"><p>{inventoryCatalog.error}</p><button type="button" onClick={inventoryCatalog.retry}>إعادة المحاولة</button></div>}<PriceListsManager key={`${props.slug}:${attempt}`} {...props} snapshot={{...props.snapshot, products:[...props.snapshot.products,...inventoryCatalog.products]}} initial={current.data} onReload={() => setAttempt(value => value + 1)} /></>;
 }
 
@@ -99,6 +100,23 @@ function PriceListsManager({ slug, snapshot, canEdit, disabled, onBack, initial,
     window.addEventListener("beforeunload", beforeUnload);
     return () => window.removeEventListener("beforeunload", beforeUnload);
   }, [draftDirty, pending]);
+  async function setPriceListsEnabled(enabled: boolean) {
+    if (lock.current || disabled || !canEdit) return;
+    lock.current = true; setPending(true); setError(""); setMessage("");
+    try {
+      const current = savedRef.current;
+      const response = await saveFinanceInvoiceSettings(slug, { ...current.settings, advanced: { ...current.settings.advanced, priceListsEnabled: enabled } }, current.revision, current.settings);
+      if (!mounted.current) return;
+      if (!response.ok) { setError(response.message); return; }
+      savedRef.current = response.data; setSaved(response.data);
+      setMessage(enabled ? "تم تفعيل قوائم الأسعار في فواتير المبيعات" : "تم إيقاف قوائم الأسعار في فواتير المبيعات");
+    } catch {
+      if (mounted.current) setError("تعذر تأكيد الحفظ أعد تحميل البيانات قبل المحاولة مجددًا");
+    } finally {
+      lock.current = false;
+      if (mounted.current) setPending(false);
+    }
+  }
   async function persist(transform: (current: PriceList[]) => PriceList[], success: string): Promise<boolean> {
     if (lock.current || disabled || !canEdit) return false;
     lock.current = true; pendingUrl.current = window.location.href; setPending(true); setError(""); setMessage("");
@@ -109,7 +127,7 @@ function PriceListsManager({ slug, snapshot, canEdit, disabled, onBack, initial,
       for (const list of priceLists) {
         if (!list.name.trim() || list.name.length > 80 || list.prices.length > 500 || new Set(list.prices.map(row => row.productId)).size !== list.prices.length || list.prices.some(row => !Number.isFinite(row.price) || row.price < 0 || row.price > 1_000_000_000)) throw new Error("راجع اسم القائمة وأسعار بنودها والحد الأقصى ٥٠٠ بند دون تكرار");
       }
-      const response = await saveFinanceInvoiceSettings(slug, { ...current.settings, advanced: { ...current.settings.advanced, priceLists } }, current.revision);
+      const response = await saveFinanceInvoiceSettings(slug, { ...current.settings, advanced: { ...current.settings.advanced, priceLists } }, current.revision, current.settings);
       if (!mounted.current) return false;
       if (!response.ok) { setError(response.message); return false; }
       savedRef.current = response.data; setSaved(response.data); setMessage(success); return true;
@@ -222,8 +240,10 @@ function PriceListsManager({ slug, snapshot, canEdit, disabled, onBack, initial,
   const rows = selected?.prices.filter(row => { const product = catalogById.get(row.productId); return (!filters.category || product?.category === filters.category) && (!filters.query.trim() || `${product?.name ?? ""} ${product?.sku ?? ""} ${row.productId}`.toLocaleLowerCase("ar").includes(filters.query.trim().toLocaleLowerCase("ar"))); }) ?? [];
   const categories = [...new Set(selected?.prices.map(row => catalogById.get(row.productId)?.category).filter((category): category is string => !!category))];
   return <section className={`${css.page} ${local.page}`} dir="rtl" aria-label="قوائم الأسعار" aria-busy={pending}>
-    <header className={local.header}><div className={local.title}><h2>{view === "create" ? "أضف قائمة أسعار" : view === "edit" ? "تعديل قائمة الأسعار" : selected && view === "detail" ? selected.name : "قوائم الأسعار"}</h2>{selected && view === "detail" && <><span className={css.badge} data-status={selected.active ? "issued" : undefined}>{selected.active ? "نشط" : "غير نشط"}</span><button type="button" className={styles.secondary} disabled={blocked} onClick={() => openForm(selected)} title="تعديل الاسم والحالة" aria-label="تعديل اسم قائمة الأسعار وحالتها"><Settings size={16} aria-hidden="true" /></button></>}</div><button type="button" className={styles.secondary} disabled={pending || reading} onClick={() => { if (view === "list") onBack(); else if (view === "edit") navigatePriceLists("detail", selectedId, true); else navigatePriceLists(); }}><ArrowRight size={16} aria-hidden="true" />{view === "list" ? "إعدادات المبيعات" : view === "create" || view === "edit" ? "إلغاء" : "قوائم الأسعار"}</button></header>
-    {!saved.settings.advanced.priceListsEnabled && <p className={css.hint}>اختيار قوائم الأسعار في الفواتير غير مفعّل يمكنك إدارتها هنا وتفعيل استخدامها من إعدادات الفواتير</p>}
+    <header className={local.header}><div className={local.title}><h2>{view === "create" ? "أضف قائمة أسعار" : view === "edit" ? "تعديل قائمة الأسعار" : selected && view === "detail" ? selected.name : "قوائم الأسعار"}</h2>{selected && view === "detail" && <><span className={css.badge} data-status={selected.active ? "issued" : undefined}>{selected.active ? "نشط" : "غير نشط"}</span><button type="button" className={styles.secondary} disabled={blocked} onClick={() => openForm(selected)} title="تعديل الاسم والحالة" aria-label="تعديل اسم قائمة الأسعار وحالتها"><Settings size={16} aria-hidden="true" /></button></>}</div>{(view !== "list" || onBack) && <button type="button" className={styles.secondary} disabled={pending || reading} onClick={() => { if (view === "list") onBack?.(); else if (view === "edit") navigatePriceLists("detail", selectedId, true); else navigatePriceLists(); }}><ArrowRight size={16} aria-hidden="true" />{view === "list" ? "إعدادات المبيعات" : view === "create" || view === "edit" ? "إلغاء" : "قوائم الأسعار"}</button>}</header>
+    {/* The Aldeem invoice settings have no price list switch: it lives here, saved in the same invoice settings the invoice issue checks */}
+    {isAldeemStockCatalog(slug) ? <label className={styles.check}><input type="checkbox" checked={saved.settings.advanced.priceListsEnabled} disabled={blocked} onChange={event => void setPriceListsEnabled(event.target.checked)} />استخدام قوائم الأسعار في فواتير المبيعات</label>
+      : !saved.settings.advanced.priceListsEnabled && <p className={css.hint}>اختيار قوائم الأسعار في الفواتير غير مفعّل يمكنك إدارتها هنا وتفعيل استخدامها من إعدادات الفواتير</p>}
     {!canEdit && <p className={css.hint}>يمكنك عرض قوائم الأسعار وتصديرها تعديلها متاح للحساب المصرح له</p>}
     {!modal && feedback}
     {(view === "create" || view === "edit") ? <form className={`${css.panel} ${local.editor}`} onSubmit={event => { event.preventDefault(); void saveList(); }}><div className={css.toolbar}><button type="submit" className={styles.primary} disabled={blocked || !draft.name.trim()}><Save size={16} aria-hidden="true" />{pending ? "جار الحفظ" : "حفظ"}</button><button type="button" className={styles.secondary} disabled={pending} onClick={() => navigatePriceLists(view === "edit" ? "detail" : "list", view === "edit" ? selectedId : undefined, true)}>إلغاء</button></div><div className={css.fields}><Field label="الاسم *"><input required maxLength={80} value={draft.name} disabled={blocked} onChange={event => setDraft({ ...draft, name: event.target.value })} /></Field><Field label="الحالة"><select value={String(draft.active)} disabled={blocked} onChange={event => setDraft({ ...draft, active: event.target.value === "true" })}><option value="true">نشط</option><option value="false">غير نشط</option></select></Field></div></form> : view === "list" ? <>

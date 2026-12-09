@@ -29,7 +29,7 @@ export function buildFinanceCustomerReceiptPdf(receipt: FinanceCustomerReceipt, 
     }
   }
   doc.setLanguage("ar-SA");
-  doc.setProperties({ title: `فاتورة ${data.number} — ${data.brandName}`, subject: "نسخة فاتورة مبيعات", creator: "Barnda" });
+  doc.setProperties({ title: `فاتورة ${data.displayNumber ?? data.number} — ${data.brandName}`, subject: "نسخة فاتورة مبيعات", creator: "Barnda" });
   const width = doc.internal.pageSize.getWidth(), height = doc.internal.pageSize.getHeight();
   const margin = 15, right = width - margin;
   const taxDocument = { kind: "sale", receipt_seller: data.receiptSeller, created_at: data.createdAt, total: data.total, tax: data.tax };
@@ -56,7 +56,7 @@ export function buildFinanceCustomerReceiptPdf(receipt: FinanceCustomerReceipt, 
     doc.setFont("Tajawal", "bold").setFontSize(18).setTextColor(...ink);
     doc.text(brandLines, right, 19, { align: "right", lineHeightFactor: 1.1 });
     doc.setFontSize(12).text("فاتورة مبيعات", margin, 18);
-    doc.setFontSize(17).text(`#${data.number}`, margin, 27);
+    doc.setFontSize(17).text(data.displayNumber ?? `#${data.number}`, margin, 27);
     doc.setFont("Tajawal", "normal").setFontSize(9).setTextColor(...muted);
     doc.text("تاريخ الإصدار بتوقيت الرياض", right, metadataY, { align: "right" });
     doc.setFont("Tajawal", "bold").setFontSize(11).setTextColor(...ink);
@@ -89,6 +89,7 @@ export function buildFinanceCustomerReceiptPdf(receipt: FinanceCustomerReceipt, 
       [data.customerName || "عميل نقدي", "العميل"],
       ...(data.customerPhone ? [[data.customerPhone, "جوال العميل"]] : []),
       ...(data.customerTaxNumber ? [[data.customerTaxNumber, "الرقم الضريبي للعميل"]] : []),
+      ...(data.customerAddress?.trim() ? [[data.customerAddress.trim(), "عنوان العميل"]] : []),
     ] : []),
     [money(data.subtotal), "المجموع قبل الخصم"],
     [money(data.discount), "الخصم"],
@@ -102,6 +103,7 @@ export function buildFinanceCustomerReceiptPdf(receipt: FinanceCustomerReceipt, 
     ...(data.vatRate === null ? [] : [[`${quantity(data.vatRate)}%`, "نسبة ضريبة القيمة المضافة"]]),
     ...(data.taxInclusive === null ? [] : [[data.taxInclusive ? "شاملة الضريبة" : "غير شاملة الضريبة", "الأسعار المسجلة"]]),
     ...(options.includeIdentity && data.note ? [[data.note, "ملاحظات الفاتورة"]] : []),
+    ...(data.footerMessage ? [[data.footerMessage, "رسالة الكاونتر"]] : []),
   ];
   autoTable(doc, {
     startY: finalY + 9, margin: { top: bodyTop, bottom: Math.max(24, footerReserve), left: width - margin - 117, right: margin },

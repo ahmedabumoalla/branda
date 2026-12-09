@@ -2,12 +2,14 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { BookOpenText, ChevronDown, ChevronLeft, FileText, Folder, FolderOpen, RefreshCw, Search } from 'lucide-react';
-import { readAldeemAccountLedgerAction, readAldeemChartTreeAction } from '@/app/actions/aldeem-chart';
+import { readAldeemAccountLedgerAction, readAldeemAccountLedgerPageAction, readAldeemChartTreeAction } from '@/app/actions/aldeem-chart';
 import { AldeemDialog } from '@/components/aldeem/people/dialog';
 import { normalizeAccountQuery } from '@/lib/aldeem/account-tree';
 import { ACCOUNT_KIND_LABELS, DOCUMENT_KIND_LABELS, type AccountLedger, type LiveAccount } from '@/lib/aldeem/chart-live';
 import s from './account-tree.module.css';
 import { AldeemSkeleton } from '@/components/aldeem/skeleton';
+import { AldeemReportExport } from './report-export';
+import { collectPages, type AldeemReport } from '@/lib/export/aldeem-report';
 
 const money = (value: number) => value.toLocaleString('ar-SA', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const when = (value: string) => new Intl.DateTimeFormat('ar-SA-u-ca-gregory', { timeZone: 'Asia/Riyadh', day: 'numeric', month: 'short', year: 'numeric' }).format(new Date(value));
@@ -74,6 +76,19 @@ export function LiveAccountTree() {
   const term = normalizeAccountQuery(query);
   const results = term ? (accounts ?? []).filter(row => row.code.includes(term) || normalizeAccountQuery(row.name).includes(term)).slice(0, 80) : [];
 
+  // The chart as a report: every account in tree order (or the search results on screen) with its balance and heading totals
+  function chartReport(): AldeemReport | null {
+    if (!accounts) return null;
+    const ordered: { row: LiveAccount; depth: number }[] = [];
+    const visit = (rows: LiveAccount[], depth: number) => { for (const row of [...rows].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))) { ordered.push({ row, depth }); visit(children.get(row.id) ?? [], depth + 1); } };
+    if (term) results.forEach(row => ordered.push({ row, depth: 0 })); else visit(roots, 0);
+    const total = (row: LiveAccount) => totals.get(row.id) ?? 0;
+    return { title: 'شجرة الحسابات', filters: [term ? `البحث: ${query.trim()}` : null],
+      columns: ['رقم الحساب', 'الحساب', 'المسار', 'النوع', { label: 'المستوى', kind: 'number' }, { label: 'مدين', kind: 'money' }, { label: 'دائن', kind: 'money' }],
+      rows: ordered.map(({ row, depth }) => [row.code, `${'  '.repeat(Math.min(depth, 10))}${row.name}`, path(row) || null, row.group ? 'حساب رئيسي' : ACCOUNT_KIND_LABELS[row.kind] ?? row.kind, depth + 1, total(row) > 0 ? total(row) : null, total(row) < 0 ? -total(row) : null]),
+      notes: ['رصيد الحساب الرئيسي مجموع ما تحته'] };
+  }
+
   function toggle(row: LiveAccount) {
     setExpanded(previous => {
       const next = new Set(previous);
@@ -114,6 +129,7 @@ export function LiveAccountTree() {
         <input type="search" aria-label="ابحث برقم الحساب أو اسمه" placeholder="ابحث برقم الحساب أو اسمه" value={query} onChange={event => setQuery(event.target.value)} />
       </label>
       <button type="button" className={s.refresh} onClick={() => setVersion(value => value + 1)}><RefreshCw size={16} aria-hidden="true" />تحديث</button>
+      <AldeemReportExport disabled={!accounts?.length || (!!term && !results.length)} build={chartReport} />
     </div>
     {accounts && <p className={s.summary}>{accounts.length.toLocaleString('ar-SA')} حسابًا منها {accounts.filter(row => !row.group).length.toLocaleString('ar-SA')} حسابًا فرعيًا تقبل القيود · اضغط على أي حساب فرعي لعرض حركاته وقيوده</p>}
     {error && <p className={s.status} role="alert">{error} <button type="button" onClick={() => setVersion(value => value + 1)}>إعادة المحاولة</button></p>}
@@ -148,6 +164,21 @@ function AccountLedgerDialog({ account, onClose }: { account: LiveAccount; onClo
           <div><dt>دائن المعروض</dt><dd>{money(credit)}</dd></div>
           <div><dt>عدد القيود</dt><dd>{ledger.total.toLocaleString('ar-SA')}{ledger.total > ledger.lines.length ? ` · آخر ${ledger.lines.length.toLocaleString('ar-SA')}` : ''}</dd></div>
         </dl>
+        <AldeemReportExport build={async () => {
+          // Every line of the account, 300 at a time through the paged reader; until it exists in the database the latest lines stay
+          let older = true;
+          const all = await collectPages(async from => {
+            if (!from) return { rows: ledger.lines, more: ledger.total > ledger.lines.length };
+            const result = await readAldeemAccountLedgerPageAction(account.id, from);
+            if (!result.ok) { older = false; return { rows: [], more: false }; }
+            return { rows: result.data.lines, more: from + result.data.lines.length < result.data.total };
+          }, 20000);
+          const partial = all.rows.length < ledger.total;
+          return { title: `حركات الحساب ${account.code} ${account.name}`, fileName: `حركات-حساب-${account.code}`,
+          filters: [`نوع الحساب: ${ACCOUNT_KIND_LABELS[account.kind] ?? account.kind}`],
+          columns: [{ label: 'التاريخ', kind: 'date' }, 'المستند', 'الرقم', 'البيان', 'الطرف', { label: 'مدين', kind: 'money', total: true }, { label: 'دائن', kind: 'money', total: true }, { label: 'الرصيد', kind: 'money' }],
+          rows: all.rows.map(line => [line.at, line.kind ? DOCUMENT_KIND_LABELS[line.kind] ?? line.kind : 'قيد', line.number ? `#${line.number}` : null, line.note || null, line.party ?? null, Number(line.debit) || 0, Number(line.credit) || 0, Number(line.balance)]),
+          notes: [`الرصيد ${signed(account.balance)}`, partial ? `يعرض الملف آخر ${all.rows.length} قيد من ${ledger.total}${older ? '' : ' فقط'}` : null] }; }} />
         <div className={s.ledgerWrap}><table className={s.ledgerTable}>
           <thead><tr><th>التاريخ</th><th>المستند</th><th>البيان</th><th>الطرف</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr></thead>
           <tbody>{ledger.lines.map(line => <tr key={line.id}>

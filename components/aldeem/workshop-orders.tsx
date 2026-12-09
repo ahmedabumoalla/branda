@@ -10,6 +10,7 @@ import s from "./branch-order-showcase.module.css";
 import css from "./workshop-orders.module.css";
 import { WorkshopOrderItems, WorkshopProductPhoto } from "./workshop-order-items";
 import { AldeemSkeleton } from "./skeleton";
+import { useAldeemInventoryPreferences } from "./use-inventory-preferences";
 
 type View = "employee" | "lab" | "deliveries";
 type SearchField = "all" | "name" | "barcode" | "sku" | "flavor" | "shape" | "packaging";
@@ -48,6 +49,10 @@ export function AldeemWorkshopOrders({ initialView = "lab", recordsRequested = f
   const command = useRef<WorkshopCommand | null>(unconfirmed?.command ?? null), saving = useRef(false), mounted = useRef(false);
   const request = useRef<{ key: string; promise: ReturnType<typeof getAldeemWorkshop> } | null>(null);
   const blocked = busy || uncertain;
+  const preferences = useAldeemInventoryPreferences(), requestsOff = preferences?.stockRequests === false;
+  // The branch of the employee's warehouse in «مستودعات الموظفين» is the receiving branch until another one is chosen
+  const preferredBranch = preferences?.defaultBranch;
+  const receivingBranch = draft.branch || (preferredBranch && snapshot?.branches.some(branch => branch.id === preferredBranch) ? preferredBranch : "");
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
   useEffect(() => { onPendingChange?.(blocked); return () => onPendingChange?.(false); }, [blocked, onPendingChange]);
   useEffect(() => {
@@ -105,10 +110,11 @@ export function AldeemWorkshopOrders({ initialView = "lab", recordsRequested = f
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); if (!editable || !snapshot?.canCreate) return;
-    if (!draft.branch || !draft.cart.length) { setFormError("اختر الفرع وأضف صنفًا واحدًا على الأقل"); return; }
+    if (requestsOff) { setFormError("الطلبات المخزنية موقوفة من إعدادات المخزون"); return; }
+    if (!receivingBranch || !draft.cart.length) { setFormError("اختر الفرع وأضف صنفًا واحدًا على الأقل"); return; }
     if (!draft.requiredDate || draft.requiredDate < today()) { setFormError("اختر تاريخ احتياج يبدأ من اليوم"); return; }
     if (draft.cart.some(line => line.quantity <= 0 || line.quantity > 100000 || Math.abs(line.quantity * 1000 - Math.round(line.quantity * 1000)) > 0.00001)) { setFormError("راجع الكميات بحد أقصى ثلاث منازل عشرية"); return; }
-    void execute({ action: "create", requestId: crypto.randomUUID(), id: crypto.randomUUID(), branchId: draft.branch, requiredAt: `${draft.requiredDate}T23:59:00+03:00`, notes: draft.notes, lines: draft.cart.map(line => ({ itemId: line.id, quantity: line.quantity })) });
+    void execute({ action: "create", requestId: crypto.randomUUID(), id: crypto.randomUUID(), branchId: receivingBranch, requiredAt: `${draft.requiredDate}T23:59:00+03:00`, notes: draft.notes, lines: draft.cart.map(line => ({ itemId: line.id, quantity: line.quantity })) });
   }
   function update(order: WorkshopOrder, status: WorkshopStatus) {
     if (!editable) return;
@@ -129,11 +135,12 @@ export function AldeemWorkshopOrders({ initialView = "lab", recordsRequested = f
       <div className={s.sectionHead}><h3 id={headingId}>منتجات الديم</h3><span>{number(snapshot.products.length)} من {number(snapshot.productCount)} صنف مطابق</span></div>
       <form className={s.searchRow} onSubmit={event => { event.preventDefault(); if (!blocked) setFilters(current => ({ ...current, query, searchField: field, offset: 0 })); }}><label>البحث بواسطة<select disabled={blocked} value={field} onChange={event => setField(event.target.value as SearchField)}>{Object.entries(fields).map(([key, title]) => <option key={key} value={key}>{title}</option>)}</select></label><label className={s.search}>ابحث أو امسح الباركود<span><Search size={17} aria-hidden="true" /><input type="search" maxLength={100} disabled={blocked} value={query} onChange={event => setQuery(event.target.value)} placeholder="الاسم أو رقم الصنف أو مواصفاته" /></span></label><button type="submit" disabled={blocked}>بحث المنتجات</button></form>
       {snapshot.productCount > snapshot.productLimit && <p className={css.muted}>تظهر أول {number(snapshot.productLimit)} نتيجة حدد جزءًا من الاسم أو المواصفات للوصول للصنف المطلوب</p>}
-      <div className={s.products}>{snapshot.products.map(product => <article key={product.id} className={s.product}><WorkshopProductPhoto name={product.name} imageUrl={product.imageUrl} /><div className={`${s.productBody} ${css.productMeta}`}><div className={s.productTitle}><h4>{product.name}</h4><bdi>{product.sku || "رقم الصنف غير مسجل"}</bdi></div><p>{[product.flavor, product.shape, product.packaging].filter(Boolean).join(" / ") || "لم تسجل مواصفات إضافية"}</p><small><Barcode size={14} aria-hidden="true" /><bdi>{product.barcode || "بدون باركود مسجل"}</bdi></small><button type="button" className={s.add} disabled={!editable || !snapshot.canCreate || draft.cart.length >= 100 && !draft.cart.some(line => line.id === product.id)} onClick={() => quantity(product, (draft.cart.find(line => line.id === product.id)?.quantity ?? 0) + 1)}><Plus size={16} aria-hidden="true" />أضف للطلب{draft.cart.some(line => line.id === product.id) && <span>{number(draft.cart.find(line => line.id === product.id)!.quantity)}</span>}</button></div></article>)}</div>
+      <div className={s.products}>{snapshot.products.map(product => <article key={product.id} className={s.product}><WorkshopProductPhoto name={product.name} imageUrl={product.imageUrl} /><div className={`${s.productBody} ${css.productMeta}`}><div className={s.productTitle}><h4>{product.name}</h4><bdi>{product.sku || "رقم الصنف غير مسجل"}</bdi></div><p>{[product.flavor, product.shape, product.packaging].filter(Boolean).join(" / ") || "لم تسجل مواصفات إضافية"}</p><small><Barcode size={14} aria-hidden="true" /><bdi>{product.barcode || "بدون باركود مسجل"}</bdi></small><button type="button" className={s.add} disabled={!editable || !snapshot.canCreate || requestsOff || draft.cart.length >= 100 && !draft.cart.some(line => line.id === product.id)} onClick={() => quantity(product, (draft.cart.find(line => line.id === product.id)?.quantity ?? 0) + 1)}><Plus size={16} aria-hidden="true" />أضف للطلب{draft.cart.some(line => line.id === product.id) && <span>{number(draft.cart.find(line => line.id === product.id)!.quantity)}</span>}</button></div></article>)}</div>
       {!snapshot.products.length && <div className={s.empty}><Search size={28} aria-hidden="true" /><h4>لا توجد منتجات مطابقة</h4><p>جرب الاسم أو الباركود أو مواصفات أخرى</p></div>}
     </section><form className={s.cart} onSubmit={submit}><div className={s.sectionHead}><h3><ShoppingBasket size={20} aria-hidden="true" />طلب الفرع</h3><span>{number(draft.cart.length)} أصناف</span></div><div className={s.cartBody}>
       {!snapshot.canCreate && <p className={css.disabledNotice}>الحساب الحالي متاح له استعراض الطلبات ولا يملك صلاحية إنشاء طلب</p>}
-      <fieldset className={css.fieldset} disabled={!editable || !snapshot.canCreate}><label>الفرع المستلم<select required value={draft.branch} onChange={event => setDraft(current => ({ ...current, branch: event.target.value }))}><option value="">اختر الفرع</option>{snapshot.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label>تاريخ الاحتياج<input required type="date" min={today()} value={draft.requiredDate} onChange={event => setDraft(current => ({ ...current, requiredDate: event.target.value }))} /></label>
+      {snapshot.canCreate && requestsOff && <p className={css.disabledNotice} role="status">الطلبات المخزنية موقوفة من إعدادات المخزون ويعيد تشغيلها مالك الحساب</p>}
+      <fieldset className={css.fieldset} disabled={!editable || !snapshot.canCreate || requestsOff}><label>الفرع المستلم<select required value={receivingBranch} onChange={event => setDraft(current => ({ ...current, branch: event.target.value }))}><option value="">اختر الفرع</option>{snapshot.branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name}</option>)}</select></label><label>تاريخ الاحتياج<input required type="date" min={today()} value={draft.requiredDate} onChange={event => setDraft(current => ({ ...current, requiredDate: event.target.value }))} /></label>
       <div className={s.cartLines}>{draft.cart.length ? draft.cart.map(line => <div className={s.cartLine} key={line.id}><div><strong>{line.name}</strong><small>{line.packaging}</small></div><label className={s.quantity}>الكمية / {line.unit}<QuantityInput line={line} onChange={value => quantity(line, value)} /></label><button type="button" className={s.remove} aria-label={`إزالة ${line.name}`} onClick={() => quantity(line, 0)}><Trash2 size={17} aria-hidden="true" /></button></div>) : <div className={s.cartEmpty}><ShoppingBasket size={30} aria-hidden="true" /><p>أضف الأصناف والكميات المطلوبة للفرع</p></div>}</div>
       <label>ملاحظات التجهيز والتسليم<textarea rows={3} maxLength={2000} value={draft.notes} onChange={event => setDraft(current => ({ ...current, notes: event.target.value }))} /></label><button type="submit" className={s.primary} disabled={!draft.cart.length}>{busy ? "جار إرسال الطلب" : "إرسال طلب الفرع للمعمل"}</button></fieldset><p className={s.smallNote}>يحفظ الطلب باسم الموظف المسجل في الحساب والكميات بالوحدات الموضحة</p>
     </div></form></div> : <>

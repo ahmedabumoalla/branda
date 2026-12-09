@@ -12,6 +12,8 @@ import {
   type FamilyAction, type FamilyDetail, type FamilyMode, type FamilyOptions, type FamilyProfile,
 } from "@/lib/aldeem/families";
 import s from "./families.module.css";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { periodLabel, type AldeemReport } from "@/lib/export/aldeem-report";
 
 const parseQty = (value: string) => { const n = Number(value.replace(/[٠-٩]/g, d => String("٠١٢٣٤٥٦٧٨٩".indexOf(d))).replace(",", ".")); return Number.isFinite(n) ? Math.round(n * 1000) / 1000 : NaN; };
 
@@ -286,6 +288,26 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
   const changed = () => { setDialog(null); setReload(value => value + 1); onChanged(); };
   const available = data ? Math.max(0, data.owed - data.approvedUnpaid) : 0;
   const tabs: [Tab, string][] = [["summary", "الملخص"], ["products", "المنتجات"], ["receipts", "الاستلامات"], ["returns", "المرتجعات"], ["settlements", "التسويات"], ["statement", "كشف الحساب"], ["sales", "المبيعات"]];
+  // The tab on screen as a report of this family, from the file already read for this viewer
+  function report(): AldeemReport | null {
+    if (!data) return null;
+    const who = data.name, label = tabs.find(([value]) => value === tab)?.[1] ?? "";
+    const base = { title: `${label} الأسرة ${who}`, fileName: `${label}-${who}` };
+    if (tab === "products") return { ...base, columns: ["المنتج", "التفاصيل", { label: "التكلفة", kind: "money" }, { label: "المستلم", kind: "quantity", total: true }, { label: "المرتجع", kind: "quantity", total: true }, { label: "المباع", kind: "quantity", total: true }, "المخزون"],
+      rows: data.items.map(item => [item.name, [item.flavor, item.unit, item.barcode].filter(Boolean).join(" · ") || null, Number(item.cost), Number(item.received), Number(item.returned), Number(item.sold), item.stock.map(row => `${row.warehouse} ${familyQty(row.quantity)}`).join(" · ") || null]) };
+    if (tab === "receipts") return { ...base, columns: ["الاستلام", { label: "التاريخ", kind: "datetime" }, "المستودع", "الفرع", "التسوية", "المنتج", { label: "الكمية", kind: "quantity" }, "الوحدة", { label: "التكلفة", kind: "money" }, { label: "القيمة", kind: "money", total: true }, "بواسطة"],
+      rows: data.receipts.flatMap(receipt => (receipt.lines ?? []).map(line => [`#${receipt.number}`, receipt.at, receipt.warehouse, receipt.branch || null, FAMILY_MODES[receipt.mode], line.name, Number(line.quantity), line.unit, Number(line.cost), Number(line.value), receipt.by])) };
+    if (tab === "returns") return { ...base, columns: ["المرتجع", { label: "التاريخ", kind: "datetime" }, "المستودع", "السبب", "المنتج", { label: "الكمية", kind: "quantity" }, "الوحدة", { label: "القيمة", kind: "money", total: true }, "بواسطة"],
+      rows: data.returns.flatMap(row => (row.lines ?? []).map(line => [`#${row.number}`, row.at, row.warehouse, row.reason, line.name, Number(line.quantity), line.unit, Number(line.value), row.by])) };
+    if (tab === "settlements") return { ...base, columns: ["الرقم", "الاستلام", { label: "المبلغ", kind: "money", total: true }, "الحالة", "اعتمدها", { label: "تاريخ الاعتماد", kind: "datetime" }, "سددها", { label: "تاريخ السداد", kind: "datetime" }, "الحساب"],
+      rows: data.settlements.map(row => [`#${row.number}`, row.receipt ?? null, Number(row.amount), SETTLEMENT_STATUS[row.status].label, row.approvedBy, row.approvedAt, row.paidBy ?? null, row.paidAt ?? null, row.account ?? null]) };
+    if (tab === "statement") return { ...base, title: `كشف حساب الأسرة ${who}`, columns: [{ label: "التاريخ", kind: "datetime" }, "البيان", { label: "مدين", kind: "money", total: true }, { label: "دائن", kind: "money", total: true }, { label: "الرصيد للأسرة", kind: "money" }],
+      rows: data.statement.map(row => [row.at, row.note || `مستند ${row.number}`, Number(row.debit) || 0, Number(row.credit) || 0, Number(row.balance)]), notes: [`المستحق للأسرة ${familyMoney(data.owed)} ر.س`] };
+    if (tab === "sales") return { ...base, period: periodLabel(period?.from ?? data.from, period?.to ?? data.to), columns: ["الفرع", "المنتج", { label: "الكمية المباعة", kind: "quantity", total: true }, { label: "قيمة البيع قبل الضريبة", kind: "money", total: true }],
+      rows: data.sales.map(row => [row.branch, row.item, Number(row.quantity), Number(row.value)]) };
+    return null;
+  }
+  const reportRows = !data ? 0 : tab === "products" ? data.items.length : tab === "receipts" ? data.receipts.length : tab === "returns" ? data.returns.length : tab === "settlements" ? data.settlements.length : tab === "statement" ? data.statement.length : tab === "sales" ? data.sales.length : 0;
 
   return <AldeemDialog open title={data?.name ?? "ملف الأسرة"} subtitle={data ? `أسرة رقم ${data.number}${data.active ? "" : " · موقوفة"}` : undefined} icon={<UsersRound size={20} />} size="xl" onClose={onClose}
     footer={data && <div className={s.footer}>
@@ -304,6 +326,7 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
           <div className={s.figure}><small>المنتجات</small><strong>{data.items.length.toLocaleString("ar-SA")}</strong></div>
         </div>
         <div className={s.tabs} role="tablist" aria-label="أقسام ملف الأسرة">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>
+        {tab !== "summary" && reportRows > 0 && <AldeemReportExport end build={report} />}
         {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
         {error && <p className={s.error} role="alert">{error}</p>}
 

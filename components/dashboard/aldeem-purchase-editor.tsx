@@ -67,7 +67,9 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
   const [newItem, setNewItem] = useState<{ name: string; barcode: string; buyPrice: string } | null>(null), [newItemBusy, setNewItemBusy] = useState(false);
   useAldeemAutoLoad(() => { const section = kind === "invoice" ? "purchase-invoices" : kind === "order" ? "purchase-orders" : "purchase-requests"; void cachedAldeem(`purchase-scope:${section}`, () => readAldeemPurchaseScope(section)).then(result => { if (!result.ok || !alive.current) return; setScope(result.data);
     // One branch warehouse and no «تحديد المستودع»: the document receives there
-    if (!result.data.warehouse && result.data.warehouses.length === 1 && !valueRef.current.warehouseId && !initial) patch({ warehouseId: result.data.warehouses[0] }); }); });
+    if (!result.data.warehouse && result.data.warehouses.length === 1 && !valueRef.current.warehouseId && !initial) patch({ warehouseId: result.data.warehouses[0] });
+    // «المستودعات الافتراضية للموظفين»: a new document starts at the employee's default warehouse when it is one he may choose
+    else if (!valueRef.current.warehouseId && !initial && result.data.defaultWarehouse && (result.data.warehouse || result.data.warehouses.includes(result.data.defaultWarehouse))) patch({ warehouseId: result.data.defaultWarehouse }); }); });
   const fixedPrice = !!scope && !scope.price;
   const warehouseChoices = (rows: { id: string; active: boolean; name: string }[]) => scope && !scope.warehouse ? rows.filter(row => scope.warehouses.includes(row.id)) : rows;
   const totals = purchaseTotals(value);
@@ -257,7 +259,7 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
         {editable && priced && supplier && value.lines.length > 0 && <button type="button" disabled={busy || !!recoveryId} onClick={() => void applySupplierDiscounts()}>تطبيق خصومات المورد</button>}
         {record && !dirty && !recoveryId && <>
           {canApprove && kind !== "invoice" && record.status === "approved" && onOpenRecord && <button type="button" disabled={busy} onClick={() => openLookup("supplier")}>{(conversionSupplier ?? supplier) ? `مورد التحويل ${(conversionSupplier ?? supplier)?.name}` : "اختيار مورد التحويل"}</button>}
-          {["draft", "rejected"].includes(record.status) && <button type="button" disabled={busy} onClick={() => setConfirm({ action: "submit", payload: { id: record.id, revision: record.revision } })}>إرسال للاعتماد</button>}
+          {detail?.canUpdate && ["draft", "rejected"].includes(record.status) && <button type="button" disabled={busy} onClick={() => setConfirm({ action: "submit", payload: { id: record.id, revision: record.revision } })}>إرسال للاعتماد</button>}
           {canApprove && record.status === "pending" && <><button type="button" disabled={busy} onClick={() => setConfirm({ action: "approve", payload: { id: record.id, revision: record.revision } })}>اعتماد المستند</button><button type="button" disabled={busy} onClick={() => setConfirm({ action: "reject", payload: { id: record.id, revision: record.revision } })}>رفض المستند</button></>}
           {canApprove && kind === "invoice" && ["draft", "approved"].includes(record.status) && <button type="button" className={css.primary} disabled={busy} onClick={() => setConfirm({ action: "post", payload: { id: record.id, revision: record.revision, expectedTotal: purchaseTotals(record).sarTotal } })}>إصدار فاتورة المشتريات</button>}
           {canApprove && kind !== "invoice" && record.status === "approved" && onOpenRecord && <button type="button" disabled={busy || !(conversionSupplier?.id ?? record.supplierId)} onClick={() => setConfirm({ action: "convert", payload: { id: record.id, revision: record.revision, kind: kind === "request" ? "order" : "invoice", supplierId: conversionSupplier?.id ?? record.supplierId, supplierIds: [] } })}>{kind === "request" ? "تحويل إلى أمر شراء" : "تحويل إلى فاتورة مشتريات"}</button>}

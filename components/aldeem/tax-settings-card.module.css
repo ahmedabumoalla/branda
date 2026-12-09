@@ -30,3 +30,18 @@
 .notice { margin: 0; padding: 10px 14px; border-radius: 12px; background: #e9f5ee; color: #24603f; font-size: 14px; }
 .error { margin: 0; padding: 10px 14px; border-radius: 12px; background: #fdeceb; color: #8b2b27; font-size: 14px; }
 .skeleton { height: 120px; border-radius: 16px; background: linear-gradient(90deg, #f6eef6, #fbf7fb, #f6eef6); }
+/* Tax identity entered in «إعدادات الضرائب» */
+.identity { display: grid; gap: 14px; }
+.group { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 14px 16px 16px; border: 1px solid #ebe1ec; border-radius: 16px; background: #fdfbfd; }
+.group legend { padding: 0 6px; font-weight: 700; font-size: 13.5px; color: #3e2a40; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); gap: 12px 14px; align-items: start; }
+.grid .field { min-width: 0; }
+.input { width: 100%; min-height: 44px; padding: 0 12px; border: 1px solid #e2d4e3; border-radius: 12px; background: #fff; color: inherit; font: inherit; font-weight: 600; box-sizing: border-box; }
+.input[dir="ltr"] { text-align: left; font-variant-numeric: tabular-nums; }
+.input[aria-invalid="true"] { border-color: #c2413d; background: #fff8f7; }
+.input:disabled { background: #f6f1f6; color: #6f6271; cursor: not-allowed; }
+.card select:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }
+.fieldError { color: #a3302e !important; font-weight: 600 !important; }
+.readonly { padding: 10px 12px; border-radius: 12px; background: #faf7fa; border: 1px solid #f1e8f1; }
+.readonly span { color: #776a79; font-size: 12px; }
+.readonly strong { overflow-wrap: anywhere; }

@@ -43,3 +43,75 @@
 .surface [class*="erp-module__"][class*="__treeNode"]{border-radius:14px}
 .surface [class*="erp-module__"][class*="__button"]{border-radius:12px}
 .surface [class*="erp-module__"][class*="__workspace"]>[class*="__toolbar"]{border-radius:16px;border:1px solid #ecd8ef;padding:8px}
+/* 2026-12-09 design audit: the search row before a register is opened fills its card (the field was twenty characters wide on a desktop), and a bare directory table sits in the same rounded white card as the other Aldeem lists */
+.entryFilter label{flex:1 1 260px}
+.entryFilter label:has(select),.entryFilter label:has(input[type=date]){flex:0 1 200px}
+.entryFilter input,.entryFilter select{inline-size:100%;min-height:44px;border-radius:12px}
+.entryFilter button{min-height:44px;padding:9px 22px;border-radius:12px;background:#6d2f71;border-color:#6d2f71;color:#fff;font-weight:700}
+.entryFilter button:hover:not(:disabled){background:#5b235f;border-color:#5b235f}
+.entryFilter{border-radius:20px;background:#fff;box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+:not(.panel)>.table{border:1px solid #ecd8ef;border-radius:18px;background:#fff}
+:not(.panel)>.table th{background:#fbf5fc;color:#645169;font-weight:600}
+/* The same audit rules in the class format of the webpack dev server (erp_panel__hash), so a local webpack check shows what Turbopack builds show */
+.surface [class*="erp_workspace__"]>header[class*="_heading__"]:not(:has(button,a,input,select)){display:none}
+.surface [class*="erp_panel__"]{border-radius:18px;background:#fff}
+.surface [class*="erp_treeNode__"]{border-radius:14px}
+.surface [class*="erp_button__"]{border-radius:12px}
+.surface [class*="erp_workspace__"]>[class*="_toolbar__"]{border-radius:16px;border:1px solid #ecd8ef;padding:8px}
+/* 2026-12-09 design audit: the shared system settings workspace inside an Aldeem page drops its beige canvas, its repeated
+   title and its square corners, and sits on the Aldeem page like the other cards. The workspace is matched in both class
+   formats, Turbopack's settings-module__HASH__workspace and webpack's settings_workspace__HASH, and only inside the Aldeem surface */
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]){min-height:0;padding:0;background:transparent}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"])>header:has(>h1){display:none}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) nav:is([class*="__nav"],[class*="_nav__"]){overflow:hidden;border:1px solid #ece2ed;border-radius:18px;background:#fff;box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) nav:is([class*="__nav"],[class*="_nav__"]) a{border-bottom-color:#f3eaf3;color:#4a1f4e}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) nav:is([class*="__nav"],[class*="_nav__"]) a[aria-current=page]{border-inline-start-color:#6d2f71;background:#f6eef6;color:#6d2f71;font-weight:700}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) :is([class*="__card"],[class*="_card__"],[class*="__appGroup"],[class*="_appGroup__"],[class*="__providerCard"],[class*="_providerCard__"]){border:1px solid #ece2ed;border-radius:20px;background:#fff;box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) :is([class*="__field"],[class*="_field__"]) :is(input,select,textarea){border-color:#e3d6e3;border-radius:11px}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) :is(button,a):is([class*="__primary"],[class*="_primary__"],[class*="__button"],[class*="_button__"],[class*="__danger"],[class*="_danger__"]){border-radius:12px}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) :is([class*="__status"],[class*="_status__"]){border-radius:14px;background:#f6eef6;color:#4a1f4e}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) :is([class*="__error"],[class*="_error__"],[class*="__secret"],[class*="_secret__"],[class*="__code"],[class*="_code__"],[class*="__preview"],[class*="_preview__"]){border-radius:14px}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) :is([class$="__stat"],[class*="__stat "],[class*="_stat__"]){border-color:#ece2ed;border-radius:16px;background:#fff}
+.surface :is([class^="settings-module__"][class*="__workspace"],[class^="settings_workspace__"]) table:is([class*="__table"],[class*="_table__"]) th{background:#fbf6fb;color:#5d4a5f}
+
+/* Shared ERP screens inside the Aldeem surface keep the plum palette: no beige washes, gold switches or gold shift bars */
+.workspace .surface,.workspace .surface *{--erp-wash:#fbf5fc;--wash:#fbf5fc;--gold:#6d2f71;--line:#ecd8ef}
+.workspace .surface :is([class*="_workspace__"],[class$="__workspace"],[class*="__workspace "]){background-color:transparent}
+.workspace .surface.surface th{background:#fbf5fc;color:#645169}
+.workspace .surface input[role=switch]:checked{background:#6d2f71}
+.workspace .surface input:is([class*="attendance_switch__"],[class*="attendance-module__"][class*="__switch"]){background:#e7dce8!important}
+.workspace .surface input:is([class*="attendance_switch__"],[class*="attendance-module__"][class*="__switch"]):checked{background:#6d2f71!important}
+.workspace .surface :is([class*="attendance_schedule__"],[class*="attendance-module__"][class*="__schedule"]) a{border-right-color:var(--shift-color,#9b4aa0);border-radius:10px;background:#faf5fa;color:#4a1f4e}
+.workspace .surface :is([class*="fields_palette__"],[class*="fields-module__"][class*="__palette"]) button{background:#fbf5fc}
+.workspace .surface :is([class*="fields_button__"],[class*="fields-module__"][class*="__button"]){border-color:#ecd8ef;border-radius:11px}
+.workspace .surface :is([class*="fields_button__"],[class*="fields-module__"][class*="__button"]):focus-visible{outline-color:#6d2f71}
+.workspace .surface :is([class*="branches_tabs__"],[class*="branches-module__"][class*="__tabs"]) button[aria-current=page]{border-bottom-color:#6d2f71}
+.workspace .surface :is(input:not([type=checkbox]):not([type=radio]):not([role=switch]):not([class*="switch"]),select,textarea){border-radius:11px}
+.workspace .surface :is([class*="attendance_card__"],[class*="attendance-module__"][class*="__card"]){border-color:#ece2ed;border-radius:20px;box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.workspace .surface :is([class*="attendance_title__"],[class*="attendance-module__"][class*="__title"]){background:#fbf5fc;border-bottom-color:#ece2ed;color:#4a1f4e}
+.workspace .surface :is([class*="attendance_metrics__"],[class*="attendance-module__"][class*="__metrics"])>div{border-color:#ece2ed;border-radius:16px;background:#fff}
+.workspace .surface :is([class*="branches_settings__"],[class*="branches-module__"][class*="__settings"]){border-color:#ece2ed;border-radius:20px;padding:clamp(18px,3vw,28px);box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.workspace .surface :is([class*="branches_settings__"],[class*="branches-module__"][class*="__settings"])>h2{display:none}
+.registerLoading h1{color:#2f2232;font-weight:800}
+.registerLoading>button{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:9px 18px;border:1px solid #6d2f71;border-radius:12px;background:#6d2f71;color:#fff;font-weight:700}
+.registerLoading>button:hover{background:#5b235f}
+.workspace .surface :is([class*="attendance_nav__"],[class*="attendance-module__"][class*="__nav"]) a{border-color:#e8d1ec;border-radius:11px}
+.workspace .surface :is([class*="attendance_nav__"],[class*="attendance-module__"][class*="__nav"]) a[aria-current=page]{background:#6d2f71;border-color:#6d2f71;color:#fff}
+.workspace .surface :is([class*="attendance_schedule__"],[class*="attendance-module__"][class*="__schedule"]) :is(th,td):first-child{background:#fbf5fc}
+/* The stock vouchers skin of the shared inventory list keeps one Aldeem hero on the page: its own dark band, repeated title
+   and dotted line give way to a plain action row, and its add link is the plum body action */
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header{padding:0;border-radius:0;background:none;box-shadow:none;color:#2f2232;justify-content:flex-end}
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header::after{content:none}
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header:not(:has(a[class*="button"]))>div:has(>h1){display:none}
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header h1{color:#2f2232;font-size:22px}
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header p[class]{color:#776a79}
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header a[class]{border-color:#6d2f71;background:#6d2f71;color:#fff;box-shadow:none}
+.workspace .surface :is([class*="requisitions_voucher__"],[class*="requisitions-module__"][class*="__voucher"])>header a[class]:hover{background:#5b235f;filter:none}
+/* A shared ERP heading whose only control is its own refresh repeats the page title and the hero's «تحديث», so inside Aldeem it is left out */
+.workspace .surface :is([class*="erp_workspace__"],[class*="erp-module__"][class*="__workspace"])>header:is([class*="_heading__"],[class*="__heading"]):has(>div>h1):not(:has(a,input,select,button~button,button~* button)){display:none}
+/* The shared ERP workspace is a one-column grid; inside the narrow settings column its track may shrink, so wide editors scroll in their own table instead of spilling past the card */
+.workspace .surface :is([class*="erp_workspace__"],[class*="erp-module__"][class*="__workspace"]){grid-template-columns:minmax(0,1fr)}
+.workspace .surface :is([class*="erp_workspace__"],[class*="erp-module__"][class*="__workspace"])>*{min-width:0}
+
+/* Inputs never push past their card on a phone (payslip template editor measured 14px over at 390) */
+.surface input,.surface select,.surface textarea{max-width:100%;min-width:0}

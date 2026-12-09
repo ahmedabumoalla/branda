@@ -2,6 +2,7 @@ import "server-only";
 import type {BranchScope} from "@/lib/erp/branches";
 import {treasuryScopedContext} from "./erp-treasury-context";
 import { canFinance } from "@/lib/finance/permissions";
+import { isAldeemCafe } from "@/lib/platform/aldeem";
 import { z } from "zod";
 import { getCurrentMaintenanceSession } from "@/lib/platform/maintenance";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -24,9 +25,14 @@ function safeDatabaseError(error: { code?: string; message?: string }): never {
   if (error.message && /[\u0600-\u06ff]/.test(error.message) && error.message.length < 300) throw new Error(error.message);
   throw new Error("تعذر تأكيد العملية راجع البيانات والأرصدة ثم أعد المحاولة بنفس الطلب");
 }
+// Aldeem employees are allowed by their action keys (the owner's ticks), as the other finance readers do; other brands by role
+function employeePolicy(cafe: { slug?: string | null; role: string; employeePermissions?: Parameters<typeof canFinance>[2] }) {
+  return isAldeemCafe(cafe) && cafe.role !== "owner" ? cafe.employeePermissions : undefined;
+}
 async function treasuryContext(slug?: string, scope?:BranchScope|null) {
   const context = await treasuryScopedContext(slug,scope);
-  if (!canFinance(context.cafe.role, "reports")) throw new Error("لا تملك صلاحية الاطلاع على الخزينة");
+  const policy = employeePolicy(context.cafe);
+  if (policy ? policy["finance.read"]?.enabled !== true : !canFinance(context.cafe.role, "reports")) throw new Error("لا تملك صلاحية الاطلاع على الخزينة");
   return context;
 }
 async function maintenanceContext(cafeId: string) {
@@ -64,7 +70,7 @@ export async function executeFinanceTreasury(operation: unknown, payload: unknow
   const request = validate(z.uuid(), requestId);
   if (JSON.stringify(values).length > 30_000) throw invalidInput();
   const { client, cafe } = await treasuryContext(slug,scope);
-  if (!canFinance(cafe.role, "treasury_write")) throw new Error("لا تملك صلاحية تعديل الخزينة");
+  if (!canFinance(cafe.role, "treasury_write", employeePolicy(cafe))) throw new Error("لا تملك صلاحية تعديل الخزينة");
   const { data, error } = await client.rpc("brand_finance_treasury_execute", {
     p_cafe_id: cafe.id, p_operation: command, p_payload: values, p_request_id: request,
   });

@@ -8,7 +8,7 @@ import { readMaintenanceSessionCookie } from "@/lib/platform/maintenance";
 import { BRAND_COUNTRIES, canonicalBrandMobile, normalizeBrandPhone, type BrandPhoneCountry } from "@/lib/auth/brand-phone";
 import { marketingConfigured } from "@/lib/marketing/crypto";
 import { MarketingError as BrandWhatsAppError, readMarketingConnection, marketingConnectionCredentials, refreshMarketingConnection, runMarketingConnectionAction } from "@/lib/data/marketing";
-import { LOCO_CAFE_ID, supportsBrandWhatsAppConnection, type BrandWhatsAppDashboard, type BrandWhatsAppResult } from "@/lib/whatsapp/brand-connection-types";
+import { ALDEEM_MESSAGING_CAFE_ID, LOCO_CAFE_ID, supportsBrandWhatsAppConnection, type BrandWhatsAppDashboard, type BrandWhatsAppResult } from "@/lib/whatsapp/brand-connection-types";
 import type { GreenApiMarketingCredentials } from "@/lib/whatsapp/green-api-marketing";
 
 export { BrandWhatsAppError };
@@ -52,7 +52,8 @@ async function dashboard(context: Context): Promise<BrandWhatsAppDashboard> {
   const row = await readMarketingConnection(context);
   return {
     phoneCountry: context.phoneCountry, brandName: context.brandName,
-    monthlyPriceUsd: context.cafeId === LOCO_CAFE_ID ? null : 30,
+    // Khayal Aldeem is outside Branda plans and subscriptions, so its own number shows no monthly price
+    monthlyPriceUsd: context.cafeId === LOCO_CAFE_ID || context.cafeId === ALDEEM_MESSAGING_CAFE_ID ? null : 30,
     configured: marketingConfigured(),
     platformFallback: context.cafeId !== LOCO_CAFE_ID && context.cafeId !== MERAM_CAFE_ID,
     ...(context.cafeId === MERAM_CAFE_ID ? { meramNotifications: true as const } : {}),

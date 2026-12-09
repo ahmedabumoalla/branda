@@ -10,6 +10,8 @@ import { AldeemQuoteEditor } from "./aldeem-quote-editor";
 import css from "./aldeem-sales-quotes.module.css";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { AldeemSkeleton } from "@/components/aldeem/skeleton";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { periodLabel } from "@/lib/export/aldeem-report";
 
 // Latin digits like the sales invoices register
 const money = new Intl.NumberFormat("ar-SA-u-nu-latn", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
@@ -63,7 +65,11 @@ export function AldeemSalesQuotes() {
   return <div className={css.page}>
     {editor && <AldeemQuoteEditor key={editor.key} saved={editor.saved} onBack={close} onSaved={record => { generation.current++; setRecords(previous => [record, ...previous.filter(row => row.id !== record.id)]); }} />}
     <div hidden={!!editor}>
-      <header className={css.toolbar}><div><p>عروضك وأسعارك محفوظة في سجل مستقل</p></div><div className={css.actions}><button type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={17} aria-hidden="true" />{error ? "إعادة المحاولة" : loading ? "جار التحديث" : "تحديث السجل"}</button>{quotesPage.can("create") && <button type="button" className={css.primary} onClick={event => open(event.currentTarget)}><Plus size={18} aria-hidden="true" />إنشاء عرض سعر</button>}</div></header>
+      <header className={css.toolbar}><div><p>عروضك وأسعارك محفوظة في سجل مستقل</p></div><div className={css.actions}><button type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={17} aria-hidden="true" />{error ? "إعادة المحاولة" : loading ? "جار التحديث" : "تحديث السجل"}</button><AldeemReportExport disabled={!filtered.length} build={() => ({ title: "سجل عروض الأسعار", period: periodLabel(from, to),
+        filters: [status !== "all" ? `الحالة: ${quoteStatusLabels[status as keyof typeof quoteStatusLabels] ?? status}` : null, query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["عرض السعر", "العميل", { label: "التاريخ", kind: "date" }, { label: "صالح حتى", kind: "date" }, { label: "قبل الخصم", kind: "money", total: true }, { label: "الخصم", kind: "money", total: true }, { label: "الضريبة", kind: "money", total: true }, { label: "الإجمالي", kind: "money", total: true }, "الحالة"],
+        rows: filtered.map(record => [`#${displayRecordNumber(record)}`, record.customerName || "لم يُحدد العميل", record.payload.date, record.payload.validUntil || null, record.subtotal, record.discount, record.tax, record.total, quoteStatusLabels[quoteStatus(record)]]) })} />
+      {quotesPage.can("create") && <button type="button" className={css.primary} onClick={event => open(event.currentTarget)}><Plus size={18} aria-hidden="true" />إنشاء عرض سعر</button>}</div></header>
       {error && <p className={css.error} role="alert">{error}</p>}
       <section className={css.filters} aria-label="البحث في عروض الأسعار"><label><span><Search size={16} aria-hidden="true" />العميل أو رقم العرض</span><input type="search" placeholder="ابحث في العروض المعروضة" value={query} onChange={event => { setQuery(event.target.value); if (!loaded) void load(); setPage(1); }} /></label><label>من تاريخ<input type="date" value={from} onChange={event => { setFrom(event.target.value); if (!loaded) void load(); setPage(1); }} /></label><label>إلى تاريخ<input type="date" min={from} value={to} onChange={event => { setTo(event.target.value); if (!loaded) void load(); setPage(1); }} /></label></section>
       <div className={css.tabs} role="group" aria-label="حالة عرض السعر">{[["all", "الكل"], ...Object.entries(quoteStatusLabels)].map(([key, label]) => <button type="button" key={key} aria-pressed={status === key} onClick={() => { setStatus(key); if (!loaded) void load(); setPage(1); }}>{label}<span>{loaded ? records.filter(record => key === "all" || quoteStatus(record) === key).length : "—"}</span></button>)}</div>

@@ -11,6 +11,7 @@ import { claimAutomaticReceiptPrint, printThermalReceipt, type ReceiptBrand, typ
 import styles from "./finance-receipt.module.css";
 import { InvoiceFileDownloads } from "./company-invoice-files";
 import type { InvoiceFile } from "@/lib/finance/company-invoice-options";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 
 /** Both the dashboard and the standalone financial cashier use this exact dialog. */
 export function FinanceReceiptDialog({ document, snapshot, onClose, preview = false, autoPrint = false, backgroundAutoPrint = false, autoPrintKey, receiptBrand, onPrint }: { document: FinanceDocument; snapshot: FinanceSnapshot; onClose: () => void; preview?: boolean; autoPrint?: boolean; backgroundAutoPrint?: boolean; autoPrintKey?: string; receiptBrand?: ReceiptBrand | null; onPrint?: ReceiptPrintHandler }) {
@@ -46,7 +47,7 @@ export function FinanceReceiptDialog({ document, snapshot, onClose, preview = fa
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
     let disposed = false;
-    fetch(`/api/finance/${encodeURIComponent(snapshot.cafe.slug)}/receipt-brand`, { signal: controller.signal, cache: "no-store" })
+    fetch(withMaintenance(`/api/finance/${encodeURIComponent(snapshot.cafe.slug)}/receipt-brand`), { signal: controller.signal, cache: "no-store" })
       .then(async response => { if (!response.ok) throw new Error(t("تعذر تحميل هوية العلامة تحقق من الاتصال وصلاحية الدخول ثم أعد المحاولة")); return response.json() as Promise<ReceiptBrand>; })
       .then(value => { if (!controller.signal.aborted) { setBrand(value); setLoading(false); } })
       .catch(() => { if (!disposed) { setBrand({ name: snapshot.cafe.name, logoUrl: null, color: "#3a2117" }); setBrandWarning(t("هوية العلامة غير متاحة حاليًا ستُطبع الفاتورة باسم العلامة دون شعار")); setLoading(false); } })
@@ -73,7 +74,7 @@ export function FinanceReceiptDialog({ document, snapshot, onClose, preview = fa
     return () => cancelAnimationFrame(frame);
   }, [autoPrint, preview, document.kind, document.id, ready, snapshot.cafe.slug, autoPrintKey, print]);
   if (companyInvoice) {
-    const url = `/api/finance/${encodeURIComponent(snapshot.cafe.slug)}/company-invoices/${companyInvoice.id}/pdf`;
+    const url = withMaintenance(`/api/finance/${encodeURIComponent(snapshot.cafe.slug)}/company-invoices/${companyInvoice.id}/pdf`);
     return <Modal open title={t("فاتورة ضريبية رقم ") + (companyInvoice.number)} onClose={onClose} panelClassName="flex max-h-[92dvh] w-full max-w-5xl flex-col overflow-auto rounded-3xl bg-white p-5 shadow-2xl">
       <div className={styles.controls}><a href={url} target="_blank" rel="noreferrer">{t("فتح الفاتورة للطباعة أو التنزيل")}</a><button type="button" disabled={companyBusy} onClick={async () => {
         if (companyLock.current) return; companyLock.current = true; setCompanyBusy(true); setError("");

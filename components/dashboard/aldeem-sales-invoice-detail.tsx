@@ -10,8 +10,10 @@ import { Modal } from "@/components/dashboard/ui/modal";
 import type { InvoiceDetail } from "@/lib/finance/invoice-management";
 import type { FinanceDocument, FinanceParty } from "@/lib/finance/brand-finance";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { useAldeemSalesPolicy } from "@/components/finance/use-aldeem-sales-policy";
 import styles from "./aldeem-sales-invoices.module.css";
 import detailStyles from "./aldeem-sales-invoice-detail.module.css";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 const quantity = (value: number) => new Intl.NumberFormat("ar-SA", { maximumFractionDigits: 6 }).format(value);
@@ -40,7 +42,7 @@ function useInvoicePdf(id: string, slug: string) {
     if (entry.url || entry.error || entry.request) return entry.request;
     const controller = new AbortController(); entry.controller = controller;
     setPdf({ key, url: "", error: "" });
-    entry.request = fetch(key, { cache: "no-store", signal: controller.signal })
+    entry.request = fetch(withMaintenance(key), { cache: "no-store", signal: controller.signal })
       .then(async response => {
         if (!response.ok) throw new Error(response.status === 403 ? "لا تملك صلاحية استعراض هذه الفاتورة" : response.status === 404 ? "الفاتورة غير متاحة" : "تعذر تجهيز ملف الفاتورة أعد المحاولة");
         if (!response.headers.get("content-type")?.includes("application/pdf")) throw new Error("تعذر قراءة ملف الفاتورة أعد المحاولة");
@@ -151,7 +153,7 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
         </dl></section>
       </div>
       <section className={styles.register} aria-labelledby="aldeem-invoice-payments"><div className={detailStyles.sectionHeading}><h3 id="aldeem-invoice-payments">سجل المدفوعات</h3></div>
-        {detail?.payments?.length ? <div className={styles.tableScroll} role="region" aria-label="جدول مدفوعات الفاتورة" tabIndex={0}><table><thead><tr>{["التاريخ", "طريقة الدفع", "الحساب", "المبلغ", "الحالة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{detail.payments.map(payment => <tr key={payment.id}><td>{date(payment.date)}{payment.reference && <small>{payment.reference}</small>}</td><td>{paymentMethods[payment.method] || "—"}</td><td>{payment.accountName || "—"}</td><td className={styles.money}>{money(payment.amount)}</td><td><span className={payment.status === "completed" ? styles.paid : payment.status === "pending" ? styles.unpaid : styles.neutral}>{paymentStates[payment.status]}</span></td></tr>)}</tbody></table></div> : <p className={detailStyles.empty}>{detail ? "لا توجد دفعات مسجلة لهذه الفاتورة" : refreshing ? "" : "تعذر تحميل سجل المدفوعات"}</p>}
+        {detail?.payments?.length ? <div className={styles.tableScroll} role="region" aria-label="جدول مدفوعات الفاتورة" tabIndex={0}><table><thead><tr>{["رقم الدفعة", "التاريخ", "طريقة الدفع", "الحساب", "المبلغ", "الحالة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{detail.payments.map(payment => <tr key={payment.id}><td><bdi>{payment.initial ? "مع الفاتورة" : payment.displayNumber || `#${payment.number}`}</bdi></td><td>{date(payment.date)}{payment.reference && <small>{payment.reference}</small>}</td><td>{paymentMethods[payment.method] || "—"}</td><td>{payment.accountName || "—"}</td><td className={styles.money}>{money(payment.amount)}</td><td><span className={payment.status === "completed" ? styles.paid : payment.status === "pending" ? styles.unpaid : styles.neutral}>{paymentStates[payment.status]}</span></td></tr>)}</tbody></table></div> : <p className={detailStyles.empty}>{detail ? "لا توجد دفعات مسجلة لهذه الفاتورة" : refreshing ? "" : "تعذر تحميل سجل المدفوعات"}</p>}
       </section>
     {previewOpen && <InvoicePdfPreview id={id} slug={slug} number={String(number)} phone={phone || undefined} pdf={pdf} tillSale={Boolean(invoice.shift_id)} onRetry={() => { void loadPdf(true); }} onClose={() => setPreviewOpen(false)} />}
   </section>;
@@ -160,7 +162,9 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
 function InvoicePdfPreview({ id, slug, number, phone, pdf, tillSale, onRetry, onClose }: { id: string; slug: string; number: string; phone?: string; pdf: InvoicePdf; tillSale: boolean; onRetry: () => void; onClose: () => void }) {
   const invoicePage = usePageCan("sales-invoices");
   // Sending uses the issue permission on the server (sales.create), so the button follows the add tick
-  const canSend = invoicePage.owner || invoicePage.can("create");
+  // The account policy decides whether invoices go by WhatsApp at all; the server refuses a send when it is off
+  const { policy: salesPolicy } = useAldeemSalesPolicy(true);
+  const canSend = (invoicePage.owner || invoicePage.can("create")) && salesPolicy?.whatsapp === true;
   const { url: pdfUrl, error: pdfError } = pdf;
   const [frameReady, setFrameReady] = useState(false);
   const [sending, setSending] = useState(false);

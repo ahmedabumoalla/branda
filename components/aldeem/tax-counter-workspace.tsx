@@ -5,6 +5,7 @@ import {demoGrace,demoQueue,demoReview,demoTaxState} from "@/lib/aldeem/demo-cas
 import {validBuyer,type BuyerCorrection,type TaxState,type TaxPair} from "@/lib/aldeem/cashier-tax";
 import {SettingHelp} from "./counter-help";
 import s from "./counter-definitions.module.css";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { AldeemSkeleton } from "./skeleton";
 import { useAldeemConfirm } from "./use-confirm";
@@ -67,7 +68,7 @@ export function TaxInvoiceAction({doc,demo}:{doc:string;demo?:DemoTaxInvoice}){
  {open&&<fieldset disabled={busy}><legend>تصحيح بيانات المشتري</legend>
  {demo&&<label className={s.field}>البائع المنفذ في العرض<select value={actor} onChange={e=>setActor(e.target.value)}><option value="">اختر الموظف</option>{demo.actors.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
  {state?.first&&<p>أول أمر طباعة {new Date(state.first).toLocaleString("ar-SA")}{state.until?" · نهاية المهلة "+new Date(state.until).toLocaleString("ar-SA"):""}</p>}
- {state?.status==="pending"?<p role="status" className={s.notice}>بانتظار اعتماد الأدمن</p>:state?.pair?<><p>صدر التصحيح المرتبط بهذه الفاتورة</p>{(["credit","replacement"] as const).map(kind=>{const pair=state.pair!;const label=(kind==="credit"?"الإشعار الدائن ":"الفاتورة البديلة ")+pair[kind];return demo?<button type="button" key={kind} onClick={()=>void demo.print(pair,kind).catch(e=>setError(errorText(e)))}>{label}</button>:<a key={kind} target="_blank" rel="noreferrer" href={"/api/finance/khayal-aldeem/pos-receipt?document="+encodeURIComponent(state.documentId??doc)+"&correction="+kind}>{label} </a>;})}</>:<>
+ {state?.status==="pending"?<p role="status" className={s.notice}>بانتظار اعتماد الأدمن</p>:state?.pair?<><p>صدر التصحيح المرتبط بهذه الفاتورة</p>{(["credit","replacement"] as const).map(kind=>{const pair=state.pair!;const label=(kind==="credit"?"الإشعار الدائن ":"الفاتورة البديلة ")+pair[kind];return demo?<button type="button" key={kind} onClick={()=>void demo.print(pair,kind).catch(e=>setError(errorText(e)))}>{label}</button>:<a key={kind} target="_blank" rel="noreferrer" href={withMaintenance("/api/finance/khayal-aldeem/pos-receipt?document="+encodeURIComponent(state.documentId??doc)+"&correction="+kind)}>{label} </a>;})}</>:<>
  {state?.reviewReason&&<p>سبب الرفض · {state.reviewReason}</p>}
  {state?.allowed?<div className={s.grid}>{(["vat","name","address"] as const).map((k,i)=><label key={k} className={s.field}>{["الرقم الضريبي للمشتري","الاسم القانوني للمشتري","عنوان المشتري"][i]}<input value={buyer[k]} maxLength={[15,150,400][i]} dir={k==="vat"?"ltr":"auto"} onChange={e=>setBuyer({...buyer,[k]:k==="vat"?e.target.value.replace(/[٠-٩]/g,c=>String(c.charCodeAt(0)-1632)):e.target.value})}/></label>)}<button type="button" className={s.primary} onClick={()=>void submit()}>{state.direct?"إصدار الإشعار والفاتورة البديلة":"إرسال طلب للأدمن"}</button></div>:<p>{state?.reason??(state===null?"الفاتورة غير صادرة من كاونتر الديم":"جار التحقق من المهلة")}</p>}</>}
  {error&&<p role="alert" className={s.alert}>{error}</p>}</fieldset>}</section>;

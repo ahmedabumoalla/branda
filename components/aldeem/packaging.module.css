@@ -90,3 +90,24 @@
 .heroSelect select option{color:#2f2232}
 .content h3,.content h4{margin:1.1rem 0 .7rem;padding-bottom:.55rem;border-bottom:1px dashed #ecdced;font-size:1rem;color:#2f2232}
 .content h3:first-child,.content h4:first-child{margin-top:0}
+
+/* Warehouse directory heading and the opened warehouse share the Aldeem hero */
+.directoryHeading,.hero{position:relative;overflow:hidden;gap:14px 18px;margin-bottom:18px;padding:clamp(20px,3vw,30px);border:0;border-radius:24px;background:radial-gradient(120% 140% at 100% 0%,#8c3f91 0%,#5b235f 46%,#3a163d 100%);color:#fff;box-shadow:0 24px 60px -32px rgba(78,31,82,.7)}
+.directoryHeading::after,.hero::after{content:"";position:absolute;inset:auto 30% -160px auto;width:240px;height:240px;border-radius:50%;background:radial-gradient(circle,rgba(232,196,120,.26),transparent 70%);pointer-events:none}
+.directoryHeading>*,.hero>*{position:relative;z-index:1}
+.directoryHeading h2{color:#fff;font-size:clamp(1.4rem,3vw,1.95rem);font-weight:800}
+.directoryHeading p,.hero p{color:#eadcec}
+.directoryHeading .mark{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.32);color:#f1d9a6}
+.page .directoryHeading button.main,.page .heroActions button:first-child{border-color:transparent;border-radius:13px;background:linear-gradient(180deg,#f6e2b6,#e3bf78);color:#3a1f12;font-weight:700}
+.heroActions button+button{border-color:rgba(255,255,255,.32);border-radius:13px;background:rgba(255,255,255,.1);color:#fff}
+.heroIcon{color:#f1d9a6}
+.directoryTools{padding:12px;border:1px solid #ece2ed;border-radius:18px;background:#fff;box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.siteCard{border-color:#ece2ed;border-radius:20px;background:#fff;box-shadow:0 14px 34px -30px rgba(78,31,82,.45)}
+.page:has(>.directoryHeading){padding-top:0}
+/* The disposal window renders in a portal outside .page, so its fields carry the Aldeem field look themselves */
+.form .field { font-size: 14px; font-weight: 600; color: #2f2232; min-inline-size: 0; }
+.form .field :is(input, select, textarea) { box-sizing: border-box; inline-size: 100%; min-block-size: 44px; padding: 10px 12px; border: 1px solid #e2d4e3; border-radius: 12px; background: #fff; color: #2f2232; font: inherit; font-weight: 400; }
+.form .field :is(input, select, textarea):focus-visible { outline: 2px solid #9b4aa0; outline-offset: 2px; }
+.form .field small { color: #776a79; font-size: 12px; font-weight: 400; }
+.form:has(> .field) { align-items: start; }
+.form > label:not(.field) { grid-column: 1 / -1; }

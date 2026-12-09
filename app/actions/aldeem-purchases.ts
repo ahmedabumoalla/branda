@@ -43,7 +43,7 @@ export async function searchAldeemPurchaseReturnSources(query = "", offset = 0) 
   }, "تعذر البحث عن فاتورة المشتريات الأصلية");
 }
 
-export type AldeemPurchaseScope = { price: boolean; warehouse: boolean; item: boolean; warehouses: string[] };
+export type AldeemPurchaseScope = { price: boolean; warehouse: boolean; item: boolean; warehouses: string[]; /** «المستودعات الافتراضية للموظفين» (migration 20261209110000) */ defaultWarehouse?: string | null };
 /** The purchase buttons the signed-in person holds on one purchase page; a guard on the documents checks the same */
 export async function readAldeemPurchaseScope(section: string) {
   return actionResult(async () => {

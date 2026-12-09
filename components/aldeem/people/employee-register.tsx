@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { BellRing, CheckCircle2, Mail, Copy, Eye, KeyRound, LogIn, PencilLine, Plus, RefreshCw, Search, ShieldCheck, Trash2, UserRoundX, UsersRound } from "lucide-react";
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 import { AldeemDialog as Modal } from "./dialog";
 import { EmployeeDeleteDialog } from "./employee-delete";
 import { EmployeeDetails } from "@/components/erp/hr/employee-details";
@@ -16,6 +17,8 @@ import { usePageCan } from "./page-capability";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
 import p from "./people.module.css";
 import styles from "@/components/erp/hr/employee-register.module.css";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { collectPages, type AldeemReport } from "@/lib/export/aldeem-report";
 
 const SLUG = "khayal-aldeem";
 const count = (value: number) => value.toLocaleString("ar-SA");
@@ -41,6 +44,9 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
   const [reload, setReload] = useState(0);
   const today = riyadhToday();
   const { can, owner } = usePageCan("employee-management");
+  // «الصلاحيات»: the owner with the register, or a delegate holding «الأدوار الوظيفية» update, as the database allows the save
+  const roles = usePageCan("employee-roles");
+  const canAccess = owner ? !!data?.canWrite : roles.can("update");
 
   useEffect(() => {
     let live = true;
@@ -60,6 +66,22 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
   const papers = rows.map(row => ({ row, expiry: hrIdExpiry({ idExpiry: row.idExpiry }, today) })).filter(item => item.expiry && item.expiry.state !== "valid");
   const pages = Math.max(1, Math.ceil((data?.total ?? 0) / 50));
   const unit = (id: string | null) => (id && data?.units[id]) || "—";
+  // Every page of the search applied on screen, read with the same reader and rights as the register
+  async function report(): Promise<AldeemReport> {
+    const applied = filter;
+    let units: Record<string, string> = {}, branches: Record<string, string> = {}, managers: Record<string, string> = {};
+    const all = await collectPages(async offset => {
+      const page = Math.floor(offset / 50) + 1;
+      const result = await readAldeemEmployeeRegisterAction({ ...applied, page });
+      if (!result.ok) throw new Error(result.message);
+      units = { ...units, ...result.data.units }; branches = { ...branches, ...result.data.branches }; managers = { ...managers, ...result.data.managers };
+      return { rows: result.data.rows, more: page * 50 < result.data.total };
+    });
+    const name = (map: Record<string, string>, id: string | null) => (id && map[id]?.trim()) || null;
+    return { title: "سجل الموظفين", filters: [applied.query ? `البحث: ${applied.query}` : null, applied.status ? `الحالة: ${applied.status === "active" ? "نشط" : "غير نشط"}` : null, applied.kind ? `النوع: ${applied.kind === "employee" ? "موظف دون دخول" : "مستخدم"}` : null],
+      columns: ["الكود", "الموظف", "الجوال", "القسم", "المسمى", "الدور الوظيفي", "الفرع", "المدير المباشر", { label: "انتهاء الإثبات", kind: "date" }, "الدخول", "الحالة"],
+      rows: all.rows.map(row => [row.code, row.name, row.mobile || null, name(units, row.departmentId), name(units, row.designationId), row.jobRole || null, name(branches, row.branchId), name(managers, row.managerId), row.idExpiry || null, row.login?.active ? portalRoleTitle(row.login.role) : "غير مفعّل", row.active ? "نشط" : "غير نشط"]) };
+  }
   const access = rows.find(row => row.id === accessId) ?? null;
 
   return <div className={p.page} dir="rtl">
@@ -89,6 +111,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
         <select name="status" defaultValue={filter.status} aria-label="الحالة"><option value="">كل الحالات</option><option value="active">نشط</option><option value="inactive">غير نشط</option></select>
         <select name="kind" defaultValue={filter.kind} aria-label="النوع"><option value="">كل الملفات</option><option value="employee">موظف دون دخول</option><option value="user">مستخدم</option></select>
         <button className={p.primary}>بحث</button>
+        <AldeemReportExport disabled={!rows.length} build={report} />
       </div>
     </form>
     {error && <p className={p.error} role="alert">{error}<button type="button" className={p.retry} onClick={() => { invalidateAldeem("people:register"); setReload(value => value + 1); }}><RefreshCw size={14} aria-hidden="true" />إعادة المحاولة</button></p>}
@@ -124,7 +147,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
               <td><span className={styles.status} data-active={row.active}>{row.active ? "نشط" : "غير نشط"}</span></td>
               <td><div className={styles.rowActions}>
                 <button type="button" className={p.action} onClick={() => setPreviewId(row.id)} aria-label={`عرض ${row.name}`}><Eye size={15} aria-hidden="true" />عرض</button>
-                {data?.canWrite && owner && <button type="button" className={p.action} onPointerEnter={() => void cachedAldeem(`people:access:${row.id}`, () => readEmployeeAccess(row.id))} onClick={() => setAccessId(row.id)} aria-label={`صلاحيات ${row.name}`}><KeyRound size={15} aria-hidden="true" />الصلاحيات</button>}
+                {canAccess && <button type="button" className={p.action} onPointerEnter={() => void cachedAldeem(`people:access:${row.id}`, () => readEmployeeAccess(row.id))} onClick={() => setAccessId(row.id)} aria-label={`صلاحيات ${row.name}`}><KeyRound size={15} aria-hidden="true" />الصلاحيات</button>}
                 {data?.canWrite && can("delete") && <button type="button" className={`${p.action} ${p.actionDanger}`} onClick={() => setDeleting(row)} aria-label={`حذف ${row.name}`}><Trash2 size={15} aria-hidden="true" />حذف</button>}
               </div></td>
             </tr>;
@@ -138,7 +161,7 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
       </div>
     </section>
 
-    {previewId && <EmployeeWindow key={previewId} id={previewId} canWrite={!!data?.canWrite && can("update")} owner={owner} login={rows.find(row => row.id === previewId)?.login ?? null} today={today}
+    {previewId && <EmployeeWindow key={previewId} id={previewId} canWrite={!!data?.canWrite && can("update")} owner={owner} access={canAccess} login={rows.find(row => row.id === previewId)?.login ?? null} today={today}
       onClose={() => setPreviewId(null)} onOpen={route => { setPreviewId(null); open(route); }} onAccess={() => { setAccessId(previewId); setPreviewId(null); }} />}
     {access && <AccessDialog key={access.id} row={access} department={unit(access.departmentId)} manager={(access.managerId && data?.managers[access.managerId]?.trim()) || ""}
       onClose={() => setAccessId(null)} onChanged={() => { invalidateAldeem("people:"); setReload(value => value + 1); }} />}
@@ -148,16 +171,16 @@ export function AldeemLeanEmployeeRegister({ open }: { open: (route: string) => 
 }
 
 /** The employee's window: their file is read only now, when it is opened */
-function EmployeeWindow({ id, canWrite, owner, login, today, onClose, onOpen, onAccess }: { id: string; canWrite: boolean; owner: boolean; login: AldeemRegisterRow["login"]; today: string; onClose: () => void; onOpen: (route: string) => void; onAccess: () => void }) {
+function EmployeeWindow({ id, canWrite, owner, access, login, today, onClose, onOpen, onAccess }: { id: string; canWrite: boolean; owner: boolean; access: boolean; login: AldeemRegisterRow["login"]; today: string; onClose: () => void; onOpen: (route: string) => void; onAccess: () => void }) {
   const [profile, setProfile] = useState<AldeemEmployeeProfile | null>(null);
   const [error, setError] = useState("");
   useEffect(() => {
     let live = true;
     // The owner usually goes on to the permissions: read them meanwhile, so that window opens ready
-    if (owner) void cachedAldeem(`people:access:${id}`, () => readEmployeeAccess(id));
+    if (access) void cachedAldeem(`people:access:${id}`, () => readEmployeeAccess(id));
     readAldeemEmployeeProfileAction(id).then(result => { if (!live) return; if (result.ok) setProfile(result.data); else setError(result.message); }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
-  }, [id, owner]);
+  }, [id, access]);
   // One header carries the name, code and status; the actions stay at the bottom of the window
   const employee = profile?.employee;
   const unitName = (unitId: string | null | undefined) => (unitId && profile?.data.organization.find(unit => unit.id === unitId)?.name) || "";
@@ -166,7 +189,7 @@ function EmployeeWindow({ id, canWrite, owner, login, today, onClose, onOpen, on
     footer={profile && <div className={p.windowActions}>
       <button type="button" className={p.primary} onClick={() => onOpen(`/dashboard/system/employees/${id}`)}>فتح الملف الكامل</button>
       {canWrite && <button type="button" className={p.secondary} onClick={() => onOpen(`/dashboard/system/employees/${id}/edit`)}><PencilLine size={15} aria-hidden="true" />تعديل</button>}
-      {owner && <button type="button" className={p.secondary} onClick={onAccess}><KeyRound size={15} aria-hidden="true" />الصلاحيات ودخول الموظف</button>}
+      {access && <button type="button" className={p.secondary} onClick={onAccess}><KeyRound size={15} aria-hidden="true" />{owner ? "الصلاحيات ودخول الموظف" : "الصلاحيات"}</button>}
     </div>}>
     <div className={p.employeeWindow}>
       {error && <p className={p.error} role="alert">{error}</p>}
@@ -183,7 +206,7 @@ function EmployeeWindow({ id, canWrite, owner, login, today, onClose, onOpen, on
 type AccessBundle = { access: EmployeePageAccess; roles: JobRole[] | null };
 export async function readEmployeeAccess(id: string): Promise<{ ok: true; data: AccessBundle } | { ok: false; message: string }> {
   try {
-    const response = await fetch(`/api/aldeem/people/access?employee=${encodeURIComponent(id)}`, { cache: "no-store", signal: AbortSignal.timeout(15_000) });
+    const response = await fetch(withMaintenance(`/api/aldeem/people/access?employee=${encodeURIComponent(id)}`), { cache: "no-store", signal: AbortSignal.timeout(15_000) });
     return await response.json();
   } catch { return { ok: false, message: "تعذر الاتصال أعد فتح الصلاحيات" }; }
 }

@@ -4,12 +4,14 @@ import {useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode
 import dynamic from 'next/dynamic';
 import {PackagePlus, UserPlus} from 'lucide-react';
 import {AldeemDialog} from '@/components/aldeem/people/dialog';
+import {usePageCan} from '@/components/aldeem/people/page-capability';
 import {ErpEmbeddedNavigationProvider, ErpNavigationProvider} from '@/components/erp/navigation';
 import {readAldeemOperationalPage, type AldeemOperationalPage} from '@/app/actions/aldeem-operations';
 import ops from './operational-workspace.module.css';
 import { stockRights, operationNames, type Choice, type PackData, type PackSite, type Right, type EntryOperation, type EntryField, type EntryOption } from '@/lib/aldeem/packaging';
 import {WAREHOUSE_KIND} from '@/lib/aldeem/transfers';
 import {loadMovementOptions,savePackAction} from '@/app/actions/aldeem-packaging';
+import {useAldeemInventoryPreferences} from './use-inventory-preferences';
 import s from './packaging.module.css';
 
 export type Store = (action:string, payload:Record<string,unknown>)=>Promise<void>;
@@ -70,7 +72,8 @@ export function PackagingStaff({data,save}:Props){
 }
 export function PackagingItems({data,save}:Props){
   const [mode,setMode]=useState('item'); const [item,setItem]=useState('');const found=data.items.find(x=>x.id===item);
-  return <><div className={s.tabs}>{[['item','صنف كرتون'],['supplier','مورد جديد']].map(([id,name])=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}>{name}</button>)}</div>
+  const suppliersPage=usePageCan('suppliers-directory');const supplierTab=suppliersPage.owner||suppliersPage.can('create');
+  return <><div className={s.tabs}>{[['item','صنف كرتون'],...(supplierTab?[['supplier','مورد جديد']]:[])].map(([id,name])=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}>{name}</button>)}</div>
     {mode==='supplier'?<form className={s.form} onSubmit={e=>void save('supplier',{...values(e),warehouse:data.site.id})}>
       <SupplierFields/><button className={s.main}>حفظ المورد</button>
     </form>:<><Field label="الصنف من دليل المخزون"><select value={item} onChange={e=>setItem(e.target.value)}><option value="">إنشاء صنف جديد</option><Options rows={data.catalog}/></select></Field>
@@ -187,6 +190,10 @@ function MovementFields({site,operation,data,save}:{site:PackSite;operation:Entr
   const [chosenSupplier,setChosenSupplier]=useState<string|null>(null),[notice,setNotice]=useState('');
   const count=operation==='count';
   const today=todayInRiyadh.format(new Date());
+  // «حساب الجرد حتى تاريخ ورقة الجرد» opens past count dates; «حساب تسوية المخزون الافتراضي» stands in for an unchosen account
+  const preferences=useAldeemInventoryPreferences();
+  const countByDate=count&&preferences?.countByDate===true;
+  const defaultAccount=(count||operation==='issue')?preferences?.defaultAdjustmentAccount:undefined;
   async function load(field:EntryField,value=''){
     const key=field+':'+value;
     if(operation==='count'||results[key]?.rows||pending.current.has(key))return;
@@ -217,6 +224,8 @@ function MovementFields({site,operation,data,save}:{site:PackSite;operation:Entr
   const selectedSupplier=suppliers.find(s=>s.id===supplierId)??(row?.supplierId===supplierId&&row.supplier?{id:supplierId,name:row.supplier}:undefined);
   const accounts=data?.accounts.filter(a=>a.kind==='expense')??results['accounts:']?.rows??[];
   const selectedId=row?.id??(selection?.field==='item'?selection.value:'');
+  // The item's own unit labels the quantity, so a kilo or a piece is entered as such and not as cartons
+  const unit=row?.unit??'';
   const scan=()=>{
     const value=barcode.trim();
     if(!value||row?.barcode===value)return;
@@ -236,14 +245,17 @@ function MovementFields({site,operation,data,save}:{site:PackSite;operation:Entr
     setNotice(kind==='item'?'تمت إضافة الصنف واختياره للحركة':operation==='receipt'?'تمت إضافة المورد واختياره للوارد':'تمت إضافة المورد إلى دليل الموردين');
     setDefinition(null);
   }
-  const canDefine=!count&&site.rights.includes('items');
+  const itemsPage=usePageCan('inventory-products'),suppliersPage=usePageCan('suppliers-directory');
+  const canItem=!count&&site.rights.includes('items')&&(itemsPage.owner||itemsPage.can('create'));
+  const canSupplier=!count&&site.rights.includes('items')&&(suppliersPage.owner||suppliersPage.can('create'));
+  const canDefine=canItem||canSupplier;
   return <>{canDefine&&<div className={s.definitionBar} role="group" aria-label="الأصناف والموردون">
-    <button type="button" aria-haspopup="dialog" onClick={()=>setDefinition('item')}><PackagePlus/>إضافة صنف</button>
-    <button type="button" aria-haspopup="dialog" onClick={()=>setDefinition('supplier')}><UserPlus/>إضافة مورد</button>
+    {canItem&&<button type="button" aria-haspopup="dialog" onClick={()=>setDefinition('item')}><PackagePlus/>إضافة صنف</button>}
+    {canSupplier&&<button type="button" aria-haspopup="dialog" onClick={()=>setDefinition('supplier')}><UserPlus/>إضافة مورد</button>}
   </div>}
-  {definition==='item'&&canDefine&&<ProductDialog site={site} operation={operation as EntryOperation} supplier={operation==='receipt'?selectedSupplier:undefined}
+  {definition==='item'&&canItem&&<ProductDialog site={site} operation={operation as EntryOperation} supplier={operation==='receipt'?selectedSupplier:undefined}
     onSaved={option=>added('item',option)} onClose={()=>setDefinition(null)}/>}
-  {definition==='supplier'&&canDefine&&<DefinitionDialog kind="supplier" site={site} barcode="" onSaved={added} onClose={()=>setDefinition(null)}/>}
+  {definition==='supplier'&&canSupplier&&<DefinitionDialog kind="supplier" site={site} barcode="" onSaved={added} onClose={()=>setDefinition(null)}/>}
   {notice&&<p role="status">{notice}</p>}
   <form className={`${s.form} ${s.movementForm}`} onSubmit={e=>{const fields=values(e);if(row)void save(operation,{...fields,item:row.id,warehouse:site.id});}}>
     <Field label="باركود الصنف"><input dir="ltr" maxLength={64} value={selection?.field==='item'?(row?.barcode??''):barcode}
@@ -253,16 +265,16 @@ function MovementFields({site,operation,data,save}:{site:PackSite;operation:Entr
     {selection&&!row&&(count||detail?.rows?.length===0)&&<span role="status">لم يطابق الصنف سجلاً في هذا المستودع</span>}
     <Field label="اسم الصنف"><select required value={selectedId} onFocus={()=>void load('items')} onClick={()=>void load('items')}
       onChange={e=>{setBarcode('');select('item',e.target.value);}}><option value="">اختر الصنف</option><Options rows={itemOptions}/></select>{hint('items')}
-      {results['items:']?.rows?.length===0&&!itemOptions.length&&<span>{canDefine?'أضف أول صنف من زر «إضافة صنف»':'لا توجد أصناف مسجلة في هذا المستودع'}</span>}</Field>
-    <Field label={count?'العدد الفعلي':'عدد الكراتين'}><input name="quantity" type="number" min={count?0:1} max="1000000" step="1" required/></Field>
+      {results['items:']?.rows?.length===0&&!itemOptions.length&&<span>{canItem?'أضف أول صنف من زر «إضافة صنف»':'لا توجد أصناف مسجلة في هذا المستودع'}</span>}</Field>
+    <Field label={(count?'العدد الفعلي':'الكمية')+(unit?' ب'+unit:'')}><input name="quantity" type="number" min={count?0:0.001} max="1000000" step="0.001" required/></Field>
     {operation!=='issue'&&<Field label={count?'سعر الوحدة لفائض الجرد':'سعر الوحدة بالريال'}><input name="price" type="number" step="0.000001" min={count?0:0.000001} required value={typedPrice??row?.price??''} onChange={e=>setTypedPrice(e.target.value)}/></Field>}
-    <Field label="تاريخ الحركة"><input type="date" name="date" required min={count?today:undefined} max={today} defaultValue={today}/></Field>
+    <Field label={countByDate?'تاريخ ورقة الجرد':'تاريخ الحركة'}><input type="date" name="date" required min={count&&!countByDate?today:undefined} max={today} defaultValue={today}/>{countByDate&&<small>يُقارن العد برصيد الصنف في نهاية هذا اليوم</small>}</Field>
     {operation==='receipt'&&<Field label="المورد"><select required name="supplier" value={supplierId} onChange={e=>setChosenSupplier(e.target.value)}
       onFocus={()=>void load('suppliers')} onClick={()=>void load('suppliers')}><option value="">اختر المورد</option>
       {row?.supplierId&&!suppliers.some(s=>s.id===row.supplierId)&&<option value={row.supplierId}>{row.supplier}</option>}<Options rows={suppliers}/></select>{hint('suppliers')}</Field>}
-    <Field label="الحساب المقابل لحساب المخزون"><select required name="account" defaultValue="" onFocus={()=>void load('accounts')} onClick={()=>void load('accounts')}><option value="">اختر من شجرة الحسابات</option><Options rows={accounts}/></select>{hint('accounts')}</Field>
+    <Field label="الحساب المقابل لحساب المخزون"><select required={!defaultAccount} name="account" defaultValue="" onFocus={()=>void load('accounts')} onClick={()=>void load('accounts')}><option value="">{defaultAccount?`الحساب الافتراضي · ${defaultAccount.code?defaultAccount.code+' · ':''}${defaultAccount.name}`:'اختر من شجرة الحسابات'}</option><Options rows={accounts.filter(a=>a.id!==defaultAccount?.id)}/></select>{hint('accounts')}</Field>
     <Field label="ملاحظات الحركة"><input name="notes" maxLength={1000}/></Field>
-    {row&&<p>الرصيد الحالي {row.quantity} كرتون</p>}
+    {row&&<p>الرصيد الحالي {row.quantity??0} {unit}</p>}
     <button className={s.main} disabled={!row}>{count?'إرسال الجرد للاعتماد':'ترحيل الحركة'}</button>
   </form></>;
 }

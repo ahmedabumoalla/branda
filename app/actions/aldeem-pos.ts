@@ -1,6 +1,6 @@
 "use server";
 
-import type { PointConfiguration, PosEvent, PromotionSettings, CheckoutQuote } from "@/lib/aldeem/pos-operations";
+import type { PointConfiguration, PosEvent, PromotionSettings, CheckoutQuote, CounterRegister } from "@/lib/aldeem/pos-operations";
 import type { PromotionChange } from "@/lib/aldeem/promotions";
 import { z } from "zod";
 import { getFinanceInvoiceSettings } from "@/app/actions/finance-invoice-settings";
@@ -23,7 +23,7 @@ async function rpc(name: string, args: Record<string, unknown>) {
     // SQL validation/constraint/authorization/transaction errors reject the transaction.
     // A transport or gateway error can arrive after a commit and must retain its request identity.
     const rejected = /^(?:22|23|28|40|42|P0)[A-Z0-9]{3}$/.test(result.error.code ?? "");
-    const message = result.error.message && /[\u0600-\u06ff]/.test(result.error.message) && result.error.message.length < 300 ? result.error.message : rejected ? "تعذر تنفيذ العملية راجع البيانات وأعد المحاولة" : "تعذر تأكيد نتيجة الحفظ أعد المحاولة بنفس البيانات";
+    const message = result.error.message && /[\u0600-\u06ff]/.test(result.error.message) && result.error.message.length < 300 ? result.error.message : result.error.code === "42501" ? "هذا الإجراء ليس ضمن صلاحياتك" : rejected ? "تعذر تنفيذ العملية راجع البيانات وأعد المحاولة" : "تعذر تأكيد نتيجة الحفظ أعد المحاولة بنفس البيانات";
     throw new PosRpcError(message, !rejected);
   }
   return result.data;
@@ -82,6 +82,7 @@ const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("sale"), payload: salePayload }),
   z.object({ action: z.literal("exchange"), payload: salePayload.extend({ method: z.enum(["cash", "card"]), saleId: z.uuid(), returnLines: z.array(z.object({ lineId: z.uuid(), quantity: z.number().positive().max(100000), expectedReturnedQuantity: z.number().nonnegative().max(100000) }).strict()).min(1).max(100), returnTotal: z.number().nonnegative().max(100000000) }).strict() }),
   z.object({ action: z.literal("cash_move"), payload: z.object({ pointId: z.uuid(), kind: z.enum(["receipt", "expense"]), amount: z.number().positive().max(1000000), category: z.enum(["other_income", "owner_funding", "operating_expense"]), subcategory: z.enum(["", "rent", "utilities", "maintenance", "wages", "other"]), note: z.string().trim().min(3).max(240) }).strict() }),
+  z.object({ action: z.literal("lost_sale"), payload: z.object({ pointId: z.uuid(), item: z.string().trim().min(2).max(120), quantity: z.number().positive().max(1000).optional(), productId: z.uuid().nullable().optional() }).strict() }),
   z.object({ action: z.enum(["shift_open", "shift_close"]), payload: z.object({ pointId: z.uuid(), amount: z.number().nonnegative().max(100000000) }).strict() }),
 ]);
 export async function writeAldeemPos(input: unknown, requestId: string) {
@@ -106,6 +107,26 @@ export async function savePointConfiguration(point: string, revision: number, ac
     }).parse(data) : z.object({ id: z.uuid(), name: z.string().trim().min(1).max(100), bank: z.string().trim().min(1).max(100), accountId: z.uuid(), active: z.boolean() }).parse(data);
     return await rpc("aldeem_pos_operations_save", { p_point: z.uuid().parse(point), p_revision: z.number().int().positive().parse(revision), p_action: z.enum(["sellers","network"]).parse(action), p_data: payload, p_request: z.uuid().parse(request) }) as {id:string;revision:number};
   }, "تعذر حفظ إعدادات الكاونتر");
+}
+const counterSchema = z.object({
+  id: z.uuid(), revision: z.number().int().nonnegative(), number: z.string().trim().regex(/^[0-9]{1,16}$/), name: z.string().trim().min(1).max(120), center: z.uuid(),
+  type: z.enum(["مبيعات", "مرتجعات", "مبيعات ومرتجعات"]), deliveryCompanies: z.boolean(), defaultSale: z.enum(["", "نقدي", "شبكة"]),
+  device: z.string().trim().max(60), salesMessage: z.string().trim().max(200), returnMessage: z.string().trim().max(200),
+  receipts: z.boolean(), payments: z.boolean(), exchangeVoucher: z.boolean(), cashReturns: z.boolean(), printMain: z.boolean(), lostSales: z.boolean(), customerDisplay: z.boolean(),
+}).strip();
+/** Counter definitions of the account with the points and branches the viewer may manage (aldeem_pos_counters) */
+export async function readPosCounters() {
+  return actionResult(async () => await rpc("aldeem_pos_counters", { p_action: "read" }) as CounterRegister, "تعذر تحميل سجل الكاونترات");
+}
+export async function savePosCounter(counter: unknown) {
+  return actionResult(async () => await rpc("aldeem_pos_counters", { p_action: "save", p_data: counterSchema.parse(counter) }) as CounterRegister, "تعذر حفظ تعريف الكاونتر");
+}
+export async function deletePosCounter(id: string, revision: number) {
+  return actionResult(async () => await rpc("aldeem_pos_counters", { p_action: "delete", p_data: { id: z.uuid().parse(id), revision: z.number().int().positive().parse(revision) } }) as CounterRegister, "تعذر حذف تعريف الكاونتر");
+}
+/** One-time move of the definitions this browser kept before they were saved in the account */
+export async function importPosCounters(rows: unknown) {
+  return actionResult(async () => await rpc("aldeem_pos_counters", { p_action: "import", p_data: z.array(z.record(z.string(), z.unknown())).max(200).parse(rows) }) as CounterRegister, "تعذر نقل تعريفات الكاونترات المحفوظة على الجهاز");
 }
 export async function setCounterDelivery(counterId: string, enabled: boolean) {
   return actionResult(async () => await rpc("aldeem_pos_counter_delivery", { p_counter: z.uuid().parse(counterId), p_enabled: z.boolean().parse(enabled) }), "تعذر تحديث استخدام التوصيل في الكاونتر المرتبط");

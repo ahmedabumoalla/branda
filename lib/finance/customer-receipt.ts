@@ -8,6 +8,8 @@ export const financeCustomerReceiptSchema = z.object({
   receiptSeller: z.object({ name: z.string().trim().min(1).max(300), vatNumber: z.string().max(30) }).strict().nullable().optional(),
   cafeId: z.uuid().optional(),
   number: z.number().int().positive().safe(),
+  // The account number printed instead of the document identity, such as an Aldeem cashier credit note from its numbering
+  displayNumber: z.string().trim().min(1).max(80).optional(),
   createdAt: z.string().datetime({ offset: true }),
   localReference: z.string().max(160).nullable(),
   subtotal: amount,
@@ -18,7 +20,11 @@ export const financeCustomerReceiptSchema = z.object({
   customerPhone: z.string().max(30).nullable().optional(),
   customerName: z.string().max(500).nullable().optional(),
   customerTaxNumber: z.string().max(100).nullable().optional(),
+  /** A business buyer's address, sent by the Aldeem cashier receipt for a buyer from the B2B directory */
+  customerAddress: z.string().max(1000).nullable().optional(),
   note: z.string().max(10000).optional(),
+  /** A counter's message printed at the foot of the receipt (Khayal Aldeem «تعريف الكاونترات») */
+  footerMessage: z.string().trim().min(1).max(200).optional(),
   outstanding: amount.optional(),
   refunded: z.boolean().optional(),
   refundedTotal: amount.optional(),

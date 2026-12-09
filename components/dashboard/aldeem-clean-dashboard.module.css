@@ -102,3 +102,23 @@
 .shell [role=dialog][class*="erp-module__"] form>[class*="__toolbar"]{border:0;padding:4px 0 0;background:transparent}
 .shell [role=dialog][class*="erp-module__"] :is(select,input,textarea){border-radius:12px;border-color:var(--aldeem-line)}
 .canvas:has([data-aldeem-report]) .pageHeader { display: none; }
+/* Webpack dev server class format of the rules above (erp_x__hash) */
+.shell [role=dialog]:is([class^="erp_"],[class*=" erp_"]){border-radius:20px;box-shadow:0 24px 70px -30px rgba(47,34,50,.45)}
+.shell [role=dialog]:is([class^="erp_"],[class*=" erp_"]) form>svg:first-child{display:none}
+.shell [role=dialog]:is([class^="erp_"],[class*=" erp_"]) form>[class*="_toolbar__"]{border:0;padding:4px 0 0;background:transparent}
+.shell [role=dialog]:is([class^="erp_"],[class*=" erp_"]) :is(select,input,textarea){border-radius:12px;border-color:var(--aldeem-line)}
+
+/* Shared invoice line tables carry visually hidden absolute labels; anchor them so they cannot widen the page on phones */
+.shell :is([class*="invoiceTableWrap"], [class*="_invoiceTableWrap__"]) { position: relative; }
+
+/* Inventory settings inside the section manager: the card header already names the page, and option checkboxes read as roomy cards */
+.sectionConfiguration :is([class*="inventory_page__"],[class*="inventory-module__"][class*="__page"])>:is([class*="inventory_header__"],[class*="inventory-module__"][class*="__header"]):not(:has(button,a,select,input)){display:none}
+.sectionConfiguration :is([class*="inventory_grid__"],[class*="inventory-module__"][class*="__grid"]):has(>:is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"])){grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr));gap:12px}
+.sectionConfiguration :is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"]){flex-wrap:wrap;align-content:flex-start;gap:4px 10px;padding:12px 14px;border:1px solid var(--aldeem-line);border-radius:14px;background:#fff;color:#3e2a40;font-weight:600}
+.sectionConfiguration :is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"]) input{flex:none;accent-color:#6d2f71}
+.sectionConfiguration :is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"]) small{flex-basis:100%;padding-inline-start:28px;color:#776a79;font-size:12.5px;font-weight:400;line-height:1.8}
+.sectionConfiguration :is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"]){display:grid;grid-template-columns:18px minmax(0,1fr);align-items:start;column-gap:10px;row-gap:4px}
+.sectionConfiguration :is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"]) input{margin-top:3px}
+.sectionConfiguration :is([class*="inventory_check__"],[class*="inventory-module__"][class*="__check"]) small{grid-column:2;padding-inline-start:0}
+/* An embedded ERP page whose own top bar only repeats the card title (no controls) stays hidden under the card header */
+.sectionConfiguration main > header:has(h1):not(:has(button,a,select,input,[role=tab])){display:none}

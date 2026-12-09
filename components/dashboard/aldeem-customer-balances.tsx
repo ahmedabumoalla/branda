@@ -9,6 +9,8 @@ import { Modal } from "@/components/aldeem/aldeem-modal";
 import customerDesign from "@/components/finance/aldeem-customer-form.module.css";
 import { AldeemCustomerAccountView } from "./aldeem-customer-account";
 import styles from "./aldeem-sales-register.module.css";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { collectPages, type AldeemReport } from "@/lib/export/aldeem-report";
 
 type Filter = "due" | "overdue" | "credit" | "all";
 const filters: [Filter, string][] = [["due", "عليهم رصيد"], ["overdue", "متأخرون عن السداد"], ["credit", "مفعّل لهم الآجل"], ["all", "كل العملاء"]];
@@ -58,10 +60,23 @@ export function AldeemCustomerBalances() {
 
   const summary = data?.summary;
   const rows = data?.rows ?? [];
+  const status = (row: AldeemBalances["rows"][number]) => row.overdue ? "متأخر عن السداد" : row.balance > 0 ? "عليه رصيد" : row.balance < 0 ? "له رصيد مقدم" : "مسدد";
+  // Every customer of the view and search on screen, read with the same reader and rights
+  async function report(): Promise<AldeemReport> {
+    const all = await collectPages(async offset => {
+      const result = await readAldeemCustomerBalances({ query, filter, offset });
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    });
+    return { title: "أرصدة العملاء", filters: [`العرض: ${filters.find(([value]) => value === filter)?.[1]}`, query ? `البحث: ${query}` : null],
+      columns: ["العميل", "الكود", "الجوال", { label: "الرصيد المستحق", kind: "money", total: true }, "البيع الآجل", { label: "مدة السداد بالأيام", kind: "number" }, { label: "الحد الائتماني", kind: "money" }, { label: "المتاح", kind: "money" }, { label: "آخر فاتورة", kind: "date" }, "الحالة"],
+      rows: all.rows.map(row => [row.name, row.code || null, row.phone || null, Number(row.balance), row.enabled ? "مفعّل" : "غير مفعّل", row.enabled ? row.days : null, row.enabled ? Number(row.limit) : null, row.enabled ? Number(row.available) : null, row.lastSale, status(row)]),
+      notes: [all.capped ? `يعرض الملف أول ${all.rows.length} عميل ضيّق البحث لاستخراج البقية` : null, "المبالغ بالريال السعودي"] };
+  }
   return <div className={styles.page}>
     <header className={styles.toolbar}>
       <div><p>مديونية كل عميل من القيود المحاسبية مع حده الائتماني والمتاح له والفواتير المتأخرة عن مدة السداد</p></div>
-      <div className={styles.toolbarActions}><button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} className={loading ? styles.spin : undefined} aria-hidden="true" />تحديث</button></div>
+      <div className={styles.toolbarActions}><AldeemReportExport disabled={!rows.length} build={report} /><button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} className={loading ? styles.spin : undefined} aria-hidden="true" />تحديث</button></div>
     </header>
     <div className={styles.body}>
       <section className={styles.kpis} aria-label="ملخص الأرصدة">
@@ -96,6 +111,6 @@ export function AldeemCustomerBalances() {
         {data && rows.length > 0 && <footer className={styles.footer}><span>{count(rows.length)} من {count(data.summary.customers)} عميل · المبالغ بالريال السعودي</span>{data.more && <button type="button" className={styles.ghost} disabled={loading} onClick={() => void load(true)}>{loading ? "جار التحميل" : "تحميل المزيد"}</button>}</footer>}
       </section>
     </div>
-    {account && <Modal open title="حساب العميل" onClose={() => setAccount(null)} panelClassName={customerDesign.dialog}><AldeemCustomerAccountView account={account} /></Modal>}
+    {account && <Modal open title="حساب العميل" onClose={() => setAccount(null)} panelClassName={customerDesign.dialog}><AldeemCustomerAccountView account={account} exportable /></Modal>}
   </div>;
 }

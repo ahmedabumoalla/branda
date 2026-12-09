@@ -12,6 +12,8 @@ import styles from "./aldeem-sales-register.module.css";
 import { AldeemSalesInvoiceDetail } from "./aldeem-sales-invoice-detail";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { collectPages, periodLabel, type AldeemReport } from "@/lib/export/aldeem-report";
 
 const loadForm = () => import("../finance/finance-sale-form").then(module => module.FinanceSaleForm);
 const InvoiceForm = dynamic(loadForm);
@@ -109,7 +111,13 @@ export function AldeemSalesInvoices() {
     setFormError("");
     try {
       if (!snapshot) {
-        const result = await getAldeemInvoiceShell();
+        // A request cut by the network never settles: give up after 20 seconds, try once more, then say so, so the
+        // button never stays on «جار التجهيز»
+        const attempt = () => Promise.race([
+          getAldeemInvoiceShell(),
+          new Promise<never>((_, reject) => setTimeout(() => reject(new Error("انتهت مهلة تجهيز الفاتورة حاول مرة أخرى")), 20000)),
+        ]);
+        const result = await attempt().catch(() => attempt());
         if (!mounted.current) return;
         if (!result.ok) throw new Error(result.message);
         // Issuing is checked by the database: the invoice keys follow the employee's ticks
@@ -160,6 +168,23 @@ export function AldeemSalesInvoices() {
   const customer = (row: AldeemSalesRow) => row.customer_name || "عميل نقدي";
   const phone = (row: AldeemSalesRow) => row.customer_phone || row.customer_party_phone || "";
   const clear = () => { setSource("all"); setStatus("all"); setPeriod("all"); setSearch(""); setQuery(""); };
+  // The report reads every invoice matching the filters on screen through the same register reader, so the database
+  // applies the viewer's rights and the same filters; the totals row matches the summary above
+  async function report(): Promise<AldeemReport> {
+    const span = range(period), filters = { source, status, search: query, ...span };
+    const all = await collectPages(async offset => {
+      const result = await readAldeemSalesRegister({ ...filters, offset });
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    });
+    return {
+      title: "سجل فواتير المبيعات", period: period === "all" ? "كل الفترات" : `${periods.find(([value]) => value === period)?.[1]} · ${periodLabel(span.from, span.to)}`,
+      filters: [source !== "all" ? `المصدر: ${source === "pos" ? "نقاط البيع" : "المالية"}` : null, status !== "all" ? `الحالة: ${statuses.find(([value]) => value === status)?.[1]}` : null, query ? `البحث: ${query}` : null],
+      columns: ["الفاتورة", { label: "التاريخ", kind: "datetime" }, "العميل", "الجوال", "المصدر", { label: "الإجمالي", kind: "money", total: true }, { label: "المدفوع", kind: "money", total: true }, { label: "المتبقي", kind: "money", total: true }, "الحالة"],
+      rows: all.rows.map(row => [`#${row.display_number || row.number}`, row.created_at, customer(row), phone(row) || null, row.shift_id ? "نقطة بيع" : "المالية", Number(row.total), Number(row.paid), Number(row.outstanding), gradeLabel[row.grade]]),
+      notes: [all.capped ? `يعرض الملف أول ${count(all.rows.length)} فاتورة من ${count(register?.summary.count ?? all.rows.length)} ضيّق الفترة لاستخراج البقية` : null, "المبالغ بالريال السعودي شاملة الضريبة"],
+    };
+  }
 
   return <div className={styles.page}>
     {settingsOpen && <AldeemDialog open title="إعدادات فواتير المبيعات" subtitle="الترقيم والتاريخ والأسعار والمخزون وطرق الإصدار والدفع" icon={<Settings2 size={20} />} size="lg" onClose={() => setSettingsOpen(false)}><SalesSettings /></AldeemDialog>}
@@ -169,6 +194,7 @@ export function AldeemSalesInvoices() {
         <div>{creating && <h2>إنشاء فاتورة مبيعات</h2>}<p>{creating ? "فاتورة مالية تُحفظ ضمن سجل المبيعات نفسه" : "كل فواتير البيع من نقاط البيع والمالية في سجل واحد مع المحصّل والمتبقي لكل فاتورة"}</p></div>
         <div className={styles.toolbarActions}>
           {!creating && owner && <button type="button" className={styles.ghost} onClick={() => setSettingsOpen(true)}><Settings2 size={16} aria-hidden="true" />إعدادات الفواتير</button>}
+          {!creating && <AldeemReportExport disabled={!rows.length} build={report} />}
           {!creating && <button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} className={loading ? styles.spin : undefined} aria-hidden="true" />تحديث</button>}
           {creating ? <button type="button" className={styles.ghost} onClick={() => setCreating(false)}><ArrowRight size={17} aria-hidden="true" />سجل الفواتير</button>
             : canCreate && <button className={styles.primary} type="button" disabled={opening} aria-busy={opening} onPointerEnter={() => { void loadForm().catch(() => undefined); }} onFocus={() => { void loadForm().catch(() => undefined); }} onClick={() => void openForm()}><Plus size={18} aria-hidden="true" />{opening ? "جار التجهيز" : "إنشاء فاتورة مبيعات"}</button>}

@@ -2,7 +2,7 @@
 
 import { z } from 'zod';
 import { actionResult } from '@/lib/platform/action-result';
-import { aldeemOperationalRoute } from '@/lib/aldeem/operational-sections';
+import { aldeemOperationalRoute, aldeemRouteSections } from '@/lib/aldeem/operational-sections';
 import { getBrandFinanceContext, readBrandFinanceSnapshot } from '@/lib/data/brand-finance';
 import { readInventory } from '@/lib/data/erp-inventory';
 import { inventoryKinds, inventoryModules } from '@/lib/erp/inventory';
@@ -19,11 +19,16 @@ import { organizationKindSchema } from '@/lib/erp/organization';
 import { readErpRoles } from '@/lib/data/erp-roles';
 import { readAttendance, attendanceQuerySchema } from '@/lib/data/erp-attendance';
 import { attendanceModules } from '@/lib/erp/attendance';
-import { readSystemSettings } from '@/lib/data/erp-settings';
+import { aldeemSettingsAllowed, readSystemSettings } from '@/lib/data/erp-settings';
 import { systemSettingsSections, type SystemSettingsSection } from '@/lib/erp/settings';
 import { defaultSystemProducts } from '@/lib/erp/settings-products';
 import { getFinanceInvoiceSettings } from '@/app/actions/finance-invoice-settings';
 import type { OverviewSnapshot } from '@/lib/erp/overview';
+import { readTasks } from '@/lib/data/erp-tasks';
+import { taskQuerySchema } from '@/lib/erp/tasks';
+import { readCommissions } from '@/lib/data/erp-commissions';
+import { commissionListQuerySchema } from '@/lib/erp/commissions';
+import { readTemplatesSnapshot } from '@/lib/data/erp-templates';
 
 const slug = 'khayal-aldeem';
 const day = (offset = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(Date.now() + offset * 86400000));
@@ -36,6 +41,17 @@ export async function readAldeemOperationalPage(href: string) {
     if (/^\/dashboard\/system\/employees(?:[/?]|$)/.test(route)) return readAldeemEmployeePage(route);
     const context = await getBrandFinanceContext(slug);
     if (context.cafe.slug !== slug) throw new Error('هذه المساحة متاحة لفريق حساب الديم');
+    // An employee reads only the sections ticked for him; the owner and maintenance keep every section
+    const owners = aldeemRouteSections(route);
+    const settingsDomain = /^\/dashboard\/system\/settings(?:[/?]|$)/.test(route);
+    if (context.cafe.role !== 'owner' && (owners ?? []).some(id => id.startsWith('config-'))) {
+      if (!await aldeemSettingsAllowed(context.client, owners!, 'view')) throw new Error('هذا القسم غير مسموح لك');
+    } else if (context.cafe.role !== 'owner' && settingsDomain && !owners) throw new Error('هذا القسم غير مسموح لك');
+    else if (owners && context.cafe.role !== 'owner') {
+      const self = await context.client.rpc('aldeem_employee_self');
+      const actions = (self.data as { actions?: Record<string, string[]> | null } | null)?.actions;
+      if (!self.error && actions && typeof actions === 'object' && !owners.some(id => (actions[id] ?? []).includes('view'))) throw new Error('هذا القسم غير مسموح لك');
+    }
     const url = new URL(route, 'https://aldeem.invalid');
     const [domain, ...parts] = url.pathname.slice('/dashboard/system/'.length).split('/').filter(Boolean);
     if (parts.length > 3) throw new Error('مسار الصفحة غير صالح');
@@ -118,7 +134,7 @@ export async function readAldeemOperationalPage(href: string) {
       const section = parts[0] || 'general';
       if (!Object.hasOwn(systemSettingsSections, section)) throw new Error('الإعداد غير متاح');
       const [initial, finance, products] = await Promise.all([
-        readSystemSettings(slug),
+        readSystemSettings(slug, owners?.length ? { pages: owners, action: 'view' } : undefined),
         ['payments', 'taxes', 'numbering', 'general'].includes(section) ? (async () => {
           const [state, snapshot] = await Promise.all([getFinanceInvoiceSettings(slug), ['payments', 'taxes'].includes(section) ? readBrandFinanceSnapshot(context, { signMenuImages: false }) : Promise.resolve(null)]);
           if (!state.ok) throw new Error(state.message);
@@ -128,6 +144,37 @@ export async function readAldeemOperationalPage(href: string) {
       ]);
       if (section === 'numbering') { const r = await context.client.rpc('erp_system_numbering', { p_cafe: context.cafe.id }); if (r.error) throw new Error('تعذر تحميل الترقيم'); initial.numbering = r.data; }
       return { kind: 'settings' as const, props: { initial, section: section as SystemSettingsSection, finance, products } };
+    }
+    if (domain === 'tasks') {
+      // Task templates and types open from «قوالب مهام الموظفين», and an employee's onboarding or offboarding flow and its tasks from his file
+      const [section, id, mode] = parts;
+      const known = !!id && z.uuid().safeParse(id).success;
+      if (!(['templates', 'types'].includes(section) && (!id || id === 'create' || known) || ['flows', 'task'].includes(section) && known) || (mode && (mode !== 'edit' || !known))) throw new Error('الصفحة غير متاحة');
+      const query = taskQuerySchema.parse({ page: 1, ...(section === 'task' ? { id } : {}), ...(section === 'flows' ? { flowId: id } : {}) });
+      const initial = await readTasks(query, slug);
+      if (known && !(section === 'task' ? initial.tasks : section === 'flows' ? initial.flows : section === 'templates' ? initial.templates : initial.types).some(row => row.id === id)) throw new Error('السجل غير متاح');
+      return { kind: 'tasks' as const, props: { initial, slug, segments: parts, query } };
+    }
+    if (domain === 'commissions') {
+      // Commission rules, periods and their approval, and the seller each sale counts for
+      const [section = 'rules', id, mode] = parts;
+      if (!['rules', 'periods', 'commissions', 'sales'].includes(section) || (id && id !== 'create' && !z.uuid().safeParse(id).success) || (mode && !(section === 'rules' && mode === 'edit' && id !== 'create')) || (['sales', 'commissions'].includes(section) && parts.length > 1)) throw new Error('الصفحة غير متاحة');
+      const listQuery = commissionListQuerySchema.parse(Object.fromEntries(url.searchParams));
+      const data = await readCommissions(section === 'periods' && id && id !== 'create' ? id : null, slug, listQuery);
+      if (id && id !== 'create' && !(section === 'rules' ? data.snapshot.rules : data.snapshot.periods).some(row => row.id === id)) throw new Error('السجل غير متاح');
+      const [year, month] = today.split('-').map(Number);
+      return { kind: 'commissions' as const, props: { initial: data.snapshot, listQuery, slug, segments: parts, monthFrom: `${today.slice(0, 8)}01`, monthTo: `${today.slice(0, 8)}${String(new Date(year, month, 0).getDate()).padStart(2, '0')}` } };
+    }
+    if (domain === 'templates') {
+      // «قوالب الرواتب»: print templates of payslips, contracts and advances, their email templates, and the payroll sending
+      // rules (contract notices), by email only
+      const kinds = ['payroll', 'payroll_contract', 'payroll_loan'];
+      const [section = 'print', id] = parts;
+      const kind = text('kind');
+      if (parts.length > 2 || !['print', 'email', 'rules'].includes(section) || (section === 'rules' && id) || (id && id !== 'new' && !z.uuid().safeParse(id).success) || (kind && !kinds.includes(kind))) throw new Error('الصفحة غير متاحة');
+      const snapshot = await readTemplatesSnapshot(slug);
+      if (id && id !== 'new' && !snapshot.templates.some(row => row.id === id && kinds.includes(row.kind))) throw new Error('القالب غير متاح');
+      return { kind: 'templates' as const, props: { snapshot, segments: parts, kind, customers: [], sections: ['print', 'email', 'rules'], kinds, ruleChannels: ['email'] } };
     }
     throw new Error('الصفحة غير متاحة');
   }, 'تعذر تحميل بيانات القسم حاول مجددًا');

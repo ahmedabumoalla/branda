@@ -94,3 +94,9 @@
 .trailFlow { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; }
 .trailFlow svg { color: #9b4aa0; }
 .trailNote { margin: 0; color: #776a79; font-size: 13px; line-height: 1.8; }
+/* 2026-12-09 design audit: on the dashboard the trail sits in a titled white card inside the page margins like the other sections */
+.trail { margin: 0 clamp(14px, 3.4vw, 44px) 44px; padding: clamp(16px, 2.4vw, 24px); border: 1px solid #ece2ed; border-radius: 20px; background: #fff; box-shadow: 0 14px 34px -30px rgba(78, 31, 82, .45); }
+.trailHead { display: grid; gap: 4px; padding-bottom: 14px; border-bottom: 1px solid #f1e8f1; }
+.trailHead h2 { margin: 0; color: #4a1f4e; font-size: 17px; font-weight: 800; }
+.trailHead p { margin: 0; color: #776a79; font-size: 13px; line-height: 1.8; }
+.trailBar button:disabled { opacity: .5; cursor: not-allowed; }

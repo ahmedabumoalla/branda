@@ -22,7 +22,7 @@ export async function saveInvoiceDraftAction(input: unknown, slug: string) {
       p_cafe_id: cafe.id, p_id: parsed.data.id, p_revision: parsed.data.revision, p_payload: parsed.data.payload,
     });
     if (error?.code === "40001") throw new Error("تغيرت المسودة في جلسة أخرى افتح المسودة المحفوظة قبل تعديلها");
-    if (error) throw new Error("تعذر تأكيد حفظ المسودة أعد المحاولة بنفس المسودة");
+    if (error) throw new Error(/[\u0600-\u06ff]/.test(error.message) ? error.message : error.code === "42501" || error.message === "Employee permission denied" ? "لا تملك صلاحية إنشاء فواتير المبيعات" : "تعذر تأكيد حفظ المسودة أعد المحاولة بنفس المسودة");
     invalidateFinanceViews(slug);
     return data as { id: string; revision: number };
   }, "تعذر حفظ المسودة أعد المحاولة");

@@ -6,6 +6,7 @@ import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { canFinance } from "@/lib/finance/permissions";
 import { quotePayloadSchema, type QuoteRecord } from "@/lib/finance/quotation";
 import { actionResult } from "@/lib/platform/action-result";
+import { ALDEEM_INVOICE_VAT_RATE } from "@/lib/finance/aldeem-sales-policy";
 
 async function context(slug: string) {
   const ctx = await getBrandFinanceContext(slug);
@@ -26,7 +27,9 @@ export async function saveQuoteAction(input: unknown, slug: string) {
     const parsed = z.object({ id: z.uuid(), revision: z.number().int().nonnegative(), payload: quotePayloadSchema }).safeParse(input);
     if (!parsed.success) throw new Error("راجع بيانات العرض والتواريخ والكميات والأسعار قبل الحفظ");
     const { client, cafe } = await context(slug);
-    const { data, error } = await client.rpc("brand_finance_save_quote", { p_cafe_id: cafe.id, p_id: parsed.data.id, p_revision: parsed.data.revision, p_payload: parsed.data.payload });
+    // Khayal Aldeem: every sale is a tax invoice at the Saudi rate, so its quotes carry the same rate (migration 20261209120000)
+    const payload = cafe.slug === "khayal-aldeem" ? { ...parsed.data.payload, document: { ...parsed.data.payload.document, invoice: { ...parsed.data.payload.document.invoice, vatRate: ALDEEM_INVOICE_VAT_RATE } } } : parsed.data.payload;
+    const { data, error } = await client.rpc("brand_finance_save_quote", { p_cafe_id: cafe.id, p_id: parsed.data.id, p_revision: parsed.data.revision, p_payload: payload });
     if (error) failure(error);
     invalidateFinanceViews(slug);
     return quoteRecord(data as QuoteRecord);

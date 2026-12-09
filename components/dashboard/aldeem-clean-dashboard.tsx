@@ -13,10 +13,10 @@ import styles from "./aldeem-clean-dashboard.module.css";
 import { integratedSystemGroupsForBrand, isIntegratedLoyaltyRoute, systemItemHref } from "./integrated-system-navigation";
 import { isAldeemPeopleSection } from "@/lib/aldeem/people-sections";
 import { EmployeePreviewBanner, EmployeePreviewBlocked, useEmployeePreview } from "@/components/aldeem/people/employee-preview";
-import { AldeemCapabilityProvider } from "@/components/aldeem/people/page-capability";
-import { normalizeActions, type PageActions } from "@/lib/aldeem/page-permissions";
+import { AldeemCapabilityProvider, useCapability } from "@/components/aldeem/people/page-capability";
+import { normalizeActions, pageCan, type PageActions } from "@/lib/aldeem/page-permissions";
 import { AldeemEmployeeHome, AldeemEmployeePendingPage } from "@/components/aldeem/people/employee-home";
-import { ALDEEM_OWNER_ONLY_SECTIONS, ALDEEM_STAFF_READY_SECTIONS } from "@/lib/aldeem/sidebar-catalog";
+import { ALDEEM_SETTINGS_PAGE_IDS, ALDEEM_SIDEBAR_CATALOG, ALDEEM_STAFF_READY_SECTIONS, aldeemEmployeeSections, aldeemSettingsTick } from "@/lib/aldeem/sidebar-catalog";
 import type { AldeemEmployeeSelf } from "@/lib/aldeem/people";
 import type { FamilySection } from "@/components/aldeem/families/families-workspace";
 import { hrName } from "@/lib/erp/hr";
@@ -29,6 +29,8 @@ import { ALDEEM_OPERATIONAL_SECTIONS } from "@/lib/aldeem/operational-sections";
 import { AldeemRealOverview } from "@/components/aldeem/real-overview";
 import { useAldeemLocation } from "@/components/aldeem/use-location";
 import { writeAldeemLocation } from "@/lib/aldeem/location";
+import { readWorkshopPendingAction } from "@/app/actions/aldeem-packaging";
+import peopleStyles from "@/components/aldeem/people/people.module.css";
 
 // Each section's code downloads only when that section is first opened, so the dashboard itself opens fast
 const AldeemSalesSettings = dynamic(() => import("./aldeem-sales-settings").then(module => module.AldeemSalesSettings));
@@ -61,6 +63,8 @@ const AldeemWorkshop = dynamic(() => import("@/components/aldeem/workshop").then
 const AldeemFranchiseWorkspace = dynamic(() => import("@/components/aldeem/franchise-workspace").then(module => module.AldeemFranchiseWorkspace));
 const AldeemCustomerBalances = dynamic(() => import("./aldeem-customer-balances").then(module => module.AldeemCustomerBalances));
 const AldeemCustomerPoints = dynamic(() => import("@/components/aldeem/customer-points").then(module => module.AldeemCustomerPoints));
+const AldeemDisposalOrders = dynamic(() => import("@/components/aldeem/disposal-orders").then(module => module.AldeemDisposalOrders));
+const AldeemPosSettingsHub = dynamic(() => import("@/components/aldeem/pos-settings-hub").then(module => module.AldeemPosSettingsHub));
 
 
 // Warm only the code for the sidebar item the user is approaching.
@@ -72,7 +76,8 @@ function warmPanel(section: string) {
   else if (section === "purchase-returns") panel = import("./aldeem-purchase-returns");
   else if (section.startsWith("purchase-")) panel = import("./aldeem-purchases");
   else if (section === "branch-pos-management" || section === "pos-active-shifts" || section === "pos-price-management") panel = import("./aldeem-pos-management");
-  else if (section === "customer-management" || section === "customer-balances") panel = import("./aldeem-customers");
+  else if (section === "customer-management") panel = import("./aldeem-customers");
+  else if (section === "customer-balances") panel = import("./aldeem-customer-balances");
   else if (section === "customer-points") panel = import("@/components/aldeem/customer-points");
   else if (section === "producer-receiving") panel = import("@/components/aldeem/families/family-receiving");
   else if (section.startsWith("producer-")) panel = import("@/components/aldeem/families/families-workspace");
@@ -239,6 +244,9 @@ const configuredGroups: { id: string; title: string; icon: typeof Settings; chil
     { id: "config-employees", title: "إعدادات الموظفين", icon: UsersRound, route: true },
     { id: "config-attendance", title: "إعدادات الحضور", icon: ClipboardList, route: true },
     { id: "config-payroll", title: "إعدادات الرواتب", icon: Wallet, route: true },
+    { id: "config-employee-tasks", title: "قوالب مهام الموظفين", icon: ClipboardList, route: true },
+    { id: "config-commissions", title: "العمولات", icon: Percent, route: true },
+    { id: "config-payroll-templates", title: "قوالب الرواتب", icon: FileText, route: true },
   ] },
   { id: "branches", title: "الفروع", icon: Store, children: [
     { id: "config-branches", title: "إعدادات الفروع", icon: Store, route: true },
@@ -247,10 +255,14 @@ const configuredGroups: { id: string; title: string; icon: typeof Settings; chil
 const configuredSettingsIds = configuredGroups.flatMap(group => [group.id, ...group.children.map(child => child.id)]);
 
 function SystemSectionSettings({ onOpen }: { onOpen: (section: Section) => void }) {
-  // Only sections that have real settings are listed; nothing opens an empty placeholder
-  const [selected, setSelected] = useAldeemLocation("settingsSection", "sales-invoices", configuredSettingsIds);
+  // Only sections that have real settings are listed; nothing opens an empty placeholder. An employee sees only the
+  // settings pages ticked for him (the owner and maintenance see all), and the database checks the same ticks
+  const { actions } = useCapability();
+  const groups = useMemo(() => configuredGroups.map(group => ({ ...group, children: group.children.filter(child => pageCan(actions, aldeemSettingsTick(child.id), "view")) })).filter(group => group.children.length), [actions]);
+  const [selected, setSelected] = useAldeemLocation("settingsSection", groups[0]?.children[0]?.id ?? "sales-invoices", configuredSettingsIds);
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
-  const group = configuredGroups.find((item) => item.id === selected || item.children.some((child) => child.id === selected)) ?? configuredGroups[0];
+  if (!groups.length) return null;
+  const group = groups.find((item) => item.id === selected || item.children.some((child) => child.id === selected)) ?? groups[0];
   // A group opens its first configured page, so an old link to a group never lands on an empty panel
   const item = group.children.find((child) => child.id === selected) ?? group.children[0];
   const Icon = item.icon;
@@ -258,7 +270,7 @@ function SystemSectionSettings({ onOpen }: { onOpen: (section: Section) => void 
     <aside className={styles.sectionDirectory} aria-label="أقسام النظام وإعداداتها">
       <div className={styles.directoryHeading}><LayoutGrid size={18} aria-hidden="true" /><h2>أقسام النظام</h2></div>
       <nav className={styles.directoryTree} aria-label="اختيار القسم لإعداداته">
-        {configuredGroups.map(({ id, title, icon: GroupIcon, children }) => <div key={id} className={styles.directoryGroup}>
+        {groups.map(({ id, title, icon: GroupIcon, children }) => <div key={id} className={styles.directoryGroup}>
           <div className={styles.directoryRow}>
             <button type="button" className={`${styles.navItem} ${group.id === id ? styles.groupSelected : ""}`} onClick={() => { const first = children[0]; if (first?.open) { onOpen(first.open); return; } writeAldeemLocation("route", null); setSelected(first?.id ?? id); }}><GroupIcon size={17} aria-hidden="true" /><span>{title}</span></button>
             {children.length > 0 && <button type="button" className={styles.directoryToggle} aria-label={`${collapsed[id] ? "توسيع" : "طي"} ${title}`} aria-expanded={!collapsed[id]} aria-controls={`config-${id}`} onClick={() => setCollapsed((current) => ({ ...current, [id]: !current[id] }))}><ChevronDown size={16} className={`${styles.chevron} ${!collapsed[id] ? styles.expanded : ""}`} aria-hidden="true" /></button>}
@@ -271,7 +283,7 @@ function SystemSectionSettings({ onOpen }: { onOpen: (section: Section) => void 
     </aside>
     <section className={styles.sectionConfiguration} aria-labelledby="section-settings-title">
       <header className={styles.configurationHeader}><div className={styles.configurationIcon}><Icon size={22} aria-hidden="true" /></div><div><span>{group.title} / {item.title}</span><h2 id="section-settings-title">{item.title.startsWith("إعدادات") ? item.title : `إعدادات ${item.title}`}</h2></div></header>
-      {item.id === "sales-invoices" && <AldeemSalesSettings />}
+      {item.id === "sales-invoices" && (pageCan(actions, "config-sales-invoices", "update") ? <AldeemSalesSettings /> : <fieldset disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><AldeemSalesSettings /></fieldset>)}
       {item.route && ALDEEM_OPERATIONAL_SECTIONS[item.id] && <AldeemOperationalWorkspace key={item.id} section={item.id} />}
     </section>
   </div>;
@@ -314,9 +326,12 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const preview = useEmployeePreview(employee ? null : query?.get("preview") ?? null);
   // The employee's ticks per page: the sidebar shows the pages with «عرض», and each page shows only the buttons ticked under it
   const pageActions = useMemo(() => employee ? normalizeActions((employee.actions ?? employee.employee.pageActions) as PageActions | null, employee.employee.sidebarSections) : preview?.actions ?? null, [employee, preview]);
-  const employeeAllowed = useMemo(() => employee && pageActions ? new Set(["overview", ...Object.keys(pageActions).filter(id => !ALDEEM_OWNER_ONLY_SECTIONS.has(id))]) : null, [employee, pageActions]);
+  // «إدارة أقسام النظام» opens once any of its settings pages is ticked, listing only those
+  const employeeAllowed = useMemo(() => employee && pageActions ? aldeemEmployeeSections(Object.keys(pageActions)) : null, [employee, pageActions]);
   const capability = useMemo(() => ({ actions: pageActions, owner: !employee && !preview, previewId: employee ? null : preview?.id ?? null }), [pageActions, employee, preview]);
-  const previewAllowed = employeeAllowed ?? preview?.allowed ?? null;
+  // Preview mirrors a real employee: the overview is always open, like employeeAllowed
+  const previewSet = useMemo(() => preview ? new Set(["overview", ...preview.allowed]) : null, [preview]);
+  const previewAllowed = employeeAllowed ?? previewSet;
   // The POS settings pages open with the «إعدادات نقاط البيع الرئيسية» tick
   const sectionKey = (id: string) => id.startsWith("pos-setting") ? "pos-main-settings" : id;
   const previewShows = (item: { id: string }) => !previewAllowed || previewAllowed.has(sectionKey(item.id));
@@ -327,11 +342,17 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const staffPending = !!previewAllowed && section !== "overview" && !ALDEEM_STAFF_READY_SECTIONS.has(section.startsWith("pos-setting") ? "pos-main-settings" : section);
   // Pages with their own hero title do not repeat it in the shell header
   const heroSection = isAldeemPeopleSection(section) || section.startsWith("producer-") || section.startsWith("workshop-")
-    || ["inventory-transfers", "suppliers-directory", "discounts-management"].includes(section);
+    || ["inventory-transfers", "inventory-disposal-orders", "suppliers-directory", "discounts-management", "pos-main-settings"].includes(section);
   function setSection(value: Section) {
     setNavOpen(false);
     if (loyaltyPage) router.push(`/dashboard?aldeem.section=${encodeURIComponent(value)}`);
     else setWorkspaceSection(value);
+  }
+  // A settings page chosen from the employee's home opens inside «إدارة أقسام النظام» on that page
+  function openPage(value: string) {
+    if (!ALDEEM_SETTINGS_PAGE_IDS.includes(value)) { setSection(value as Section); return; }
+    setSection("system-sections");
+    writeAldeemLocation("settingsSection", value === "config-sales-invoices" ? "sales-invoices" : value);
   }
   const [salesVisited, setSalesVisited] = useState(false);
   const [quotesVisited, setQuotesVisited] = useState(false);
@@ -355,6 +376,20 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const posSettingPage = posSettingPages.find(item => item.id === section);
   const linked = linkedPosPage(section);
   const [taxPending, setTaxPending] = useState(0);
+  // Workshop orders waiting for this viewer, polled while the page is visible; shown to whoever has a workshop page
+  const [workshopPending, setWorkshopPending] = useState<{ prepare: number; receive: number } | null>(null);
+  const workshopVisible = !(preview && !employee) && (!previewAllowed || workshopSections.some(item => previewAllowed.has(item.id)));
+  useEffect(() => {
+    if (!workshopVisible) return;
+    let live = true;
+    const read = () => { if (document.visibilityState === "visible") readWorkshopPendingAction().then(result => { if (live && result.ok) setWorkshopPending(result.data); }, () => undefined); };
+    read();
+    const timer = window.setInterval(read, 60_000);
+    document.addEventListener("visibilitychange", read);
+    return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", read); };
+  }, [workshopVisible, section]);
+  const workshopBadge = (id: string) => !workshopPending ? 0 : id === "workshop-branch-requests" ? workshopPending.prepare : id === "workshop-deliveries" ? workshopPending.receive : 0;
+  const workshopTotal = workshopPending ? workshopPending.prepare + workshopPending.receive : 0;
   const inPosSettings = section === "pos-main-settings" || !!posSettingPage;
   const posSettingsExpanded = inPosSettings && !posSettingsCollapsed;
   const selectedInventory = inventorySections.find((item) => item.id === section);
@@ -438,10 +473,10 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
           {franchiseSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
         <button type="button" className={`${styles.navItem} ${selectedWorkshop ? styles.groupSelected : ""}`} onClick={() => setWorkshopOpen((open) => !open)} aria-expanded={workshopOpen} aria-controls="aldeem-workshop-menu" hidden={previewHides(workshopSections)}>
-          <Factory size={19} strokeWidth={1.6} aria-hidden="true" /><span>المعمل</span><ChevronDown size={15} className={`${styles.chevron} ${workshopOpen ? styles.expanded : ""}`} aria-hidden="true" />
+          <Factory size={19} strokeWidth={1.6} aria-hidden="true" /><span>المعمل</span>{workshopTotal > 0 && !workshopOpen && <b style={groupBadge} aria-label="طلبات معمل بانتظارك">{workshopTotal}</b>}<ChevronDown size={15} className={`${styles.chevron} ${workshopOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-workshop-menu" className={styles.submenu} hidden={!workshopOpen}>
-          {workshopSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+          {workshopSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span>{workshopBadge(id) > 0 && <b aria-label={id === "workshop-deliveries" ? "طلبات بانتظار تأكيد استلامك" : "طلبات بانتظار قبولك أو إرسالك"}>{workshopBadge(id)}</b>}</button>)}
         </div>
         <button type="button" className={`${styles.navItem} ${selectedCustomer ? styles.groupSelected : ""}`} onClick={() => setCustomersOpen((open) => !open)} aria-expanded={customersOpen} aria-controls="aldeem-customers-menu" hidden={previewHides(customerSections)}>
           <UsersRound size={19} strokeWidth={1.6} aria-hidden="true" /><span>العملاء</span><ChevronDown size={15} className={`${styles.chevron} ${customersOpen ? styles.expanded : ""}`} aria-hidden="true" />
@@ -500,8 +535,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
     <AldeemCapabilityProvider value={capability}>
     <main id="aldeem-overview" className={`${styles.canvas} ${!loyaltyPage && posSettingPage ? styles.blankPosPage : ""}`} tabIndex={-1} aria-label={loyaltyPage ? "نقاط الولاء والاختام" : posSettingPage?.title ?? selectedPage?.title ?? "نظرة عامة"}>
       {preview && !employee && <EmployeePreviewBanner preview={preview} />}
-      {previewAllowed && !loyaltyPage && !previewAllowed.has(sectionKey(section)) ? <EmployeePreviewBlocked preview={preview ?? { id: employee!.employee.id, name: hrName(employee!.employee), role: employee!.role, loginActive: true, allowed: previewAllowed }} onOpen={id => setSection(id as Section)} /> : loyaltyPage ? children : <>
-      {section==="pos-main-settings"&&taxPending>0&&<div className={counterStyles.toolbar} role="status"><strong>طلبات إضافة رقم ضريبي بانتظار الاعتماد · {taxPending}</strong><button type="button" onClick={()=>setSection("pos-setting-tax-approvals")}>مراجعة الطلبات</button></div>}
+      {previewAllowed && !loyaltyPage && !previewAllowed.has(sectionKey(section)) ? <EmployeePreviewBlocked preview={preview ?? { id: employee!.employee.id, name: hrName(employee!.employee), role: employee!.role, loginActive: true, allowed: previewAllowed }} onOpen={openPage} /> : loyaltyPage ? children : <>
       {section==="pos-setting-tax-approvals"&&<TaxApprovalQueue demo={false} onCount={setTaxPending} onExit={() => setSection("pos-main-settings")} />}
       {section === "pos-setting-sellers" && <SellerDefinitions onOpenBindings={() => setSection("pos-setting-counter-sellers")} onExit={() => setSection("pos-main-settings")} />}
       {section === "pos-setting-counters" && <CounterDefinitions onExit={() => setSection("pos-main-settings")} />}
@@ -514,12 +548,9 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
           : <AccountPosOperations section={section} go={id => setSection(id as Section)} />}
       </section>}
       {selectedPage && !heroSection && <header className={styles.pageHeader}><span>{selectedSales ? "المبيعات" : selectedPurchase ? "المشتريات" : selectedPos ? "نقاط البيع" : selectedInventory ? "المخزون" : selectedProducer ? "الأسر المنتجة" : selectedFranchise ? "الفرنشايز" : selectedWorkshop ? "المعمل" : selectedCustomer ? "العملاء" : selectedManufacturing ? "التصنيع" : selectedFinance ? "المالية" : selectedEmployee ? "الموظفين" : selectedBranch ? "الفروع" : "الإعدادات"}</span><h1>{selectedPage.title}</h1></header>}
-      {section === "pos-main-settings" && <nav className={styles.settingsGrid} aria-label="إعدادات نقاط البيع">
-        {posSettingPages.filter(previewShows).map(item => <button key={item.id} type="button" className={styles.settingsCard} onClick={() => setSection(item.id)}>
-          <Settings size={20} aria-hidden="true" /><span>{item.title}</span></button>)}
-      </nav>}
+      {section === "pos-main-settings" && <AldeemPosSettingsHub pages={posSettingPages.filter(previewShows)} taxPending={taxPending} onOpen={id => setSection(id as Section)} />}
       {section === "system-sections" && <SystemSectionSettings onOpen={value => setSection(value)} />}
-      {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <AldeemEmployeeHome self={employee} onOpen={value => setSection(value as Section)} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
+      {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <AldeemEmployeeHome self={employee} onOpen={openPage} /> : preview ? <PreviewHome name={preview.name} allowed={preview.allowed} onOpen={openPage} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "inventory-disposal-orders" ? <AldeemDisposalOrders key={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
       {!staffPending && <>
       {section === "producer-receiving" ? <AldeemFamilyReceiving /> : selectedProducer && <AldeemFamiliesWorkspace key={section} section={section as FamilySection} />}
       {selectedManufacturing && <AldeemManufacturing key={section} initialTab={section === "manufacturing-quality-reports" ? "report" : section === "manufacturing-batches" ? "trace" : section === "manufacturing-operations" || section === "manufacturing-monitor" ? "production" : "quality"} />}
@@ -528,7 +559,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
       {section === "customer-points" && <AldeemCustomerPoints />}
       {section === "customer-points" && <AldeemFranchisePointsTrail key={section} />}
       {section === "franchise-settlements" && <PointsTrailToggle />}
-      {(customersVisited || section === "customer-management" || section === "customer-balances") && <div hidden={section !== "customer-management"}><AldeemCustomers /></div>}
+      {(customersVisited || section === "customer-management") && <div hidden={section !== "customer-management"}><AldeemCustomers /></div>}
       {section === "customer-balances" && <AldeemCustomerBalances />}
       {(salesVisited || section === "sales-invoices") && <div hidden={section !== "sales-invoices"}><AldeemSalesInvoices /></div>}
       {(quotesVisited || section === "sales-quotes") && <div hidden={section !== "sales-quotes"}><AldeemSalesQuotes /></div>}
@@ -542,6 +573,21 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
       </>}
     </main>
     </AldeemCapabilityProvider>
+  </div>;
+}
+
+const groupBadge = { marginInlineStart: "auto", minWidth: 22, padding: "1px 7px", borderRadius: 999, background: "var(--aldeem-primary)", color: "#fff", fontSize: 11, textAlign: "center" } as const;
+
+/** «الدخول بالنيابة» on the overview: the pages opened for the employee, as his own home lists them */
+function PreviewHome({ name, allowed, onOpen }: { name: string; allowed: Set<string>; onOpen: (section: string) => void }) {
+  const groups = ALDEEM_SIDEBAR_CATALOG.map(group => ({ ...group, children: group.children.filter(child => child.id !== "overview" && allowed.has(child.id)) })).filter(group => group.children.length);
+  return <div className={peopleStyles.page} dir="rtl">
+    <h2 className={peopleStyles.homeHeading}>صفحات {name}</h2>
+    {groups.length ? <div className={peopleStyles.homeGrid}>{groups.map(group => <article key={group.id} className={peopleStyles.homeCard}>
+      <div className={peopleStyles.homeCardHead}><div><h3>{group.title}</h3><p>{group.children.length.toLocaleString("ar-SA")} صفحة</p></div></div>
+      <div className={peopleStyles.homeLinks}>{group.children.map(child => <button key={child.id} type="button" className={peopleStyles.homeLink} onClick={() => onOpen(child.id)}><span>{child.title}</span></button>)}</div>
+    </article>)}</div>
+      : <div className={peopleStyles.empty}><h2>لم تُفتح له صفحات بعد</h2><p>حدد صفحاته من زر الصلاحيات في ملفه</p></div>}
   </div>;
 }
 

@@ -17,12 +17,12 @@ export async function companyInvoiceIssuerAction(slug: string) {
     if (!canWriteCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية إصدار الفواتير");
     const admin = createAdminClient();
     const [settings, general] = await Promise.all([
-      admin.from("cafe_settings").select("cafe_name,tax_number").eq("cafe_id", cafe.id).maybeSingle(),
+      admin.from("cafe_settings").select("tax_number").eq("cafe_id", cafe.id).maybeSingle(),
       admin.from("erp_system_settings").select("payload").eq("cafe_id", cafe.id).eq("kind", "general").maybeSingle(),
     ]);
     if (settings.error || general.error) throw new Error("تعذر تحميل بيانات البائع");
     const fromAccountSettings = Boolean(general.data);
-    return { name: fromAccountSettings ? cafe.name : settings.data?.cafe_name || cafe.name, vatNumber: settings.data?.tax_number?.trim() || "", address: systemInvoiceAddress(general.data?.payload), fromAccountSettings };
+    return { name: cafe.name, vatNumber: settings.data?.tax_number?.trim() || "", address: systemInvoiceAddress(general.data?.payload), fromAccountSettings };
   }, "تعذر تحميل بيانات البائع");
 }
 
@@ -39,7 +39,9 @@ export async function issueCompanyInvoiceAction(input: unknown, slug: string) {
         "Invoice settings: catalog line editing disabled": "تعديل سعر الصنف أو وصفه معطل أعد البنود إلى بيانات المنتجات المسجلة",
         "Invoice settings: line discounts disabled": "خصومات البنود معطلة في إعدادات الفواتير راجع الخصومات قبل الإصدار",
         "Invoice settings: invoice discounts disabled": "خصم إجمالي الفاتورة معطل في الإعدادات راجع الخصم قبل الإصدار",
-        "Invoice settings: known inventory cost required": "أكمل تكلفة المخزون للبنود قبل الإصدار لأن البيع دون التكلفة غير مسموح",
+        "Invoice settings: known inventory cost required": "الرصيد لا يكفي أو تكلفة المخزون غير معروفة لأحد البنود راجع الكمية قبل الإصدار",
+        "Inventory warehouse write denied": "لا تملك صلاحية البيع من هذا المستودع اختر مستودعًا مسموحًا",
+        "Employee permission denied": "لا تملك صلاحية إنشاء فواتير المبيعات",
         "Invoice settings: below inventory cost": "صافي سعر أحد البنود بعد الخصم أقل من تكلفته والبيع دون التكلفة غير مسموح",
       };
       throw new Error(Object.hasOwn(settingErrors, error.message) ? settingErrors[error.message] : /[\u0600-\u06ff]/.test(error.message) ? error.message : error.code === "40001" ? "تغيرت المسودة افتح أحدث نسخة قبل الإصدار" : "تعذر إصدار الفاتورة راجع بيانات البائع والعميل والبنود");
@@ -69,7 +71,7 @@ export async function sendCompanyInvoiceWhatsAppAction(id: string, slug: string)
     const [pdf, sender] = await Promise.all([issuedCompanyInvoicePdf(invoice), selectCompanyDocumentSender(cafe.id)]);
     if (!sender) throw new Error("رقم الواتساب غير متصل حاليًا الفاتورة محفوظة ويمكن إعادة محاولة إرسالها لاحقًا");
     const { data: claim, error: claimError } = await client.rpc("brand_finance_claim_company_delivery", { p_cafe_id: cafe.id, p_id: id });
-    if (claimError || !claim) throw new Error("تعذر بدء الإرسال الفاتورة محفوظة");
+    if (claimError || !claim) throw new Error(/[\u0600-\u06ff]/.test(claimError?.message ?? "") ? claimError!.message : "تعذر بدء الإرسال الفاتورة محفوظة");
     if (!claim.claimed) return { status: claim.status as string, repeated: true };
     let outcome: { status: "queued" | "rejected" | "unknown"; providerMessageId?: string };
     try { outcome = await sendCompanyDocument(sender, { phone: invoice.customer.phone, draftId: invoice.id, pdf }); }

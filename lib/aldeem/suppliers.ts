@@ -8,8 +8,8 @@ export type SupplierProfile = {
   purchases: { count: number; total: number; last: string | null };
   returns: { count: number; total: number };
 };
-export type SupplierStatementLine = { id: string; at: string; document: string | null; number: number | null; kind: string | null; account: string; memo: string; debit: number; credit: number; balance: number };
-export type SupplierDocument = { id: string; kind: string; number: number; at: string; total: number; paid: number; tax: number };
+export type SupplierStatementLine = { id: string; at: string; document: string | null; number: number | null; displayNumber?: string | null; kind: string | null; account: string; memo: string; debit: number; credit: number; balance: number };
+export type SupplierDocument = { id: string; kind: string; number: number; displayNumber?: string | null; at: string; total: number; paid: number; tax: number };
 export type SupplierItem = { item: string; name: string; sku: string | null; unit: string; supplierSku: string; lastPrice: number | null; isDefault: boolean; note: string; flavor: string | null; weight: string | null };
 export type SupplierItems = { items: SupplierItem[]; warehouses: { item: string; name: string; warehouse: string }[] };
 

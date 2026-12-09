@@ -1,3 +1,5 @@
+import { withMaintenance } from "@/lib/platform/maintenance-workspace";
+
 export type InventoryUploadProgress = { percent: number | null; processing: boolean };
 
 export function uploadInventoryImage(url: string, file: File, signal: AbortSignal, onProgress: (progress: InventoryUploadProgress) => void): Promise<{ path: string; url: string }> {
@@ -14,7 +16,7 @@ export function uploadInventoryImage(url: string, file: File, signal: AbortSigna
     }
     function abort() { xhr.abort(); finish(new Error("Upload aborted")); }
     if (signal.aborted) { finish(new Error("Upload aborted")); return; }
-    xhr.open("POST", url);
+    xhr.open("POST", withMaintenance(url));
     xhr.timeout = 120_000;
     xhr.upload.onprogress = event => onProgress({ percent: event.lengthComputable && event.total > 0 ? Math.min(100, Math.round(event.loaded / event.total * 100)) : null, processing: false });
     xhr.upload.onload = () => onProgress({ percent: 100, processing: true });

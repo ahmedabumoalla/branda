@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
 import { ArrowRight, BadgeDollarSign, Building2, FileText, PackageSearch, PencilLine, Percent, Plus, ReceiptText, Search, Star, Trash2, Truck, Wallet } from "lucide-react";
 import { AldeemDialog } from "@/components/aldeem/people/dialog";
 import { useAldeemConfirm } from "@/components/aldeem/use-confirm";
@@ -21,7 +22,7 @@ const count = (value: number) => value.toLocaleString("ar-SA");
 const money = (value: number | null | undefined) => (value ?? 0).toLocaleString("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", day: "numeric", month: "short", year: "numeric" }).format(new Date(value)) : "—";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
-const KIND_LABEL: Record<string, string> = { purchase: "فاتورة مشتريات", refund: "مرتجع مشتريات", expense: "سند صرف" };
+const KIND_LABEL: Record<string, string> = { purchase: "فاتورة مشتريات", refund: "مرتجع مشتريات", expense: "سند صرف", settlement: "سداد فاتورة مشتريات", journal: "قيد" };
 type Part = "profile" | "statement" | "documents" | "items" | "discounts";
 
 /** «الموردون وحساباتهم»: a lean list; a supplier opens its own page with profile, account statement, documents, products and discounts */
@@ -64,7 +65,11 @@ export function AldeemSuppliersWorkspace() {
       <article className={p.stat}><span><Wallet size={21} aria-hidden="true" /></span><div><strong>{data ? money(payable) : "—"}</strong><small>مستحق للموردين المعروضين</small></div></article>
       <article className={p.stat}><span><BadgeDollarSign size={21} aria-hidden="true" /></span><div><strong>{data ? count(data.rows.filter(row => row.balance > 0).length) : "—"}</strong><small>مورد له رصيد مستحق</small></div></article>
     </section>
-    <div className={p.toolbar}><label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="اسم المورد أو الجوال أو الرقم الضريبي" aria-label="بحث في الموردين" onChange={event => setQuery(event.target.value)} /></label></div>
+    <div className={p.toolbar}><label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="اسم المورد أو الجوال أو الرقم الضريبي" aria-label="بحث في الموردين" onChange={event => setQuery(event.target.value)} /></label>
+      <AldeemReportExport disabled={!data?.rows.length} build={() => data && { title: "أرصدة الموردين", filters: [term ? `البحث: ${term}` : null],
+        columns: ["المورد", "الجوال", "الرقم الضريبي", { label: "الرصيد المستحق", kind: "money", total: true }, { label: "آخر شراء", kind: "date" }, "الحالة"],
+        rows: data.rows.map(row => [row.name, row.phone, row.taxNumber, Number(row.balance), row.lastPurchase, row.active ? "نشط" : "موقوف"]),
+        notes: [data.total > data.rows.length ? `يعرض الملف ${data.rows.length} من ${data.total} مورد كما في الشاشة` : null] }} /></div>
     {error && <div className={`${p.error} ${s.errorRow}`} role="alert"><span>{error}</span><button type="button" className={p.action} onClick={() => { setError(""); setVersion(value => value + 1); }}>إعادة المحاولة</button></div>}
     {!data && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الموردين" aria-busy="true" />
       : data && data.rows.length ? <section className={t.records}>
@@ -132,8 +137,8 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
     {error && <div className={`${p.error} ${s.errorRow}`} role="alert"><span>{error}</span><button type="button" className={p.action} onClick={refresh}>إعادة المحاولة</button></div>}
     {cache[part] === undefined ? !error && <div className={p.skeleton} style={{ height: 200 }} role="status" aria-label="جار التحميل" aria-busy="true" />
       : part === "profile" ? <ProfileCard profile={cache.profile as SupplierProfile} />
-      : part === "statement" ? <Statement lines={cache.statement as SupplierStatementLine[]} />
-      : part === "documents" ? <Documents rows={cache.documents as SupplierDocument[]} />
+      : part === "statement" ? <Statement lines={cache.statement as SupplierStatementLine[]} supplier={supplier?.name ?? "المورد"} />
+      : part === "documents" ? <Documents rows={cache.documents as SupplierDocument[]} supplier={supplier?.name ?? "المورد"} />
       : part === "items" ? <Items supplier={id} data={cache.items as SupplierItems} canEdit={can.update} onChanged={() => setCache(current => ({ ...current, items: undefined }))} />
       : <SupplierDiscounts rows={cache.discounts as DiscountSummary[]} />}
     {editing && <SupplierForm value={editing} onClose={onCloseEdit} onSaved={() => { onEdited(); refresh(); }} />}
@@ -155,24 +160,29 @@ function ProfileCard({ profile }: { profile: SupplierProfile }) {
   </section>;
 }
 
-function Statement({ lines }: { lines: SupplierStatementLine[] }) {
+function Statement({ lines, supplier }: { lines: SupplierStatementLine[]; supplier: string }) {
   if (!lines.length) return <div className={p.empty}><span><ReceiptText size={28} aria-hidden="true" /></span><h2>لا توجد حركات على حساب المورد</h2><p>تظهر هنا فواتير الشراء والمرتجعات والسداد بقيودها</p></div>;
-  return <section className={t.records}><div className={t.tableWrap}><table className={t.registerTable}>
+  return <section className={t.records}><header className={t.caption}><h2>كشف الحساب</h2><AldeemReportExport end build={() => ({ title: `كشف حساب المورد ${supplier}`, fileName: `كشف-حساب-${supplier}`,
+      columns: [{ label: "التاريخ", kind: "date" }, "المستند", "البيان", "الحساب", { label: "مدين", kind: "money", total: true }, { label: "دائن", kind: "money", total: true }, { label: "الرصيد", kind: "money" }],
+      rows: lines.map(line => [line.at, line.number ? `${KIND_LABEL[line.kind ?? ""] ?? line.kind} ${line.displayNumber || `#${line.number}`}` : null, line.memo || null, line.account, Number(line.debit) || 0, Number(line.credit) || 0, Number(line.balance)]),
+      notes: [`الرصيد الختامي ${money(lines[lines.length - 1].balance)}`] })} /></header><div className={t.tableWrap}><table className={t.registerTable}>
     <thead><tr><th>التاريخ</th><th>المستند</th><th>البيان</th><th>الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th><th><span className={t.srOnly}>القيود</span></th></tr></thead>
     <tbody>{lines.map(line => <tr key={line.id}>
-      <td>{day(line.at)}</td><td>{line.number ? `${KIND_LABEL[line.kind ?? ""] ?? line.kind} #${line.number}` : "—"}</td><td>{line.memo || "—"}</td><td>{line.account}</td>
+      <td>{day(line.at)}</td><td>{line.number ? `${KIND_LABEL[line.kind ?? ""] ?? line.kind} ${line.displayNumber || `#${line.number}`}` : "—"}</td><td>{line.memo || "—"}</td><td>{line.account}</td>
       <td className={s.mono}>{line.debit ? money(line.debit) : "—"}</td><td className={s.mono}>{line.credit ? money(line.credit) : "—"}</td><td className={s.mono}>{money(line.balance)}</td>
       <td>{line.document && <TrailButton kind="finance_document" id={line.document} label="القيود" />}</td>
     </tr>)}</tbody>
   </table></div></section>;
 }
 
-function Documents({ rows }: { rows: SupplierDocument[] }) {
+function Documents({ rows, supplier }: { rows: SupplierDocument[]; supplier: string }) {
   if (!rows.length) return <div className={p.empty}><span><FileText size={28} aria-hidden="true" /></span><h2>لا توجد مستندات بعد</h2><p>تظهر هنا فواتير المشتريات والمرتجعات وسندات الصرف للمورد</p></div>;
-  return <section className={t.records}><div className={t.tableWrap}><table className={t.registerTable}>
+  return <section className={t.records}><header className={t.caption}><h2>الفواتير والمرتجعات</h2><AldeemReportExport end build={() => ({ title: `مستندات المورد ${supplier}`, fileName: `مستندات-${supplier}`,
+      columns: ["المستند", { label: "التاريخ", kind: "date" }, { label: "الضريبة", kind: "money" }, { label: "الإجمالي", kind: "money" }, { label: "المدفوع", kind: "money" }],
+      rows: rows.map(row => [`${KIND_LABEL[row.kind] ?? row.kind} ${row.displayNumber || `#${row.number}`}`, row.at, Number(row.tax), Number(row.total), Number(row.paid)]) })} /></header><div className={t.tableWrap}><table className={t.registerTable}>
     <thead><tr><th>المستند</th><th>التاريخ</th><th>الضريبة</th><th>الإجمالي</th><th>المدفوع</th><th><span className={t.srOnly}>القيود</span></th></tr></thead>
     <tbody>{rows.map(row => <tr key={row.id}>
-      <td><strong>{KIND_LABEL[row.kind] ?? row.kind} #{row.number}</strong></td><td>{day(row.at)}</td><td className={s.mono}>{money(row.tax)}</td><td className={s.mono}>{money(row.total)}</td><td className={s.mono}>{money(row.paid)}</td>
+      <td><strong>{KIND_LABEL[row.kind] ?? row.kind} <bdi>{row.displayNumber || `#${row.number}`}</bdi></strong></td><td>{day(row.at)}</td><td className={s.mono}>{money(row.tax)}</td><td className={s.mono}>{money(row.total)}</td><td className={s.mono}>{money(row.paid)}</td>
       <td><TrailButton kind="finance_document" id={row.id} label="الحركات والقيود" /></td>
     </tr>)}</tbody>
   </table></div></section>;

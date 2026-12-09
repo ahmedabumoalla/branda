@@ -2,7 +2,7 @@ export type AldeemItemCardFilters = { itemId: string; from: string; to: string; 
 export type AldeemItemCard = {
   asOf: string;
   filters: AldeemItemCardFilters;
-  item: { id: string; name: string; sku: string; barcode: string | null; barcodeFormat: string; unit: string; saleUnitName: string; saleUnitFactor: number; defaultPrice: number | null; minimumPrice: number; trackingMode: string };
+  item: { id: string; name: string; sku: string; barcode: string | null; barcodeFormat: string; unit: string; saleUnitName: string; saleUnitFactor: number; buyUnitName?: string; buyUnitFactor?: number | null; customValues?: Record<string, unknown>; defaultPrice: number | null; minimumPrice: number; trackingMode: string };
   branches: { id: string; name: string }[];
   warehouses: { id: string; name: string; branchId: string | null; branchName: string | null; quantity: number; reserved: number; available: number }[];
   lots: { id: string; lot: string; serial: string; warehouseId: string; warehouse: string; quantity: number; expiresOn: string | null; daysRemaining: number | null }[];

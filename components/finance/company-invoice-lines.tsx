@@ -30,9 +30,14 @@ type Props = {
   advanced?: AdvancedInvoiceSettings;
   lineNotes?: InvoiceLineNoteControls;
   /** A barcode reader types the code and Enter: the product it finds is added, or its quantity grows */
-  onScan?: (code: string) => Promise<InvoiceCatalogProduct | null>;
+  /** A scale label returns the product with the weighed or priced quantity in its sale unit */
+  onScan?: (code: string) => Promise<(InvoiceCatalogProduct & { scanQuantity?: number }) | null>;
+  /** «سلوك قراءة باركود الميزان»: false keeps every scan on its own line */
+  mergeScans?: boolean;
   /** Stock in the chosen warehouse by item, in the item's base unit; shown under each inventory item when passed */
   stock?: Record<string, number>;
+  /** The word before the balance, «المتاح» when reserved quantities are taken off */
+  stockLabel?: string;
 };
 
 function ProductThumbnail({ src }: { src: string | null }) {
@@ -40,7 +45,7 @@ function ProductThumbnail({ src }: { src: string | null }) {
   return <span className={css.productThumbnail} aria-hidden="true">{src && !failed ? <Image src={src} alt="" width={44} height={44} unoptimized loading="lazy" onError={() => setFailed(true)} /> : <Package size={22} strokeWidth={1.5} />}</span>;
 }
 
-export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate, disabled, amounts, onChange, summary, productHint, allowLineEditing = true, allowLineDiscount = true, decimalDisplay = "always", currency = "SAR", allowFreeItems = false, advanced, lineNotes, onScan, stock }: Props) {
+export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate, disabled, amounts, onChange, summary, productHint, allowLineEditing = true, allowLineDiscount = true, decimalDisplay = "always", currency = "SAR", allowFreeItems = false, advanced, lineNotes, onScan, mergeScans = true, stock, stockLabel }: Props) {
   const reorderHelpId = useId();
   const [allNotesOpen, setAllNotesOpen] = useState(false);
   const [notesOpen, setNotesOpen] = useState<Record<number, boolean>>({});
@@ -85,16 +90,18 @@ export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate
   const reorder = useInvoiceLineDrag(disabled, lines.length, move);
   const { input: scanInput, code: scanCode, setCode: setScanCode, message: scanMessage, state: scanState, keyDown: scanKeyDown } = useInvoiceScanner(onScan, disabled, product => {
     const unitName = product.catalogSource === "inventory" ? product.unitName : undefined;
-    const same = lines.find(line => line.productId === product.id && (line.unitName ?? undefined) === unitName);
+    const scanned = (product as InvoiceCatalogProduct & { scanQuantity?: number }).scanQuantity;
+    const step = scanned && scanned > 0 ? Number(scanned.toFixed(3)) : 1;
+    const same = mergeScans ? lines.find(line => line.productId === product.id && (line.unitName ?? undefined) === unitName) : undefined;
     if (same) {
-      const quantity = Math.min(9999, Number((same.quantity + 1).toFixed(3)));
+      const quantity = Math.min(9999, Number((same.quantity + step).toFixed(3)));
       onChange(lines.map(line => line.key === same.key ? { ...line, quantity } : line));
       return `زادت كمية ${product.name} إلى ${quantity}`;
     }
     if (lines.length >= 100) throw new Error("الحد الأقصى ١٠٠ بند في الفاتورة");
     const policy = advanced?.productPolicies.find(item => item.productId === product.id);
     const empty = lines.find(line => !line.productId && !line.name?.trim());
-    const filled: CompanyLine = { key: empty?.key ?? nextKey(), quantity: 1, productId: product.id, name: undefined, kind: policy?.kind ?? "product", price: product.price, description: "", ...(policy ? { vatRate: policy.vatRate, taxCategory: policy.taxCategory, exemptionReason: policy.exemptionReason } : {}), ...inventorySaleSelection(product) };
+    const filled: CompanyLine = { key: empty?.key ?? nextKey(), quantity: Math.min(9999, step), productId: product.id, name: undefined, kind: policy?.kind ?? "product", price: product.price, description: "", ...(policy ? { vatRate: policy.vatRate, taxCategory: policy.taxCategory, exemptionReason: policy.exemptionReason } : {}), ...inventorySaleSelection(product) };
     onChange(empty ? lines.map(line => line.key === empty.key ? filled : line) : [...lines, filled]);
     return `أضيف ${product.name}`;
   });
@@ -121,7 +128,7 @@ export function CompanyInvoiceLines({ onSearchProducts, lines, products, vatRate
               const used = lines.filter(item => item.productId === line.productId).reduce((sum, item) => sum + (Number(item.quantity) || 0) * (item.unitFactor ?? chosen.unitFactor ?? 1), 0);
               const round = (value: number) => Number(value.toFixed(3)).toLocaleString("ar-SA-u-nu-latn");
               const before = stock[line.productId] / factor, after = (stock[line.productId] - used) / factor;
-              return <span className={css.stockHint} data-short={after < 0 || undefined}>الرصيد {round(before)} {line.unitName ?? chosen.unitName ?? ""} ← بعد البيع {round(after)}</span>;
+              return <span className={css.stockHint} data-short={after < 0 || undefined}>{stockLabel ?? "الرصيد"} {round(before)} {line.unitName ?? chosen.unitName ?? ""} ← بعد البيع {round(after)}</span>;
             })()}{productHint?.(line.productId, line)}{!line.productId && line.name && <span className={css.lastSalePrice}>{line.kind === "service" ? "خدمة حرة" : "منتج حر غير مرتبط بالمخزون"}</span>}</td>
             <td><Field label={`الوصف ${index + 1}`}><input placeholder="الوصف" maxLength={500} value={line.description ?? ""} disabled={disabled || !allowLineEditing} onChange={e => { if (allowLineEditing) patch(line.key, { description: e.target.value }); }} /></Field>{chosen && !chosen.available && <span className={css.lastSalePrice}>الصنف المحفوظ غير متاح للبيع وفق الإعدادات الحالية</span>}</td>
             <td><Field label={`سعر الوحدة ${index + 1}`}><input type="number" min="0" max="10000000" step="0.01" required value={line.price ?? chosen?.price ?? 0} disabled={disabled || !allowLineEditing} onChange={e => { if (allowLineEditing) patch(line.key, { price: Number(e.target.value) }); }} /></Field></td>

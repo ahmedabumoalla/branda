@@ -30,15 +30,19 @@ export const ALDEEM_OPERATIONAL_SECTIONS: Record<string, { title: string; route:
   'config-categories': { title: 'التصنيفات', route: '/dashboard/system/inventory/categories', description: 'تصنيفات المنتجات' },
   'config-brands': { title: 'الماركات', route: '/dashboard/system/inventory/brands', description: 'ماركات المنتجات' },
   'config-employee-warehouses': { title: 'المستودعات الافتراضية للموظفين', route: '/dashboard/system/inventory/employee-warehouses', description: 'المستودع الذي تبدأ منه حركات كل موظف' },
-  'config-accounting': { title: 'إعدادات المحاسبة', route: '/dashboard/system/accounting/settings', description: 'الحسابات الافتراضية والفترات المحاسبية' },
-  'config-finance': { title: 'إعدادات المالية', route: '/dashboard/system/finance/settings', description: 'إعدادات السندات والخزائن والعهد' },
+  'config-accounting': { title: 'إعدادات المحاسبة', route: '/dashboard/system/accounting/settings', description: 'بداية السنة المالية وحقول القيود وسياسة الاعتماد والفترات المقفلة' },
+  'config-finance': { title: 'إعدادات المالية', route: '/dashboard/system/finance/settings', description: 'الحسابات الافتراضية وحقول السندات والعهد وتصنيفاتها' },
   'config-payments': { title: 'طرق الدفع', route: '/dashboard/system/settings/payments', description: 'طرق الدفع وحساباتها' },
   'config-taxes': { title: 'الضرائب', route: '/dashboard/system/settings/taxes', description: 'الضريبة ونسبتها والرقم الضريبي' },
   'config-numbering': { title: 'الترقيم المتسلسل', route: '/dashboard/system/settings/numbering', description: 'ترقيم الفواتير والسندات والمستندات' },
-  'config-employees': { title: 'إعدادات الموظفين', route: '/dashboard/system/employees/settings', description: 'ملفات الموظفين وقوالب التهيئة والمغادرة' },
+  'config-employees': { title: 'إعدادات الموظفين', route: '/dashboard/system/employees/settings', description: 'مسار التهيئة والمغادرة وأنواع المستندات المطلوبة', tabs: [{ title: 'الإعدادات', route: '/dashboard/system/employees/settings' }, { title: 'أنواع المستندات', route: '/dashboard/system/employees/documents' }] },
   'config-attendance': { title: 'إعدادات الحضور', route: '/dashboard/system/attendance/settings', description: 'قواعد الحضور والانصراف والتأخير' },
   'config-payroll': { title: 'إعدادات الرواتب', route: '/dashboard/system/payroll/settings', description: 'إعدادات مسيرات الرواتب وحساباتها' },
   'config-branches': { title: 'إعدادات الفروع', route: '/dashboard/system/branches/settings', description: 'إعدادات الفروع العامة' },
+  // Task templates of onboarding and offboarding, commissions fed by the counter sellers' sales, and payslip print and email templates (2026-12-09)
+  'config-employee-tasks': { title: 'قوالب مهام الموظفين', route: '/dashboard/system/tasks/templates', description: 'قوالب مهام التهيئة والمغادرة وأنواع المهام', tabs: [{ title: 'قوالب المهام', route: '/dashboard/system/tasks/templates' }, { title: 'أنواع المهام', route: '/dashboard/system/tasks/types' }] },
+  'config-commissions': { title: 'العمولات', route: '/dashboard/system/commissions', description: 'قواعد عمولات البائعين وفتراتها واعتمادها قبل إدراجها في الرواتب' },
+  'config-payroll-templates': { title: 'قوالب الرواتب', route: '/dashboard/system/templates', description: 'قوالب طباعة القسائم والعقود والسلف وقوالب بريدها وإشعارات العقود بالبريد' },
 };
 
 export const chartSection = 'finance-chart-of-accounts';
@@ -48,10 +52,30 @@ export function isChartLanding(section: string | null | undefined, route: string
   return section === chartSection && (!route || route === chartRoute);
 }
 
+/** The sections whose view tick opens a route, or null for a route of no section (settings and shared screens) */
+export function aldeemRouteSections(href: string): string[] | null {
+  const route = aldeemOperationalRoute(href);
+  if (!route) return null;
+  const path = route.split('?')[0];
+  // An item's card opens for whoever sees products or warehouses, as the database allows
+  if (/^\/dashboard\/system\/inventory\/items\/[0-9a-f-]{36}$/i.test(path)) return ['inventory-products', 'inventory-warehouses'];
+  // An employee's onboarding or offboarding tasks open from his file, for whoever sees the employees
+  if (/^\/dashboard\/system\/tasks\/(flows|task)\/[0-9a-f-]{36}(\/edit)?$/i.test(path)) return ['employee-management'];
+  let best: string | null = null, length = 0;
+  for (const [id, section] of Object.entries(ALDEEM_OPERATIONAL_SECTIONS)) {
+    for (const candidate of [section.route, ...(section.tabs ?? []).map(tab => tab.route)]) {
+      const base = candidate.split('?')[0];
+      if ((path === base || path.startsWith(base + '/')) && base.length > length) { best = id; length = base.length; }
+    }
+  }
+  // A settings page answers with its own tick (migration 20261209100000), so an employee opens only the settings ticked for him
+  return best ? [best] : null;
+}
+
 export function aldeemOperationalRoute(href: string) {
   if (href.length > 2000 || !href.startsWith('/') || href.startsWith('//')) return null;
   const url = new URL(href, 'https://aldeem.invalid');
   const path = url.pathname.replace(/^\/finance\/khayal-aldeem\/system/, '/dashboard/system');
-  if (!/^\/dashboard\/system\/(overview|inventory|accounting|finance|employees|roles|attendance|payroll|organization|settings|branches)(\/|$)/.test(path)) return null;
+  if (!/^\/dashboard\/system\/(overview|inventory|accounting|finance|employees|roles|attendance|payroll|organization|settings|branches|tasks|commissions|templates)(\/|$)/.test(path)) return null;
   return `${path}${url.search}`;
 }

@@ -1,20 +1,22 @@
 'use client';
 
 import {useEffect,useRef,useState} from 'react';
-import {ArrowDownToLine,ArrowUpFromLine,ArrowLeft,ArrowRight,Boxes,ChartColumn,ClipboardList,MapPin,Package,Plus,RefreshCw,Search,Settings2,TriangleAlert,Warehouse} from 'lucide-react';
+import {ArrowDownToLine,ArrowUpFromLine,ArrowLeft,ArrowRight,Boxes,ChartColumn,ClipboardCheck,ClipboardList,Gift,MapPin,Package,Plus,RefreshCw,Search,Settings2,TriangleAlert,Warehouse} from 'lucide-react';
 import {loadPackDirectory,loadPackView,savePackAction} from '@/app/actions/aldeem-packaging';
 import {usePreviewWarehouseRights} from './people/preview-warehouse-rights';
 import {type EntryOperation,type PackData,type PackSite,type PackView} from '@/lib/aldeem/packaging';
 import {WarehouseSettings,PackagingStaff,PackagingItems,CountForm,MovementEntry} from './packaging-forms';
 import {PackReport} from './packaging-report';
+import {BundleWorkspace,SalesRequisitions} from './packaging-bundles';
+import {useAldeemInventoryPreferences} from './use-inventory-preferences';
 import s from './packaging.module.css';
 import { AldeemSkeleton } from '@/components/aldeem/skeleton';
 import { useAldeemAutoLoad } from './use-auto-load';
 import { useAldeemConfirm } from './use-confirm';
 
 type ReadView=Exclude<PackView,'entry'>;
-const tabs: [ReadView,string][]=[['stock','رصيد المخزون'],['items','الأصناف والموردون'],['count','الجرد'],['alerts','إعادة الطلب'],['report','التقارير'],['settings','إعدادات المستودع']];
-const icons={stock:Boxes,items:Package,count:ClipboardList,alerts:TriangleAlert,report:ChartColumn,settings:Settings2,staff:Settings2,entry:ArrowDownToLine};
+const tabs: [ReadView,string][]=[['stock','رصيد المخزون'],['items','الأصناف والموردون'],['count','الجرد'],['bundles','التجميع والتفكيك'],['sales','أذون صرف المبيعات'],['alerts','إعادة الطلب'],['report','التقارير'],['settings','إعدادات المستودع']];
+const icons={stock:Boxes,items:Package,count:ClipboardList,bundles:Gift,sales:ClipboardCheck,alerts:TriangleAlert,report:ChartColumn,settings:Settings2,staff:Settings2,entry:ArrowDownToLine};
 export type DirectoryResponse = ReturnType<typeof loadPackDirectory>;
 type DirectoryResult = Awaited<DirectoryResponse>;
 
@@ -128,6 +130,8 @@ function WarehouseDetail({section,site,back,updatedSites}:{section:string;site?:
   const [error,setError]=useState(''),[notice,setNotice]=useState(''),[refresh,setRefresh]=useState(0);
   const guard=useRef(false),retry=useRef<{body:string;request:string}|null>(null);
   const [ask,confirmation]=useAldeemConfirm();
+  // «تجميع المنتجات وتفكيكها», «اعتماد إذن المبيعات الآجلة» and «إظهار الكمية المحجوزة والمتاحة» from the inventory settings
+  const preferences=useAldeemInventoryPreferences(!staff&&!finance);
   const choices=staff?[['staff','عرض الموظفين'] as const]:finance?[['report','عرض التقرير'] as const,['alerts','تنبيهات إعادة الطلب'] as const]:tabs;
   async function read(next:ReadView,warehouse?:string){
     const response=await loadPackView(next,warehouse);
@@ -148,7 +152,7 @@ function WarehouseDetail({section,site,back,updatedSites}:{section:string;site?:
     try{
       const res=await savePackAction(retry.current.request,action,payload);
       if(!res.ok)throw Error(res.message);
-      setNotice(action==='count'?'تم تسجيل العد وبانتظار الاعتماد':'تم حفظ العملية');
+      setNotice(action==='count'?'تم تسجيل العد وبانتظار الاعتماد':action==='deliver_sale'?'تم صرف الإذن من المستودع':action==='reject_sale'?'تم رفض الإذن وإلغاء الحجز':'تم حفظ العملية');
       // Retain the request ID until the new state is on screen, including after a lost response.
       if(view==='entry')setRefresh(n=>n+1);
       else await read(view,action==='warehouse'?res.data:data?.site.id);
@@ -166,12 +170,15 @@ function WarehouseDetail({section,site,back,updatedSites}:{section:string;site?:
   const shownSite=data?.site??site;
   const rights=shownSite&&asEmployee?asEmployee([shownSite])[0]?.rights??[]:shownSite?.rights;
   function allowed(v:PackView){
+    if(v==='bundles'&&preferences?.bundlesEnabled!==true||v==='sales'&&preferences?.salesRequisitions!==true)return false;
     if(!rights)return true;
     switch(v){
       case 'settings': case 'staff': return rights.includes('owner');
       case 'entry': return rights.some(k=>['owner','issue','receipt'].includes(k));
       case 'count': return rights.includes('count')||rights.includes('approve');
       case 'items': case 'report': return rights.includes(v);
+      case 'bundles': return rights.includes('owner')||rights.includes('issue')&&rights.includes('receipt');
+      case 'sales': return rights.includes('owner')||rights.includes('approve');
       default: return true;
     }
   }
@@ -182,7 +189,7 @@ function WarehouseDetail({section,site,back,updatedSites}:{section:string;site?:
       <div className={s.heroActions}>{(['receipt','issue'] as const).filter(kind=>rights?.includes(kind)).map(kind=><button key={kind} disabled={busy} onClick={()=>{setOperation(kind);setView('entry');setError('');setNotice('');}}>{kind==='receipt'?<ArrowDownToLine/>:<ArrowUpFromLine/>}{kind==='receipt'?'تسجيل وارد':'تسجيل صادر'}</button>)}</div></div>
       {view==='stock'&&<dl className={s.metrics}>{[['الأصناف المسجلة',data?.items.length],['قيمة المخزون',data&&new Intl.NumberFormat('ar-SA',{style:'currency',currency:'SAR'}).format(data.items.reduce((sum,item)=>sum+Number(item.value),0))],['أصناف عند حد الطلب',data&&low]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value??'—'}</dd></div>)}</dl>}</>:
     <><div className={s.hero} data-aldeem-report><div className={s.titleGroup}><span className={s.heroIcon}><Warehouse/></span><div><h2>{staff?'صلاحيات المستودعات':'تقرير مخزون المستودعات'}</h2>{data&&<p>{data.site.name}</p>}</div></div>
-      {data&&<label className={s.heroSelect}>المستودع<select disabled={busy} value={data.site.id} onChange={e=>void open(initial,e.target.value)}>{data.sites.map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}</div>
+      {data&&<label className={s.heroSelect}>المستودع<select disabled={busy} value={data.site.id} onChange={e=>void open(initial,e.target.value)}>{data.sites.filter(w=>view!=='report'||w.id===data.site.id||w.rights.some(r=>r==='report'||r==='owner')).map(w=><option key={w.id} value={w.id}>{w.name}</option>)}</select></label>}</div>
       {data&&!staff&&<dl className={s.metrics}>{[['الأصناف المسجلة',data.items.length.toLocaleString('ar-SA')],['قيمة المخزون',new Intl.NumberFormat('ar-SA',{style:'currency',currency:'SAR'}).format(data.items.reduce((sum,item)=>sum+Number(item.value),0))],['أصناف عند حد الطلب',low.toLocaleString('ar-SA')]].map(([label,value])=><div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>}</>}
     <nav className={s.operations} aria-label="عمليات المستودع">{choices.filter(([id])=>allowed(id)).map(([id,name])=>{const Icon=icons[id];return <button type="button" key={id} disabled={busy} aria-pressed={!!data&&view===id} onClick={()=>void open(id)}><Icon/>{name}</button>;})}</nav>
     {busy&&!data&&<AldeemSkeleton label="جار تحميل بيانات المستودع" rows={4} />}{busy&&data&&<p role="status" className={s.muted}>جار تنفيذ الطلب</p>}{error&&<p role="alert" className={s.error}>{error}</p>}{notice&&<p role="status" className={s.notice}>{notice}</p>}
@@ -190,7 +197,9 @@ function WarehouseDetail({section,site,back,updatedSites}:{section:string;site?:
     {low>0 && view!=='alerts'&&view!=='entry'&&<p role="status"><button type="button" disabled={busy} onClick={()=>void open('alerts')}>تنبيه إعادة الطلب · {low} أصناف عند الحد الأدنى أو دونه</button></p>}
     {view==='entry'&&site&&<fieldset className={s.content} disabled={busy} key={refresh}><h3>إدخال حركة مخزون</h3><MovementEntry site={data?.site??site} operation={operation} setOperation={setOperation} save={save}/></fieldset>}
     {data&&view!=='entry'&&<fieldset className={s.content} disabled={busy} key={refresh}>
-      {['stock','report','alerts'].includes(view)&&<PackReport data={data} history={view==='report'} alerts={view==='alerts'}/>}
+      {['stock','report','alerts'].includes(view)&&<PackReport data={data} history={view==='report'} alerts={view==='alerts'} reserved={preferences?.showAvailableStock===true}/>}
+      {view==='bundles'&&<BundleWorkspace data={data} save={save}/>}
+      {view==='sales'&&<SalesRequisitions data={data} save={save}/>}
       {view==='settings'&&<WarehouseSettings data={data} save={save}/>}
       {view==='staff'&&<PackagingStaff data={data} save={save}/>}
       {view==='items'&&<PackagingItems data={data} save={save}/>}

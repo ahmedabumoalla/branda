@@ -11,12 +11,17 @@ import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { deliveryHttpState,normalizeTemplatePhone,templatePlainText } from "@/lib/erp/template-delivery-policy";
 import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { deliverMeramTemplate, sendSavedSystemTemplate } from "@/lib/erp/settings-delivery";
+const ALDEEM_CAFE_ID="d027657c-c109-4b4f-9c89-53f8f652c28c";
 type Claimed=TemplateDelivery&{cafe_id:string;lease_id:string;values:DocumentTemplateValues;cc:string[];bcc:string[]};
 type Outcome={status:"sent"|"failed"|"unknown"|"blocked";message?:string;providerId?:string};
 async function deliver(job:Claimed,manual=false):Promise<Outcome>{
  try{if(!await brandAllowsNewWork(job.cafe_id))return{status:'blocked',message:'حساب العلامة ملغى ولن ترسل رسائل جديدة'};}catch{return{status:'blocked',message:'تعذر التحقق من حالة حساب العلامة قبل الإرسال'};}
  const subject=substituteTemplate(job.subject,job.values),html=sanitizeTemplateBody(substituteTemplate(job.body,job.values,templateEscape)),text=templatePlainText(html);
  if(job.channel==="system")return{status:"sent",providerId:"internal:"+job.id};
+ // Aldeem sends by email only, and only after its owner turns its own email switch on; the platform external delivery setting
+ // does not decide for it (2026-12-09)
+ const aldeem=job.cafe_id===ALDEEM_CAFE_ID;
+ if(aldeem){if(job.channel!=="email")return{status:"blocked",message:"قواعد الإرسال في هذا الحساب بالبريد الإلكتروني فقط"};const state=await createAdminClient().rpc("aldeem_email_delivery_state",{p_cafe:job.cafe_id});if(state.error)return{status:"blocked",message:"تعذر التحقق من إعداد البريد للحساب"};if(state.data!==true)return{status:"blocked",message:"إرسال البريد غير مفعل للحساب"};}
  let recipient = job.recipient;
  if (job.channel === "sms" || job.channel === "whatsapp") {
   try {
@@ -28,7 +33,7 @@ async function deliver(job:Claimed,manual=false):Promise<Outcome>{
   } catch { return { status: "blocked", message: "تعذر التحقق من دولة رقم المستلم" }; }
  }
  if(manual&&text){const saved=await sendSavedSystemTemplate({cafeId:job.cafe_id,id:job.id,channel:job.channel,recipient,subject,html,text,cc:job.cc,bcc:job.bcc});if(saved)return saved;}
- if(process.env.ERP_TEMPLATE_EXTERNAL_DELIVERY_ENABLED!=="true")return{status:"blocked",message:"الإرسال الخارجي للقوالب غير مفعل"};
+ if(!aldeem&&process.env.ERP_TEMPLATE_EXTERNAL_DELIVERY_ENABLED!=="true")return{status:"blocked",message:"الإرسال الخارجي للقوالب غير مفعل"};
  if(!text)return{status:"blocked",message:"محتوى الرسالة فارغ"};
  if((job.channel==="sms"&&text.length>1600)||(job.channel==="whatsapp"&&text.length>4096))return{status:"blocked",message:"نص الرسالة يتجاوز حد القناة اختر قالبًا أقصر"};
  try{

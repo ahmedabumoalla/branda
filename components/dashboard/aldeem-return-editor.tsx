@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowRight, RefreshCw, Search } from "lucide-react";
 import { searchAldeemReturnInvoices, getAldeemReturnSettlement } from "@/app/actions/aldeem-sales-returns";
 import { readInvoiceDetailAction } from "@/app/actions/finance-invoice-management";
@@ -16,8 +16,11 @@ import css from "./aldeem-sales-quotes.module.css";
 
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 
-/** No mount requests. Source lookup, current quantities and settlement options follow explicit intent. */
-export function AldeemReturnEditor({ onBack, onPending }: { onBack: () => void; onPending: (id: string) => void }) {
+/** The return a rejected sales issue requisition leads to: its invoice, and the line with the quantity the warehouse did not issue */
+export type AldeemReturnPreset = { invoice: AldeemReturnInvoice; lineId: string; quantity: number };
+
+/** No mount requests except a preset, which the user asked for from the warehouse page. Source lookup, current quantities and settlement options follow explicit intent. */
+export function AldeemReturnEditor({ onBack, onPending, preset }: { onBack: () => void; onPending: (id: string) => void; preset?: AldeemReturnPreset }) {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<AldeemReturnInvoice[]>([]);
   const [searched, setSearched] = useState(false);
@@ -44,6 +47,7 @@ export function AldeemReturnEditor({ onBack, onPending }: { onBack: () => void; 
   const lock = useRef(false);
   const selection = useRef(0);
   const settlementRequest = useRef<Promise<{ accounts: FinanceAccount[]; shifts: FinanceShift[] }> | null>(null);
+  const presetOpened = useRef(false);
   const request = useRef<{ key: string; id: string } | null>(null);
   const preview = detail ? refundPreview(detail.document, quantities) : null;
   const account = settlement?.accounts.find(item => item.id === accountId);
@@ -61,7 +65,7 @@ export function AldeemReturnEditor({ onBack, onPending }: { onBack: () => void; 
     } catch (cause) { setError(cause instanceof Error ? cause.message : "تعذر البحث عن الفاتورة"); }
     finally { setBusy(false); }
   }
-  async function choose(invoice: AldeemReturnInvoice) {
+  async function choose(invoice: AldeemReturnInvoice, initial?: { lineId: string; quantity: number }) {
     const version = ++selection.current;
     setSelected(invoice); setDetail(null); setQuantities({}); setListed([]); setNote(""); setError(""); setBusy(true);
     try {
@@ -71,9 +75,18 @@ export function AldeemReturnEditor({ onBack, onPending }: { onBack: () => void; 
       if (!response.ok) throw new Error(response.message);
       if (response.data.document.kind !== "sale" || response.data.document.refunded) throw new Error("الفاتورة غير متاحة للإرجاع أو أُرجعت بالكامل");
       setDetail(response.data); setAccountId(""); setShiftId("");
+      // The line of the rejected requisition is listed with the quantity left on the invoice, at most what is still returnable
+      const row = initial && refundPreview(response.data.document, {}).lines.find(item => item.line.id === initial.lineId);
+      if (initial && !row) setError("سطر الإذن غير موجود في الفاتورة أو أُرجع بالكامل اختر الأصناف يدويًا");
+      if (row && row.available > 0) { setListed([row.line.id]); setQuantities({ [row.line.id]: Math.min(row.available, Math.max(0, initial.quantity)) }); }
     } catch (cause) { if (version === selection.current) setError(cause instanceof Error ? cause.message : "تعذر قراءة أصناف الفاتورة"); }
     finally { if (version === selection.current) setBusy(false); }
   }
+  useEffect(() => {
+    if (!preset || presetOpened.current) return;
+    presetOpened.current = true;
+    void choose(preset.invoice, { lineId: preset.lineId, quantity: preset.quantity });
+  });
   function loadSettlement(refresh = false) {
     if (refresh && !settlementBusy) { settlementRequest.current = null; setSettlement(null); setAccountId(""); setShiftId(""); }
     if (settlementRequest.current) return settlementRequest.current;
