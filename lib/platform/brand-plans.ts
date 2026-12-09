@@ -13,7 +13,13 @@ const BRAND_PLANS: Readonly<Record<string, readonly string[]>> = {
   "fbd92cd0-c4b6-41b5-81dd-1d45a01d01e8": EARLY_BRAND_PLANS, // مقهى كاث
   "83b37bcd-353a-43e2-aa1a-735ba21d65ed": EARLY_BRAND_PLANS, // شاهي وهيل
 };
-const PRIVATE_PLAN_IDS = new Set(Object.values(BRAND_PLANS).flat());
+/**
+ * Plans no longer sold to anyone but kept active so the brands already on them keep their services (an inactive plan
+ * switches its subscribers' services off). «برندة المالية» was taken off sale on 2026-12-08 while ملحمة نقوة الحاشي
+ * still runs its point of sale and invoices on it (user's word of 2026-12-09: give it back to them)
+ */
+const RETIRED_PLAN_IDS = ["finance"] as const;
+const PRIVATE_PLAN_IDS = new Set<string>([...Object.values(BRAND_PLANS).flat(), ...RETIRED_PLAN_IDS]);
 
 export function isBrandPrivatePlan(planId: string) {
   return PRIVATE_PLAN_IDS.has(planId);
