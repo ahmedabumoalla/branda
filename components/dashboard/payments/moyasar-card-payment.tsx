@@ -12,6 +12,9 @@ const FORM_SCRIPT_INTEGRITY = "sha384-Yw0SJJLPRrlQhtpLguEnZJDCfn0+hFBJ1cj1ZYGC8i
 const FORM_STYLE = "https://cdn.jsdelivr.net/npm/moyasar-payment-form@2.3.1/dist/moyasar.css";
 const FORM_STYLE_INTEGRITY = "sha384-8xmocx41kQKlYH5d4hks2PDITkdEzjB9/md8m+PMgZITQzMzwS6IUo9xlf+RGQW7";
 
+/** Hosts registered under «نطاقات Apple Pay» in the Moyasar dashboard (www redirects to the apex) */
+const APPLE_PAY_HOSTS = ["barndaksa.com"];
+
 type MoyasarRuntime = { init: (options: Record<string, unknown>) => void };
 declare global {
   interface Window { Moyasar?: MoyasarRuntime; __brandaMoyasarForm?: Promise<void> }
@@ -84,7 +87,8 @@ export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, p
         // domains registered in its dashboard (the association file lives in public/.well-known). An Apple Pay
         // payment settles through the same return and webhook and the same amount check as a card payment. Moyasar
         // does not keep it for automatic renewal here: renewal keeps only a saved card
-        methods: ["creditcard", "applepay"],
+        // Apple Pay only on the host registered in Moyasar: anywhere else Apple refuses the merchant session
+        methods: APPLE_PAY_HOSTS.includes(window.location.hostname) ? ["creditcard", "applepay"] : ["creditcard"],
         supported_networks: ["mada", "visa", "mastercard"],
         apple_pay: {
           country: "SA",
