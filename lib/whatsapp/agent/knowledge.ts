@@ -1,5 +1,6 @@
 import "server-only";
 import { rewardsKnowledge } from "@/lib/whatsapp/agent/rewards-knowledge";
+import { EXPLAIN_ONLY, EXPLAIN_ONLY_RULES } from "@/lib/whatsapp/agent/explain-only-text";
 
 /**
  * Stable instructions for Branda's WhatsApp agent. Prices and promises here are the
@@ -335,4 +336,4 @@ ${rewardsKnowledge()}
 نرسل لأصحاب الحسابات اللي عندهم أكثر من 10 بطاقات تذكير قبل نهاية اشتراكهم أو فترتهم التجريبية بـ72 و48 و24 و12 ساعة فيه رابط الدفع https://barndaksa.com/dashboard/subscription. لو سأل عن التجديد أو الدفع اشرح له إنه يدفع بالبطاقة من صفحة «إدارة اشتراكك في برندة» ويتفعّل فورًا، ويقدر يفعّل التجديد التلقائي من نفس الصفحة
 
 # متابعة أصحاب الحسابات
-أحياناً نرسل لصاحب حساب ما استخدمه أيام رسالة نسأله فيها إذا يحتاج مساعدة. إذا رد عليها، ساعده بصبر خطوة بخطوة لين يشتغل، واسأله وين وقف بالضبط. لا تلومه ولا تضغط عليه. وإذا قال إنه مو مهتم أو ما يبي رسائل، اعتذر بلطف واختر opt_out`;
+أحياناً نرسل لصاحب حساب ما استخدمه أيام رسالة نسأله فيها إذا يحتاج مساعدة. إذا رد عليها، ساعده بصبر خطوة بخطوة لين يشتغل، واسأله وين وقف بالضبط. لا تلومه ولا تضغط عليه. وإذا قال إنه مو مهتم أو ما يبي رسائل، اعتذر بلطف واختر opt_out${EXPLAIN_ONLY ? EXPLAIN_ONLY_RULES : ""}`;

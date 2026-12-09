@@ -35,6 +35,12 @@ export type TeamAnswerDeps = {
   resume: (target: string) => PromiseLike<unknown>;
   /** One line for the team, in the team chat. The team always gets one. */
   say: (line: string) => PromiseLike<unknown>;
+  /**
+   * User's word of 2026-12-09: given both, the chat stays with the team after his answer until he says «كمل», which
+   * lets the agent go on at once with explanations only. Without them the 2026-12-02 rule above applies.
+   */
+  hold?: (target: string) => PromiseLike<unknown>;
+  release?: (target: string) => PromiseLike<unknown>;
 };
 
 /**
@@ -54,6 +60,17 @@ export async function deliverTeamAnswer(deps: TeamAnswerDeps, target: string, wo
       return "not_sent";
     }
     await deps.record(target, sent === "unknown" ? null : sent, text);
+  }
+  if (deps.hold && deps.release) {
+    if (order === "continue") {
+      await deps.release(target);
+      await deps.say(text ? `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه شرح النظام فقط` : `تمام، الوكيل يكمل مع العميل ${customer} شرح النظام فقط`);
+    } else {
+      await deps.hold(target);
+      const how = `ولما تبغاه يكمل معه شرح النظام اكتب «كمل مع الرقم ${customer}» أو «كمل» في آخر ردك`;
+      await deps.say(text ? `✅ وصل ردك للعميل ${customer}\nوالوكيل موقف عنه لين تقول له\n${how}` : `تمام، الوكيل موقف عن العميل ${customer} لين تقول له\n${how}`);
+    }
+    return text ? "delivered" : "order_only";
   }
   if (order === "silent") {
     await deps.pause(target, pauseHours);

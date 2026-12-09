@@ -129,7 +129,8 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     assert.match(run_, /وصلتني رسالتك لكن ما أقدر أقراها بهالشكل/, 'a team message the agent cannot read is answered, never dropped');
     // A message typed by hand inside the customer's own chat still pauses the agent: nothing can be added to it
     // A hand-written message pauses the agent, except the idle-owner reminder and its clip (user's word of 2026-12-04)
-    assert.match(run_, /event\.typeWebhook === "outgoingMessageReceived"[\s\S]{0,1200}if \(!reengage\) await resumeAfterTeam\(chatId\);/, "the team wrote by hand: the hand-off closes and the agent resumes an hour later"); checks++;
+    // User's word of 2026-12-09: a chat handed to him stays with him, even when he writes by hand, until he says «كمل»
+    assert.match(run_, /event\.typeWebhook === "outgoingMessageReceived"[\s\S]{0,1400}if \(!reengage && !await heldUntilWord\(chatId\)\.catch\(\(\) => true\)\) await resumeAfterTeam\(chatId\);/, "the team wrote by hand: a chat not held resumes an hour later"); checks++;
     assert.match(run_, /const REENGAGE = \/باقي لك ثلاث خطوات\|حسابك في برندة جاهز\//); checks++;
     assert.match(run_, /reengaged \? REENGAGE_CONTEXT : ""/); checks++;
     assert.match(run_, /isNew && !reengaged \? "هذه محادثة جديدة: ابدأ بالترحيب"/); checks++;
@@ -148,6 +149,69 @@ function load(file, stubs = {}, fetcher = () => { throw new Error('unexpected ne
     assert.match(knowledge, /تجهيز بطاقة الولاء مع صاحب الحساب باحتراف:/);
     assert.match(knowledge, /من قسم «مزايا بطاقة الولاء» فقط/, 'the features themselves stay in the one list');
     assert.ok(knowledge.includes('${rewardsKnowledge()}')); checks++;
+  }
+
+  // User's word of 2026-12-09: with hold and release, an answer without «كمل» keeps the chat with the team and «كمل»
+  // lets the agent go on at once, explaining only. The order is read the same way
+  {
+    const runHeld = async words => {
+      const seen = { sent: [], held: [], released: [], paused: [], resumed: [], said: [] };
+      const result = await orders.deliverTeamAnswer({
+        send: async (target, text) => { seen.sent.push(text); return 'provider-id'; },
+        record: async () => undefined,
+        pause: async (target, hours) => { seen.paused.push(hours); },
+        resume: async target => { seen.resumed.push(target); },
+        hold: async target => { seen.held.push(target); },
+        release: async target => { seen.released.push(target); },
+        say: async line => { seen.said.push(line); },
+      }, '966500000001@c.us', words, 1);
+      return { ...seen, result };
+    };
+    const plain = await runHeld('السعر 75 ريال');
+    assert.deepEqual(plain.sent, ['السعر 75 ريال']); assert.equal(plain.held.length, 1); assert.equal(plain.released.length + plain.resumed.length + plain.paused.length, 0);
+    assert.match(plain.said[0], /والوكيل موقف عنه لين تقول له\nولما تبغاه يكمل معه شرح النظام اكتب «كمل مع الرقم \+966500000001» أو «كمل» في آخر ردك$/); checks++;
+    const on = await runHeld('السعر 75 ريال كمل');
+    assert.deepEqual(on.sent, ['السعر 75 ريال']); assert.equal(on.released.length, 1); assert.equal(on.held.length, 0);
+    assert.match(on.said[0], /والوكيل يكمل معه شرح النظام فقط$/); checks++;
+    const quiet = await runHeld('اسكت');
+    assert.equal(quiet.sent.length, 0); assert.equal(quiet.held.length, 1); assert.equal(quiet.result, 'order_only'); checks++;
+  }
+
+  // «كمل مع الرقم …» and «كمل مع العميل فلان» in the team chat, and the words that are not this order
+  {
+    const text = load('lib/whatsapp/agent/explain-only-text.ts');
+    const explain = load('lib/whatsapp/agent/explain-only.ts', {
+      '@/lib/supabase/admin': { createAdminClient: () => { throw new Error('no database in checks'); } },
+      '@/lib/whatsapp/agent/explain-only-text': text,
+      '@/lib/whatsapp/agent/dialect': { accountPhone: raw => { let d = String(raw).replace(/\D/g, '').replace(/^00/, ''); if (/^05\d{8}$/.test(d)) d = '966' + d.slice(1); return /^[1-9]\d{8,14}$/.test(d) ? d : null; } },
+    });
+    const read = explain.readContinueCommand;
+    assert.deepEqual(read('كمل مع الرقم 0501234567'), { phones: ['0501234567', '966501234567'], name: null });
+    assert.ok(read('كمل رد على +966 50 123 4567').phones.includes('966501234567'));
+    assert.ok(read('كمل مع ٠٥٠١٢٣٤٥٦٧').phones.includes('966501234567'), 'Arabic digits');
+    assert.ok(read('كمل مع الرقم 970599123456').phones.includes('972599123456'), 'a Palestinian mobile in both forms');
+    assert.deepEqual(read('كمل مع العميل أبو فهد'), { phones: [], name: 'أبو فهد' });
+    assert.deepEqual(read('كمل رد على «مقهى الورد»'), { phones: [], name: 'مقهى الورد' });
+    for (const words of ['كمل', 'كمل معه', 'كمل مع العميل', 'كمل محادثتك', 'السعر 75 ريال كمل', 'كمل مع العميل وقل له السعر 75 ريال في الشهر والشهر الأول مجاني', 'نكمل الحين مع الحساب', 'ارجع للعميل وقل له السعر'])
+      assert.equal(read(words), null, words);
+    checks++;
+    // The first answer says it is automatic, once, in the customer's language
+    assert.match(text.withDisclosure('هلا والله', false), /^🤖 هذا رد آلي من برندة[\s\S]*اكتب «أبغى أتواصل مع الفريق»[\s\S]*\n\nهلا والله$/);
+    assert.equal(text.withDisclosure('هلا والله', true), 'هلا والله');
+    assert.match(text.withDisclosure('Hello', false), /^🤖 This is an automated reply from Branda/);
+    assert.equal(text.withDisclosure('وصل طلبك', false, true), '🤖 هذا رد آلي من برندة يشرح لك طريقة عمل النظام\n\nوصل طلبك', 'handed over: no line on how to reach the team');
+    assert.equal(text.disclosedIn([{ role: 'agent', body: '🤖 هذا رد آلي من برندة يشرح' }]), true);
+    assert.equal(text.disclosedIn([{ role: 'team', body: 'رد آلي من برندة' }]), false);
+    assert.equal(text.handedOverReply('أبشر بنفتح لك الحساب'), 'وصل طلبك لفريق برندة وبيتواصلون معك قريب'); checks++;
+    // The rule reaches the model and the code holds it whatever the model chose
+    const run_ = fs.readFileSync('lib/whatsapp/agent/run.ts', 'utf8');
+    assert.ok(fs.readFileSync('lib/whatsapp/agent/knowledge.ts', 'utf8').includes('${EXPLAIN_ONLY ? EXPLAIN_ONLY_RULES : ""}`;'));
+    assert.match(run_, /if \(EXPLAIN_ONLY && \(decision\.action === "setup" \|\| decision\.action === "lead" \|\| decision\.renewal !== "none"\)\) \{[\s\S]{0,900}decision\.action = "escalate";\s+decision\.renewal = "none";/);
+    assert.match(run_, /if \(EXPLAIN_ONLY && await handleContinueOrder\(providerId, message\.body, line\)\) return null;\s+\/\/ An answer to a registration notice/, 'the order is read before any other team handler');
+    assert.match(run_, /neq\("role", "notice"\)\.neq\("kind", RELEASE_KIND\)/, 'the release row never reaches the model');
+    assert.match(run_, /export async function revisitOpenHandoffs\(\) \{\s+\/\/[^\n]*\n\s+if \(EXPLAIN_ONLY\) return "explain_only";/);
+    assert.match(fs.readFileSync('app/api/whatsapp/agent/jobs/route.ts', 'utf8'), /const outreach = EXPLAIN_ONLY \? "explain_only" as const : await step/);
+    assert.match(fs.readFileSync('lib/whatsapp/agent/hold.ts', 'utf8'), /if \(EXPLAIN_ONLY && Date\.parse\(escalatedAt\) >= Date\.parse\(HOLD_UNTIL_WORD_FROM\)\) return true;/); checks++;
   }
 
   // User's word of 2026-12-02: a customer whose activity is not in our list never hears that we do not serve it.

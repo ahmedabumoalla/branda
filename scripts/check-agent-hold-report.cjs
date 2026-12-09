@@ -41,6 +41,7 @@ function load(file, db, extra = {}) {
   new Function('require', 'exports', transpile(file))(name => {
     if (name === 'server-only') return {};
     if (name === '@/lib/supabase/admin') return { createAdminClient: () => db };
+    if (name === '@/lib/whatsapp/agent/explain-only-text') return load('lib/whatsapp/agent/explain-only-text.ts', db);
     if (extra[name]) return extra[name];
     throw new Error(`Unmocked dependency ${name}`);
   }, exports);

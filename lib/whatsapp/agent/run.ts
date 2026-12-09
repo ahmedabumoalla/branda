@@ -18,6 +18,7 @@ import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/wh
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
 import { heldForTeam, openHandoff, resumeAfterTeam } from "@/lib/whatsapp/agent/hold";
+import { EXPLAIN_ONLY, HOLD_UNTIL_WORD_FROM, RELEASE_KIND, RELEASED_CONTEXT, disclosedIn, findContinueChats, handedOverReply, keepHeld, readContinueCommand, releaseChat, releasedSinceHandoff, withDisclosure } from "@/lib/whatsapp/agent/explain-only";
 
 // A personal chat: a phone number, or a WhatsApp account with a username whose number is hidden (@lid)
 const PERSONAL_CHAT = /^(?:[1-9]\d{5,15}@c\.us|\d{6,25}@lid)$/;
@@ -165,7 +166,53 @@ const teamAnswerDeps = (kind = "text", shown?: string): TeamAnswerDeps => ({
   // The team answered: the hand-off closes and the agent carries on an hour later
   resume: target => resumeAfterTeam(target),
   say: line => sendFromPrimary(BRANDA_TEAM_CHAT_ID, line).catch(() => null),
+  // User's word of 2026-12-09: after his answer the chat stays with him until he says «كمل»
+  ...(EXPLAIN_ONLY ? { hold: (target: string) => keepHeld(target), release: (target: string) => releaseChat(target, "كمل في آخر رده على التنبيه") } : {}),
 });
+
+/** A chat handed to the team under the rule of 2026-12-09 and not released by the user */
+async function heldUntilWord(chatId: string) {
+  if (!EXPLAIN_ONLY) return false;
+  const { data } = await createAdminClient().from("whatsapp_agent_chats").select("escalated_at").eq("chat_id", chatId).maybeSingle();
+  const at = (data as { escalated_at?: string | null } | null)?.escalated_at;
+  return Boolean(at) && Date.parse(at!) >= Date.parse(HOLD_UNTIL_WORD_FROM);
+}
+
+/** Orders already acted on: a webhook delivered twice releases a chat once */
+const continueOrdersSeen = new Set<string>();
+
+/**
+ * User's word of 2026-12-09: «كمل مع الرقم …» or «كمل رد على العميل فلان» in the team chat lets the agent go on with
+ * that customer, explaining the system only. The user is always told what happened. False when the words are not
+ * this order, so they go on to the other team handlers.
+ */
+async function handleContinueOrder(providerId: string, words: string, line: AgentLine): Promise<boolean> {
+  const target = readContinueCommand(words);
+  if (!target) return false;
+  if (continueOrdersSeen.has(providerId)) return true;
+  if (continueOrdersSeen.size > 500) continueOrdersSeen.clear();
+  continueOrdersSeen.add(providerId);
+  const say = (text: string) => sendFromPrimary(BRANDA_TEAM_CHAT_ID, text).catch(() => null);
+  const chats = await findContinueChats(target).catch(() => []);
+  const label = (chat: { chat_id: string; customer_name: string | null }) => {
+    const phone = chat.chat_id.endsWith("@c.us") ? `+${chat.chat_id.replace(/@c\.us$/, "")}` : "رقم مخفي";
+    return chat.customer_name ? `${chat.customer_name} (${phone})` : phone;
+  };
+  if (!chats.length) {
+    await say(target.phones.length ? `ما لقيت محادثة مع الرقم +${target.phones[0]} عند الوكيل، تأكد من الرقم` : `ما لقيت عميل باسم «${target.name}» عند الوكيل، أرسل لي رقمه`);
+    return true;
+  }
+  if (!target.phones.length && chats.length > 1) {
+    await say([`لقيت أكثر من عميل بهالاسم، قل لي رقم اللي تقصده:`, ...chats.slice(0, 6).map(chat => `- ${label(chat)}${chat.escalated_at ? " · موقف عنه" : ""}`), "واكتب مثلاً: كمل مع الرقم 05xxxxxxxx"].join("\n"));
+    return true;
+  }
+  for (const chat of chats) await releaseChat(chat.chat_id, words);
+  await say(`تمام، رجعت أكمل مع ${chats.map(label).join(" و ")} شرح النظام فقط بدون أي إجراء\nولو طلب شي يحتاج إجراء أو طلب يكلمكم أرسل لك تنبيه وأوقف عنه`);
+  // A message the customer is still waiting on is answered now, on the number the chat is answered on
+  const answer = () => Promise.all(chats.map(chat => answerChat(chat.chat_id, false).catch(() => "error"))).then(() => undefined, () => undefined);
+  try { after(() => onLine(line, answer)); } catch { void onLine(line, answer); }
+  return true;
+}
 
 /**
  * The team's words go to the customer from the primary number. User's word of 2026-12-02: the answer's last
@@ -249,7 +296,8 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     const body = message?.body || (reengage ? "[مقطع: باقي لك ثلاث خطوات]" : null);
     await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body }, { onConflict: "provider_id", ignoreDuplicates: true });
     // The team wrote to the customer itself: the agent carries on an hour later (user's word of 2026-12-05)
-    if (!reengage) await resumeAfterTeam(chatId);
+    // A chat handed to the user stays with him until he says «كمل» (user's word of 2026-12-09)
+    if (!reengage && !await heldUntilWord(chatId).catch(() => true)) await resumeAfterTeam(chatId);
     return null;
   }
   if (event.typeWebhook !== "incomingMessageReceived") return null;
@@ -263,6 +311,8 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     if (!settings.enabled) return null;
     const quoted = quotedId(event.messageData);
     if (message.kind === "text" && message.body) {
+      // «كمل مع الرقم …»: the user lets the agent go on with a customer it handed to him
+      if (EXPLAIN_ONLY && await handleContinueOrder(providerId, message.body, line)) return null;
       // An answer to a registration notice is an instruction about that waiting account, never a message for a customer.
       if (await handleTeamSignupMessage(message.body, quoted).catch(() => false)) return null;
       // Approvals, rejections and edits of account drafts never reach a customer.
@@ -400,7 +450,13 @@ async function notifyTrialRequest(chatId: string, brandName: string, location: s
 
 async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure", note: string, lastMessage: string) {
   const origin = customerOrigin(chatId);
-  const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : "استفسار يحتاج ردك";
+  // User's word of 2026-12-09: «فلان يبغى يتواصل معكم», by the customer's WhatsApp name
+  const { data: named } = EXPLAIN_ONLY && kind === "escalate"
+    ? await createAdminClient().from("whatsapp_agent_chats").select("customer_name").eq("chat_id", chatId).maybeSingle()
+    : { data: null };
+  const who = clip((named as { customer_name?: string | null } | null)?.customer_name, 80) || "عميل";
+  const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : EXPLAIN_ONLY ? `${who} يبغى يتواصل معكم` : "استفسار يحتاج ردك";
+  const continueWith = origin.phone ? `كمل مع الرقم +${origin.phone}` : `كمل مع العميل ${who}`;
   const message = [
     title,
     origin.phone ? `العميل: +${origin.phone}` : "العميل: حساب واتساب باسم مستخدم لا يظهر فيه رقم الجوال",
@@ -408,8 +464,14 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     note ? `الملخص: ${note.slice(0, 1200)}` : "",
     lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
     "",
-    "اكتب ردك هنا ويوصل للعميل من الرقم الأساسي. لو عندك أكثر من استفسار مفتوح رد باقتباس التنبيه",
-    "واكتب في آخر ردك «كمل» فيكمل الوكيل مع العميل، أو «اسكت» فيسكت عنه ساعة",
+    ...(EXPLAIN_ONLY ? [
+      "الوكيل وقف الرد عليه لين تقول له",
+      "تقدر ترد عليه هنا باقتباس هذا التنبيه ويوصله ردك من الرقم الأساسي",
+      `ولما تبغى الوكيل يكمل معه شرح النظام فقط اكتب: ${continueWith}`,
+    ] : [
+      "اكتب ردك هنا ويوصل للعميل من الرقم الأساسي. لو عندك أكثر من استفسار مفتوح رد باقتباس التنبيه",
+      "واكتب في آخر ردك «كمل» فيكمل الوكيل مع العميل، أو «اسكت» فيسكت عنه ساعة",
+    ]),
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
   const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
   if (sent && sent !== "unknown") {
@@ -509,7 +571,7 @@ export async function answerChat(chatId: string, waitForQuiet = true, revisit = 
 
   try {
     const { data: rows } = await db.from("whatsapp_agent_messages").select("id,role,kind,body,media_url,media_mime,created_at")
-      .eq("chat_id", chatId).neq("role", "notice").order("created_at", { ascending: false }).limit(300);
+      .eq("chat_id", chatId).neq("role", "notice").neq("kind", RELEASE_KIND).order("created_at", { ascending: false }).limit(300);
     const recent = (rows ?? []).reverse();
     const lastAnswer = recent.findLastIndex(row => row.role !== "customer");
     // A revisit reads a chat whose last word is ours: an internal turn stands in for the customer's
@@ -574,6 +636,8 @@ export async function answerChat(chatId: string, waitForQuiet = true, revisit = 
     // User's word of 2026-12-07: the agent answers again an hour after a hand-off, knowing the request is still with the team
     const escalatedAt = (chat as { escalated_at?: string | null }).escalated_at ?? null;
     const handoff = await openHandoff(chatId, escalatedAt).catch(() => false);
+    // The user let the agent go on with a customer it had handed to him (user's word of 2026-12-09)
+    const released = EXPLAIN_ONLY && await releasedSinceHandoff(chatId).catch(() => false);
     const context = [
       "# بيانات المحادثة",
       ...(teamMember ? [
@@ -606,6 +670,8 @@ export async function answerChat(chatId: string, waitForQuiet = true, revisit = 
       earlierNotices && !isReengageText(earlierNotices) ? `آخر ما أرسله له هذا الرقم قبل رسالته، وهي إشعارات آلية من المنصة:\n${earlierNotices}` : "",
       reengaged ? REENGAGE_CONTEXT : "",
       revisit ? REVISIT_CONTEXT : "",
+      released ? RELEASED_CONTEXT : "",
+      EXPLAIN_ONLY ? "تذكير: شغلك الآن شرح طريقة عمل النظام فقط حسب «قاعدة عليا من صاحب المنصة» في آخر التعليمات، بدون فتح حسابات ولا أي إجراء على أي حساب" : "",
       handoff ? "حوّلنا طلب العميل الأخير للفريق ولسا ما ردوا عليه: إذا سأل عنه قل له إنه عند الفريق وبيتواصلون معه، بدون ما تعد بوقت محدد. ساعده بنفسك في أي سؤال ثاني تقدر تجاوبه من معلوماتك، ولا تختر escalate لنفس الطلب مرة ثانية" : "",
       teamMember && !statedPhone ? "" : await accountLines(originPhone, chatId),
       waiting ? signupContext(waiting) : "",
@@ -631,6 +697,15 @@ export async function answerChat(chatId: string, waitForQuiet = true, revisit = 
     }
 
     if (revisit && decision.action === "escalate") { decision.action = "none"; decision.reply = ""; decision.team_note = ""; }
+    // User's word of 2026-12-09: the agent opens no account and changes none. Whatever the model chose, a request that
+    // needs doing goes to the user's number and the customer is told it reached the team.
+    if (EXPLAIN_ONLY && (decision.action === "setup" || decision.action === "lead" || decision.renewal !== "none")) {
+      const asked = decision.action === "lead" ? "العميل يبغى يفتح حساب في برندة" : decision.renewal !== "none" ? `العميل طلب ${decision.renewal === "renew" ? "تجديد" : "إلغاء"} اشتراكه` : "العميل طلب تعديل أو إجراء في حسابه";
+      decision.team_note = [asked, decision.team_note.trim(), decision.brand_name.trim() ? `البراند: ${decision.brand_name.trim()}` : "", decision.location.trim() ? `اللوكيشن: ${decision.location.trim()}` : ""].filter(Boolean).join(" · ");
+      decision.reply = handedOverReply(decision.reply);
+      decision.action = "escalate";
+      decision.renewal = "none";
+    }
     let reply = decision.reply.trim();
     let files: SetupOutcome["files"] = [];
     let executed = "";
@@ -678,6 +753,8 @@ export async function answerChat(chatId: string, waitForQuiet = true, revisit = 
       const renewal = await handleRenewalAnswer(decision.renewal, actingBrands, chatId).catch(() => null);
       if (renewal) { reply = renewal.reply; executed = [executed, renewal.note].filter(Boolean).join("، "); }
     }
+    // The first answer in every chat says it is automatic and how to reach the team (user's word of 2026-12-09)
+    if (EXPLAIN_ONLY && !revisit) reply = withDisclosure(reply, disclosedIn(recent), decision.action === "escalate");
     for (const part of messageParts(reply)) {
       const sent = await sendFromPrimary(chatId, part);
       if (sent) await db.from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent === "unknown" ? null : sent, role: "agent", kind: "text", body: part.slice(0, 8000) });
@@ -748,6 +825,8 @@ const REVISIT_GAP_MS = 3 * 60_000;
 
 /** One open hand-off a run, at most every three minutes, daytime in Riyadh: read again by the agent (user's word of 2026-12-08) */
 export async function revisitOpenHandoffs() {
+  // User's word of 2026-12-09: the agent no longer acts on requests, so open hand-offs stay with the team
+  if (EXPLAIN_ONLY) return "explain_only";
   const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Riyadh" }).format(new Date()));
   if (hour < 9 || hour >= 23) return "night";
   const settings = await agentSettings();

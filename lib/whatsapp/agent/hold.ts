@@ -1,5 +1,6 @@
 import "server-only";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { EXPLAIN_ONLY, HOLD_UNTIL_WORD_FROM } from "@/lib/whatsapp/agent/explain-only-text";
 
 /**
  * User's word of 2026-12-05 was that the agent stayed silent after a hand-off until the team answered. On 2026-12-07
@@ -18,9 +19,15 @@ async function teamAnswered(chatId: string, escalatedAt: string) {
   return Boolean(data?.length);
 }
 
-/** Held: handed to the team less than an hour ago and not answered yet */
+/**
+ * User's word of 2026-12-09: a chat handed to the team from `HOLD_UNTIL_WORD_FROM` on stays silent until the user lets
+ * the agent go on («كمل مع الرقم …», or «كمل» at the end of his answer), however long that takes and whoever writes.
+ * Hand-offs from before it keep the rule they were made under: silent one hour unless the team answered.
+ */
+/** Held: handed to the team and not released by the user, or under the older rule handed less than an hour ago and not answered */
 export async function heldForTeam(chatId: string, escalatedAt: string | null | undefined) {
   if (!escalatedAt) return false;
+  if (EXPLAIN_ONLY && Date.parse(escalatedAt) >= Date.parse(HOLD_UNTIL_WORD_FROM)) return true;
   if (Date.now() - Date.parse(escalatedAt) >= HANDOFF_SILENCE_MS) return false;
   // When the answer cannot be read the chat stays held for that hour: silence is the safe side
   return (await teamAnswered(chatId, escalatedAt)) !== true;

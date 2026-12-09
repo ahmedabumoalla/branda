@@ -1,4 +1,5 @@
 import "server-only";
+import { EXPLAIN_ONLY } from "@/lib/whatsapp/agent/explain-only-text";
 import { z } from "zod/v4";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
@@ -178,6 +179,10 @@ async function contactSignup(signup: PendingSignup, reminder: boolean): Promise<
  * with us here, or on their own. The agent starts the setup only on a yes.
  */
 export function setupOffer(arabic: boolean): string {
+  // User's word of 2026-12-09: the agent sets nothing up itself, it explains how the owner does it
+  if (EXPLAIN_ONLY) return arabic
+    ? "تضبط المكافأة وبطاقة الولاء والفروع من لوحة التحكم، وإذا وقفت عند أي خطوة اسألنا هنا ونشرح لك طريقتها"
+    : "You set up your reward, loyalty card and branches from the dashboard. If you get stuck at any step, ask us here and we will explain how";
   return arabic
     ? "تحتاج نضبط حسابك معك من هنا؟ نجهز لك المكافأة وبطاقة الولاء والفروع في دقايق، وإذا تفضّل تضبطه بنفسك من لوحة التحكم خبرنا"
     : "Would you like us to set up your account with you here? We can prepare your reward, loyalty card and branches in a few minutes. If you prefer to set it up yourself from the dashboard, just let us know";

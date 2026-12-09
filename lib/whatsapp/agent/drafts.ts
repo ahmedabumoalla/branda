@@ -12,6 +12,7 @@ import { BRANDA_TEAM_CHAT_ID, ownerWelcomeCanSend } from "@/lib/whatsapp/green-a
 import { OWNER_GUIDES_LINK } from "@/lib/whatsapp/owner-guide";
 import { accountPhone, countriesDiffer, customerOrigin, hasArabicDialect, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { setupOffer, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
+import { EXPLAIN_ONLY } from "@/lib/whatsapp/agent/explain-only-text";
 import { structuredCall, type AgentDecision } from "@/lib/whatsapp/agent/brain";
 import { downloadPrimaryMedia, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary } from "@/lib/whatsapp/agent/primary";
 import { renderLoyaltyPrintSheet } from "@/lib/whatsapp/agent/print-design";
@@ -523,7 +524,7 @@ export async function processApprovedDrafts(limit = 1) {
     // the owner is asked in their own chat.
     const requesterOrigin = customerOrigin(row.chat_id);
     const ownerAsked = (accountPhone(requesterOrigin.phone) ?? requesterOrigin.phone) === row.phone;
-    const setupAsk = ownerAsked
+    const setupAsk = ownerAsked || EXPLAIN_ONLY
       ? setupOffer(hasArabicDialect(requesterOrigin.country))
       : "باقي نجهز بطاقة الولاء معك، جاوبنا باختصار:\n1) كم ختم يجمع العميل عشان ياخذ المكافأة؟ المعتاد 7\n2) إيش المكافأة؟\n3) عندك أكثر من فرع؟ أرسل لوكيشن كل فرع";
     const askSent = await sendFromPrimary(row.chat_id, setupAsk).catch(() => null);
