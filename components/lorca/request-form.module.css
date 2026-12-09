@@ -1,0 +1,20 @@
+.form, .success { color: #26241f; width: 100%; }
+.fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.fieldset legend, .grid label { font-weight: 600; }
+.selectedService { margin: .5rem 0; }
+.choices { display: flex; flex-wrap: wrap; gap: .65rem; margin: .6rem 0 1.5rem; }
+.choices label { display: flex; gap: .55rem; align-items: center; min-height: 44px; padding: .35rem 1rem; border: 1px solid #8b8678; cursor: pointer; }
+.choices label:has(input:checked) { color: #fffaf1; background: #322f24; border-color: #322f24; }
+.choices input { accent-color: #9e8953; }
+.grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1rem 1.25rem; }
+.wide { grid-column: 1/-1; }
+.grid small { font-size: .8rem; font-weight: 400; color: #5f584e; }
+.grid :is(input,textarea) { display: block; width: 100%; min-width: 0; min-height: 46px; margin-top: .35rem; padding: .6rem .85rem; font: inherit; font-weight: 400; background: #fcfaf4; color: #252119; border: 1px solid #928d80; border-radius: 2px; box-sizing: border-box; }
+.grid textarea { resize: vertical; }
+.form :is(input,textarea,button):focus-visible { outline: 3px solid #866e3f; outline-offset: 2px; }
+.trap { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(100%); }
+.send { font: inherit; padding: .7rem 1.55rem; min-height: 46px; margin-top: 1.25rem; background: #27251e; color: #fffaf1; border: 0; cursor: pointer; }
+.fieldset:disabled { opacity: .7; }
+.error { color: #7d3124; margin: .75rem 0 0; }
+.success { border-inline-start: 3px solid #625b3e; padding: 1rem; background: #f6f3e8; }
+@media (max-width: 580px) { .grid { grid-template-columns: minmax(0,1fr); } }

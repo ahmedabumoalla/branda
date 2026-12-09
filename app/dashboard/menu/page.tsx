@@ -2,6 +2,8 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
+import { LorcaServicesDashboard } from "@/components/dashboard/pages/lorca-services-dashboard";
+import { isLorcaPortfolio } from "@/lib/lorca/profile";
 import { MenuPageClient } from "@/components/dashboard/pages/menu-page";
 import { DashboardFeatureBlockedState } from "@/components/dashboard/feature-blocked-state";
 import { isSupabaseConfigured } from "@/lib/barndaksa/env";
@@ -17,18 +19,18 @@ import { isAwladAlIzz } from "@/lib/menu/awlad-al-izz";
 
 type MenuLoadResult =
   | { status: "ready"; menu: Awaited<ReturnType<typeof getOwnerMenu>>; branches: Awaited<ReturnType<typeof getOwnerMenuBranches>>["branches"]; branch: Awaited<ReturnType<typeof getOwnerMenuBranches>>["branches"][number] | null }
-  | { status: "blocked" }
+  | { status: "blocked"; title: string }
   | { status: "integrated" }
   | { status: "error" };
 
 async function loadDashboardMenu(branchId?: string): Promise<MenuLoadResult> {
   try {
     const [features, cafe] = await Promise.all([getOwnerFeatureCodes(), requireOwnerCafeContext("menu")]);
-    if (!cafe.staff && featureCodesAllow(features, "finance") && featureCodesAllow(features, "menu")) {
+    if (!cafe.staff && !isLorcaPortfolio(cafe.slug) && featureCodesAllow(features, "finance") && featureCodesAllow(features, "menu")) {
       return { status: "integrated" };
     }
     if (!featureCodesAllow(features, "menu")) {
-      return { status: "blocked" };
+      return { status: "blocked", title: isLorcaPortfolio(cafe.slug) ? "الموقع والخدمات" : "المنيو والمنتجات" };
     }
 
     // An explicit branch is independently tenant-validated by getOwnerMenu
@@ -67,7 +69,7 @@ export default async function DashboardMenuPage({ searchParams }: { searchParams
   }
 
   if (result.status === "blocked") {
-    return <DashboardFeatureBlockedState title="المنيو والمنتجات" />;
+    return <DashboardFeatureBlockedState title={result.title} />;
   }
 
   if (result.status === "error") {
@@ -78,6 +80,14 @@ export default async function DashboardMenuPage({ searchParams }: { searchParams
         configError="تعذر تحميل المنيو — تأكد من تسجيل الدخول وربط العلامة"
       />
     );
+  }
+
+  if (isLorcaPortfolio(result.menu.cafe.slug)) {
+    const branches = result.branches.some(branch => branch.brandMenuRoot) ? result.branches
+      : [{ id: "main", name: "الموقع الأساسي" }, ...result.branches];
+    return <LorcaServicesDashboard key={result.branch?.id ?? "main"} products={result.menu.products} categories={result.menu.categories}
+      branchId={result.branch?.id ?? null} branchSlug={result.branch?.slug} branches={branches}
+      inherited={Boolean(result.branch?.usesBrandMenu)} canViewRequests={["owner", "manager", "platform_admin"].includes(result.menu.cafe.role)} />;
   }
 
   if (result.branch?.usesBrandMenu) {

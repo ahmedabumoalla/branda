@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
 import { withMenuProductPriceMode } from "@/lib/menu/product-price-mode";
+import { isLorcaPortfolio } from "@/lib/lorca/profile";
 import { isCommerceBusinessCategory } from "@/lib/commerce/business-category";
 import { butcherProductDetailsSchema, type ButcherProductDetails } from "@/lib/menu/butcher-products";
 import { commerceDetailsSchema, type CommerceDetails } from "@/lib/commerce/product-details";
@@ -615,7 +616,7 @@ export async function upsertMenuProduct(input: z.infer<typeof productSchema>) {
     ...(parsed.priceOptions !== undefined ? { price_options: parsed.priceOptions.length ? [...new Set([parsed.price, ...parsed.priceOptions])].sort((a,b) => a-b) : [] } : {}),
     calories: parsed.calories ?? null,
     loyalty_points: 0,
-    catalog_kind: cafe.businessCategory === "gifts_flowers" ? (parsed.catalogKind ?? "product") : cafe.businessCategory === "hair_salons" ? (parsed.catalogKind ?? "service") : "product",
+    catalog_kind: isLorcaPortfolio(cafe.slug) ? "service" : cafe.businessCategory === "gifts_flowers" ? (parsed.catalogKind ?? "product") : cafe.businessCategory === "hair_salons" ? (parsed.catalogKind ?? "service") : "product",
     ...(isCommerceBusinessCategory(cafe.businessCategory) && parsed.commerceDetails !== undefined ? { commerce_details: parsed.commerceDetails } : {}),
     preparation_time_minutes: parsed.preparationTimeMinutes ?? null,
     redeemable_with_points: false,

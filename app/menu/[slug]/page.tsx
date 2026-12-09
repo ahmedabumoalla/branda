@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { cache } from "react";
 import { notFound, redirect } from "next/navigation";
+import { LorcaPortfolio } from "@/components/lorca/portfolio";
+import { isLorcaPortfolio, LORCA_CAFE_ID, lorcaPortfolioUrl } from "@/lib/lorca/profile";
 import { getStandaloneMenu } from "@/lib/data/standalone-menu";
 import { getPublicLoyaltyProgramBySlug } from "@/lib/data/loyalty-cards";
 import { BistroMenu } from "@/components/menu/bistro-menu";
@@ -58,6 +60,7 @@ type Props = { params: Promise<{ slug: string }>; searchParams?: Promise<Record<
 
 export async function generateViewport({ params }: Props): Promise<Viewport> {
   const { slug } = await params;
+  if (isLorcaPortfolio(slug)) return { themeColor: "#f2eee6", width: "device-width", initialScale: 1 };
   if (slug === "brand-6621f752c38c") return { themeColor: "#874f48", width: "device-width", initialScale: 1 };
   if (slug === "brand-18f326017591") return { themeColor: "#33251d", width: "device-width", initialScale: 1 };
   if (slug === "brand-58afc6014928") return { themeColor: "#101014", width: "device-width", initialScale: 1 };
@@ -83,6 +86,13 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (loyaltyBrand) return { title: `${loyaltyBrand.identity.name} | الولاء والمكافآت`, description: `انضم إلى برنامج ولاء ${loyaltyBrand.identity.name} واجمع أختامك`, alternates: { canonical: `/loyalty/${loyaltyBrand.identity.slug}/qr` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
   const menu = await getStandaloneMenu(slug, showcase, branch);
   if (!menu) return { title: "المنيو غير متاح", robots: { index: false, follow: false } };
+  if (isLorcaPortfolio(menu.slug) && menu.cafeId === LORCA_CAFE_ID) return {
+    title: "لوركا | معرض الأعمال والتشطيبات الديكورية",
+    description: "أعمال لوركا في العين وخدمات المايكروسمنت والتشطيبات الديكورية وطلبات الحجز والاستشارة",
+    icons: { icon: "/lorca/logo.webp" },
+    alternates: { canonical: lorcaPortfolioUrl({ branch: menu.branch?.slug }) },
+    ...(showcase ? { robots: { index: false, follow: false } } : {}),
+  };
   if ((menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID) || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
     const logo = menu.slug === HEKAYA_SLUG ? HEKAYA_LOGO : "/bayt-dimashqi/logo-clear-v1.webp";
     const title = `منيو ${menu.name}${menu.branch ? ` | ${menu.branch.name}` : ""}`;
@@ -123,6 +133,13 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   const bilingual = !showcase && bilingualMenu(loaded.cafeId);
   const choice = bilingual ? interfaceLanguageChoice((await cookies()).get(interfaceLanguageCookie)?.value) : null;
   const menu = bilingual && choice === "en" ? await englishMenu(loaded) : loaded;
+  if (isLorcaPortfolio(menu.slug) && menu.cafeId === LORCA_CAFE_ID) {
+    const initialKind = query?.request === "consultation" ? "consultation" : "booking";
+    const selectedServiceId = typeof query?.service === "string" ? query.service : undefined;
+    const portfolio = <LorcaPortfolio menu={menu} initialKind={initialKind} selectedServiceId={selectedServiceId} />;
+    if (showcase) return <div inert>{portfolio}</div>;
+    return <><PublicPageAnalytics slug={menu.slug} kind="menu_view" /><MenuAutoRefresh slug={menu.slug} />{portfolio}</>;
+  }
   const hekaya = menu.slug === HEKAYA_SLUG && menu.cafeId === HEKAYA_ID;
   if (hekaya || (menu.slug === BAYT_SLUG && menu.cafeId === BAYT_ID)) {
     const [catalog, program] = await Promise.all([

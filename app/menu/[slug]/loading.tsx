@@ -1,5 +1,8 @@
 "use client";
 
+import { isLorcaPortfolio } from "@/lib/lorca/profile";
+import Image from "next/image";
+import lorca from "@/components/lorca/portfolio.module.css";
 import { useParams, useSearchParams } from "next/navigation";
 import { LocoMenuLoading } from "@/components/menu/loco-menu-loading";
 import { TogetherStoreLoading } from "@/components/store/together-store-loading";
@@ -17,6 +20,12 @@ import { isAldeemStore } from "@/lib/commerce/aldeem-profile";
 export default function MenuLoading() {
   const { slug } = useParams<{ slug: string }>();
   const branches = useSearchParams().getAll("branch");
+  if (isLorcaPortfolio(slug)) return (
+    <main className={lorca.loading} dir="rtl" aria-busy="true">
+      <Image src="/lorca/logo.webp" alt="لوركا ديكور" width={359} height={406} unoptimized loading="eager" fetchPriority="high" />
+      <p role="status">جار فتح معرض الأعمال</p>
+    </main>
+  );
   if (isAldeemStore(slug)) return <AldeemLoading />;
   if (isFawaselStore(slug)) return <FawaselLoading />;
   if (slug === "brand-9010051467ed") return <TeaBakeryMenuLoading />;

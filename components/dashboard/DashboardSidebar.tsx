@@ -25,6 +25,7 @@ import { isFawaselStore } from "@/lib/commerce/fawasel-profile";
 import { TRIPLE_C_LOGO, TRIPLE_C_SLUG, tripleCDisplayName } from "@/lib/loyalty/triple-c-card";
 import { usesExistingBranchWorkflow } from "@/lib/loyalty/branch-access";
 import { mindTopNavigationVisible } from "@/lib/platform/mind-navigation";
+import { isLorcaPortfolio } from "@/lib/lorca/profile";
 import shell from "./dashboard-sidebar.module.css";
 
 type SidebarProps = {
@@ -80,7 +81,8 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
   const links = settings.cafeSlug && servicesAvailable && !staff ? getSidebarFeaturesForBrand({ planId: navigation.planId, plans: navigation.plans, overrides: navigation.featureOverrides, isTrial: navigation.subscription?.status === "trialing" }) : [];
   const financeActive = links.some(({ feature, access }) => feature.id === "finance" && access?.effectiveEnabled);
   const loyaltyActive = links.some(({ feature, access }) => feature.id === "loyalty" && access?.effectiveEnabled);
-  const menuIntegrated = financeActive;
+  const lorca = isLorcaPortfolio(settings.cafeSlug);
+  const menuIntegrated = financeActive && !lorca;
   const integrated = !collapsed;
 
   async function handleLogout() {
@@ -130,7 +132,7 @@ export function DashboardSidebar({ snapshot, serverNow, servicesAvailable = fals
       {links.filter(({ feature }) => feature.id !== "settings" && feature.id !== "pager" && feature.id !== "finance" && feature.id !== "branches" && mindTopNavigationVisible(settings.cafeSlug, feature.id) && (!loyaltyActive || feature.id !== "cashier") && (!financeActive || !["loyalty", "cashier", "settings"].includes(feature.id)) && (!menuIntegrated || feature.id !== "menu")).map(({ feature, access }) => {
         if (feature.id === "loyalty" && access?.effectiveEnabled) return <FinanceSidebarMenu key={feature.id} loyaltyOnly collapsed={collapsed} onExpand={() => onCollapsedChange?.(false)} onNavigate={onNavigate} cafeSlug={settings.cafeSlug} enabledFeatures={links.filter(link => link.access?.effectiveEnabled).map(link => link.feature.id)} />;
         const Icon = feature.id === "menu" ? (isSalon ? Scissors : Package) : feature.id === "loyalty" ? Star : feature.id === "offers" ? Gift : feature.id === "pager" ? BellRing : feature.id === "marketing_campaigns" ? Megaphone : feature.id === "finance" ? WalletCards : Settings;
-        const title = settings.businessCategory === "pharmacies" && feature.id === "menu" ? "المتجر الإلكتروني" : isFashion && feature.id === "menu" ? "المتجر والمنتجات" : isGifts && feature.id === "menu" ? "المنتجات والخدمات" : isGifts && feature.id === "settings" ? "إعدادات المتجر" : isSalon && feature.id === "menu" ? "الخدمات والمنتجات" : isSalon && feature.id === "settings" ? "إعدادات الصالون" : feature.sidebarLabel ?? feature.titleAr;
+        const title = lorca && feature.id === "menu" ? "الموقع والخدمات" : settings.businessCategory === "pharmacies" && feature.id === "menu" ? "المتجر الإلكتروني" : isFashion && feature.id === "menu" ? "المتجر والمنتجات" : isGifts && feature.id === "menu" ? "المنتجات والخدمات" : isGifts && feature.id === "settings" ? "إعدادات المتجر" : isSalon && feature.id === "menu" ? "الخدمات والمنتجات" : isSalon && feature.id === "settings" ? "إعدادات الصالون" : feature.sidebarLabel ?? feature.titleAr;
         const locked = !access?.effectiveEnabled;
         const href = feature.route;
         const active = !locked && (pathname === href || pathname.startsWith(`${href}/`)) && !(feature.id === "pager" && pathname.startsWith("/dashboard/pager/reviews"));
