@@ -3,7 +3,7 @@
  * one preselected for renewal, and every other brand never sees or buys them:
  * - MND (mind-hospital) renews on «باقة النظام المالي» at 199 riyals a month
  * - Five early brands keep «منيو و ولاء برندة» at 248 a month, or loyalty alone at 149, or the menu alone at 99
- * - ملحمة نقوة الحاشي renews on «برندة المالية» at 189 a month and nothing else (user's word of 2026-12-09)
+ * - ملحمة نقوة الحاشي renews on «باقة المالية» at 189 a month and nothing else (user's word of 2026-12-09)
  */
 const EARLY_BRAND_PLANS = ["early_menu_loyalty_248", "early_loyalty_149", "early_menu_99"] as const;
 const BRAND_PLANS: Readonly<Record<string, readonly string[]>> = {
@@ -42,7 +42,7 @@ export function plansOfferedTo<T extends { id: string }>(cafeId: string, plans: 
  */
 const PLAN_HIGHLIGHTS: Readonly<Record<string, readonly string[]>> = {
   mind_finance_system: ["المبيعات", "نقاط البيع", "العملاء", "الولاء", "المخزون", "المشتريات", "المالية", "الحسابات العامة", "الموظفون", "الإعدادات"],
-  naqwa_finance_system: ["المبيعات", "نقاط البيع", "العملاء", "المخزون", "المشتريات", "المالية", "الحسابات العامة", "الموظفون", "التقارير", "الإعدادات"],
+  naqwa_finance_system: ["المبيعات", "نقاط البيع", "العملاء", "الولاء", "المخزون", "المشتريات", "المالية", "الحسابات العامة", "الموظفون", "التقارير", "الفروع", "الإعدادات"],
 };
 
 export function planHighlights(planId: string): readonly string[] | null {
