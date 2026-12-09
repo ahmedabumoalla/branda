@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Clock3, Plus, Trash2 } from "lucide-react";
 import { saveNearbyScheduleAction } from "@/app/actions/nearby-schedule";
 import { emptyNearbySchedule, MAX_NEARBY_PERIODS, nearbyScheduleSchema, type NearbyPeriod, type NearbySchedule } from "@/lib/loyalty/nearby-schedule";
@@ -19,6 +19,19 @@ export function NearbyScheduleEditor({ initial }: { initial: NearbyScheduleEdito
   const errorRef = useRef<HTMLParagraphElement>(null);
   const regionRef = useRef<HTMLElement>(null);
   const lock = useRef(false);
+  const [stale, setStale] = useState(false);
+  const draftKey = "branda-nearby-schedule-draft";
+  // A draft kept before a reload comes back once, on the latest saved revision
+  useEffect(() => {
+    let draft: unknown = null;
+    try { const raw = sessionStorage.getItem(draftKey); sessionStorage.removeItem(draftKey); draft = raw ? JSON.parse(raw) : null; } catch { draft = null; }
+    // Only a draft made on this same saved schedule comes back, never one from another account or an older version
+    const kept = draft && typeof draft === "object" && "base" in draft && "draft" in draft && draft.base === JSON.stringify(saved) ? draft.draft : null;
+    const parsed = nearbyScheduleSchema.safeParse(kept && typeof kept === "object" ? { ...kept, revision: saved.revision } : null);
+    if (parsed.success && JSON.stringify(parsed.data) !== JSON.stringify(saved)) setSchedule(parsed.data);
+    // Runs once after mount
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const dirty = JSON.stringify(schedule) !== JSON.stringify(saved);
   const unavailable = Boolean(initial.error);
 
@@ -44,11 +57,22 @@ export function NearbyScheduleEditor({ initial }: { initial: NearbyScheduleEdito
     }
     lock.current = true; setBusy(true);
     try {
-      const result = await saveNearbyScheduleAction(parsed.data);
-      if (!result.ok) { setError(result.message); requestAnimationFrame(() => errorRef.current?.focus()); return; }
-      setSchedule(result.schedule); setSaved(result.schedule); setFieldErrors({});
+      // A dropped connection or a page opened before the latest platform update fails before reaching the server:
+      // try once more, then keep the draft and ask for a reload that restores it
+      const result = await saveNearbyScheduleAction(parsed.data).catch(() => new Promise(resolve => setTimeout(resolve, 800)).then(() => saveNearbyScheduleAction(parsed.data)));
+      if (!result.ok) {
+        if ("conflict" in result && typeof result.conflict === "number") { const revision = result.conflict; setSchedule(current => ({ ...current, revision })); }
+        setError(result.message); requestAnimationFrame(() => errorRef.current?.focus()); return;
+      }
+      setSchedule(result.schedule); setSaved(result.schedule); setFieldErrors({}); setStale(false);
+      try { sessionStorage.removeItem(draftKey); } catch {}
       setMessage(result.schedule.enabled ? "تم حفظ الفترات تتبدل الرسالة يوميًا حسب الوقت المحدد" : "تم حفظ الفترات وإيقاف تحديد الأوقات تُستخدم رسالة القرب الافتراضية");
-    } catch { setError("تعذر حفظ الفترات حاول مرة أخرى"); requestAnimationFrame(() => errorRef.current?.focus()); }
+    } catch {
+      try { sessionStorage.setItem(draftKey, JSON.stringify({ base: JSON.stringify(saved), draft: schedule })); } catch {}
+      setStale(true);
+      setError("تعذر الوصول للخادم حدّث الصفحة وتبقى تعديلاتك محفوظة ثم اضغط حفظ الفترات");
+      requestAnimationFrame(() => errorRef.current?.focus());
+    }
     finally { lock.current = false; setBusy(false); }
   }
   return <section ref={regionRef} className={s.editor} aria-labelledby={`${id}-title`} aria-busy={busy} onKeyDown={event => { if (event.key === "Enter" && event.target instanceof HTMLInputElement) { event.preventDefault(); if (!busy && !unavailable && dirty) void save(); } }}>
@@ -72,6 +96,7 @@ export function NearbyScheduleEditor({ initial }: { initial: NearbyScheduleEdito
       <button type="button" className={s.add} onClick={add} disabled={schedule.periods.length >= MAX_NEARBY_PERIODS}><Plus aria-hidden="true" />إضافة فترة</button>
       <p className={s.hint}>حتى ٤٨ فترة دون تداخل ويمكن أن تمتد الفترة بعد منتصف الليل</p>
       {error && <p ref={errorRef} tabIndex={-1} role="alert" className={s.error}>{error}</p>}
+      {stale && <button type="button" className={s.add} onClick={() => window.location.reload()}>تحديث الصفحة</button>}
       {message && <p role="status" className={s.success}>{message}</p>}
       <div className={s.footer}><button type="button" className={s.save} disabled={!dirty} onClick={() => void save()}>{busy ? "جاري حفظ الفترات" : "حفظ الفترات"}</button><span>{dirty ? "توجد تغييرات لم تُحفظ في الفترات" : "تُحفظ الفترات بشكل مستقل عن إعدادات المكافأة"}</span></div>
     </fieldset>
