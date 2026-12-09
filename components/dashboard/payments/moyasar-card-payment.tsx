@@ -80,8 +80,18 @@ export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, p
         description: checkoutGroup ? `Branda subscription checkout ${checkoutGroup}` : `Branda subscription request ${requestId}`,
         publishable_api_key: publishableKey,
         callback_url: checkoutGroup ? `${window.location.origin}/api/payments/moyasar/return?checkout=${checkoutGroup}` : `${window.location.origin}/api/payments/moyasar/return?request=${requestId}`,
-        methods: ["creditcard"],
+        // Apple Pay sits beside the card form on Apple devices. Moyasar validates the merchant session for the
+        // domains registered in its dashboard (the association file lives in public/.well-known). An Apple Pay
+        // payment settles through the same return and webhook and the same amount check as a card payment. Moyasar
+        // does not keep it for automatic renewal here: renewal keeps only a saved card
+        methods: ["creditcard", "applepay"],
         supported_networks: ["mada", "visa", "mastercard"],
+        apple_pay: {
+          country: "SA",
+          label: "Branda",
+          validate_merchant_url: "https://api.moyasar.com/v1/applepay/initiate",
+          supported_countries: ["SA", "AE", "KW", "QA", "BH", "OM", "JO", "PS", "EG", "TR", "NO", "NL"],
+        },
         // Full width of the card panel (user's word of 2026-12-08); the library defaults to a narrow fixed width
         fixed_width: false,
         language: document.documentElement.lang === "en" ? "en" : "ar",
@@ -119,7 +129,7 @@ export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, p
 
   return <div className={styles.card}>
     <h3><CreditCard size={18} aria-hidden="true" />ادفع بالبطاقة وفعّل فورًا</h3>
-    <p>مدى أو فيزا أو ماستركارد ويتفعّل اشتراكك مباشرة بعد نجاح الدفع دون انتظار مراجعة</p>
+    <p>مدى أو فيزا أو ماستركارد أو Apple Pay ويتفعّل اشتراكك مباشرة بعد نجاح الدفع دون انتظار مراجعة</p>
     {testMode ? <p className={styles.test} role="note">وضع تجريبي لا يُخصم فيه أي مبلغ حقيقي</p> : null}
     <label className={styles.renew}>
       <input type="checkbox" checked={autoRenew} disabled={disabled} onChange={event => { setReady(false); setAutoRenew(event.target.checked); }} />
@@ -134,6 +144,7 @@ export function MoyasarCardPayment({ requestId, checkoutGroup, cafeId, amount, p
     </button> : null}
     {open && !ready && !error ? <p className={styles.wait} role="status"><RefreshCw size={15} aria-hidden="true" />جارٍ تجهيز نموذج الدفع الآمن</p> : null}
     <div ref={holder} className={styles.form} dir="ltr" hidden={!open} />
+    {open && autoRenew ? <p className={styles.safe}>التجديد التلقائي يحفظ البطاقة فقط أما الدفع عبر Apple Pay فيفعّل الاشتراك لمدته ونذكّرك قبل انتهائه</p> : null}
     {error ? <p className={styles.error} role="alert">{error}</p> : null}
     <p className={styles.safe}><Lock size={13} aria-hidden="true" />بيانات بطاقتك تُدخل في نموذج ميسر مباشرة ولا تمر بخوادم برندة ولا تُحفظ عندنا</p>
   </div>;

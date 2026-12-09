@@ -2586,6 +2586,8 @@
 "تحويل بنكي ومراجعة يدوية":"Bank transfer and manual review",
 "ادفع بالبطاقة وفعّل فورًا":"Pay by card and activate at once",
 "مدى أو فيزا أو ماستركارد ويتفعّل اشتراكك مباشرة بعد نجاح الدفع دون انتظار مراجعة":"mada, Visa or Mastercard. Your subscription is activated as soon as the payment succeeds, with no review to wait for",
+"مدى أو فيزا أو ماستركارد أو Apple Pay ويتفعّل اشتراكك مباشرة بعد نجاح الدفع دون انتظار مراجعة":"mada, Visa, Mastercard or Apple Pay. Your subscription is activated as soon as the payment succeeds, with no review to wait for",
+"التجديد التلقائي يحفظ البطاقة فقط أما الدفع عبر Apple Pay فيفعّل الاشتراك لمدته ونذكّرك قبل انتهائه":"Automatic renewal keeps a card only. Paying with Apple Pay activates the subscription for its period and we remind you before it ends",
 "وضع تجريبي لا يُخصم فيه أي مبلغ حقيقي":"Test mode: no real amount is charged",
 "جدّد اشتراكي تلقائيًا من هذه البطاقة":"Renew my subscription automatically from this card",
 "لن نحفظ البطاقة وينتهي الاشتراك بنهاية مدته":"The card is not saved and the subscription ends at the end of its period",
