@@ -29,10 +29,10 @@ export function NorwegianLayer({ active, brand = true, language = "nb", children
   return <NorwegianBrand.Provider value={{ brand, active, language, name: READING_LANGUAGES[language].name }}><div ref={frame} className={s.frame} data-interface-pending={active ? "" : undefined} suppressHydrationWarning>{children}</div></NorwegianBrand.Provider>;
 }
 
-const staffCookie = "branda-staff-norwegian";
+const staffCookie = (language: ReadingLanguage) => language === "tr" ? "branda-staff-tr" : "branda-staff-norwegian";
 const staffEvent = "branda-staff-norwegian-change";
-function staffOff() {
-  try { return document.cookie.split("; ").some(item => item === staffCookie + "=off"); } catch { return false; }
+function staffOff(language: ReadingLanguage) {
+  try { return document.cookie.split("; ").some(item => item === staffCookie(language) + "=off"); } catch { return false; }
 }
 function subscribeStaff(listener: () => void) {
   window.addEventListener(staffEvent, listener);
@@ -40,10 +40,10 @@ function subscribeStaff(listener: () => void) {
 }
 /** The staff screens of a Norwegian brand: Norwegian until this device switches to English */
 export function NorwegianStaffLayer({ language = "nb", children }: { language?: ReadingLanguage; children: ReactNode }) {
-  const off = useSyncExternalStore(subscribeStaff, staffOff, () => false);
+  const off = useSyncExternalStore(subscribeStaff, () => staffOff(language), () => false);
   return <NorwegianLayer active={!off} language={language}>{children}</NorwegianLayer>;
 }
-export function chooseStaffNorwegian(on: boolean) {
-  try { document.cookie = `${staffCookie}=${on ? "on" : "off"}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch { /* the switch still applies until the page reloads */ }
+export function chooseStaffNorwegian(on: boolean, language: ReadingLanguage = "nb") {
+  try { document.cookie = `${staffCookie(language)}=${on ? "on" : "off"}; Path=/; Max-Age=31536000; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch { /* the switch still applies until the page reloads */ }
   window.dispatchEvent(new Event(staffEvent));
 }

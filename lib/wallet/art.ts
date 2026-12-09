@@ -42,7 +42,10 @@ export function walletArtUrl(member: WalletMember) {
   const selected = brandStampStyle(member.cafeSlug, member.program.stampStyle);
   // A logo stamp carries its rendition version so wallets fetch the improved artwork.
   const style = member.cafeSlug === TRIPLE_C_SLUG && !member.branchId ? TRIPLE_C_CARD_VERSION : isDhamWallet(member.cafeSlug) ? DHAM_WALLET_VERSION : selected === "brand" ? `brand:${STAMP_LOGO_VERSION}` : selected;
-  return `${walletBaseUrl()}/api/wallet/art/${encodeURIComponent(member.card.id)}/${walletArtToken(member.card.id)}?v=${encodeURIComponent(`${WALLET_ART_VERSION}:${style}:${member.card.updatedAt}:${appearance}${pointsVersion}`)}${member.language === "en" && points?.mode === "points" ? "&lang=en" : ""}`;
+  const language = member.reading ?? member.language;
+  const hasText = points?.mode === "points" || member.experience?.frontOffer;
+  const locale = hasText && language && language !== "ar" ? `&lang=${language}` : "";
+  return `${walletBaseUrl()}/api/wallet/art/${encodeURIComponent(member.card.id)}/${walletArtToken(member.card.id)}?v=${encodeURIComponent(`${WALLET_ART_VERSION}:${style}:${member.card.updatedAt}:${appearance}${pointsVersion}`)}${locale}`;
 }
 
 // All balances and reward names also remain accessible in the native pass fields.
@@ -96,9 +99,9 @@ async function baseStampArtwork(member: WalletMember, scale: 1 | 2 | 3 = 2, dark
   if (points?.mode === "points") {
     const { background, foreground, accent } = walletColors(member);
     const balance = member.card.availableLoyaltyPoints ?? 0;
-    const key = walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.language ?? "ar", points.credit ?? points.milestones, balance, background, foreground, accent, scale, dark]));
+    const key = walletArtifactKey(JSON.stringify([POINTS_MAP_VERSION, member.reading ?? member.language ?? "ar", member.currency, points.credit ?? points.milestones, balance, background, foreground, accent, scale, dark]));
     return cachedArtwork(key, async () => {
-      const svg = await walletPointsSvg(points.milestones, balance, background, foreground, accent, scale, member.language, points.credit, member.currency);
+      const svg = await walletPointsSvg(points.milestones, balance, background, foreground, accent, scale, member.language, points.credit, member.currency, member.reading);
       return sharp(Buffer.from(svg)).png().toBuffer();
     });
   }

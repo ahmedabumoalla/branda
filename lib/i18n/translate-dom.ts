@@ -119,9 +119,13 @@ async function readPageIn(root: HTMLElement, target: "en" | ReadingLanguage): Pr
   if (target === "en") return watch(root, value => reading(dictionary, value));
   // Norwegian screens show Western digits: amounts and dates formatted for Arabic are rewritten as they appear
   const digits = /[٠-٩٫٬]/;
-  const western = (text: string) => text.replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660)).replace(/٫/g, ",").replace(/٬/g, " ");
+  const western = (text: string) => text.replace(/[٠-٩]/g, digit => String(digit.charCodeAt(0) - 0x0660)).replace(/٫/g, ",").replace(/٬/g, target === "tr" ? "." : " ");
   return watch(root, value => {
-    const read = reading(dictionary, value, norwegian, target);
+    let read = reading(dictionary, value, norwegian, target);
+    if (target === "tr" && !read && !ARABIC.test(value)) {
+      const translated = norwegian?.(value);
+      if (translated) read = value.replace(value.trim(), () => translated);
+    }
     const shown = read ?? value;
     return digits.test(shown) ? western(shown) : read;
   });

@@ -2,7 +2,8 @@ import { isReadingLanguage, translateCode } from "@/lib/i18n/reading-languages";
 import { CouponCardView } from "@/components/coupons/coupon-card-view";
 import { readCouponCard } from "@/lib/data/coupons-public";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
-import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
+import { publicLoyaltyLanguage } from "@/lib/loyalty/public-language";
+import { NorwegianLayer } from "@/components/i18n/norwegian-layer";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 import { getBrandDisplayLanguage, getBrandLanguage } from "@/lib/data/brand-language";
 import { InterfaceLanguageArea, InterfaceLanguageStart } from "@/components/i18n/interface-language";
@@ -41,15 +42,16 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
 
   if (!view) notFound();
   // Static Rast card codes identify cards; they never authorize a public customer-data read.
-  const firstLanguage = await getBrandLanguage(view.card.cafeId);
-  const language = loyaltyLanguage(query.lang, firstLanguage);
-  const en = language === "en";
+  const displayLanguage = await getBrandDisplayLanguage(view.card.cafeId);
+  const firstLanguage = publicLoyaltyLanguage(undefined, displayLanguage);
+  const language = publicLoyaltyLanguage(query.lang, displayLanguage);
+  const en = language !== "ar";
   if (view.cafeSlug === "rast") redirect(en ? "/loyalty/rast?lang=en" : "/loyalty/rast");
   // The points balance is shown through the authenticated membership page.
   if (view.program.pointsProgram?.mode === "points") {
     const options = new URLSearchParams();
     if (view.card.branchId) options.set("branch", view.card.branchId);
-    if (language !== firstLanguage) options.set("lang", language);
+    if (language !== firstLanguage || language === "tr") options.set("lang", language);
     redirect(`/loyalty/${encodeURIComponent(view.cafeSlug)}${options.size ? "?" + options : ""}`);
   }
 
@@ -64,10 +66,10 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
   if (!featureCodesAllow(features, "loyalty")) notFound();
 
   // A Norwegian brand reads this Arabic card view in Norwegian, its own wording translated too (user's word of 2026-12-06)
-  const displayLanguage = await getBrandDisplayLanguage(view.card.cafeId);
   const reading = isReadingLanguage(displayLanguage) ? displayLanguage : null;
-  const norwegian = Boolean(reading) && query.lang !== "ar";
-  const translate = norwegian && reading ? await englishLoyaltyCopy([program.cardTitle, program.cardSubtitle, program.rewardName, program.terms], translateCode(reading)) : (value: string) => value;
+  const norwegian = Boolean(reading) && reading !== "tr" && query.lang !== "ar";
+  const target = displayLanguage === "tr" && en ? language : norwegian && reading ? translateCode(reading) : null;
+  const translate = target ? await englishLoyaltyCopy([program.cardTitle, program.cardSubtitle, program.rewardName, program.terms], target) : (value: string) => value;
   const required = Math.max(1, Number(program.purchasesRequired || 7));
   const lit = Math.min(required, Number(card.stampsInCycle || 0));
   const backHref = query?.back || (cafeSlug ? `/c/${cafeSlug}/account` : "/");
@@ -75,6 +77,8 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
 
   const view_ = (
     <PublicLoyaltyCardView
+      language={displayLanguage === "tr" ? language : "ar"}
+      showLanguageSwitch={displayLanguage === "tr"}
       cardCode={card.cardCode}
       displayNumber={card.displayNumber}
       cafeName={cafeName}
@@ -83,7 +87,7 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
       cardTitle={translate(program.cardTitle)}
       cardSubtitle={translate(program.cardSubtitle)}
       rewardName={translate(program.rewardName)}
-      stampMilestone={stampMilestoneCopy(program.stampMilestone, card.issuedStampMilestone)?.summary}
+      stampMilestone={stampMilestoneCopy(program.stampMilestone, card.issuedStampMilestone, displayLanguage === "tr" ? language : "ar")?.summary}
       terms={translate(program.terms)}
       required={required}
       lit={lit}
@@ -94,5 +98,6 @@ export default async function LoyaltyCardPage({ params, searchParams }: Props) {
       pointsEnabled={Boolean(loyaltyRules?.settings.enabled)}
     />
   );
+  if (displayLanguage === "tr") return <NorwegianLayer language="tr" active={false}>{view_}</NorwegianLayer>;
   return norwegian && reading ? <InterfaceLanguageArea initialChoice={reading} firstLanguage={reading}>{view_}</InterfaceLanguageArea> : view_;
 }

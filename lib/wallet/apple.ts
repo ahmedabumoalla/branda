@@ -83,13 +83,14 @@ export async function issueApplePass(member: WalletMember, options: { standalone
   const style = new PassType("storeCard");
   pass.types.push(style);
   const en = member.language === "en";
+  const programLanguage = member.reading === "tr" ? "tr" : member.language;
   const points = member.program.pointsProgram;
   if (points?.mode === "points") {
     const balance = member.card.availableLoyaltyPoints ?? 0;
     style.headerFields.push({ key: "points", label: en ? "Points balance" : "رصيد النقاط", value: balance, changeMessage: en ? "Your points balance is now %@" : "رصيد نقاطك الآن %@" });
     if (points.credit) {
-      style.secondaryFields.push({ key: "creditValue", label: en ? "Balance value" : "قيمة الرصيد", value: pointsCreditValue(points.credit, balance, member.language, member.currency) });
-      style.backFields.push({ key: "creditTerms", label: en ? "Invoice discount" : "خصم من الفاتورة", value: pointsCreditTerms(points.credit, member.language, member.currency) });
+      style.secondaryFields.push({ key: "creditValue", label: en ? "Balance value" : "قيمة الرصيد", value: pointsCreditValue(points.credit, balance, programLanguage, member.currency) });
+      style.backFields.push({ key: "creditTerms", label: en ? "Invoice discount" : "خصم من الفاتورة", value: pointsCreditTerms(points.credit, programLanguage, member.currency) });
     } else {
       const next = nextPointsReward(points.milestones, balance);
       const affordable = points.milestones.findLast(tier => tier.points <= balance);
@@ -110,7 +111,7 @@ export async function issueApplePass(member: WalletMember, options: { standalone
       // A coupon card shows its coupons large under the stamp row, where the eye goes, with their expiry beside them;
       // the stamps move to the row below (user's word of 2026-12-06: the corner counter was cut off and hard to read)
       const coupons = member.coupons;
-      const until = new Date(coupons.expiresAt).toLocaleDateString(en ? "en-GB" : "ar-SA-u-ca-gregory-nu-latn", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" });
+      const until = new Date(coupons.expiresAt).toLocaleDateString(member.reading ?? (en ? "en-GB" : "ar-SA-u-ca-gregory-nu-latn"), { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Riyadh" });
       style.secondaryFields.push({ key: "couponsLeft", label: en ? "Coupons left" : "الكوبونات المتبقية", value: en ? `${coupons.available} of ${coupons.total}` : `${coupons.available} من ${coupons.total}`, changeMessage: en ? "Coupons left: %@" : "كوبوناتك المتبقية %@" });
       style.secondaryFields.push({ key: "couponsUntil", label: en ? "Valid until" : "صالحة حتى", value: until });
       style.auxiliaryFields.push(remaining, rewards);
@@ -118,7 +119,7 @@ export async function issueApplePass(member: WalletMember, options: { standalone
       style.secondaryFields.push(mqas77 ? rewards : remaining);
       style.auxiliaryFields.push(mqas77 ? remaining : rewards);
     }
-    const milestone = stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, member.language);
+    const milestone = stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, programLanguage);
     if (milestone) style.auxiliaryFields.push({ key: "stampMilestone", label: milestone.label, value: milestone.status });
     style.backFields.push({ key: "reward", label: en ? "Your reward" : "مكافأتك", value: member.program.rewardName });
   }
@@ -148,8 +149,8 @@ ${origin}/loyalty-card/${encodeURIComponent(member.card.cardCode)}?coupon=${memb
   const norwegianText = member.norwegian ? await readingTextReader(member.reading ?? "nb") : null;
   if (norwegianText) for (const fields of [style.headerFields, style.primaryFields, style.secondaryFields, style.auxiliaryFields, style.backFields]) {
     for (const field of fields) {
-      if (typeof field.label === "string") field.label = norwegianText(field.label) ?? field.label;
-      if (typeof field.value === "string") field.value = norwegianText(field.value) ?? field.value;
+      if (typeof field.label === "string" && field.key !== "offer" && field.key !== "couponPackage") field.label = norwegianText(field.label) ?? field.label;
+      if (typeof field.value === "string" && field.key !== "offer") field.value = norwegianText(field.value) ?? field.value;
       if (typeof field.changeMessage === "string") field.changeMessage = norwegianText(field.changeMessage) ?? field.changeMessage;
     }
   }

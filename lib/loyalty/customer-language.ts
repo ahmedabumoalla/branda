@@ -1,3 +1,5 @@
+import { publicLoyaltyLabel, type PublicLoyaltyLanguage } from "./public-language";
+
 export type LoyaltyLanguage = "ar" | "en";
 
 /** fallback: the brand's first language, used when the visitor asked for none. */
@@ -37,7 +39,8 @@ const englishCopy: Record<string, string> = {
   "تعذر إكمال التسجيل حاول لاحقًا": "We couldn’t complete your registration. Please try again later",
 };
 
-export function loyaltyText(value: string, language: LoyaltyLanguage): string {
+export function loyaltyText(value: string, language: PublicLoyaltyLanguage): string {
+  if (language === "tr") return publicLoyaltyLabel(language, loyaltyText(value, "en"));
   if (language !== "en") return value;
   const discount = /^خصم (\d+)[٪%]$/.exec(value.trim());
   if (discount) return `${discount[1]}% off`;

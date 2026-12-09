@@ -1,4 +1,5 @@
 import { readingTextReader } from "@/lib/i18n/norwegian-server";
+import { translateCode, type ReadingLanguage } from "@/lib/i18n/reading-languages";
 import "server-only";
 import { englishLoyaltyCopy } from "@/lib/loyalty/localize-public-copy";
 import { sign } from "node:crypto";
@@ -158,10 +159,10 @@ export function googleCoffeeSampleSaveUrl(member: WalletMember) {
   return `https://pay.google.com/gp/v/save/${token}`;
 }
 
-export async function notifyGoogleBrand(cafeId: string, title: string, body: string, messageId: string, branchId?: string, english = false) {
+export async function notifyGoogleBrand(cafeId: string, title: string, body: string, messageId: string, branchId?: string, language: boolean | ReadingLanguage = false) {
   const config = googleConfig();
-  const classPath = `loyaltyClass/${encodeURIComponent(googleClassId(config.issuerId, cafeId, branchId, english))}`;
-  return sendWalletMessage(classPath, title, body, messageId, english);
+  const classPath = `loyaltyClass/${encodeURIComponent(googleClassId(config.issuerId, cafeId, branchId, language))}`;
+  return sendWalletMessage(classPath, title, body, messageId, language);
 }
 
 export async function notifyGoogleCard(member: WalletMember, title: string, body: string, messageId: string) {
@@ -169,7 +170,7 @@ export async function notifyGoogleCard(member: WalletMember, title: string, body
   return sendWalletMessage("loyaltyObject/" + encodeURIComponent(objectId), title, body, messageId, false);
 }
 
-async function sendWalletMessage(targetPath: string, title: string, body: string, messageId: string, english: boolean) {
+async function sendWalletMessage(targetPath: string, title: string, body: string, messageId: string, language: boolean | ReadingLanguage) {
   const current = await request(targetPath, "GET");
   if (!current.ok) throw new Error(`google_wallet_read_${current.status}`);
   const existing = await current.json();
@@ -180,7 +181,7 @@ async function sendWalletMessage(targetPath: string, title: string, body: string
     const trimmed = await request(targetPath, "PATCH", { messages: messages.slice(-9) });
     if (!trimmed.ok) throw new Error(`google_wallet_update_${trimmed.status}`);
   }
-  const translate = english ? await englishLoyaltyCopy([title, body]) : (value: string) => value;
+  const translate = language ? await englishLoyaltyCopy([title, body], language === true ? "en" : translateCode(language)) : (value: string) => value;
   const response = await request(`${targetPath}/addMessage`, "POST", { message: { id: messageId, header: translate(title), body: translate(body), messageType: "TEXT_AND_NOTIFY" } });
   if (!response.ok) throw new Error(`google_wallet_message_${response.status}`);
 }

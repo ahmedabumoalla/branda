@@ -18,7 +18,7 @@ import type { CashierMessage } from "@/lib/cashier/language";
 export const pagerActions = { fetchPage: fetchPagerPageAction, createOrder: createPagerOrderAction, updateOrder: updatePagerOrderAction };
 
 export function PagerConsole({ context, initialPage, mode = "staff", actions = pagerActions }: { context: PagerContext; initialPage: PagerPage; mode?: "owner" | "staff"; actions?: typeof pagerActions }) {
-  const { t, errorText, locale, dir } = useCashierLanguage();
+  const { t, errorText, locale, lang, dir } = useCashierLanguage();
   const [data, setData] = useState(() => ({ ...initialPage, orders: initialPage.orders.filter(order => order.status === "waiting"), total: initialPage.metrics.waiting }));
   const [calledData, setCalledData] = useState(() => ({ ...initialPage, orders: initialPage.orders.filter(order => order.status === "ready"), total: initialPage.metrics.ready }));
   const [view, setView] = useState<"active" | "all">("active");
@@ -216,7 +216,7 @@ export function PagerConsole({ context, initialPage, mode = "staff", actions = p
       </> : <section className={styles.historyLane} aria-label={t("السجل")}><div className={styles.queue}>{data.orders.length ? renderOrders(data) : empty("يبدأ السجل بأول فاتورة", "أضف الفاتورة والجوال من الأعلى")}</div>{pagination(data, page, setPage, "صفحات الطلبات")}</section>}
     </div>
   </>;
-  const content = <section data-pager-console dir={dir} lang={locale} style={pagerTheme(context.colors)} className={`${styles.root} ${compact ? styles.compact : mode === "staff" ? styles.standalone : ""} ${styles.console}`}>
+  const content = <section data-pager-console dir={dir} lang={lang} style={pagerTheme(context.colors)} className={`${styles.root} ${compact ? styles.compact : mode === "staff" ? styles.standalone : ""} ${styles.console}`}>
     <header className={styles.header}>
       <div className={styles.brandHeading}><h1 className={styles.title}>{t("نداء برندة")}</h1><p className={styles.eyebrow}>{context.cafeName}</p></div>
       <details className={styles.options} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); event.currentTarget.open = false; compactButtonRef.current?.focus(); } }}>

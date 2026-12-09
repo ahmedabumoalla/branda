@@ -6,6 +6,7 @@ import { OperationalCashierPageClient } from "@/components/dashboard/pages/opera
 import { DashboardFeatureBlockedState } from "@/components/dashboard/feature-blocked-state";
 import { isSupabaseConfigured } from "@/lib/barndaksa/env";
 import { getOwnerFeatureCodes } from "@/lib/data/feature-entitlements";
+import { getTurkishCashierEntry } from "@/lib/data/brand-language";
 import {
   getOwnerCashierOperations,
   type CashierOperationsDashboard,
@@ -38,8 +39,9 @@ export default async function DashboardCashierPage() {
     }
 
     const dashboard = await getOwnerCashierOperations();
+    const entry = await getTurkishCashierEntry(dashboard.cafeSlug);
     // Only the services in the brand's plan are offered as employee permissions
-    return <OperationalCashierPageClient initialDashboard={dashboard} services={{ loyalty: featureCodesAllow(features, "loyalty"), pager: featureCodesAllow(features, "pager") }} />;
+    return <OperationalCashierPageClient initialDashboard={dashboard} loginPath={entry ? `/cashier/login?type=loyalty&brand=${encodeURIComponent(dashboard.cafeSlug)}` : undefined} services={{ loyalty: featureCodesAllow(features, "loyalty"), pager: featureCodesAllow(features, "pager") }} />;
   } catch (error) {
     console.error("[DashboardCashierPage]", error);
     return (

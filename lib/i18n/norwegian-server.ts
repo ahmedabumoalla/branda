@@ -1,6 +1,7 @@
 import "server-only";
 import { norwegianReader, type NorwegianReader } from "./norwegian";
 import type { ReadingLanguage } from "./reading-languages";
+import { turkishWalletText } from "@/lib/wallet/turkish";
 
 /**
  * Server-side Norwegian reading of English wording (wallet passes). The dictionary is served from the CDN and read
@@ -23,7 +24,8 @@ export function serverReadingReader(language: ReadingLanguage): Promise<Norwegia
 
 /** The brand's language when the dictionary answers, else the English wording stays: a pass is never refused for it */
 export async function readingTextReader(language: ReadingLanguage): Promise<NorwegianReader> {
-  try { return await serverReadingReader(language); } catch { return () => null; }
+  if (language === "tr") return turkishWalletText;
+  return serverReadingReader(language).catch(() => () => null);
 }
 
 const TEXT_KEYS = new Set(["label", "value", "header", "body", "string", "changeMessage", "description", "logoText", "organizationName"]);
@@ -31,6 +33,7 @@ const TEXT_KEYS = new Set(["label", "value", "header", "body", "string", "change
 /** A wallet pass or object with its English wording read in Norwegian; identifiers, links and numbers are left as they are */
 export function inNorwegian<T>(input: T, read: NorwegianReader, language: ReadingLanguage = "nb"): T {
   const walk = (value: unknown, key?: string): unknown => {
+    if (key === "barcode" || key === "sourceUri") return value;
     if (typeof value === "string") {
       if (key === "language" && value === "en") return language;
       return key && TEXT_KEYS.has(key) ? read(value) ?? value : value;

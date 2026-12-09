@@ -35,19 +35,20 @@ export function readPointsProgram(row: {
 }
 
 /** currency: the brand's own; left out, the text reads in riyals as before. */
-export function pointsCreditValue(credit: PointsCredit, balance: number, language: "ar" | "en" = "ar", currency?: AccountCurrency) {
+export function pointsCreditValue(credit: PointsCredit, balance: number, language: "ar" | "en" | "tr" = "ar", currency?: AccountCurrency) {
   const unitHalalas = Math.round(credit.valueSar * 100);
   if (!Number.isSafeInteger(unitHalalas) || unitHalalas < 1 || !Number.isSafeInteger(balance)) return "—";
   const halalas = BigInt(unitHalalas) * BigInt(balance);
   const whole = (halalas / BigInt(100)).toLocaleString(language);
   const cents = Number(halalas % BigInt(100));
   const fraction = cents ? new Intl.NumberFormat(language, { minimumFractionDigits: 2 }).format(cents / 100).slice(1) : "";
-  const text = whole + fraction + (language === "en" ? " SAR" : " ريال");
+  const text = whole + fraction + (language !== "ar" ? " SAR" : " ريال");
   return currency ? currencyText(text, currency) : text;
 }
 
-export function pointsCreditTerms(credit: PointsCredit, language: "ar" | "en" = "ar", currency?: AccountCurrency) {
+export function pointsCreditTerms(credit: PointsCredit, language: "ar" | "en" | "tr" = "ar", currency?: AccountCurrency) {
   const value = pointsCreditValue(credit, 1, language, currency);
+  if (language === "tr") return `Her puan ${value} değerindedir. Fatura başına ${credit.minPoints} ile ${credit.maxPoints} arasında puan kullanabilirsiniz`;
   return language === "en"
     ? `Each point is worth ${value}. Redeem ${credit.minPoints} to ${credit.maxPoints} points per invoice`
     : `قيمة النقطة ${value} ويمكن صرف ${credit.minPoints} إلى ${credit.maxPoints} نقطة لكل فاتورة`;

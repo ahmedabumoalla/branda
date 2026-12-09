@@ -2,6 +2,8 @@ import path from "node:path";
 import sharp from "sharp";
 import { pointsCreditValue, type PointsCredit, type PointsMilestone } from "@/lib/loyalty/points-program";
 import type { AccountCurrency } from "@/lib/currency/account-currency";
+import { readingTextReader } from "@/lib/i18n/norwegian-server";
+import type { ReadingLanguage } from "@/lib/i18n/reading-languages";
 
 const arabicDigits = new Intl.NumberFormat("ar-SA-u-nu-arab");
 const fontFile = path.join(process.cwd(), "public/fonts/tajawal-bold.ttf");
@@ -54,8 +56,10 @@ function trackSection(from: Point, to: Point, progress: number) {
   return { base: curve(c1, c2, to), lit: curve(first, second, tip), tip };
 }
 
-export async function walletPointsSvg(milestones: PointsMilestone[], balance: number, surface: string, foreground: string, accent: string, scale: number, language: "ar" | "en" = "ar", credit?: PointsCredit, currency?: AccountCurrency) {
+export async function walletPointsSvg(milestones: PointsMilestone[], balance: number, surface: string, foreground: string, accent: string, scale: number, language: "ar" | "en" = "ar", credit?: PointsCredit, currency?: AccountCurrency, reading?: ReadingLanguage) {
   const en = language === "en";
+  const reader = reading ? await readingTextReader(reading) : undefined;
+  const label = (value: string) => reader?.(value) ?? value;
   const direction = en ? 1 : -1;
   const next = milestones.findIndex(tier => tier.points > balance);
   // A reward always occupies the same slot. Longer programs turn pages of three
@@ -73,8 +77,8 @@ export async function walletPointsSvg(milestones: PointsMilestone[], balance: nu
   const highlight = contrast(accent) >= 3 ? accent : ink;
   if (credit) {
     const [title, value] = await Promise.all([
-      walletArtworkLabel(en ? "Balance value" : "قيمة رصيد النقاط", 18, ink, 325, 187.5, 30),
-      walletArtworkLabel(pointsCreditValue(credit, balance, language, currency), 36, ink, 325, 187.5, 66),
+      walletArtworkLabel(label(en ? "Balance value" : "قيمة رصيد النقاط"), 18, ink, 325, 187.5, 30),
+      walletArtworkLabel(pointsCreditValue(credit, balance, reading === "tr" ? "tr" : language, currency), 36, ink, 325, 187.5, 66),
     ]);
     return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${375 * scale}" height="${144 * scale}" viewBox="0 0 375 144">${title}${value}</svg>`;
   }
@@ -100,8 +104,8 @@ export async function walletPointsSvg(milestones: PointsMilestone[], balance: nu
     stops.push(async () => {
       const [reward, price, status] = await Promise.all([
         walletArtworkLabel(name, 18, ink, cellWidth - 14, x, y + 24),
-        walletArtworkLabel(en ? `${tier.points} points` : `${arabicDigits.format(tier.points)} نقطة`, 14, ink, cellWidth - 14, x, y + 47),
-        state ? walletArtworkLabel(state, 12, reached && contrast(highlight) >= 4.5 ? highlight : ink, cellWidth - 14, x, y + 66) : "",
+        walletArtworkLabel(label(en ? `${tier.points} points` : `${arabicDigits.format(tier.points)} نقطة`), 14, ink, cellWidth - 14, x, y + 47),
+        state ? walletArtworkLabel(label(state), 12, reached && contrast(highlight) >= 4.5 ? highlight : ink, cellWidth - 14, x, y + 66) : "",
       ]);
       return `<polygon points="${star(x, y, 17)}" fill="${reached ? highlight : "none"}" stroke="${reached ? highlight : ink}" stroke-width="${reached ? 1.3 : 1.9}" stroke-linejoin="round"/>
         ${reached ? `<path d="m${x - 5} ${y} 3.2 3 6.5-6.5" fill="none" stroke="${surface}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>` : ""}

@@ -3,6 +3,17 @@ import type { LoyaltyCardProgram } from "@/lib/data/loyalty-cards";
 import { englishCatalogText, readingCatalogText } from "@/lib/cashier/catalog-translation";
 import { loyaltyText } from "./customer-language";
 
+const publishedTurkish: Record<string, string> = {
+  "Çiğköfteci Vedat Usta": "Çiğköfteci Vedat Usta",
+  "Çiğköfteci vedat usta": "Çiğköfteci Vedat Usta",
+  "بطاقة الولاء": "Sadakat kartı",
+  "اجمع الأختام واستبدل مكافأتك بسهولة": "Damga toplayın ve ödülünüzü kolayca kullanın",
+  "ختم": "Damga",
+  "منتج مجاني": "Ücretsiz ürün",
+  "تطبق الشروط والأحكام الخاصة بالعلامة التجارية": "Markanın şartları ve koşulları geçerlidir",
+  "قريب منّا؟ خذ لك لحظة قهوة يسعدنا نشوفك": "Yakınlarda mısınız? Kahve molası için uğrayın, sizi görmekten mutluluk duyarız",
+};
+
 const programPhrases: Record<string, string> = {
   "رستم": "Rostom",
   "صالونات الحلاقة الرجالية": "Men’s Barbershops",
@@ -155,6 +166,10 @@ function englishProgramPhrase(source: string) {
 export async function englishLoyaltyCopy(values: string[], target: string = "en") {
   const translated = new Map<string, string>();
   await Promise.all([...new Set(values)].filter(Boolean).map(async source => {
+    if (target === "tr" && Object.hasOwn(publishedTurkish, source.trim())) {
+      translated.set(source, publishedTurkish[source.trim()]);
+      return;
+    }
     const known = englishProgramPhrase(source);
     translated.set(source, target !== "en" ? await readingCatalogText(known, target) : await englishCatalogText(known));
   }));

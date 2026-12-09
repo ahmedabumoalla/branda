@@ -4,22 +4,23 @@ import { normalizeInternationalPhone, BRAND_COUNTRIES, getBrandCountry, inferEnt
 import Link from "next/link";
 import { unstable_rethrow } from "next/navigation";
 import { Eye, EyeOff, Loader2, LogIn } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { loginCashierAction, requestCashierOtpAction, verifyCashierOtpAction } from "@/app/actions/cashier";
 import { BarndaksaLogo } from "@/components/ui/barndaksa-logo";
 import { CashierLanguageSwitch, useCashierLanguage } from "./cashier-language";
 import { CashierSystemSwitch } from "./cashier-system-switch";
 import styles from "./cashier-login.module.css";
 
-export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: string }) {
-  const { t, errorText, dir, locale } = useCashierLanguage();
+export function CashierLoginForm({ initialMessage = "", initialCountry = "SA", loyaltyHref }: { initialMessage?: string; initialCountry?: BrandPhoneCountry; loyaltyHref?: string }) {
+  const { t, errorText, dir, lang } = useCashierLanguage();
+  const regionNames = useMemo(() => loyaltyHref ? new Intl.DisplayNames([lang], { type: "region" }) : null, [loyaltyHref, lang]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState(initialMessage);
   const [loading, setLoading] = useState(false);
   const [mode, setMode] = useState<"whatsapp" | "password">("whatsapp");
-  const [country, setCountry] = useState<BrandPhoneCountry>("SA");
+  const [country, setCountry] = useState<BrandPhoneCountry>(initialCountry);
   const [phone, setPhone] = useState("");
   const detectedCountry = inferEnteredPhoneCountry(phone, country);
   const [code, setCode] = useState("");
@@ -75,7 +76,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
   }
 
   return (
-    <main dir={dir} lang={locale} className={`${styles.page} ${styles.staffLogin}`}>
+    <main dir={dir} lang={lang} className={`${styles.page} ${styles.staffLogin}`}>
       <section className={styles.panel} aria-labelledby="loyalty-login-title">
         <header className={styles.header}><BarndaksaLogo variant="brown" width={100} height={40} className={styles.logo} priority /><CashierLanguageSwitch /></header>
         <div className={styles.body}>
@@ -123,7 +124,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
             </span>
           </label>
           </> : <>
-            <label className={styles.field}>{t("دولة رقم الجوال")}<select value={detectedCountry ?? country} onChange={event => { if (isBrandPhoneCountry(event.target.value)) setCountry(event.target.value); }} disabled={codeSent || Boolean(detectedCountry)}>{BRAND_COUNTRIES.map(item => <option key={item.code} value={item.code}>{t(item.name)} (+{item.callingCode})</option>)}</select></label>
+            <label className={styles.field}>{t("دولة رقم الجوال")}<select value={detectedCountry ?? country} onChange={event => { if (isBrandPhoneCountry(event.target.value)) setCountry(event.target.value); }} disabled={codeSent || Boolean(detectedCountry)}>{BRAND_COUNTRIES.map(item => <option key={item.code} value={item.code}>{regionNames?.of(item.code) ?? t(item.name)} (+{item.callingCode})</option>)}</select></label>
             <label className={styles.field}>{t("رقم واتساب")}
               <input type="tel" dir="ltr" inputMode="tel" autoComplete="tel" required maxLength={30} readOnly={codeSent} value={phone}
                 onChange={event => setPhone(event.target.value)} placeholder={getBrandCountry(country).placeholder} />
@@ -157,7 +158,7 @@ export function CashierLoginForm({ initialMessage = "" }: { initialMessage?: str
           </form>
           <details className={styles.help}><summary>{t("مساعدة الدخول")}</summary>
             <p className={styles.hint}>{mode === "whatsapp" ? t("للحسابات الجديدة أدخل رقم واتساب المسجل لدى الفرع") : t("الحسابات السابقة تدخل بالبريد وكلمة المرور المعتادة")}</p>
-            <CashierSystemSwitch active="loyalty" compact />
+            <CashierSystemSwitch active="loyalty" compact loyaltyHref={loyaltyHref} />
             <div className={styles.helpLinks}><Link href="/cashier/login" className={styles.switchLink}>{t("اختيار نوع الدخول")}</Link><Link href="/login" className={styles.switchLink}>{t("العودة إلى تسجيل الدخول العام")}</Link></div>
           </details>
         </div>

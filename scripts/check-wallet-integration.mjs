@@ -106,6 +106,45 @@ try {
   assert(!art.verifyWalletArtToken(member.card.id, apple.appleAuthToken(member.card.cardCode)));
   const entries = unpackStoredZip(await apple.issueApplePass(member));
   const pass = JSON.parse(entries["pass.json"]);
+  // Native issuance and a later reissue use the same card/QR, with the holder's saved language.
+  const vedat = {
+    ...member, cafeSlug: "brand-d08ef904ea60", cafeName: "Çiğköfteci vedat usta", defaultLanguage: "en", displayLanguage: "tr",
+    program: { ...member.program, cardTitle: "بطاقة الولاء", cardSubtitle: "اجمع الأختام واستبدل مكافأتك بسهولة",
+      stampLabel: "ختم", rewardName: "منتج مجاني", rewardProductName: "", terms: "تطبق الشروط والأحكام الخاصة بالعلامة التجارية" },
+    experience: { ...member.experience, nearbyMessage: "قريب منّا؟ خذ لك لحظة قهوة يسعدنا نشوفك", offerTitle: "", offerBody: "" },
+  };
+  const { walletInLanguage } = load("lib/wallet/language.ts");
+  const { turkishWalletText } = load("lib/wallet/turkish.ts");
+  const noNetwork = globalThis.fetch;
+  let externalFetches = 0;
+  globalThis.fetch = async () => { externalFetches++; throw new Error("Unexpected external request"); };
+  try {
+    const first = await walletInLanguage(vedat);
+    const refresh = await walletInLanguage({ ...vedat, displayLanguage: "en" }, "tr", true);
+    assert.equal(first.reading, "tr");
+    assert.equal(refresh.reading, "tr");
+    assert.equal((await walletInLanguage(vedat, "ar")).language, "ar");
+    assert.equal(first.cafeName, vedat.cafeName);
+    const trPass = JSON.parse(unpackStoredZip(await apple.issueApplePass(first))["pass.json"]);
+    assert.deepEqual(trPass.barcodes, pass.barcodes);
+    assert.equal(trPass.serialNumber, pass.serialNumber);
+    assert.equal(trPass.organizationName, vedat.cafeName);
+    assert.equal(trPass.logoText, vedat.cafeName);
+    assert.equal(trPass.description, vedat.cafeName + " - Sadakat kartı");
+    assert.equal(trPass.storeCard.headerFields[0].changeMessage, "Güncel damga bakiyeniz %@");
+    assert.equal(trPass.storeCard.backFields.find(field => field.key === "reward").value, "Ücretsiz ürün");
+    assert.equal(trPass.storeCard.backFields.find(field => field.key === "validity").value, "Düzenlendiği tarihten itibaren 30 gün");
+    const trClass = payload.buildGoogleClass(refresh, "123456789", "https://example.test", turkishWalletText);
+    const trObject = payload.buildGoogleObject(refresh, "123456789", undefined, turkishWalletText);
+    assert.equal(trClass.id, payload.googleClassId("123456789", vedat.card.cafeId, undefined, "tr"));
+    assert.equal(trClass.localizedIssuerName.defaultValue.language, "tr");
+    assert.equal(trClass.localizedIssuerName.defaultValue.value, vedat.cafeName);
+    assert.equal(trObject.classId, trClass.id);
+    assert.equal(trObject.id, object.id);
+    assert.deepEqual(trObject.barcode, object.barcode);
+    assert.equal(trObject.secondaryLoyaltyPoints.label, "Ödüller");
+    assert.equal(externalFetches, 0, "Verified Vedat program and native Turkish pass need no network translation");
+  } finally { globalThis.fetch = noNetwork; }
   const milestoneProgram = { ...member.program, stampMilestone: { stamp: 5, percent: 20 }, purchasesRequired: 8 };
   assert(!pass.storeCard.auxiliaryFields.some(f => f.key === "stampMilestone"));
   assert(!cls.classTemplateInfo);

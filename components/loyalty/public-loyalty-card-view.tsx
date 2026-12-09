@@ -1,11 +1,15 @@
 "use client";
 
+import { LoyaltyLanguageLink } from "@/components/rast-loyalty/loyalty-language-link";
+import type { PublicLoyaltyLanguage } from "@/lib/loyalty/public-language";
 import Link from "next/link";
 import { ArrowRight, Gift, Home, WalletCards } from "lucide-react";
 import { SharedLoyaltyCard } from "@/components/loyalty/shared-loyalty-card";
 import type { LoyaltyCardDesign, LoyaltyTextElementId } from "@/lib/loyalty/types";
 
 type Props = {
+  language?: PublicLoyaltyLanguage;
+  showLanguageSwitch?: boolean;
   cardCode: string;
   displayNumber?: string;
   cafeName: string;
@@ -116,6 +120,8 @@ function publicCardDesign(input: {
 }
 
 export function PublicLoyaltyCardView({
+  language = "ar",
+  showLanguageSwitch = false,
   cardCode,
   displayNumber,
   cafeName,
@@ -134,14 +140,15 @@ export function PublicLoyaltyCardView({
   cardDesign,
   pointsEnabled,
 }: Props) {
+  const label = (ar: string, en: string, tr: string) => language === "tr" ? tr : language === "en" ? en : ar;
   const previewCard = cardDesign
     ? {
         ...cardDesign,
         enabled: true,
         brandName: cardDesign.brandName || cafeName,
-        cardTitle: cardDesign.cardTitle || cardTitle,
-        subtitle: cardDesign.subtitle || cardSubtitle,
-        rewardTitle: cardDesign.rewardTitle || rewardName,
+        cardTitle: (language === "ar" && cardDesign.cardTitle) || cardTitle,
+        subtitle: (language === "ar" && cardDesign.subtitle) || cardSubtitle,
+        rewardTitle: (language === "ar" && cardDesign.rewardTitle) || rewardName,
         terms: cardDesign.terms || terms || "",
         stampsRequired: required,
         completedStamps: lit,
@@ -158,28 +165,30 @@ export function PublicLoyaltyCardView({
       });
 
   return (
-    <main dir="rtl" className="min-h-screen bg-[#F6F0E7] px-4 py-8 text-[#17212B]">
+    <main lang={language} dir={language === "ar" ? "rtl" : "ltr"} className="min-h-screen bg-[#F6F0E7] px-4 py-8 text-[#17212B]">
       <section className="mx-auto max-w-5xl">
         <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+          {showLanguageSwitch && <LoyaltyLanguageLink language={language} />}
           <Link
             href={backHref}
             className="inline-flex items-center gap-2 rounded-2xl bg-white px-5 py-3 font-black text-[#2F7D69] shadow-sm"
           >
             <ArrowRight className="h-4 w-4" />
-            {"\u0631\u062c\u0648\u0639"}
+            {label("رجوع", "Back", "Geri")}
           </Link>
           <Link
             href={cafeHref}
             className="inline-flex items-center gap-2 rounded-2xl border border-[#2F7D69] px-5 py-3 font-black text-[#2F7D69]"
           >
             <Home className="h-4 w-4" />
-            {"\u0627\u0644\u0635\u0641\u062d\u0629 \u0627\u0644\u0631\u0626\u064a\u0633\u064a\u0629"}
+            {label("الصفحة الرئيسية", "Home", "Ana sayfa")}
           </Link>
         </div>
 
         <div className="grid gap-6 lg:grid-cols-[1.08fr_0.92fr] lg:items-center">
           <section>
             <SharedLoyaltyCard
+              language={language}
               card={previewCard}
               displayNumber={displayNumber}
               pointsBalance={320}
@@ -200,21 +209,21 @@ export function PublicLoyaltyCardView({
             </div>
 
             <p className="mt-4 text-sm font-bold leading-7 text-[#5F6870]">
-              {"اعرض هذه البطاقة للموظف عند كل عملية البطاقة تستخدم نفس تصميم الولاء المحفوظ في لوحة الديمو"}
+              {label("اعرض هذه البطاقة للموظف عند كل عملية البطاقة تستخدم نفس تصميم الولاء المحفوظ في لوحة الديمو", "Show this card to the cashier on every visit", "Her ziyaretinizde bu kartı kasiyere gösterin")}
             </p>
 
             <div className="mt-6 grid gap-3 sm:grid-cols-3">
               <div className="rounded-2xl bg-[#F6F0E7] p-5 text-center">
                 <p className="text-3xl font-black">{lit}</p>
-                <p className="mt-1 text-xs font-bold text-[#5F6870]">{loyaltyUnitLit}</p>
+                <p className="mt-1 text-xs font-bold text-[#5F6870]">{label(loyaltyUnitLit, "Stamps collected", "Toplanan damga")}</p>
               </div>
               <div className="rounded-2xl bg-[#F6F0E7] p-5 text-center">
                 <p className="text-3xl font-black">{required}</p>
-                <p className="mt-1 text-xs font-bold text-[#5F6870]">{loyaltyUnitPlural}</p>
+                <p className="mt-1 text-xs font-bold text-[#5F6870]">{label(loyaltyUnitPlural, "Stamps required", "Gereken damga")}</p>
               </div>
               <div className="rounded-2xl bg-[#F6F0E7] p-5 text-center">
                 <p className="text-3xl font-black">{availableRewards}</p>
-                <p className="mt-1 text-xs font-bold text-[#5F6870]">{"\u0645\u0643\u0627\u0641\u0622\u062a \u062c\u0627\u0647\u0632\u0629"}</p>
+                <p className="mt-1 text-xs font-bold text-[#5F6870]">{label("مكافآت جاهزة", "Available rewards", "Kullanılabilir ödüller")}</p>
               </div>
             </div>
 
@@ -222,11 +231,11 @@ export function PublicLoyaltyCardView({
             {availableRewards > 0 && !stampMilestone ? (
               <div className="mt-5 flex items-center gap-3 rounded-2xl bg-[#4a281d] p-5 font-black text-[#fcf8f3]">
                 <Gift className="h-6 w-6" />
-                {"اكتملت البطاقة لديك"} {rewardName}
+                {label("اكتملت البطاقة لديك", "Your card is complete", "Kartınız tamamlandı")} {rewardName}
               </div>
             ) : (
               <div className="mt-5 rounded-2xl border border-[#E7D7C6] p-5 font-bold leading-7 text-[#5F6870]">
-                {"\u0627\u0644\u0645\u062a\u0628\u0642\u064a"} {Math.max(0, required - lit)} {"\u0644\u0644\u0648\u0635\u0648\u0644 \u0625\u0644\u0649"} {rewardName}
+                {label(`المتبقي ${Math.max(0, required - lit)} للوصول إلى ${rewardName}`, `${Math.max(0, required - lit)} stamps remaining for ${rewardName}`, `${rewardName} için ${Math.max(0, required - lit)} damga kaldı`)}
               </div>
             )}
 

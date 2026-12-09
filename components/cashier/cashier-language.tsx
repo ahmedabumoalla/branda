@@ -1,5 +1,5 @@
 "use client";
-import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Languages } from "lucide-react";
 import { cashierLanguageCookie, cashierLocale, cashierText, cashierError, type CashierLocale, type CashierMessage } from "@/lib/cashier/language";
 import { useBrandCurrency } from "@/components/currency/brand-currency";
@@ -36,25 +36,40 @@ export function useCashierLanguage() {
   const initial = useContext(InitialLocale);
   const fixed = useContext(FixedLocale);
   const translation = useContext(EmbeddedTranslation);
+  const reading = useNorwegianBrand();
   const stored = useSyncExternalStore(subscribe, readLocale, () => initial);
   // The device's own choice first, then the brand's first language, then Arabic
   const brand = useContext(BrandLocale);
   const locale: CashierLocale = fixed ?? stored ?? brand ?? "ar";
   // Every cashier string passes here, so the brand's currency replaces the riyal in one place
   const currency = useBrandCurrency();
-  return useMemo(() => ({ locale, lang: translation?.lang ?? locale, dir: locale === "ar" ? "rtl" as const : "ltr" as const,
+  const lang = reading.active && reading.language === "tr" ? "tr" : translation?.lang ?? locale;
+  return useMemo(() => ({ locale, lang, dir: locale === "ar" ? "rtl" as const : "ltr" as const,
     t: (message: CashierMessage) => currencyText(cashierText(locale, message, translation?.labels), currency), errorText: (message: string) => { const result = cashierError(locale, message); return currencyText(translation?.labels[result] ?? result, currency); },
-    selectLocale: (next: CashierLocale) => { if (!fixed) selectLocale(next); } }), [locale, fixed, translation, currency]);
+    selectLocale: (next: CashierLocale) => { if (!fixed) selectLocale(next); } }), [locale, lang, fixed, translation, currency]);
 }
 function LanguageFrame({ children }: { children: ReactNode }) {
   const { lang, dir } = useCashierLanguage();
   return <div lang={lang} dir={dir} className={s.frame}>{children}</div>;
 }
 /** Placed by a page that knows the brand: its staff open in the brand's first language until they choose another. */
-export function CashierBrandLanguage({ locale, fixed = false, children }: { locale: CashierLocale; fixed?: boolean; children: ReactNode }) {
+export function CashierBrandLanguage({ locale, fixed = false, initialTurkishLabels, children }: { locale: CashierLocale; fixed?: boolean; initialTurkishLabels?: Record<string, string>; children: ReactNode }) {
   // fixed: a Norwegian brand keeps its staff on the English wording that Norwegian is read from, whatever this
   // device chose for other brands; its own switch moves between Norwegian and English (2026-12-06)
-  const frame = <BrandLocale.Provider value={locale}><LanguageFrame>{children}</LanguageFrame></BrandLocale.Provider>;
+  const reading = useNorwegianBrand();
+  const turkish = reading.active && reading.language === "tr";
+  const inherited = useContext(EmbeddedTranslation);
+  const [labels, setLabels] = useState(initialTurkishLabels);
+  useEffect(() => {
+    if (!turkish) return;
+    let current = true;
+    // Translate the known template before inserting customer values or substituting the brand currency.
+    import("@/lib/i18n/norwegian").then(module => module.loadReadingDictionary("tr"))
+      .then(dictionary => { if (current) setLabels(dictionary); }).catch(() => {});
+    return () => { current = false; };
+  }, [turkish]);
+  const translation = useMemo(() => turkish && labels ? { lang: "tr", labels } : inherited, [turkish, labels, inherited]);
+  const frame = <BrandLocale.Provider value={locale}><EmbeddedTranslation.Provider value={translation}><LanguageFrame>{children}</LanguageFrame></EmbeddedTranslation.Provider></BrandLocale.Provider>;
   return fixed ? <FixedLocale.Provider value={locale}>{frame}</FixedLocale.Provider> : frame;
 }
 export function CashierLanguageProvider({ initialLocale, fixedLocale, translation, children }: { initialLocale: CashierLocale | null; fixedLocale?: CashierLocale; translation?: { lang: string; labels: Record<string, string> }; children: ReactNode }) {
@@ -66,7 +81,7 @@ export function CashierLanguageSwitch({ dark = false }: { dark?: boolean }) {
   const norwegian = useNorwegianBrand();
   if (norwegian.brand) {
     const next = norwegian.active ? "English" : norwegian.name;
-    return <button type="button" data-no-translate className={`${s.switch} ${dark ? s.dark : ""}`} aria-label={next} title={next} dir="ltr" onClick={() => { if (locale !== "en") selectLocale("en"); chooseStaffNorwegian(!norwegian.active); }}>
+    return <button type="button" data-no-translate className={`${s.switch} ${dark ? s.dark : ""}`} aria-label={next} title={next} dir="ltr" onClick={() => { if (locale !== "en") selectLocale("en"); chooseStaffNorwegian(!norwegian.active, norwegian.language); }}>
       <Languages size={16} strokeWidth={1.7} aria-hidden="true" className={s.icon} />
       <span lang={norwegian.active ? "en" : norwegian.language}>{next}</span>
     </button>;

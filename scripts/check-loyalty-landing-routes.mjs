@@ -16,8 +16,20 @@ const stubs = {
   "@/lib/data/public-home-catalog": { isPublicHomeMenuSlug: async () => showcaseAllowed },
   "@/lib/data/loyalty-cards": { getPublicLoyaltyProgramBySlug: async () => { throw Error("unexpected program load"); } },
   "@/lib/data/gift-orders": { getGiftStoreSettings: async () => { throw Error("unexpected store load"); } },
-  "@/lib/data/salon": { getSalonAnnouncements: async () => [] },
+  "@/lib/data/salon": { getSalonAnnouncements: async () => [], getSalonClock: async () => ({}) },
   "@/lib/data/loyalty-identity": { getLoyaltyBrandAppearance: async () => ({ colors: {} }) },
+  "@/lib/data/brand-language": { getBrandDisplayLanguageBySlug: async () => "tr" },
+
+  "@/lib/lorca/profile": { isLorcaPortfolio: () => false },
+  "@/lib/coupons/config": { bilingualMenu: () => false },
+  "@/lib/menu/awlad-al-izz": { isAwladAlIzz: () => false },
+  "@/lib/commerce/meram-profile": { isMeramStore: () => false },
+  "@/lib/commerce/velvet-profile": { isVelvetStore: () => false },
+  "@/lib/commerce/aldeem-profile": { isAldeemStore: () => false },
+  "@/lib/commerce/fawasel-profile": { isFawaselStore: () => false },
+  "@/lib/commerce/hospital-profile": { isHospitalStore: () => false },
+  "@/lib/menu/signature-brands": { signatureBrand: () => null },
+  "@/lib/menu/default-signature": { defaultSignatureBrand: () => null },
   "@/lib/menu/loco-brand": { isLocoMenu: () => false },
 };
 function load(file) {
@@ -25,11 +37,13 @@ function load(file) {
   const code = ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true } }).outputText;
   new Function("require", "exports", code)(name => {
     if (Object.hasOwn(stubs, name)) return stubs[name];
+    if (name.startsWith("@/lib/")) return {}; // Unused specialty catalogs in a generic menu fixture.
     if (name.startsWith("@/components/")) return new Proxy({}, { get: () => () => null });
     return require(name);
   }, exports);
   return exports;
 }
+stubs["@/lib/loyalty/public-language"] = load("lib/loyalty/public-language.ts");
 let checks = 0;
 for (const route of ["app/menu/[slug]/page.tsx", "app/salon/[slug]/page.tsx"]) {
   const page = load(route);
@@ -41,6 +55,12 @@ for (const route of ["app/menu/[slug]/page.tsx", "app/salon/[slug]/page.tsx"]) {
   assert(metadata.title.includes(brand.identity.name));
   assert.equal(metadata.alternates.canonical, "/loyalty/loyalty-brand/qr");
   assert.equal(menuCalls, 0, `${route}: metadata does not load unavailable catalog`);
+  if (route.includes("/menu/")) {
+    assert(metadata.title.includes("Sadakat ve ödüller"));
+    const branch = "11111111-2222-4333-8444-555555555555";
+    await assert.rejects(() => page.default({ ...props, searchParams: Promise.resolve({ lang: "en", branch }) }),
+      { message: "redirect:/loyalty/loyalty-brand/qr?lang=en&branch=" + branch });
+  }
   checks += 2;
   landing = null; menu = null;
   await assert.rejects(() => page.default(props), /not-found/);
@@ -65,7 +85,9 @@ assert.equal(menuCalls, 0, "A published showcase cannot expose a disabled menu")
 checks++;
 const proxy = fs.readFileSync("proxy.ts", "utf8");
 assert(proxy.includes("(?:c|app)"));
-assert(proxy.indexOf('target.pathname = `/menu/${slug}`') < proxy.indexOf('if (!isStorefrontEnabled() && isStorefrontPath(pathname))'));
+const aliasRedirect = proxy.indexOf('target.pathname = `/menu/${slug}`');
+const storefrontGuard = proxy.indexOf('!isStorefrontEnabled() && isStorefrontPath(pathname)');
+assert(aliasRedirect >= 0 && storefrontGuard > aliasRedirect);
 assert(proxy.includes('request.method === "GET" || request.method === "HEAD"'));
 assert(!fs.readFileSync("app/loyalty/[slug]/page.tsx", "utf8").includes("getPublicLoyaltyLanding"), "Member enrollment route must not redirect back to QR");
 checks++;

@@ -18,6 +18,8 @@ import { isVelvetStore } from "@/lib/commerce/velvet-profile";
 import { MeramStore } from "@/components/store/meram-store";
 import { TogetherStore } from "@/components/store/together-store";
 import { getGiftStoreSettings } from "@/lib/data/gift-orders";
+import { getBrandDisplayLanguageBySlug } from "@/lib/data/brand-language";
+import { loyaltyQrPath, publicLoyaltyLanguage } from "@/lib/loyalty/public-language";
 import { getPublicLoyaltyLanding } from "@/lib/data/loyalty-landing";
 import { signatureBrand } from "@/lib/menu/signature-brands";
 import { SignatureMenu } from "@/components/menu/signature-menu";
@@ -83,7 +85,14 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   if (slug === "brand-8ad185ee82e3" && branch === "hospital") return { title: "MND | MND Café & Bakery", alternates: { canonical: `/menu/${MIND_HOSPITAL_SLUG}` } };
   if (showcase && !await isPublicShowcase(slug)) return { title: "المنيو غير متاح", robots: { index: false, follow: false } };
   const loyaltyBrand = await getPublicLoyaltyLanding(slug);
-  if (loyaltyBrand) return { title: `${loyaltyBrand.identity.name} | الولاء والمكافآت`, description: `انضم إلى برنامج ولاء ${loyaltyBrand.identity.name} واجمع أختامك`, alternates: { canonical: `/loyalty/${loyaltyBrand.identity.slug}/qr` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
+  if (loyaltyBrand) {
+    const name = loyaltyBrand.identity.name;
+    const first = await getBrandDisplayLanguageBySlug(slug);
+    const language = first === "tr" ? publicLoyaltyLanguage(query?.lang, first) : "ar";
+    return { title: `${name} | ${language === "tr" ? "Sadakat ve ödüller" : language === "en" ? "Loyalty and rewards" : "الولاء والمكافآت"}`,
+      description: language === "tr" ? `${name} sadakat programına katılın ve damga toplayın` : language === "en" ? `Join the ${name} loyalty program and collect stamps` : `انضم إلى برنامج ولاء ${name} واجمع أختامك`,
+      alternates: { canonical: `/loyalty/${loyaltyBrand.identity.slug}/qr` }, ...(showcase ? { robots: { index: false, follow: false } } : {}) };
+  }
   const menu = await getStandaloneMenu(slug, showcase, branch);
   if (!menu) return { title: "المنيو غير متاح", robots: { index: false, follow: false } };
   if (isLorcaPortfolio(menu.slug) && menu.cafeId === LORCA_CAFE_ID) return {
@@ -126,7 +135,7 @@ export default async function StandaloneMenuPage({ params, searchParams }: Props
   if (slug === "brand-8ad185ee82e3" && branch === "hospital") redirect(`/menu/${MIND_HOSPITAL_SLUG}${showcase ? "?showcase=1" : ""}`);
   if (showcase && !await isPublicShowcase(slug)) notFound();
   const loyaltyBrand = await getPublicLoyaltyLanding(slug);
-  if (loyaltyBrand) redirect(`/loyalty/${loyaltyBrand.identity.slug}/qr`);
+  if (loyaltyBrand) redirect(loyaltyQrPath(loyaltyBrand.identity.slug, query?.lang, branch));
   const loaded = await getStandaloneMenu(slug, showcase, branch);
   if (!loaded) notFound();
   // Mr. Fish reads its menu in Arabic and English (user's word of 2026-12-06): the visitor's choice, Arabic first

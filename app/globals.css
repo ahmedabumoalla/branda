@@ -398,4 +398,4 @@ body {
 
 /* The interface read in English keeps the Arabic layout. Each line takes its direction from its own text,
    so English sentences, numbers and punctuation read in their natural order */
-html[data-interface-language="en"] body * { unicode-bidi: plaintext; }
+html:is([data-interface-language="en"], [data-interface-language="tr"]) body * { unicode-bidi: plaintext; }

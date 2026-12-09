@@ -1,5 +1,6 @@
 import { inNorwegian } from "@/lib/i18n/norwegian-server";
 import type { NorwegianReader } from "@/lib/i18n/norwegian";
+import type { ReadingLanguage } from "@/lib/i18n/reading-languages";
 import { pointsCreditTerms, pointsCreditValue } from "@/lib/loyalty/points-program";
 import { ARAB_ACCOUNT_CURRENCIES, currencyText } from "@/lib/currency/account-currency";
 import { createBarndaksaQrPayload } from "@/lib/loyalty/secure-qr-payload";
@@ -12,8 +13,8 @@ import { normalizeWalletLocations, walletLocationText } from "./branch-locations
 import { describePointsRewards, nextPointsReward } from "@/lib/loyalty/reward-path";
 import { stampMilestoneCopy } from "@/lib/loyalty/stamp-milestone-display";
 
-export function googleClassId(issuerId: string, cafeId: string, branchId?: string, english = false): string {
-  if (english) return `${googleClassId(issuerId, cafeId, branchId)}_en`;
+export function googleClassId(issuerId: string, cafeId: string, branchId?: string, language: boolean | ReadingLanguage = false): string {
+  if (language) return `${googleClassId(issuerId, cafeId, branchId)}_${language === true ? "en" : language}`;
   if (branchId) return `${issuerId}.branda_${cafeId.replace(/-/g, "")}_branch_${branchId.replace(/-/g, "")}`;
   const override = process.env.GOOGLE_WALLET_RAST_CLASS_ID;
   if (override && cafeId === "3c697864-d371-4190-87ab-48f183cdf2d5") {
@@ -80,11 +81,12 @@ function googleClassIn(member: WalletMember, issuerId: string, baseUrl: string) 
 
 function googleObjectIn(member: WalletMember, issuerId: string, artworkUrl?: string) {
   const en = member.language === "en";
+  const programLanguage = member.reading === "tr" ? "tr" : member.language;
   const points = member.program.pointsProgram?.mode === "points" ? member.program.pointsProgram : null;
   const balance = member.card.availableLoyaltyPoints ?? 0;
   const next = points && nextPointsReward(points.milestones, balance);
   const affordable = points?.milestones.findLast(tier => tier.points <= balance);
-  const milestone = !points && stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, member.language);
+  const milestone = !points && stampMilestoneCopy(member.program.stampMilestone, member.card.issuedStampMilestone, programLanguage);
   return {
     id: googleObjectId(issuerId, member), classId: googleClassId(issuerId, member.card.cafeId, member.branchId, member.language === "en"),
     state: member.program.enabled ? "ACTIVE" : "INACTIVE",
@@ -93,14 +95,14 @@ function googleObjectIn(member: WalletMember, issuerId: string, artworkUrl?: str
       ? { label: en ? "Rewards" : "مكافآت جاهزة", balance: { string: String(member.card.availableRewards) } }
       : { label: member.program.stampLabel, balance: { string: `${member.card.stampsInCycle} / ${member.program.purchasesRequired}` } },
     secondaryLoyaltyPoints: points?.credit
-      ? { label: en ? "Balance value" : "قيمة الرصيد", balance: { string: pointsCreditValue(points.credit, balance, member.language, member.currency) } }
+      ? { label: en ? "Balance value" : "قيمة الرصيد", balance: { string: pointsCreditValue(points.credit, balance, programLanguage, member.currency) } }
       : affordable ? { label: en ? "Ready to redeem" : "متاحة للاستبدال", balance: { string: `${affordable.reward} · ${affordable.points} ${en ? "points" : "نقطة"}` } }
       : next ? { label: next.reward, balance: { string: en ? `${next.points - balance} points to go` : `باقي ${next.points - balance} نقطة` } } : (isMqas77Wallet(member.cafeSlug) && !member.program.autoLogo)
       ? { label: en ? "Stamps to reward" : "أختام للمكافأة", balance: { int: Math.max(0, member.program.purchasesRequired - member.card.stampsInCycle) } }
       : { label: member.language === "en" ? "Rewards" : "المكافآت المتاحة", balance: { int: member.card.availableRewards } },
     // Google merges PATCH updates. Always clear modules that no longer apply.
     textModulesData: points?.credit
-      ? [{ id: "creditTerms", header: en ? "Invoice discount" : "خصم من الفاتورة", body: pointsCreditTerms(points.credit, member.language, member.currency) }]
+      ? [{ id: "creditTerms", header: en ? "Invoice discount" : "خصم من الفاتورة", body: pointsCreditTerms(points.credit, programLanguage, member.currency) }]
       : points
       ? [{ id: "pointsPath", header: en ? "Reward milestones" : "مسار المكافآت", body: describePointsRewards(points.milestones, balance, member.language) }]
       : milestone ? [{ id: "stampMilestone", header: en ? "Cycle discount" : "خصم الدورة", body: milestone.summary }] : [],
@@ -111,12 +113,18 @@ function googleObjectIn(member: WalletMember, issuerId: string, artworkUrl?: str
 }
 
 // A pass in a reading language is the English one read in it, in its own class so English holders keep theirs
-// (2026-12-06): class suffix _nb for Norwegian, _nl for Dutch
-const norwegianClass = (id: string, language: string) => id.endsWith("_en") ? id.slice(0, -3) + "_" + language : id + "_" + language;
 export function buildGoogleClass(member: WalletMember, issuerId: string, baseUrl: string, norwegian?: NorwegianReader) {
   const body = googleClassIn(member, issuerId, baseUrl);
   const language = member.reading ?? "nb";
-  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian, language), id: norwegianClass(body.id, language) } : body;
+  if (!member.norwegian || !norwegian) return body;
+  const view = inNorwegian(body, norwegian, language);
+  view.id = googleClassId(issuerId, member.card.cafeId, member.branchId, language);
+  view.programName = view.localizedProgramName.defaultValue.value;
+  view.localizedIssuerName.defaultValue.value = body.issuerName;
+  view.programLogo.contentDescription.defaultValue.value = body.programLogo.contentDescription.defaultValue.value;
+  const nearby = view.textModulesData.find(module => module.id === "nearby");
+  if (nearby) nearby.header = member.cafeName;
+  return view;
 }
 /** Live prepaid coupons lead the pass while they last; the stamps stay beside them (2026-12-06) */
 function withCoupons<T extends Record<string, unknown>>(member: WalletMember, body: T): T {
@@ -133,5 +141,6 @@ function withCoupons<T extends Record<string, unknown>>(member: WalletMember, bo
 export function buildGoogleObject(member: WalletMember, issuerId: string, artworkUrl?: string, norwegian?: NorwegianReader) {
   const body = withCoupons(member, googleObjectIn(member, issuerId, artworkUrl));
   const language = member.reading ?? "nb";
-  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian, language), id: body.id, classId: norwegianClass(body.classId, language) } : body;
+  return member.norwegian && norwegian ? { ...inNorwegian(body, norwegian, language), id: body.id,
+    classId: googleClassId(issuerId, member.card.cafeId, member.branchId, language) } : body;
 }

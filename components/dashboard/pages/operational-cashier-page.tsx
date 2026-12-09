@@ -33,11 +33,10 @@ import styles from "./operational-cashier-page.module.css";
 type Props = {
   initialDashboard: CashierOperationsDashboard;
   configError?: string;
+  loginPath?: string;
   /** The services in the brand's plan: an employee is offered only these permissions */
   services?: { loyalty: boolean; pager: boolean };
 };
-
-const loginPath = "/cashier/login";
 
 function formatDate(value: string | null) {
   if (!value) return "لم يسجل الدخول بعد";
@@ -66,6 +65,7 @@ function activityText(action: string) {
 export function OperationalCashierPageClient({
   initialDashboard,
   configError,
+  loginPath = "/cashier/login",
   services = { loyalty: true, pager: true },
 }: Props) {
   const [dashboard, setDashboard] = useState(initialDashboard);

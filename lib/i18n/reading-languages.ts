@@ -7,6 +7,7 @@
 export const READING_LANGUAGES = {
   nb: { name: "Norsk", translate: "no" },
   nl: { name: "Nederlands", translate: "nl" },
+  tr: { name: "Türkçe", translate: "tr" },
 } as const;
 
 export type ReadingLanguage = keyof typeof READING_LANGUAGES;

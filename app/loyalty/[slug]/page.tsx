@@ -11,12 +11,12 @@ import { getBrandPhoneCountry } from "@/lib/data/brand-phone-country";
 import { listPublicLoyaltyBranches } from "@/lib/data/loyalty-branches";
 import { getBranchLoyaltyBrand, getLoyaltyMembership } from "@/lib/data/loyalty-experience";
 import { branchEnrollmentPath } from "@/lib/loyalty/branch-types";
-import { loyaltyLanguage } from "@/lib/loyalty/customer-language";
+import { publicLoyaltyLanguage, publicLoyaltyLabel } from "@/lib/loyalty/public-language";
 import { englishLoyaltyCopy, localizePublicProgram, publicProgramCopy } from "@/lib/loyalty/localize-public-copy";
 import { getWalletReadiness } from "@/lib/wallet";
 import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { getBrandCurrency } from "@/lib/data/brand-currency";
-import { getBrandDisplayLanguageBySlug, getBrandLanguageBySlug } from "@/lib/data/brand-language";
+import { getBrandDisplayLanguageBySlug } from "@/lib/data/brand-language";
 import { NorwegianLayer } from "@/components/i18n/norwegian-layer";
 import { isReadingLanguage, translateCode } from "@/lib/i18n/reading-languages";
 
@@ -26,22 +26,21 @@ type Query = { lang?: string | string[]; source?: string | string[]; branch?: st
 type PageProps = { params: Promise<{ slug: string }>; searchParams: Promise<Query> };
 
 export async function generateMetadata({ params, searchParams }: PageProps) {
-  const language = loyaltyLanguage((await searchParams).lang, await getBrandLanguageBySlug((await params).slug));
-  return { title: language === "en" ? "Loyalty card and rewards" : "بطاقة الولاء والمكافآت", robots: { index: false, follow: false } };
+  const language = publicLoyaltyLanguage((await searchParams).lang, await getBrandDisplayLanguageBySlug((await params).slug));
+  return { title: language !== "ar" ? publicLoyaltyLabel(language, "Loyalty card and rewards") : "بطاقة الولاء والمكافآت", robots: { index: false, follow: false } };
 }
 
 export default async function LoyaltyJoinPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
   const query = await searchParams;
-  const firstLanguage = await getBrandLanguageBySlug(slug);
-  const language = loyaltyLanguage(query.lang, firstLanguage);
-  const en = language === "en";
-  // A Norwegian brand shows Norwegian unless the visitor asked for English or Arabic (user's word of 2026-12-06)
   const displayLanguage = await getBrandDisplayLanguageBySlug(slug);
+  const firstLanguage = publicLoyaltyLanguage(undefined, displayLanguage);
+  const language = publicLoyaltyLanguage(query.lang, displayLanguage);
+  const en = language !== "ar";
   const reading = isReadingLanguage(displayLanguage) ? displayLanguage : "nb";
   const norwegianBrand = isReadingLanguage(displayLanguage);
-  const norwegian = norwegianBrand && en && query.lang !== "en";
-  const target = norwegian ? translateCode(reading) : "en";
+  const norwegian = norwegianBrand && reading !== "tr" && en && query.lang !== "en";
+  const target = language === "tr" ? "tr" : norwegian ? translateCode(reading) : "en";
   if (query.branch !== undefined && (typeof query.branch !== "string" || !/^[a-f0-9-]{36}$/i.test(query.branch))) notFound();
   const branchId = typeof query.branch === "string" ? query.branch : undefined;
   const [brand, profile] = await Promise.all([getBranchLoyaltyBrand(slug, branchId), getLoyaltyCustomerProfile(slug)]);
@@ -83,5 +82,5 @@ export default async function LoyaltyJoinPage({ params, searchParams }: PageProp
     return <NorwegianLayer brand={norwegianBrand} active={norwegian} language={reading}><BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastMemberCard language={language} firstLanguage={firstLanguage} identity={identity} member={{ ...membership, program }} rewardCopy={rewardCopy}
       loadedAt={membership.loadedAt} walletAvailability={{ apple: readiness.apple && brand.program.appleWalletEnabled, google: readiness.google && brand.program.googleWalletEnabled }} /></BrandCurrencyProvider></NorwegianLayer>;
   }
-  return <NorwegianLayer brand={norwegianBrand} active={norwegian} language={reading}><BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastEnrollment language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></BrandCurrencyProvider></NorwegianLayer>;
+  return <NorwegianLayer brand={norwegianBrand} active={norwegian} language={reading}><BrandCurrencyProvider currency={await getBrandCurrency(brand.cafeId)}>{analytics}<RastEnrollment firstLanguage={firstLanguage} language={language} phoneCountry={await getBrandPhoneCountry(brand.cafeId)} identity={identity} program={program} authenticated={Boolean(profile)} /></BrandCurrencyProvider></NorwegianLayer>;
 }

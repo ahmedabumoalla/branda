@@ -11,7 +11,7 @@ export async function GET(request: Request, context: { params: Promise<{ slug: s
   const destination = new URL(`/loyalty/${slug}`, request.url);
   const lang = new URL(request.url).searchParams.get("lang");
   // No language asked: the page opens in the brand's first language
-  if (lang === "en" || lang === "ar") destination.searchParams.set("lang", lang);
+  if (lang === "en" || lang === "ar" || lang === "tr") destination.searchParams.set("lang", lang);
   const response = NextResponse.redirect(destination);
   response.headers.set("cache-control", "private, no-store");
   response.headers.set("referrer-policy", "no-referrer");

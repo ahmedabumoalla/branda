@@ -8,6 +8,9 @@ import { CashierServiceUnavailable } from "@/components/cashier/cashier-unavaila
 import { getDegreesBookingStaff, getSalonBookings, isSalonCafe, getSalonDisplayIdentity } from "@/lib/data/salon";
 import { hasManagedSalonBookings } from "@/lib/salon/degrees";
 import { SalonCashier } from "@/components/salon/salon-cashier";
+import { getBrandDisplayLanguage } from "@/lib/data/brand-language";
+import { NorwegianStaffLayer } from "@/components/i18n/norwegian-layer";
+import { CashierBrandLanguage } from "@/components/cashier/cashier-language";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -22,6 +25,7 @@ export default async function PagerPage() {
   const context = await getStaffPagerContext().catch(() => null);
   if (!context) return await cashierBrandSubscriptionEnded() ? <StaffSubscriptionEnded /> : <CashierServiceUnavailable />;
   if (await isSalonCafe(context.cafeId)) return <SalonCashier showRequests={hasManagedSalonBookings(context.cafeId)} initial={await getSalonBookings({ status: "active" }, "staff", true)} identity={await getSalonDisplayIdentity(context.cafeId)} canUseLoyalty={context.canUseLoyalty} />;
-  const initialPage = await getPagerPage({ status: "active" }, "staff");
-  return <StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "pager", context, page: initialPage }} />;
+  const [initialPage, language] = await Promise.all([getPagerPage({ status: "active" }, "staff"), getBrandDisplayLanguage(context.cafeId)]);
+  const workspace = <StaffWorkspace key={cashierWorkspaceKey(token)} sessionKey={cashierWorkspaceKey(token)} initial={{ screen: "pager", context, page: initialPage }} />;
+  return language === "tr" ? <NorwegianStaffLayer language="tr"><CashierBrandLanguage locale="en" fixed>{workspace}</CashierBrandLanguage></NorwegianStaffLayer> : workspace;
 }

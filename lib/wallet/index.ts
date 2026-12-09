@@ -7,6 +7,7 @@ import { issueGoogleSaveUrl as generateGoogleSaveUrl, updateGooglePass, notifyGo
 import type { WalletMember, WalletDeliveryResult } from "./types";
 import { withPrivateNotice } from "./private-pass";
 import { walletInLanguage } from "./language";
+import { isReadingLanguage, type ReadingLanguage } from "@/lib/i18n/reading-languages";
 import { appleUpdateTag } from "./update-tags";
 import { getCafeFeatureCodes } from "@/lib/data/feature-entitlements";
 import { featureCodesAllow } from "@/lib/platform/feature-gates";
@@ -117,7 +118,7 @@ async function syncMember(member: WalletMember, previous?: WalletDeliveryResult,
   // New scans can coalesce into an existing pending sync job. Provider success
   // from an older attempt is not evidence that Google has the current balance.
   if (readiness.google && hasGoogle) {
-    try { await updateGooglePass(await walletInLanguage(member, passes?.find(pass => pass.provider === "google")?.display_language), !silent && previous?.google?.status !== "accepted"); result.google = { status: "accepted", count: 1 }; } catch (error) { result.google = providerFailed(error); }
+    try { await updateGooglePass(await walletInLanguage(member, passes?.find(pass => pass.provider === "google")?.display_language, true), !silent && previous?.google?.status !== "accepted"); result.google = { status: "accepted", count: 1 }; } catch (error) { result.google = providerFailed(error); }
   }
   const applePass = passes?.find(pass => pass.provider === "apple");
   if (readiness.apple && hasApple) {
@@ -250,18 +251,19 @@ async function deliverBrandMessage(cafeId: string, title: string, body: string, 
   if (previous?.google?.status === "accepted") result.google = previous.google;
   else if (readiness.google && googleCount) {
     try {
-      const classes = new Map<string, { branchId?: string; english: boolean }>();
-      const englishCards = new Set(passes.filter(pass => pass.provider === "google" && pass.display_language === "en").map(pass => pass.card_id));
+      const classes = new Map<string, { branchId?: string; language: boolean | ReadingLanguage }>();
+      const languages = new Map(passes.filter(pass => pass.provider === "google").map(pass => [pass.card_id, pass.display_language]));
       const ids = passes.filter(pass => pass.provider === "google").map(pass => pass.card_id);
       for (let offset = 0; offset < ids.length; offset += 100) {
         const { data: cards, error } = await createAdminClient().from("loyalty_cards").select("id,loyalty_branch_id").eq("cafe_id", cafeId).in("id", ids.slice(offset, offset + 100));
         if (error || cards?.length !== ids.slice(offset, offset + 100).length) throw new Error("wallet_branch_tracking_unavailable");
         for (const card of cards ?? []) {
-          const english = englishCards.has(card.id);
-          classes.set(`${card.loyalty_branch_id ?? ""}:${english}`, { branchId: card.loyalty_branch_id || undefined, english });
+          const saved = languages.get(card.id);
+          const language = isReadingLanguage(saved) ? saved : saved === "en";
+          classes.set(`${card.loyalty_branch_id ?? ""}:${language}`, { branchId: card.loyalty_branch_id || undefined, language });
         }
       }
-      for (const { branchId, english } of classes.values()) await notifyGoogleBrand(cafeId, title, body, messageId, branchId, english);
+      for (const { branchId, language } of classes.values()) await notifyGoogleBrand(cafeId, title, body, messageId, branchId, language);
       await recordPromotionRecipients(messageId, cafeId, "google", passes.filter(pass => pass.provider === "google").map(pass => pass.card_id));
       result.google = { status: "accepted", count: classes.size };
     } catch (error) { result.google = providerFailed(error); }

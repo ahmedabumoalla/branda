@@ -91,7 +91,7 @@ export function RastCashierRewardDetails({ reward }: { reward: CashierRewardPrev
 }
 
 export function RastCashier({ initialData, identity: suppliedIdentity, embedded = false, active = true, salonBookings = false, displayName = name => name, couponPanel }: { initialData: CashierConsole; identity?: LoyaltyIdentity; embedded?: boolean; active?: boolean; salonBookings?: boolean; couponPanel?: React.ReactNode; displayName?: (name: string) => string }) {
-  const { t, errorText, locale, dir } = useCashierLanguage();
+  const { t, errorText, locale, lang, dir } = useCashierLanguage();
   const identity = suppliedIdentity ?? { name: initialData.cafe.name, slug: initialData.cafe.slug, logoUrl: null };
   const [kind, setKind] = useState<"stamp" | "redeem" | "coupons">("stamp");
   // Prepaid meal packages (2026-12-06): a third tab when the cashier page hands the coupon panel in. It is passed as a
@@ -226,7 +226,7 @@ export function RastCashier({ initialData, identity: suppliedIdentity, embedded 
   // unmount the camera so its existing cleanup releases the media stream.
   if (!active) return null;
   const Container = embedded ? "div" : "main";
-  return <Container dir={dir} lang={locale} style={{ "--cashier-ink": "#561C2B", "--cashier-paper": "#F5F0E7", "--cashier-button-text": "#FFF6E7", ...loyaltyTheme(identity) } as CSSProperties} className={`${layout.page}${embedded ? ` ${layout.embedded}` : ""}`}>
+  return <Container dir={dir} lang={lang} style={{ "--cashier-ink": "#561C2B", "--cashier-paper": "#F5F0E7", "--cashier-button-text": "#FFF6E7", ...loyaltyTheme(identity) } as CSSProperties} className={`${layout.page}${embedded ? ` ${layout.embedded}` : ""}`}>
     <div className={layout.frame}>
       {!embedded && <header className={layout.header}>
         <div className={layout.identity}>{identity.slug === "rast" ? <p className="text-xs tracking-widest" dir="ltr">KAWAKIB · LOYALTY</p> : <RastBrand identity={identity} locale={locale} />}<h1 className="sr-only">{t("كل زيارة تستاهل")}</h1></div>

@@ -27,6 +27,7 @@ const Start = createContext<{ choice: InterfaceLanguage | null; first: Interface
 export function useInterfaceLanguage(): InterfaceLanguage {
   const start = useContext(Start);
   const choice = useSyncExternalStore(subscribe, readChoice, () => start.choice);
+  if (choice === "tr" && start.first !== "tr") return start.first;
   return choice ?? start.first;
 }
 
@@ -65,8 +66,8 @@ function Reader({ children }: { children: ReactNode }) {
 }
 
 /** The switch between Arabic and English. Its own label is never read in the other language. */
-const LANGUAGE_NAMES: Record<InterfaceLanguage, string> = { ar: "العربية", en: "English", nb: "Norsk", nl: "Nederlands" };
-const SWITCH_LABELS: Record<InterfaceLanguage, string> = { ar: "التحويل إلى العربية", en: "Switch to English", nb: "Bytt til norsk", nl: "Overschakelen naar Nederlands" };
+const LANGUAGE_NAMES: Record<InterfaceLanguage, string> = { ar: "العربية", en: "English", nb: "Norsk", nl: "Nederlands", tr: "Türkçe" };
+const SWITCH_LABELS: Record<InterfaceLanguage, string> = { ar: "التحويل إلى العربية", en: "Switch to English", nb: "Bytt til norsk", nl: "Overschakelen naar Nederlands", tr: "Türkçeye geç" };
 
 export function InterfaceLanguageToggle({ tone = "light", compact = false, responsive = false, className = "" }: { tone?: "light" | "dark"; compact?: boolean; responsive?: boolean; className?: string }) {
   const language = useInterfaceLanguage();

@@ -1,5 +1,6 @@
 "use client";
 
+import type { PublicLoyaltyLanguage } from "@/lib/loyalty/public-language";
 import { RastStampCard } from "@/components/rast-loyalty/rast-stamp-card";
 import { CurrencyText } from "@/components/currency/brand-currency";
 import { DEFAULT_LOYALTY_COLORS, readableBrandForeground, validBrandColor } from "@/lib/loyalty/approved-design";
@@ -8,6 +9,7 @@ import type { LoyaltyCardDesign, LoyaltyTextElementId } from "@/lib/loyalty/type
 export type LoyaltyGraphicLayer = "logo" | "points" | "barcode" | "qr";
 export type LoyaltyDesignerLayer = `text:${LoyaltyTextElementId}` | LoyaltyGraphicLayer;
 type Props = {
+  language?: PublicLoyaltyLanguage;
   card: Partial<LoyaltyCardDesign>;
   displayNumber?: string;
   pointsBalance?: number;
@@ -40,16 +42,16 @@ export function LoyaltyBarcode({ value, dark = false, showValue = true }: { valu
 
 
 /** Every preview/customer surface uses the same approved stamp-card composition. */
-export function SharedLoyaltyCard({ card, displayNumber, pointsBalance = 0, pointValueSar = 0, pointsEnabled }: Props) {
+export function SharedLoyaltyCard({ language = "ar", card, displayNumber, pointsBalance = 0, pointValueSar = 0, pointsEnabled }: Props) {
   const background = card.cardBackground?.toLowerCase() === "#f6be18" ? DEFAULT_LOYALTY_COLORS.background
     : validBrandColor(card.cardBackground) || DEFAULT_LOYALTY_COLORS.background;
   const code = card.sampleCode && card.sampleCode !== "LOYALTY-CARD" ? card.sampleCode : undefined;
   const balance = Number.isFinite(pointsBalance) ? Math.max(0, pointsBalance) : 0;
-  return <div dir="rtl" data-loyalty-design="brand-stamps-v1">
-    <RastStampCard identity={{ slug: card.brandSlug || "", name: card.brandName || "بطاقة الولاء", logoUrl: card.logoPreviewUrl || null,
+  return <div dir={language === "ar" ? "rtl" : "ltr"} data-loyalty-design="brand-stamps-v1">
+    <RastStampCard language={language} identity={{ slug: card.brandSlug || "", name: card.brandName || "بطاقة الولاء", logoUrl: card.logoPreviewUrl || null,
       cardBackground: background, cardForeground: readableBrandForeground(background, card.cardForeground), cardAccent: validBrandColor(card.cardAccent) || DEFAULT_LOYALTY_COLORS.accent }}
       stamps={card.completedStamps || 0} required={card.stampsRequired || 7} rewardName={card.rewardTitle || "مكافأتك عند اكتمال الأختام"}
       cardCode={code} displayNumber={displayNumber} stampStyle={card.stampStyle} preview={!code}
-      details={(pointsEnabled ?? card.pointsEnabled ?? card.pointsBadgeVisible) ? <p>رصيد النقاط <strong>{balance}</strong> · قيمة النقاط <strong>{(balance * Math.max(0, pointValueSar)).toFixed(2)} <CurrencyText>ر.س</CurrencyText></strong></p> : null} />
+      details={(pointsEnabled ?? card.pointsEnabled ?? card.pointsBadgeVisible) ? <p>{language === "tr" ? "Puan bakiyesi" : language === "en" ? "Points balance" : "رصيد النقاط"} <strong>{balance}</strong> · {language === "tr" ? "Puan değeri" : language === "en" ? "Points value" : "قيمة النقاط"} <strong>{(balance * Math.max(0, pointValueSar)).toFixed(2)} <CurrencyText>ر.س</CurrencyText></strong></p> : null} />
   </div>;
 }
