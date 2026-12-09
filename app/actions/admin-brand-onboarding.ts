@@ -2,11 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { getAdminCafes } from "@/lib/data/admin";
-import { createAdminBrandAccountWithPlans, saveAdminBrandOwner, updateAdminBrandProfile } from "@/lib/data/admin-brand-account";
+import { createAdminBrandAccountWithPlans, createAdminOwnerBrand, saveAdminBrandOwner, updateAdminBrandProfile } from "@/lib/data/admin-brand-account";
 import { getAdminBrandBilling, setAdminSubscriptionPrice } from "@/lib/data/admin-brand-billing";
 import { sendBrandOwnerWelcome } from "@/lib/data/admin-brand-onboarding";
 import { actionResult } from "@/lib/platform/action-result";
-import type { AdminBrandAccountWithPlansInput, AdminBrandOwnerInput, AdminBrandProfileInput } from "@/lib/platform/brand-onboarding";
+import type { AdminBrandAccountWithPlansInput, AdminBrandOwnerInput, AdminBrandProfileInput, AdminOwnerBrandInput } from "@/lib/platform/brand-onboarding";
 
 async function updatedBrand(id: string) {
   revalidatePath("/admin", "layout");
@@ -20,6 +20,13 @@ export async function createAdminBrandAccountAction(input: AdminBrandAccountWith
     const created = await createAdminBrandAccountWithPlans(input);
     return { cafe: await updatedBrand(created.cafeId), plansApplied: created.plansApplied };
   }, "تعذر إنشاء حساب العلامة حاول مجددًا");
+}
+export async function createAdminOwnerBrandAction(input: AdminOwnerBrandInput) {
+  return actionResult(async () => {
+    const cafeId = await createAdminOwnerBrand(input);
+    revalidatePath("/brands");
+    return { cafe: await updatedBrand(cafeId) };
+  }, "تعذر إضافة العلامة لحساب المالك");
 }
 export async function sendBrandOwnerWelcomeAction(cafeId: string, retryUncertain: boolean) {
   return actionResult(async () => { await sendBrandOwnerWelcome(cafeId, retryUncertain); return updatedBrand(cafeId); }, "تعذر إرسال تفاصيل الدخول حدّث حالة الإرسال قبل إعادة المحاولة");

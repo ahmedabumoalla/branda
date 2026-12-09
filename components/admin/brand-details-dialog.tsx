@@ -91,9 +91,10 @@ type Props = {
   close: () => void;
   onDeleted: (result: BrandDeletionResult) => void;
   onUpdated: (cafe: PlatformCafe) => void;
+  onBrandAdded: (cafe: PlatformCafe) => void;
 };
 
-export function BrandDetailsDialog({ cafe, plans, services, activity, toggleStatus, planPending, updatePlan, removePlans, close, onDeleted, onUpdated }: Props) {
+export function BrandDetailsDialog({ cafe, plans, services, activity, toggleStatus, planPending, updatePlan, removePlans, close, onDeleted, onUpdated, onBrandAdded }: Props) {
   const [maintenancePending, setMaintenancePending] = useState(false);
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const [maintenanceError, setMaintenanceError] = useState("");
@@ -238,10 +239,10 @@ export function BrandDetailsDialog({ cafe, plans, services, activity, toggleStat
           <SectionHeading icon={UserRound}>بيانات الحساب والمالك</SectionHeading>
           <DataList items={[["اسم العلامة", cafe.name], ["الاسم بالإنجليزية", cafe.nameEn], ["الرابط المختصر", cafe.slug], ["نوع النشاط", cafe.businessCategoryLabel], ["اسم المالك", cafe.ownerName], ["البريد الإلكتروني", cafe.ownerEmail], ["بريد الدخول", cafe.ownerLoginEmail], ["جوال المالك", cafe.ownerPhone], ["تاريخ الانضمام", cafe.createdAt]]} />
           {!cafe.cancellation && <BrandSignupActivation key={cafe.id} cafeId={cafe.id} onActivated={() => onUpdated({ ...cafe, signupPending: false })} disabled={statusPending || deletionPending || accountPending} />}
-          {!cafe.cancellation && <BrandAccountEditors cafe={cafe} disabled={statusPending || deletionPending} onBusyChange={setAccountPending} onUpdated={onUpdated} />}
+          {!cafe.cancellation && <BrandAccountEditors cafe={cafe} plans={plans} onBrandAdded={onBrandAdded} disabled={statusPending || deletionPending} onBusyChange={setAccountPending} onUpdated={onUpdated} />}
           {!cafe.cancellation && <BrandPasswordDelivery key={cafe.id} cafeId={cafe.id} disabled={statusPending || deletionPending || accountPending} />}
           {!cafe.cancellation && <><button type="button" className={s.primaryButton} style={{ marginTop: 22 }} disabled={statusPending || deletionPending || accountPending} onClick={async () => { setStatusPending(true); try { await toggleStatus(); } finally { setStatusPending(false); } }}>{statusPending ? "جارٍ تحديث الحالة…" : cafe.status === "نشط" ? "إيقاف العلامة" : "تفعيل العلامة"}</button>
-          <BrandDeletionControl cafeId={cafe.id} name={cafe.name} slug={cafe.slug} disabled={statusPending} onBusyChange={setDeletionPending} onDeleted={onDeleted} /></>}
+          <BrandDeletionControl cafeId={cafe.id} name={cafe.name} slug={cafe.slug} disabled={statusPending || accountPending} onBusyChange={setDeletionPending} onDeleted={onDeleted} /></>}
         </>}
         {section === "plan" && <fieldset disabled={Boolean(cafe.cancellation)}>
           <div className={s.planCard}><CreditCard aria-hidden="true" /><span>الباقات الحالية<strong>{assignedPlans.length ? `${assignedPlans.length} باقة` : "بدون باقة"}</strong></span><span className={cafe.hasActivePlan ? s.active : s.inactive}>{cafe.subscriptionStatus ?? (cafe.hasActivePlan ? "فعال" : "غير فعال")}</span></div>

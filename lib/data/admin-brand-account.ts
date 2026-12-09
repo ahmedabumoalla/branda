@@ -5,12 +5,37 @@ import { createAdminBrandAccount, updateAdminBrandOwner } from "@/lib/data/admin
 import { replacePreparedBrandPlans } from "@/lib/data/admin-brand-subscriptions";
 import { normalizeAuthPhone } from "@/lib/auth/owner-phone";
 import { AVAILABLE_BUSINESS_CATEGORY_IDS } from "@/lib/platform/business-categories";
-import { adminBrandOwnerFor, adminBrandPlanIdsSchema, adminBrandProfileSchema, type AdminBrandAccountWithPlansInput, type AdminBrandOwnerInput, type AdminBrandProfileInput, type BrandOwnerDelivery } from "@/lib/platform/brand-onboarding";
+import { adminBrandOwnerFor, adminBrandPlanIdsSchema, adminBrandProfileSchema, adminOwnerBrandSchema, type AdminBrandAccountWithPlansInput, type AdminBrandOwnerInput, type AdminBrandProfileInput, type AdminOwnerBrandInput, type BrandOwnerDelivery } from "@/lib/platform/brand-onboarding";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
 type SessionClient = Awaited<ReturnType<typeof createClient>>;
 const PLACEHOLDER_EMAIL = "@accounts.barndaksa.invalid";
+
+export async function createAdminOwnerBrand(input: AdminOwnerBrandInput): Promise<string> {
+  await requirePlatformAdmin();
+  const parsed = adminOwnerBrandSchema.safeParse(input);
+  if (!parsed.success) throw new Error("راجع اسم العلامة ورابطها ونشاطها واختر باقة واحدة على الأقل");
+  const { requestId, sourceCafeId, expectedOwnerId, brandName, brandNameEn, slug, category, planIds } = parsed.data;
+  const client = await createClient();
+  const { data, error } = await client.rpc("admin_create_existing_owner_brand", {
+    p_request_id: requestId, p_source_cafe_id: sourceCafeId, p_expected_owner_id: expectedOwnerId,
+    p_name: brandName, p_name_en: brandNameEn, p_slug: slug, p_category: category, p_plan_ids: planIds,
+  });
+  if (error) {
+    const messages: Record<string, string> = {
+      OWNER_SOURCE_UNAVAILABLE: "تغيّرت بيانات المالك أو لم يكتمل تفعيل حسابه حدّث ملف العلامة",
+      SLUG_EXISTS: "الرابط المختصر مستخدم اختر رابطًا آخر",
+      REQUEST_CHANGED: "تغيّرت بيانات المحاولة أغلق النموذج وافتحه مجددًا",
+      BRAND_REMOVED: "سبق إنشاء هذه العلامة ثم حُذفت حدّث القائمة",
+      INVALID_PLAN: "إحدى الباقات المختارة لم تعد متاحة حدّث القائمة",
+      INVALID_BRAND: "راجع اسم العلامة والرابط والنشاط",
+    };
+    throw new Error(messages[error.message] ?? "تعذر إضافة العلامة لحساب المالك حاول مجددًا");
+  }
+  if (typeof data !== "string" || !data) throw new Error("تعذر التحقق من إنشاء العلامة أعد المحاولة");
+  return data;
+}
 
 /** Creates the account through the existing guarded flow, then applies the packages the administrator picked */
 export async function createAdminBrandAccountWithPlans(input: AdminBrandAccountWithPlansInput) {

@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   if (!management) return new Response("Unauthorized", { status: 401 });
   const id = (await request.formData()).get("brandId");
   if (typeof id !== "string" || !management.brands.some(brand => brand.id === id)) return new Response("Forbidden", { status: 403 });
-  const response = NextResponse.redirect(new URL("/dashboard/loyalty", origin), 303);
+  const response = NextResponse.redirect(new URL(management.loyaltyLanding ? "/dashboard/loyalty" : "/dashboard", origin), 303);
   response.cookies.set(managedBrandCookie, `${management.userId}:${id}`, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 365 });
   response.headers.set("Cache-Control", "private, no-store");
   return response;

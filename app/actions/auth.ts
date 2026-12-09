@@ -29,6 +29,7 @@ import {
 } from "@/lib/data/customers";
 import type { BarndaksaCustomerSession } from "@/lib/customer/session";
 import { getDashboardPathForCategory } from "@/lib/platform/business-categories";
+import { hasManagementRegistration, managedBrandCookie } from "@/lib/brands/management";
 import { escapeEmailHtml, isBarndaksaEmailConfigured, sendBarndaksaEmail } from "@/lib/email/resend";
 import { operationEventTypes, recordOperationEvent } from "@/lib/data/operation-events";
 import { getPublicCafeBySlugAdmin } from "@/lib/data/cafes";
@@ -75,6 +76,7 @@ type CustomerPasswordResetActionResult = {
 };
 
 type OwnerProfileAccessRow = {
+  brand_management_accounts?: unknown;
   full_name?: string | null;
   email?: string | null;
   role?: string | null;
@@ -222,7 +224,7 @@ export async function loginOwnerAction(
 
     const { data: profileData, error: profileError } = await supabase
       .from("profiles")
-      .select("id, full_name, email, role, status")
+      .select("id, full_name, email, role, status, brand_management_accounts(user_id)")
       .eq("id", authData.user.id)
       .maybeSingle();
     const profile = profileData as OwnerProfileAccessRow | null;
@@ -243,9 +245,11 @@ export async function loginOwnerAction(
     }
 
     if (["cafe_owner", "cafe_manager", "cafe_staff"].includes(String(profile.role))) {
-      if (authData.user.app_metadata?.brand_management === true) {
+      const registered = hasManagementRegistration(profile.brand_management_accounts);
+      if (registered || authData.user.app_metadata?.brand_management === true) {
         const { readBrandManagement } = await import("@/lib/brands/management");
-        await readBrandManagement(supabase, authData.user);
+        await readBrandManagement(supabase, authData.user, registered);
+        (await cookies()).delete(managedBrandCookie);
         return { ok: true as const, message: "تم تسجيل الدخول بنجاح", redirectTo: "/brands" };
       }
       const { data: membershipData } = await supabase
@@ -573,6 +577,7 @@ export async function logoutAction(): Promise<never> {
   const token = store.get("barndaksa_cashier_session")?.value;
   if (token) await supabase.rpc("logout_cafe_cashier", { p_session_token: token });
   store.delete("barndaksa_cashier_session");
+  store.delete(managedBrandCookie);
   await clearMaintenanceSessionCookie();
   await supabase.auth.signOut({ scope: "local" });
   redirect("/login");

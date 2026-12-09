@@ -12,7 +12,7 @@ import { sendGreenApiOwnerWelcome } from "@/lib/whatsapp/green-api";
 
 function accountError(code: string): never {
   const messages: Record<string, string> = {
-    PHONE_EXISTS: "رقم الجوال مرتبط بحساب موجود استخدم رقمًا آخر",
+    PHONE_EXISTS: "رقم الجوال مرتبط بحساب موجود",
     SLUG_EXISTS: "الرابط المختصر مستخدم اختر رابطًا آخر",
     TRIAL_PLAN_UNAVAILABLE: "حدد باقة تجريبية مجانية وفعالة كباقة افتراضية لهذا النشاط أولًا",
     REQUEST_CHANGED: "تغيّرت بيانات المحاولة أغلق النموذج وافتحه مجددًا",

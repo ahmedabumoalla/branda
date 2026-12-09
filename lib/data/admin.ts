@@ -618,6 +618,7 @@ export async function getAdminCafes(cafeIdFilter?: string): Promise<PlatformCafe
       return {
         id: cafeId,
         signupPending: pendingIds.has(cafeId),
+        ownerUserId: row.owner_user_id ? String(row.owner_user_id) : undefined,
         slug,
         name: String(row.name ?? ""),
         nameEn: String(row.name_en ?? ""),

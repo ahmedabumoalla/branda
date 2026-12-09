@@ -48,11 +48,18 @@ export default async function DashboardLayout({
     const pathname = (await headers()).get("x-branda-pathname") ?? "";
     if (!brandStaffPathAllowed(cafe.staff, pathname)) redirect(brandStaffLandingPath(cafe.staff));
   }
+  const accountSwitch = cafe.managementUserId && <>
+    <ManagedBrandBoundary userId={cafe.managementUserId} brandId={cafe.id} />
+    <nav aria-label="إدارة الحسابات" dir="rtl" className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DBD1] bg-white px-5 py-3 text-sm">
+      <span>{cafe.managementName} <span className="mx-2" aria-hidden="true">/</span><strong>{cafe.name}</strong></span>
+      <a href="/brands" className="rounded-lg bg-[#713B26] px-4 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2">تبديل الحساب</a>
+    </nav>
+  </>;
   if (!cafe.staff && cafe.slug === "khayal-aldeem") {
     // The warehouse directory starts reading with the page and streams into the dashboard
     const warehouseDirectory = loadPackDirectory();
     const [maintenance, features] = await Promise.all([getCurrentMaintenanceSession(), getCafeFeatureCodes(cafe.id).catch(() => [])]);
-    return <div className={dashboardFont.className}><AldeemCleanDashboard warehouseDirectory={warehouseDirectory} costCenters={aldeemCostCenters} maintenance={!!maintenance} enabledFeatures={features}>{children}</AldeemCleanDashboard></div>;
+    return <div className={dashboardFont.className}>{accountSwitch}<AldeemCleanDashboard warehouseDirectory={warehouseDirectory} costCenters={aldeemCostCenters} maintenance={!!maintenance} enabledFeatures={features}>{children}</AldeemCleanDashboard></div>;
   }
   const [maintenanceSession, entryClient, initialSnapshot] = await Promise.all([
     getCurrentMaintenanceSession(),
@@ -73,12 +80,11 @@ export default async function DashboardLayout({
   } catch { /* riyal wording, Arabic first */ }
   const languageChoice = await getInterfaceLanguageChoice();
   // Capture request cookies before after(); analytics must not delay page navigation.
-  if (entryClient && !cafe.staff) after(() => recordCurrentBrandDashboardEntry("/dashboard", entryClient));
+  if (entryClient && !cafe.staff) after(() => recordCurrentBrandDashboardEntry("/dashboard", entryClient, cafe));
 
   return (
     <main dir="rtl" className={`${dashboardFont.className} min-h-screen overflow-x-hidden bg-[#FCF8F3] text-[#311912]`}>
-      {cafe.managementUserId && <ManagedBrandBoundary userId={cafe.managementUserId} brandId={cafe.id} />}
-      {cafe.managementName && <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DBD1] bg-white px-5 py-3 text-sm"><span>{cafe.managementName} <span className="mx-2" aria-hidden="true">/</span><strong>{cafe.name}</strong></span><a href="/brands" className="rounded-lg bg-[#713B26] px-4 py-3 font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2">تبديل العلامة</a></div>}
+      {accountSwitch}
       <InterfaceLanguageArea initialChoice={languageChoice} firstLanguage={firstLanguage}>
       <DashboardAppLayout
         initialSnapshot={initialSnapshot}

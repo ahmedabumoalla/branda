@@ -349,7 +349,7 @@ export async function previewOwnerBankSubscription(planId: string, durationMonth
   if (!planOfferedTo(cafe.id, planId)) throw new Error("الباقة غير متاحة");
   sanitizeDurationMonths(durationMonths);
   const supabase = await createClient();
-  const { data, error } = await supabase.rpc("quote_bank_subscription", { p_plan_id: planId, p_duration_months: durationMonths, p_coupon_code: normalizeCoupon(couponCode) });
+  const { data, error } = await supabase.rpc("quote_bank_subscription_for_brand", { p_cafe_id: cafe.id, p_plan_id: planId, p_duration_months: durationMonths, p_coupon_code: normalizeCoupon(couponCode) });
   if (error) throw new Error(bankQuoteErrors[error.message] ?? "تعذر احتساب السعر حاول مجددًا");
   return data as BankSubscriptionQuote;
 }
@@ -363,7 +363,7 @@ export async function createOwnerBankRequest(planId: string, durationMonths: num
   // Payment is by card only since 2026-12-08: an unpaid request for another plan or price gives way to the new one
   const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();
   if (open?.id) await cancelOwnerOpenRequest(open.id);
-  const { error } = await supabase.rpc("create_bank_subscription_request", { p_plan_id: planId, p_duration_months: durationMonths, p_coupon_code: normalizeCoupon(couponCode), p_expected_total_amount: expectedTotalAmount ?? null, p_expected_upgrade_credit_amount: expectedUpgradeCreditAmount ?? null, p_expected_extension_seconds: expectedExtensionSeconds ?? null });
+  const { error } = await supabase.rpc("create_bank_subscription_request_for_brand", { p_cafe_id: cafe.id, p_plan_id: planId, p_duration_months: durationMonths, p_coupon_code: normalizeCoupon(couponCode), p_expected_total_amount: expectedTotalAmount ?? null, p_expected_upgrade_credit_amount: expectedUpgradeCreditAmount ?? null, p_expected_extension_seconds: expectedExtensionSeconds ?? null });
   if (error) {
     const reasons: Record<string, string> = {
       ...bankQuoteErrors,
@@ -422,7 +422,7 @@ export async function createOwnerSubscriptionCheckout(items: SubscriptionCheckou
   // As on the single path: an unpaid request gives way, after a card payment already made for it is settled
   const { data: open } = await supabase.from("subscription_payment_requests").select("id").eq("cafe_id", cafe.id).eq("status", "awaiting_receipt").limit(1).maybeSingle();
   if (open?.id) await cancelOwnerOpenRequest(open.id);
-  const { error } = await supabase.rpc("create_subscription_checkout", { p_items: list, p_expected_total: Math.round(expectedTotal * 100) / 100 });
+  const { error } = await supabase.rpc("create_subscription_checkout_for_brand", { p_cafe_id: cafe.id, p_items: list, p_expected_total: Math.round(expectedTotal * 100) / 100 });
   if (error) {
     const reasons: Record<string, string> = {
       ...bankQuoteErrors,

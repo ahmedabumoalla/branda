@@ -15,7 +15,8 @@ const Directory = component('directory'), Dialog = component('dialog'), Controls
 const Create = component('create'), Cleanup = component('cleanup'), Card = component('card');
 const nodes = tree => !tree || typeof tree !== 'object' ? [] : Array.isArray(tree)
   ? tree.flatMap(nodes) : [tree, ...nodes(tree.props?.children)];
-function harness(initial) {
+async function harness(initial) {
+  const resolved = new Map(), imports = [];
   const values = []; let cursor = 0, changed = false, props = initial, refreshes = 0;
   let updateStatus = async () => {}, addPlans = async () => ({ ok: true, data: { planName: 'saved plan' } });
   const hooks = { ...React,
@@ -31,6 +32,12 @@ function harness(initial) {
   };
   const stubs = {
     react: hooks, 'next/navigation': { useRouter: () => ({ refresh() { refreshes++; } }) },
+    'next/dynamic': loader => {
+      const lazy = component('lazy');
+      imports.push(loader().then(module => resolved.set(lazy, module)));
+      return lazy;
+    },
+    '@/components/admin/brand-activity-panel': { BrandActivityPanel: component('activity') },
     '@/components/admin/brand-details-dialog': { BrandDetailsDialog: Dialog, BrandFeatureControls: Controls },
     '@/components/admin/brand-directory': { BrandDirectory: Directory },
     '@/components/admin/brand-deletion-control': { PendingBrandDeletionCleanup: Cleanup },
@@ -52,6 +59,7 @@ function harness(initial) {
   };
   const exports = {};
   new Function('require', 'exports', output)(name => name in stubs ? stubs[name] : require(name), exports);
+  await Promise.all(imports);
   function render() {
     let tree;
     for (let n = 0; n < 10; n++) {
@@ -60,14 +68,14 @@ function harness(initial) {
     }
     throw Error('Render did not settle');
   }
-  const find = type => nodes(render()).find(node => node.type === type);
+  const find = type => nodes(render()).find(node => (resolved.get(node.type) ?? node.type) === type);
   return { render, find, refresh(next) { props = { ...props, ...next }; return render(); },
     delayStatus(fn) { updateStatus = fn; }, delayPlans(fn) { addPlans = fn; },
     get refreshes() { return refreshes; } };
 }
 const cafe = { id: 'brand-a', name: 'Original', status: 'active', planId: 'pro', hasActivePlan: true, featureOverrides: [] };
 const initial = { initialCafes: [cafe], initialPlans: [{ id: 'pro', name: 'old catalog', features: ['loyalty'] }], initialCustomers: [], initialOperations: [] };
-const h = harness(initial);
+const h = await harness(initial);
 h.find(Directory).props.onManage(cafe);
 h.find(Dialog).props.services.props.change('loyalty', 'disabled');
 assert.equal(h.find(Dialog).props.services.props.dirty, true);
@@ -85,6 +93,7 @@ assert.equal(h.find(Directory).props.cafes[0].planName, 'saved plan');
 const freshCafe = { ...cafe, name: 'Server refreshed', planName: 'fresh plan', customersCount: 9 };
 const freshPlans = [{ id: 'pro', name: 'fresh catalog', features: ['loyalty'] }];
 h.refresh({ initialCafes: [freshCafe], initialPlans: freshPlans,
+  configError: 'preview',
   initialCustomers: [{ id: 'customer-a', cafeId: 'brand-a', fullName: 'Fresh customer', phone: '', totalSpent: 0 }],
   initialOperations: [{ id: 'operation-a', cafeId: 'brand-a', title: 'Fresh operation', type: 'test', createdAt: 'now' }] });
 assert.equal(h.find(Directory).props.cafes[0].name, 'Server refreshed');
@@ -109,6 +118,14 @@ await pending;
 assert.equal(h.find(Directory).props.cafes.length, 2);
 assert.equal(h.find(Dialog).props.cafe.planName, 'confirmed late save');
 assert.equal(h.find(Dialog).props.services.props.draft.loyalty, 'disabled');
+
+// The creation callback can be replayed after a lost response. Keep the original
+// owner open for the next addition and show the sibling exactly once.
+const sibling = { ...freshCafe, id: 'sibling' };
+h.find(Dialog).props.onBrandAdded(sibling);
+h.find(Dialog).props.onBrandAdded(sibling);
+assert.equal(h.find(Directory).props.cafes.filter(row => row.id === sibling.id).length, 1);
+assert.equal(h.find(Dialog).props.cafe.id, freshCafe.id);
 
 // A real deletion in a fresh snapshot closes only the now-missing dialog.
 h.refresh({ initialCafes: [{ ...cafe, id: 'brand-b' }] });

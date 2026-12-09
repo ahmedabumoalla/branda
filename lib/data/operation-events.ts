@@ -171,11 +171,12 @@ export async function recordPublicAppInstallClick(input: {
 }
 
 export async function recordCurrentBrandDashboardEntry(
-  path = "/dashboard",
-  requestClient?: Awaited<ReturnType<typeof createClient>>,
+  path: string,
+  requestClient: Awaited<ReturnType<typeof createClient>>,
+  selectedCafe: { id: string; name: string; slug: string },
 ) {
   try {
-    const supabase = requestClient ?? await createClient();
+    const supabase = requestClient;
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -195,16 +196,8 @@ export async function recordCurrentBrandDashboardEntry(
       return;
     }
 
-    const { data: membership } = await supabase
-      .from("cafe_members")
-      .select("cafe_id,cafes(id,name,slug,business_category)")
-      .eq("user_id", user.id)
-      .limit(1)
-      .maybeSingle();
-
-    const cafeRaw = Array.isArray(membership?.cafes) ? membership?.cafes[0] : membership?.cafes;
-    const cafeId = String(cafeRaw?.id ?? membership?.cafe_id ?? "");
-    if (!cafeId) return;
+    // The layout captured this authorized tenant and client in the same request.
+    const cafeId = selectedCafe.id;
 
     const admin = createAdminClient();
     const windowStart = new Date(Date.now() - 60_000).toISOString();
@@ -228,8 +221,8 @@ export async function recordCurrentBrandDashboardEntry(
       entityType: "dashboard",
       metadata: {
         role: profile.role ?? "",
-        cafeName: cafeRaw?.name ?? "",
-        cafeSlug: cafeRaw?.slug ?? "",
+        cafeName: selectedCafe.name,
+        cafeSlug: selectedCafe.slug,
         path,
         source: "dashboard_entry",
       },

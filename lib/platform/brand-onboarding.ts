@@ -30,6 +30,17 @@ export type AdminBrandAccountInput = z.input<typeof adminBrandAccountSchema>;
 /** Packages the administrator picks for a new account; the trial clock still starts at the login handoff */
 export const adminBrandPlanIdsSchema = z.array(z.string().min(1).max(60).regex(/^[a-z0-9_-]+$/)).min(1).max(50);
 export type AdminBrandAccountWithPlansInput = AdminBrandAccountInput & { planIds: string[] };
+export const adminOwnerBrandSchema = z.object({
+  requestId: adminBrandAccountSchema.shape.requestId,
+  sourceCafeId: z.string().uuid(),
+  expectedOwnerId: z.string().uuid(),
+  brandName: adminBrandAccountSchema.shape.brandName,
+  brandNameEn: adminBrandAccountSchema.shape.brandNameEn,
+  slug: adminBrandAccountSchema.shape.slug,
+  category: adminBrandAccountSchema.shape.category,
+  planIds: adminBrandPlanIdsSchema,
+}).strict();
+export type AdminOwnerBrandInput = z.input<typeof adminOwnerBrandSchema>;
 export const adminBrandProfileSchema = z.object({
   cafeId: z.string().uuid(),
   brandName: z.string().trim().min(2).max(120),

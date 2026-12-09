@@ -575,9 +575,15 @@ export async function updateOwnerCashierDetails(input: { cashierId: string; full
 }
 
 export async function setOwnerCashierStatus(cashierId: string, active: boolean) {
+  const cafe = await requireOwnerCafeContext();
   const supabase = await createClient();
+  const id = z.uuid().parse(cashierId);
+  const { data, error: lookupError } = await supabase.from("cafe_cashiers")
+    .select("id").eq("cafe_id", cafe.id).eq("id", id).maybeSingle();
+  if (lookupError) throw lookupError;
+  if (!data) throw new Error("الموظف غير موجود في هذا الحساب");
   const { error } = await supabase.rpc("set_cashier_status", {
-    p_cashier_id: z.string().uuid().parse(cashierId),
+    p_cashier_id: id,
     p_active: active,
   });
   if (error) throw error;

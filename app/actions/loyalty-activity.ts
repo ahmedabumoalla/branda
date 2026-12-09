@@ -17,7 +17,7 @@ export async function loadLoyaltyActivityAction(filters: LoyaltyActivityFilters)
 export async function voidCashierStampAction(eventId: string): Promise<{ ok: boolean; message: string }> {
   try {
     const cafe = await requireOwnerCafeContext();
-    if (cafe.role !== "owner" || cafe.managementUserId || cafe.staff) return { ok: false, message: "إلغاء الختم متاح لمالك الحساب" };
+    if (cafe.role !== "owner" || cafe.legacyManagement || cafe.staff) return { ok: false, message: "إلغاء الختم متاح لمالك الحساب" };
     const db = await createClient();
     const { data, error } = await db.rpc("void_owner_cashier_stamp", { p_cafe: cafe.id, p_activity: z.string().uuid().parse(eventId) });
     if (error) throw error;

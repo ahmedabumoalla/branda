@@ -254,6 +254,10 @@ export function AdminCafesPage({
           removePlans={removePlans}
           close={() => setModalCafe(null)}
           onDeleted={onBrandDeleted}
+          onBrandAdded={brand => {
+            setCafes(previous => [brand, ...previous.filter(item => item.id !== brand.id)]);
+            router.refresh();
+          }}
           onUpdated={cafe => { setCafes(previous => previous.map(item => item.id === cafe.id ? cafe : item)); setModalCafe(cafe); }}
         />
       )}

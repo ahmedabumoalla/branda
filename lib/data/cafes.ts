@@ -5,7 +5,7 @@ import { cache } from "react";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { readMaintenanceSessionCookie } from "@/lib/platform/maintenance";
 import { brandStaffAccessFromPermissions, staffDashboardCafeIds, type BrandStaffAccess, type BrandStaffPermission } from "@/lib/staff/brand-staff-access";
-import { readBrandManagement, selectedManagedBrand } from "@/lib/brands/management";
+import { hasManagementRegistration, readBrandManagement, selectedManagedBrand } from "@/lib/brands/management";
 import { redirect } from "next/navigation";
 
 export type CafeContext = {
@@ -18,6 +18,7 @@ export type CafeContext = {
   staff?: BrandStaffAccess;
   managementName?: string;
   managementUserId?: string;
+  legacyManagement?: boolean;
 };
 
 export const getCafeBySlug = cache(async (slug: string) => {
@@ -73,7 +74,8 @@ const readCafeContext = cache(async (): Promise<CafeContext | null> => {
   const user = await getActiveUser(supabase);
   if (!user) return null;
 
-  const { data: profile } = await readActiveProfileRole(supabase, user.id);
+  const { data: profile, error: profileError } = await readActiveProfileRole(supabase, user.id);
+  if (profileError) throw profileError;
 
   if (profile?.role === "platform_admin") {
     const maintenanceSession = await readMaintenanceSessionCookie();
@@ -103,11 +105,11 @@ const readCafeContext = cache(async (): Promise<CafeContext | null> => {
 
   if (await readMaintenanceSessionCookie()) return null;
 
-  const management = await readBrandManagement(supabase, user);
+  const management = await readBrandManagement(supabase, user, hasManagementRegistration(profile?.brand_management_accounts));
   if (management) {
     const selected = await selectedManagedBrand(management);
     if (!selected) redirect("/brands");
-    return { ...selected, role: "owner", managementName: management.name, managementUserId: management.userId };
+    return { ...selected, role: "owner", managementName: management.name, managementUserId: management.userId, legacyManagement: management.loyaltyLanding };
   }
 
   const { data: owned } = await supabase

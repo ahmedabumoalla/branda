@@ -246,12 +246,14 @@ try {
   await checkQuarterlyPolicy({db,query,value,id,check,denied,owner,admin,reset,seed,quote,create,approve});
   const {checkFinanceDiscount,financeDiscountMigration}=await import('./finance-discount-db-cases.mjs');
   await checkFinanceDiscount({db,query,value,id,check,denied,owner,admin,reset,quote,create,approve});
+  const {checkOwnerBrandCheckout,ownerCheckoutInputs}=await import('./owner-brand-checkout-db-cases.mjs');
+  await checkOwnerBrandCheckout({db,query,value,id,check,denied,owner,reset});
   const {createHash}=await import('node:crypto');
   const inputFiles=[financeDiscountMigration,'scripts/finance-discount-db-cases.mjs',...quarterlyMigrations,'scripts/quarterly-policy-db-cases.mjs',migrationPath,'supabase/migrations/20261021084337_mark_plus_upgrade_bundle.sql',
     'supabase/migrations/20261009171539_subscription_bank_review.sql','supabase/migrations/20261009232838_annual_subscription_pricing.sql',
     'supabase/migrations/006_barndaksa_subscription_checkout_upgrade.sql','supabase/migrations/032_barndaksa_finance_inclusive_vat_coupons_profit_distribution.sql',
     'supabase/migrations/20261010004458_platform_finance.sql','supabase/migrations/20261023195320_brand_finance_package.sql','supabase/migrations/20261023195901_brand_finance_pricing.sql','scripts/check-concurrent-subscriptions-db.mjs'];
-  const inputs=Object.fromEntries(await Promise.all(inputFiles.map(async file=>[file,createHash('sha256').update(await fs.readFile(file)).digest('hex')])));
+  const inputs=Object.fromEntries(await Promise.all([...inputFiles,...ownerCheckoutInputs].map(async file=>[file,createHash('sha256').update(await fs.readFile(file)).digest('hex')])));
   const pgliteVersion=JSON.parse(await fs.readFile(path.join(path.dirname(process.env.PGLITE_MODULE ?? path.join(tmpdir(),'branda-loyalty-sql-tests/node_modules/@electric-sql/pglite/dist/index.js')),'../package.json'),'utf8')).version;
   const gitDirectory=execFileSync('git',['rev-parse','--absolute-git-dir'],{encoding:'utf8',windowsHide:true}).trim();
   await fs.writeFile(path.join(gitDirectory,'concurrent-subscriptions-db-checks.json'),JSON.stringify({executedAt:new Date().toISOString(),node:process.version,checks,inputs,pgliteVersion,migrationSha256:createHash('sha256').update(migration).digest('hex'),testSha256:createHash('sha256').update(await fs.readFile(import.meta.filename)).digest('hex'),engine:'PGlite isolated PostgreSQL',concurrency:'one connection, controlled interleavings plus row lock and unique-index review',liveDatabaseWrites:0},null,2));

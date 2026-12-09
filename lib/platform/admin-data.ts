@@ -38,6 +38,7 @@ export type PlatformPlan = {
 };
 
 export type PlatformCafe = {
+  ownerUserId?: string;
   signupPending?: boolean;
   phoneCountry?: import("@/lib/auth/brand-phone").BrandPhoneCountry;
   id: string;
