@@ -5,13 +5,14 @@ import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { settlePaymentsNamingRequest } from "@/lib/payments/card-settlement";
 import { cardPaymentsOpenFor, deleteToken, isPaymentId, moyasarMode, moyasarPublishableKey } from "@/lib/payments/moyasar";
 import type { SubscriptionCardState } from "@/lib/platform/subscription-card";
+import { maySubscribeAndPay } from "@/lib/platform/maintenance-payers";
 
 // The owner's side of card payment. The saved card lives in a private schema that no browser session can read:
 // everything goes through the service role here, after the caller has been confirmed as the brand's owner.
 
 async function ownerWithCardPayment() {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.role !== "owner" || !cardPaymentsOpenFor(cafe.id)) return null;
+  if (!maySubscribeAndPay(cafe.id, cafe.role) || !cardPaymentsOpenFor(cafe.id)) return null;
   return cafe;
 }
 

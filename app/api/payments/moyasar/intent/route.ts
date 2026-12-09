@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireOwnerCafeContext } from "@/lib/data/cafes";
 import { createClient } from "@/lib/supabase/server";
+import { maySubscribeAndPay } from "@/lib/platform/maintenance-payers";
 import { MoyasarError, cardPaymentsOpenFor, checkoutDescription, createPaymentIntent, isPaymentId, requestDescription, toHalalas } from "@/lib/payments/moyasar";
 
 export const runtime = "nodejs";
@@ -19,7 +20,7 @@ function siteUrl(request: Request) {
 export async function POST(request: Request) {
   try {
     const cafe = await requireOwnerCafeContext().catch(() => null);
-    if (!cafe || cafe.role !== "owner") return refuse(403, "الدفع بالبطاقة متاح من حساب المالك");
+    if (!cafe || !maySubscribeAndPay(cafe.id, cafe.role)) return refuse(403, "الدفع بالبطاقة متاح من حساب المالك");
     if (!cardPaymentsOpenFor(cafe.id)) return refuse(503, "الدفع بالبطاقة غير متاح حاليًا تواصل معنا عبر واتساب");
     const body = (await request.json().catch(() => ({}))) as { requestId?: unknown; checkoutGroup?: unknown };
     const supabase = await createClient();

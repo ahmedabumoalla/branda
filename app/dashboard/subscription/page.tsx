@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 0;
 export const fetchCache = "force-no-store";
 
+import { maintenancePaysSubscription } from "@/lib/platform/maintenance-payers";
 import { SubscriptionPageClient } from "@/components/dashboard/pages/subscription-page";
 import Link from "next/link";
 import type { ComponentProps } from "react";
@@ -71,7 +72,8 @@ export default async function SubscriptionPage({ searchParams }: { searchParams:
       customerName: cafe.name,
       referenceTime: getSubscriptionReferenceTime(),
       cardPayment,
-      maintenance: cafe.role === "platform_admin",
+      // An administrator allowed to pay for this brand in maintenance sees the page as its owner does
+      maintenance: cafe.role === "platform_admin" && !maintenancePaysSubscription(cafe.id, cafe.role),
       cardReturn: one(query.card),
       cardReason: one(query.reason)?.replace(/[^a-z]/g, "").slice(0, 20),
       cardRequest: /^[0-9a-f-]{36}$/i.test(one(query.request) ?? "") ? one(query.request) : undefined,

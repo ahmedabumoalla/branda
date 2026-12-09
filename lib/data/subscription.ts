@@ -8,6 +8,7 @@ import type { PendingSubscription, SubscriptionRecord } from "@/lib/platform/sub
 import type { BankSubscriptionRequest, BankTransferDetails, CurrentSubscription, SubscriptionUpgradeCredit } from "@/lib/platform/subscription-bank";
 import { isCurrentSubscription } from "@/lib/platform/active-subscription";
 import { planOfferedTo, plansOfferedTo } from "@/lib/platform/brand-plans";
+import { maySubscribeAndPay } from "@/lib/platform/maintenance-payers";
 
 /** Snapshot time accompanies server subscription data for stable hydration. */
 export function getSubscriptionReferenceTime() { return Date.now(); }
@@ -345,7 +346,7 @@ const bankQuoteErrors: Record<string, string> = {
 export type BankSubscriptionQuote = { baseAmount: number; annualDiscountAmount: number; couponDiscountAmount: number; totalAmount: number; couponCode: string | null; upgradeCreditAmount?: number; upgradeCredits?: SubscriptionUpgradeCredit[]; extendedDays?: number; extendedSeconds?: number; upgradeExtraCreditAmount?: number };
 export async function previewOwnerBankSubscription(planId: string, durationMonths: number, couponCode?: string): Promise<BankSubscriptionQuote> {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.role !== "owner") throw new Error("معاينة طلب الاشتراك متاحة من حساب المالك");
+  if (!maySubscribeAndPay(cafe.id, cafe.role)) throw new Error("معاينة طلب الاشتراك متاحة من حساب المالك");
   if (!planOfferedTo(cafe.id, planId)) throw new Error("الباقة غير متاحة");
   sanitizeDurationMonths(durationMonths);
   const supabase = await createClient();
@@ -356,7 +357,7 @@ export async function previewOwnerBankSubscription(planId: string, durationMonth
 
 export async function createOwnerBankRequest(planId: string, durationMonths: number, couponCode?: string, expectedTotalAmount?: number, expectedUpgradeCreditAmount?: number, expectedExtensionSeconds?: number): Promise<BankSubscriptionRequest[]> {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.role !== "owner") throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
+  if (!maySubscribeAndPay(cafe.id, cafe.role)) throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
   if (!planId || !Number.isInteger(durationMonths) || durationMonths < 1 || durationMonths > 12) throw new Error("اختر باقة ومدة صحيحة");
   if (!planOfferedTo(cafe.id, planId)) throw new Error("الباقة غير متاحة");
   const supabase = await createClient();
@@ -413,7 +414,7 @@ export type SubscriptionCheckoutItem = { planId: string; months: number };
  */
 export async function createOwnerSubscriptionCheckout(items: SubscriptionCheckoutItem[], expectedTotal: number): Promise<BankSubscriptionRequest[]> {
   const cafe = await requireOwnerCafeContext();
-  if (cafe.role !== "owner") throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
+  if (!maySubscribeAndPay(cafe.id, cafe.role)) throw new Error("طلب الاشتراك متاح من حساب المالك أنهِ وضع الصيانة وسجّل بحساب المالك لإنشاء الطلب");
   const list = Array.isArray(items) ? items.map(item => ({ planId: String(item?.planId ?? "").slice(0, 100), months: Number(item?.months) })) : [];
   if (list.length < 2 || list.length > 6 || list.some(item => !item.planId || !Number.isInteger(item.months) || item.months < 1 || item.months > 12)
     || new Set(list.map(item => item.planId)).size !== list.length || !Number.isFinite(expectedTotal)) throw new Error("اختر الباقات ومدة كل باقة من جديد");
