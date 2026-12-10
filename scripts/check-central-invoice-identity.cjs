@@ -24,10 +24,11 @@ async function main(){
  let role='owner',central={payload:general},readFailure=false;const queries=[];
  const issuerActions=load('app/actions/finance-company-invoices.ts',{
   '@/lib/data/brand-finance':{getBrandFinanceContext:async()=>({cafe:{id:'tenant-a',name:general.businessName,role}})},
-  '@/lib/supabase/admin':{createAdminClient:()=>({from:table=>{const filters=[];return{select(){return this;},eq(k,v){filters.push([k,v]);return this;},async maybeSingle(){queries.push({table,filters});return{data:table==='cafe_settings'?{cafe_name:'Legacy name',tax_number:vat}:central,error:readFailure?{}:null};}};}})},
+  // The seller is read through the server-only database reader: the account settings table is closed to the service role
+  '@/lib/supabase/admin':{createAdminClient:()=>({from:()=>{throw new Error('the seller is never read from tables');},async rpc(name,args){queries.push({name,args});if(readFailure)return{data:null,error:{}};return{data:central?{name:general.businessName,vatNumber:vat,address:address.systemInvoiceAddress(general),fromAccountSettings:true}:{name:'Legacy name',vatNumber:vat,address:'',fromAccountSettings:false},error:null};}})},
   '@/lib/data/company-invoices':{},'@/lib/whatsapp/company-document':{},'@/lib/email/resend':{},'@/lib/performance/finance-route-invalidation':{},
  });
- const issuer=await issuerActions.companyInvoiceIssuerAction('mind-hospital');ok(issuer.ok);equal(issuer.data,{name:general.businessName,vatNumber:vat,address:address.systemInvoiceAddress(general),fromAccountSettings:true});ok(queries.every(q=>q.filters.some(([k,v])=>k==='cafe_id'&&v==='tenant-a')));ok(queries.find(q=>q.table==='erp_system_settings').filters.some(([k,v])=>k==='kind'&&v==='general'));
+ const issuer=await issuerActions.companyInvoiceIssuerAction('mind-hospital');ok(issuer.ok);equal(issuer.data,{name:general.businessName,vatNumber:vat,address:address.systemInvoiceAddress(general),fromAccountSettings:true});ok(queries.length>0&&queries.every(q=>q.name==='company_invoice_issuer'&&q.args.p_cafe==='tenant-a'));
  central=null;const legacy=await issuerActions.companyInvoiceIssuerAction('mind-hospital');equal(legacy.data.name,'Legacy name');equal(legacy.data.address,'');equal(legacy.data.fromAccountSettings,false);
  readFailure=true;equal((await issuerActions.companyInvoiceIssuerAction('mind-hospital')).ok,false);role='cashier';const before=queries.length;equal((await issuerActions.companyInvoiceIssuerAction('mind-hospital')).ok,false);equal(queries.length,before);
  const shared=load('components/finance/finance-ui.tsx'),tax=load('lib/finance/receipt-tax.ts');

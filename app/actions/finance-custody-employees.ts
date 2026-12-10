@@ -26,11 +26,11 @@ async function missingCashiers(slug: string) {
     if (!snapshot.employees.length || employeeNames.size >= snapshot.total) break;
   }
   const supabase = await createClient();
-  const loyalty = await supabase.from("cafe_cashiers").select("name,active").eq("cafe_id", context.cafe.id);
+  const loyalty = await supabase.from("cafe_cashiers").select("full_name,active").eq("cafe_id", context.cafe.id);
   if (loyalty.error) throw new Error("تعذر قراءة كاشيرات الولاء أعد المحاولة");
   const candidates: Candidate[] = [
     ...staff.filter(row => row.role !== "owner").map(row => ({ name: clean(row.name), source: "finance" as const })),
-    ...(loyalty.data ?? []).filter(row => row.active !== false).map(row => ({ name: clean(row.name), source: "loyalty" as const })),
+    ...(loyalty.data ?? []).filter(row => row.active !== false).map(row => ({ name: clean(row.full_name), source: "loyalty" as const })),
   ];
   const seen = new Set<string>();
   const missing = candidates.filter(candidate => candidate.name && !employeeNames.has(candidate.name) && !seen.has(candidate.name) && seen.add(candidate.name));

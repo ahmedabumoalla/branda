@@ -9,20 +9,16 @@ import { selectCompanyDocumentSender, sendCompanyDocument } from "@/lib/whatsapp
 import { createAdminClient } from "@/lib/supabase/admin";
 import { actionResult } from "@/lib/platform/action-result";
 import { EmailProviderError, isBarndaksaEmailConfigured, sendBarndaksaEmail } from "@/lib/email/resend";
-import { systemInvoiceAddress } from "@/lib/erp/invoice-identity";
 
 export async function companyInvoiceIssuerAction(slug: string) {
   return actionResult(async () => {
     const { cafe } = await getBrandFinanceContext(slug);
     if (!canWriteCompanyInvoices(cafe)) throw new Error("لا تملك صلاحية إصدار الفواتير");
-    const admin = createAdminClient();
-    const [settings, general] = await Promise.all([
-      admin.from("cafe_settings").select("tax_number").eq("cafe_id", cafe.id).maybeSingle(),
-      admin.from("erp_system_settings").select("payload").eq("cafe_id", cafe.id).eq("kind", "general").maybeSingle(),
-    ]);
-    if (settings.error || general.error) throw new Error("تعذر تحميل بيانات البائع");
-    const fromAccountSettings = Boolean(general.data);
-    return { name: cafe.name, vatNumber: settings.data?.tax_number?.trim() || "", address: systemInvoiceAddress(general.data?.payload), fromAccountSettings };
+    // The account settings table is closed to the service role: the database returns the same seller it stamps on issue
+    const { data, error } = await createAdminClient().rpc("company_invoice_issuer", { p_cafe: cafe.id });
+    const seller = data as { name?: string; vatNumber?: string; address?: string; fromAccountSettings?: boolean } | null;
+    if (error || !seller) throw new Error("تعذر تحميل بيانات البائع");
+    return { name: seller.name || cafe.name, vatNumber: seller.vatNumber?.trim() || "", address: seller.address?.trim() || "", fromAccountSettings: seller.fromAccountSettings === true };
   }, "تعذر تحميل بيانات البائع");
 }
 
