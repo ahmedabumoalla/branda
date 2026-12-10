@@ -1,9 +1,8 @@
 import "server-only";
 import { getLocoCustomerWhatsAppCredentials, getBrandCustomerWhatsAppCredentials } from "@/lib/data/brand-whatsapp";
-import { LOCO_CAFE_ID, MERAM_CAFE_ID, WAHED_MASOUB_CAFE_ID, supportsPrivateWhatsApp } from "@/lib/whatsapp/brand-connection-types";
+import { LOCO_CAFE_ID, MERAM_CAFE_ID, supportsPrivateWhatsApp } from "@/lib/whatsapp/brand-connection-types";
 import { isGreenApiBackupOnly, getGreenApiCustomerPlatformSenders, isGreenApiCustomerSenderReady, type GreenApiCustomerSender } from "@/lib/whatsapp/green-api";
 import { getGreenApiMarketingAccount } from "@/lib/whatsapp/green-api-marketing";
-import { selectNotificationSender } from "@/lib/whatsapp/notification-sender";
 
 /** Input comes from the atomic admission/claim, never Auth user metadata or a phone lookup. */
 export function isLocoCustomerOtp(cafeId: string | null | undefined, purpose: string | null | undefined) {
@@ -50,13 +49,9 @@ export async function selectBrandOtpSender(cafeId: string): Promise<GreenApiCust
   }
   const linked = isGreenApiBackupOnly() ? null : await selectBrandLoyaltySender(cafeId);
   if (linked) return linked;
-  // Other brands keep the established platform OTP path (including its pre-approved fallbacks).
-  if (cafeId !== LOCO_CAFE_ID && cafeId !== WAHED_MASOUB_CAFE_ID) return null;
-  const notify = await selectNotificationSender();
-  if (notify && await isGreenApiCustomerSenderReady(notify)) return notify;
-  const fallback = await selectBrandCustomerSender(cafeId);
-  if (!fallback) throw new Error("OTP_SENDERS_UNAVAILABLE");
-  return fallback;
+  // User's word of 2026-12-10: every other customer code takes the platform chain, the notifications number first
+  // and the primary when it fails, so a refusal from one number never ends the code without trying the next
+  return null;
 }
 
 /** Loyalty welcomes and card links must retain the brand's identity, even offline. */

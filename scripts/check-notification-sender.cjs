@@ -198,7 +198,7 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
     await x.module.sendGreenApiPagerMessage({ phone: '966500000001', message: 'order ready' });
     assert.ok(x.calls.every(call => !call.endsWith(' 333')), 'only codes and card links may use it'); assert.equal(x.posts().length, 2); checks++;
   }
-  // Customer codes of a brand with a private connection: its own number, then the notifications number, then the platform
+  // Customer codes of a brand with a private connection: its own number, otherwise the platform chain
   {
     const route = ({ linked = null, notifySender = codeSender, notifyReady = true }) => {
       const exports = {};
@@ -217,9 +217,11 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
     };
     const own = { idInstance: '444', expectedPhone: '966500000005' };
     assert.equal((await route({ linked: own }).selectBrandOtpSender('brand')).idInstance, '444');
-    assert.equal((await route({}).selectBrandOtpSender('brand')).idInstance, '333');
-    assert.equal((await route({ notifyReady: false }).selectBrandOtpSender('brand')).idInstance, '111');
-    assert.equal((await route({ notifySender: null }).selectBrandOtpSender('brand')).idInstance, '111');
+    // Without its own number the code takes the platform chain: notifications, then primary, then standby
+    assert.equal(await route({}).selectBrandOtpSender('brand'), null);
+    assert.equal(await route({ notifyReady: false }).selectBrandOtpSender('brand'), null);
+    assert.equal(await route({ notifySender: null }).selectBrandOtpSender('brand'), null);
+    assert.equal(await route({}).selectBrandOtpSender('loco'), null);
     assert.equal(await route({}).selectBrandOtpSender('new-brand'), null, 'the caller keeps its existing platform OTP fallbacks');
     // Documents keep their own selection and never reach the notifications number
     assert.equal((await route({}).selectBrandCustomerSender('brand')).idInstance, '111'); checks++;
@@ -241,7 +243,7 @@ const row = (id, extra = {}) => ({ idInstance: id, name: `Instance ${id}`, tarif
     });
     ['app', 'lib', 'components'].forEach(walk);
     // The agent answers on the notifications number since the user’s word of 2026-12-01 (replies only: it starts no chat from it).
-    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/agent/primary.ts', 'lib/whatsapp/customer-routing.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
+    assert.deepEqual(users.sort(), ['lib/salon/worker.ts', 'lib/whatsapp/agent/primary.ts', 'lib/whatsapp/green-api.ts', 'lib/whatsapp/scheduled-card-link.ts']);
     checks++;
   }
 
