@@ -1,23 +1,17 @@
 import "server-only";
 
-import { createHmac, randomBytes, randomInt, randomUUID } from "node:crypto";
-import { cookies, headers } from "next/headers";
+import { createHmac } from "node:crypto";
+import { cookies } from "next/headers";
 import { z } from "zod";
 import { getSupabaseServiceRoleKey } from "@/lib/barndaksa/env";
 import { normalizeOwnerPhone } from "@/lib/auth/owner-phone";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { sendGreenApiCustomerMessage, sendGreenApiCashierOtp } from "@/lib/whatsapp/green-api";
-import { selectBrandOtpSender } from "@/lib/whatsapp/customer-routing";
-import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { cashierSessionCookie } from "@/lib/data/cashier";
 
 const CHALLENGE_COOKIE = "barndaksa_staff_otp";
-// User's word of 2026-12-10: these registered staff numbers enter without a WhatsApp code
-// They still pass every database eligibility check of begin_staff_otp and verify_staff_otp
-const DIRECT_LOGIN_PHONES = new Set<string>(["971544444855"]);
 export type CashierOtpResult = { ok: boolean; message: string; retryAfterSeconds?: number; direct?: boolean };
 const unregisteredStaffPhone = "هذا الرقم غير مسجل كموظف لدى أي براند مسجل في برندة يجب تسجيل الرقم من إدارة الموظفين ثم إضافة موظف";
-const unavailable = (): CashierOtpResult => ({ ok: false, message: "تعذر إرسال رمز واتساب حاول مجددًا بعد قليل" });
+const unavailable = (): CashierOtpResult => ({ ok: false, message: "تعذر تسجيل الدخول حاول مجددًا بعد قليل" });
 function hash(value: string) {
   return createHmac("sha256", getSupabaseServiceRoleKey()).update(`staff-otp:v1:${value}`).digest("hex");
 }
@@ -25,65 +19,47 @@ function digits(value: string) {
   return value.replace(/[٠-٩]/g, c => String(c.charCodeAt(0) - 1632)).replace(/[۰-۹]/g, c => String(c.charCodeAt(0) - 1776));
 }
 
+type StaffMatch = { id: string; cafe_id: string; full_name: string; phone: string };
+
+/**
+ * User's word of 2026-12-10: a staff member registered in a brand's cashier management enters directly without a
+ * WhatsApp code when the number matches. The country code never decides the match: the last national digits do,
+ * an exact full number wins when two brands share those digits, and a still ambiguous number is refused.
+ */
 export async function requestCashierOtp(phone: string): Promise<CashierOtpResult> {
-  const parsed = z.string().max(30).transform(digits).transform(value => normalizeOwnerPhone(value)).refine(Boolean).safeParse(phone);
-  if (!parsed.success) return { ok: false, message: "أدخل رقم جوال صحيحًا مع مفتاح الدولة" };
+  const raw = z.string().max(30).transform(digits).safeParse(phone);
+  if (!raw.success) return { ok: false, message: "أدخل رقم جوال صحيحًا" };
+  const plain = raw.data.replace(/\D/g, "").replace(/^00/, "");
+  if (plain.replace(/^0+/, "").length < 8) return { ok: false, message: "أدخل رقم جوال صحيحًا" };
+  const full = normalizeOwnerPhone(raw.data) ?? plain.replace(/^0+/, "");
+  const key = full.slice(-9).length >= 9 ? full.slice(-9) : plain.replace(/^0+/, "");
   try {
     const admin = createAdminClient();
-    // Direct numbers skip the code and its attempt counter but must still be an active registered staff member of an active brand
-    if (DIRECT_LOGIN_PHONES.has(parsed.data!)) {
-      const staff = await admin.from("cafe_cashiers")
-        .select("id,cafe_id,full_name,cafes!inner(status,deleted_at)")
-        .eq("phone", `+${parsed.data}`).eq("auth_method", "whatsapp_otp").eq("active", true).is("owner_user_id", null)
-        .is("cafes.deleted_at", null).in("cafes.status", ["active", "published"]).maybeSingle();
-      if (staff.error) return unavailable();
-      if (!staff.data) return { ok: false, message: unregisteredStaffPhone };
-      const created = await admin.from("cafe_cashier_sessions")
-        .insert({ cashier_id: staff.data.id, cafe_id: staff.data.cafe_id }).select("token,expires_at").single();
-      if (created.error || !/^[a-f0-9]{48}$/.test(created.data?.token ?? "")) return unavailable();
-      const seconds = Math.floor((Date.parse(created.data.expires_at) - Date.now()) / 1000);
-      if (!Number.isFinite(seconds) || seconds <= 0) return unavailable();
-      await admin.from("cafe_cashiers").update({ last_login_at: new Date().toISOString() }).eq("id", staff.data.id);
-      await admin.from("cafe_cashier_activity_logs").insert({
-        cafe_id: staff.data.cafe_id, cashier_id: staff.data.id, action_type: "login", target_type: "cashier_session",
-        details: { cashierName: staff.data.full_name, source: "direct_phone" },
-      });
-      (await cookies()).set(cashierSessionCookie, created.data.token, {
-        httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: Math.min(seconds, 400 * 24 * 60 * 60),
-      });
-      return { ok: true, direct: true, message: "تم تسجيل الدخول" };
+    const found = await admin.from("cafe_cashiers")
+      .select("id,cafe_id,full_name,phone,cafes!inner(status,deleted_at)")
+      .like("phone", `%${key}`).eq("auth_method", "whatsapp_otp").eq("active", true).is("owner_user_id", null)
+      .is("cafes.deleted_at", null).in("cafes.status", ["active", "published"]).limit(10);
+    if (found.error) return unavailable();
+    const rows = (found.data ?? []) as unknown as StaffMatch[];
+    const exact = rows.filter(row => row.phone === `+${full}`);
+    const staff = exact.length === 1 ? exact[0] : rows.length === 1 ? rows[0] : null;
+    if (!staff) {
+      return rows.length ? { ok: false, message: "الرقم مسجل لأكثر من موظف اختر دولة الرقم الصحيحة ثم حاول مجددًا" } : { ok: false, message: unregisteredStaffPhone };
     }
-    const id = randomUUID(), secret = randomBytes(32).toString("hex");
-    const sessionHash = hash(`session:${id}:${secret}`);
-    const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
-    const requestHeaders = await headers();
-    const ip = process.env.VERCEL ? requestHeaders.get("x-vercel-forwarded-for")?.split(",")[0]?.trim() : "local";
-    const started = await admin.rpc("begin_staff_otp", {
-      p_id: id, p_phone: `+${parsed.data}`, p_phone_hash: hash(`phone:${parsed.data}`),
-      p_ip_hash: hash(`ip:${ip || "unknown"}`), p_session_hash: sessionHash, p_code_hash: hash(`code:${id}:${code}`),
+    const created = await admin.from("cafe_cashier_sessions")
+      .insert({ cashier_id: staff.id, cafe_id: staff.cafe_id }).select("token,expires_at").single();
+    if (created.error || !/^[a-f0-9]{48}$/.test(created.data?.token ?? "")) return unavailable();
+    const seconds = Math.floor((Date.parse(created.data.expires_at) - Date.now()) / 1000);
+    if (!Number.isFinite(seconds) || seconds <= 0) return unavailable();
+    await admin.from("cafe_cashiers").update({ last_login_at: new Date().toISOString() }).eq("id", staff.id);
+    await admin.from("cafe_cashier_activity_logs").insert({
+      cafe_id: staff.cafe_id, cashier_id: staff.id, action_type: "login", target_type: "cashier_session",
+      details: { cashierName: staff.full_name, source: "direct_phone" },
     });
-    if (started.error) return unavailable();
-    if (!started.data?.ok) return { ok: false, message: "انتظر قليلًا قبل طلب رمز آخر أو حاول لاحقًا إذا بلغت حد المحاولات", retryAfterSeconds: 60 };
-    // User's word of 2026-12-05: a number no brand registered as staff is told so, and where the owner adds it
-    if (!started.data.brandName) return { ok: false, message: unregisteredStaffPhone };
-    const cafeId = z.uuid().parse(started.data.cafeId);
-    if (cafeId === MERAM_CAFE_ID) {
-      const sender = await selectBrandOtpSender(cafeId);
-      if (!sender) return unavailable();
-      const result = await sendGreenApiCustomerMessage(sender, {
-        phone: parsed.data!,
-        message: `رمز التحقق لعلامة ميرام: ${code}\nصالح لمدة 5 دقائق\nلا تشارك الرمز مع أي شخص\nإذا لم تطلبه فتجاهل الرسالة`,
-      }, 25_000, "otp");
-      if (result.status !== "queued") return unavailable();
-    } else {
-      await sendGreenApiCashierOtp({ phoneNormalized: parsed.data!, brandName: String(started.data.brandName), code, role: "staff" });
-    }
-    const marked = await admin.rpc("mark_staff_otp_sent", { p_id: id, p_session_hash: sessionHash });
-    if (marked.error || marked.data !== true) return unavailable();
-    (await cookies()).set(CHALLENGE_COOKIE, `${id}.${secret}`, {
-      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: 10 * 60,
+    (await cookies()).set(cashierSessionCookie, created.data.token, {
+      httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: Math.min(seconds, 400 * 24 * 60 * 60),
     });
-    return { ok: true, message: "أرسلنا رمز التحقق على واتساب وهو صالح لخمس دقائق", retryAfterSeconds: 60 };
+    return { ok: true, direct: true, message: "تم تسجيل الدخول" };
   } catch { return unavailable(); }
 }
 

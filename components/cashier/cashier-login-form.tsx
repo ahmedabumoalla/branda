@@ -37,8 +37,8 @@ export function CashierLoginForm({ initialMessage = "", initialCountry = "SA", l
 
   async function requestCode() {
     const normalized = normalizeInternationalPhone(phone, country);
-    if (!normalized) { setMessage("أدخل رقم جوال صحيحًا"); return; }
-    const result = await requestCashierOtpAction(`+${normalized}`);
+    // The server matches the registered number without relying on the selected country
+    const result = await requestCashierOtpAction(normalized ? `+${normalized}` : phone);
     setMessage(result.message);
     if (result.retryAfterSeconds) {
       setRemaining(result.retryAfterSeconds);
@@ -153,7 +153,7 @@ export function CashierLoginForm({ initialMessage = "", initialCountry = "SA", l
             className={styles.submit}
           >
             {loading ? <Loader2 aria-hidden="true" className={styles.spinner} /> : <LogIn aria-hidden="true" className="h-5 w-5" />}
-            {loading ? t("جارٍ التحقق") : mode === "whatsapp" && !codeSent ? t("أرسل رمز واتساب") : t("دخول")}
+            {loading ? t("جارٍ التحقق") : t("دخول")}
           </button>
           </form>
           <details className={styles.help}><summary>{t("مساعدة الدخول")}</summary>
