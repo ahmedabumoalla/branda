@@ -43,19 +43,24 @@ button(h,'عرض الإيصال').props.onClick();await flush();assert.equal(h.c
 button(h,'التالي').props.onClick();await flush();assert.equal(h.calls[1][1].page,1);
 button(h,'سند تحصيل').props.onClick();await flush();
 let selects=nodes(h.render()).filter(n=>n.type==='select');
+// User's word of 2026-12-10: a collection records the money only, the receipt is optional and the payment method is chosen
 selects[0].props.onChange({target:{value:id}});
-selects=nodes(h.render()).filter(n=>n.type==='select');selects[2].props.onChange({target:{value:'paid'}});
-selects=nodes(h.render()).filter(n=>n.type==='select');selects[3].props.onChange({target:{value:'3'}});
-assert.equal(nodes(h.render()).find(n=>n.type==='input'&&n.props.type==='number').props.value,276,'quarterly quote preview matches DB rounding');
-assert.ok(html(h).includes('تحل محل الاشتراك الحالي'));
+nodes(h.render()).find(n=>n.type==='input'&&n.props.type==='number').props.onChange({target:{value:'276'}});
+selects=nodes(h.render()).filter(n=>n.type==='select');selects[1].props.onChange({target:{value:'cash'}});
+assert.equal(nodes(h.render()).find(n=>n.type==='input'&&n.props.type==='file').props.required,undefined,'receipt is optional');
+assert.ok(html(h).includes('يبقى اشتراكها كما هو'));assert.ok(!html(h).includes('وتفعيل الباقة'),'no activation wording in the form');
+nodes(h.render()).find(n=>n.type==='input'&&n.props.type==='checkbox').props.onChange({target:{checked:true}});
+await nodes(h.render()).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
+assert.ok(html(h).includes('تم تسجيل التحصيل في السجل المالي'));
+const posted=h.calls.find(([kind])=>kind==='post');
+assert.equal(posted[1].amount,276);assert.equal(posted[1].paymentMethod,'cash');assert.equal(posted[1].party,'علامة الاختبار');assert.equal(posted[2].has('receipt'),false,'no file sent without a receipt');
+assert.equal(helpers.financeDraftSchema.safeParse({...posted[1],description:'تحصيل نقدي'}).success,true,'collection without plan or receipt is valid');
+assert.equal(helpers.financeDraftSchema.safeParse({...posted[1],description:'تحصيل نقدي',paymentMethod:'card'}).success,false,'only bank transfer or cash');
 const file=new File(['%PDF-test'],'receipt.pdf',{type:'application/pdf'});
 const ready=client=>{
   nodes(client.render()).find(n=>n.type==='input'&&n.props.type==='file').props.onChange({target:{files:[file]}});
   nodes(client.render()).find(n=>n.type==='input'&&n.props.type==='checkbox').props.onChange({target:{checked:true}});
 };
-ready(h);await nodes(h.render()).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
-assert.ok(html(h).includes('تم تسجيل التحصيل وتفعيل الباقة للعميل'));
-assert.equal(h.calls.find(([kind])=>kind==='post')[1].amount,276);
 let resolveSave;const duplicate=harness({postFinanceAction:(input)=>{duplicate.calls.push(['post',input]);return new Promise(resolve=>resolveSave=()=>resolve({ok:true,data:{id:input.id,kind:input.kind}}))}});
 button(duplicate,'تسجيل مدفوعات').props.onClick();await flush();ready(duplicate);
 const submit=nodes(duplicate.render()).find(n=>n.type==='form').props.onSubmit;
@@ -72,13 +77,10 @@ button(refreshFailure,'تسجيل مدفوعات').props.onClick();await flush()
 await nodes(refreshFailure.render()).find(n=>n.type==='form').props.onSubmit({preventDefault(){}});
 assert.ok(html(refreshFailure).includes('تم تسجيل المدفوعات'));assert.ok(html(refreshFailure).includes('تعذر التحديث'));
 assert.equal(button(refreshFailure,'حفظ المدفوعات'),undefined,'successful post cannot be resubmitted after list failure');
-const existing=harness({financeOptionsAction:async()=>({ok:true,data:{...options,requests:[{id,cafe_id:id,plan_id:'paid',plan_name:'الباقة',amount_sar:103.5,duration_count:1,coupon_code_snapshot:'MONTH10'}]}})});
-button(existing,'سند تحصيل').props.onClick();await flush();nodes(existing.render()).find(n=>n.type==='select').props.onChange({target:{value:id}});
-assert.equal(nodes(existing.render()).find(n=>n.type==='input'&&n.props.type==='number').props.value,103.5);assert.ok(html(existing).includes('MONTH10'));
 assert.equal(helpers.financeDate.safeParse('2026-02-30').success,false);
 assert.equal(helpers.financeFilterSchema.safeParse({page:0,kind:'all',from:'2026-02-01',to:'2026-01-01'}).success,false);
 // Direct data entry points must deny before storage, query or RPC access
 const forbidden=load('lib/data/platform-finance.ts',{'@/lib/data/cafes':{requirePlatformAdmin:async()=>{throw new Error('forbidden')}},'@/lib/supabase/server':{createClient(){throw new Error('must not access database')}}});
 for(const operation of [()=>forbidden.getFinancePage(),()=>forbidden.getFinanceOptions(),()=>forbidden.getFinanceReceipt(id),()=>forbidden.postFinanceEntry({},new FormData())])await assert.rejects(operation,/forbidden/);
 transform({filename:'finance.css',code:Buffer.from(fs.readFileSync('components/admin/pages/admin-finance-page.module.css'))});
-console.log('PASS finance SSR, annual/coupon pricing, activation form, receipts, pagination, duplicate lock, retry, committed refresh failure, authorization and responsive CSS');
+console.log('PASS finance SSR, record-only collection, optional receipt, payment method, receipts, pagination, duplicate lock, retry, committed refresh failure, authorization and responsive CSS');
