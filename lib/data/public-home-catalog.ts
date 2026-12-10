@@ -11,6 +11,8 @@ import { isBrandPrivatePlan } from "@/lib/platform/brand-plans";
 type Row = Record<string, unknown>;
 type Admin = ReturnType<typeof createAdminClient>;
 const PAGE_SIZE = 500;
+// Logo links outlive every cached copy of the catalogue: five minutes fresh plus an hour stale at the CDN
+const LOGO_LINK_SECONDS = 2 * 60 * 60;
 // Internal demo brand is excluded from public marketing only, not from its own account/menu.
 const HIDDEN_SHOWCASE_BRAND_IDS = new Set(["2e08901c-5aac-4bec-8c97-a135058e508b"]);
 const PLAN_COLUMNS = "id,name,description,price_sar,annual_discount_percent,duration_unit,duration_count,trial_days,free_after_trial,max_products_monthly,max_orders_monthly,max_branches,features";
@@ -125,7 +127,7 @@ async function readPartners(admin: Admin): Promise<{ partners: PublicHomePartner
     if (validPaths.length) {
       // An unavailable logo must not hide the partner's name.
       try {
-        const { data: urls } = await admin.storage.from("cafe-logos").createSignedUrls(validPaths, 10 * 60);
+        const { data: urls } = await admin.storage.from("cafe-logos").createSignedUrls(validPaths, LOGO_LINK_SECONDS);
         for (const item of urls ?? []) {
           if (item.path && item.signedUrl && !item.error) signed.set(item.path, item.signedUrl);
         }
@@ -164,9 +166,9 @@ export async function isPublicHomeMenuSlug(slug: string): Promise<boolean> {
 }
 
 // The catalogue checks every public brand's menu entitlement, one query per brand, so each server instance keeps a
-// complete answer for one minute and requests that arrive together share one read. A partial answer is never kept.
-// Logo links are signed for ten minutes, longer than the answer is kept
-const CATALOG_TTL_MS = 60_000;
+// complete answer for five minutes and requests that arrive together share one read. A partial answer is never kept.
+// Logo links are signed for two hours, longer than any copy is kept
+const CATALOG_TTL_MS = 5 * 60_000;
 let catalogCache: { at: number; value: Promise<PublicHomeCatalog> } | null = null;
 
 /** Explicit public DTO; privileged credentials and full database rows never cross this boundary. */
