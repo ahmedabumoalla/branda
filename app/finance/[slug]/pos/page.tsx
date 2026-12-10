@@ -5,8 +5,7 @@ import { FinancePOS } from "@/components/finance/finance-pos";
 import { FinanceAccessDenied } from "@/components/finance/finance-access-denied";
 import { getOwnerCafeContext } from "@/lib/data/cafes";
 import { readEmployeeSelf } from "@/lib/data/aldeem-people";
-import { AldeemCashierEntry } from "@/components/aldeem/cashier-entry";
-import { AldeemSectionEntry } from "@/components/aldeem/entry/section-entry";
+import { AldeemCashierEntryLazy as AldeemCashierEntry, AldeemSectionEntryLazy as AldeemSectionEntry } from "@/components/aldeem/entry/section-entry-lazy";
 import { aldeemEntryPlan } from "@/lib/aldeem/entry-sections";
 import { normalizeActions, type PageActions } from "@/lib/aldeem/page-permissions";
 export default async function StandaloneFinancePOS({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ section?: string | string[]; page?: string | string[] }> }) {
