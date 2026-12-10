@@ -6,8 +6,11 @@
  * or for anything that needs doing, is handed to the user's own number («فلان يبغى يتواصل معكم») and the agent stays
  * silent in that chat until the user writes «كمل مع الرقم …» or «كمل مع العميل …» in the team chat, or ends his
  * quoted answer with «كمل». It then goes on explaining the system only.
+ *
+ * User's word of 2026-12-10 («رد الوكيل رجعه لاسلوب الرد السابق وانشاء الحسابات السابق»): the rule is off and the
+ * agent answers and opens accounts as it did before 2026-12-09. The rule stays here so it can be switched on again
  */
-export const EXPLAIN_ONLY = true;
+export const EXPLAIN_ONLY = false;
 
 /** Hand-offs from this moment (the release of the rule) are held until the user's word; older ones keep their one-hour rule */
 export const HOLD_UNTIL_WORD_FROM = "2026-12-09T16:40:00Z";

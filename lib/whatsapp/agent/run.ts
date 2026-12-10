@@ -66,6 +66,8 @@ function isOwnNumber(chatId: string) {
 
 /** Replies an hour on the notifications number, which also carries verification codes: fewer than on the primary. */
 const NOTIFICATIONS_HOURLY = 60;
+/** The notifications number: where a customer who needs the team is announced, from the primary (user's word of 2026-12-10) */
+const TEAM_NOTICE_CHAT_ID = "966558891694@c.us";
 
 type FileData = { downloadUrl?: string; caption?: string; mimeType?: string; fileName?: string };
 type MessageData = {
@@ -455,7 +457,10 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     ? await createAdminClient().from("whatsapp_agent_chats").select("customer_name").eq("chat_id", chatId).maybeSingle()
     : { data: null };
   const who = clip((named as { customer_name?: string | null } | null)?.customer_name, 80) || "عميل";
-  const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : EXPLAIN_ONLY ? `${who} يبغى يتواصل معكم` : "استفسار يحتاج ردك";
+  // User's word of 2026-12-10: a customer who needs the team is never sent to the user's own number. The notice goes
+  // from the primary to the notifications number and the team writes to the customer from the primary
+  const toNotifications = kind !== "lead";
+  const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : "هذا العميل يبغى يتواصل مع الفريق";
   const continueWith = origin.phone ? `كمل مع الرقم +${origin.phone}` : `كمل مع العميل ${who}`;
   const message = [
     title,
@@ -464,7 +469,10 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     note ? `الملخص: ${note.slice(0, 1200)}` : "",
     lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
     "",
-    ...(EXPLAIN_ONLY ? [
+    ...(toNotifications ? [
+      "تواصل معه من الرقم الأساسي",
+      EXPLAIN_ONLY ? `الوكيل وقف الرد عليه، ولما تبغاه يكمل معه اكتب للرقم الأساسي من رقمك: ${continueWith}` : "الوكيل يسكت عنه ساعة ثم يرجع يرد عليه",
+    ] : EXPLAIN_ONLY ? [
       "الوكيل وقف الرد عليه لين تقول له",
       "تقدر ترد عليه هنا باقتباس هذا التنبيه ويوصله ردك من الرقم الأساسي",
       `ولما تبغى الوكيل يكمل معه شرح النظام فقط اكتب: ${continueWith}`,
@@ -473,7 +481,9 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
       "واكتب في آخر ردك «كمل» فيكمل الوكيل مع العميل، أو «اسكت» فيسكت عنه ساعة",
     ]),
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
-  const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
+  const sent = toNotifications
+    ? await sendFromPrimary(TEAM_NOTICE_CHAT_ID, message, "primary").catch(() => null)
+    : await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
   if (sent && sent !== "unknown") {
     await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent, role: "notice", kind, body: message.slice(0, 8000) });
   }
@@ -897,7 +907,8 @@ export async function remindOpenHandoffs() {
       original,
       latest ? `${LATEST_HEAD} ${latest}` : "",
     ].filter(Boolean).join("\n");
-    const sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
+    // Reminders follow the notice: from the primary to the notifications number, never the user's own number
+    const sent = await sendFromPrimary(TEAM_NOTICE_CHAT_ID, message, "primary").catch(() => null);
     if (sent && sent !== "unknown") await db.from("whatsapp_agent_messages").insert({ chat_id: chat.chat_id, provider_id: sent, role: "notice", kind: "escalate", body: message.slice(0, 8000) });
     return { reminded: sent ? 1 : 0 };
   }
