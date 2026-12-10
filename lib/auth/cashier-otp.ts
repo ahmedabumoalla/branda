@@ -30,6 +30,29 @@ export async function requestCashierOtp(phone: string): Promise<CashierOtpResult
   if (!parsed.success) return { ok: false, message: "أدخل رقم جوال صحيحًا مع مفتاح الدولة" };
   try {
     const admin = createAdminClient();
+    // Direct numbers skip the code and its attempt counter but must still be an active registered staff member of an active brand
+    if (DIRECT_LOGIN_PHONES.has(parsed.data!)) {
+      const staff = await admin.from("cafe_cashiers")
+        .select("id,cafe_id,full_name,cafes!inner(status,deleted_at)")
+        .eq("phone", `+${parsed.data}`).eq("auth_method", "whatsapp_otp").eq("active", true).is("owner_user_id", null)
+        .is("cafes.deleted_at", null).in("cafes.status", ["active", "published"]).maybeSingle();
+      if (staff.error) return unavailable();
+      if (!staff.data) return { ok: false, message: unregisteredStaffPhone };
+      const created = await admin.from("cafe_cashier_sessions")
+        .insert({ cashier_id: staff.data.id, cafe_id: staff.data.cafe_id }).select("token,expires_at").single();
+      if (created.error || !/^[a-f0-9]{48}$/.test(created.data?.token ?? "")) return unavailable();
+      const seconds = Math.floor((Date.parse(created.data.expires_at) - Date.now()) / 1000);
+      if (!Number.isFinite(seconds) || seconds <= 0) return unavailable();
+      await admin.from("cafe_cashiers").update({ last_login_at: new Date().toISOString() }).eq("id", staff.data.id);
+      await admin.from("cafe_cashier_activity_logs").insert({
+        cafe_id: staff.data.cafe_id, cashier_id: staff.data.id, action_type: "login", target_type: "cashier_session",
+        details: { cashierName: staff.data.full_name, source: "direct_phone" },
+      });
+      (await cookies()).set(cashierSessionCookie, created.data.token, {
+        httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: Math.min(seconds, 400 * 24 * 60 * 60),
+      });
+      return { ok: true, direct: true, message: "تم تسجيل الدخول" };
+    }
     const id = randomUUID(), secret = randomBytes(32).toString("hex");
     const sessionHash = hash(`session:${id}:${secret}`);
     const code = String(randomInt(0, 1_000_000)).padStart(6, "0");
@@ -43,21 +66,6 @@ export async function requestCashierOtp(phone: string): Promise<CashierOtpResult
     if (!started.data?.ok) return { ok: false, message: "انتظر قليلًا قبل طلب رمز آخر أو حاول لاحقًا إذا بلغت حد المحاولات", retryAfterSeconds: 60 };
     // User's word of 2026-12-05: a number no brand registered as staff is told so, and where the owner adds it
     if (!started.data.brandName) return { ok: false, message: unregisteredStaffPhone };
-    if (DIRECT_LOGIN_PHONES.has(parsed.data!)) {
-      const marked = await admin.rpc("mark_staff_otp_sent", { p_id: id, p_session_hash: sessionHash });
-      if (marked.error || marked.data !== true) return unavailable();
-      const verified = await admin.rpc("verify_staff_otp", {
-        p_id: id, p_session_hash: sessionHash, p_code_hash: hash(`code:${id}:${code}`),
-      });
-      const session = verified.data;
-      if (verified.error || !session?.ok || !/^[a-f0-9]{48}$/.test(session.token ?? "")) return unavailable();
-      const seconds = Math.floor((Date.parse(session.expiresAt) - Date.now()) / 1000);
-      if (!Number.isFinite(seconds) || seconds <= 0) return unavailable();
-      (await cookies()).set(cashierSessionCookie, session.token, {
-        httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: Math.min(seconds, 400 * 24 * 60 * 60),
-      });
-      return { ok: true, direct: true, message: "تم تسجيل الدخول" };
-    }
     const cafeId = z.uuid().parse(started.data.cafeId);
     if (cafeId === MERAM_CAFE_ID) {
       const sender = await selectBrandOtpSender(cafeId);
