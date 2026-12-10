@@ -1,0 +1,43 @@
+.card {
+  border: 1px solid #bf964c;
+  box-shadow: 0 18px 40px -28px #241c13;
+}
+
+.card::before {
+  display: none;
+}
+
+.header {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-block-end: 16px;
+  border-block-end: 1px solid #bc965052;
+}
+
+.logo {
+  display: block;
+  width: min(100%, 168px);
+  height: auto;
+  object-fit: contain;
+}
+
+.card ol.visits {
+  display: grid;
+  grid-template-columns: repeat(var(--stamp-columns, 3), minmax(0, 64px));
+  justify-content: center;
+  gap: 10px;
+}
+
+.card .visits li {
+  width: 100%;
+  border-color: #bc9650;
+  color: #edc26f;
+  background: #f3c15f0d;
+}
+
+.card .visits li.earned {
+  color: #1a1819;
+  background: #edc26f;
+  box-shadow: none;
+}
