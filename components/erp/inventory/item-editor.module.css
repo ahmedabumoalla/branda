@@ -13,3 +13,14 @@
 .priceWithUnit{display:grid;gap:10px;align-content:start}.priceRow>.priceWithUnit:last-child input{border-color:#cfb17f;background:#fffcf6}.priceWithUnit select{min-height:40px}.unitHint{margin:7px 0 0;color:var(--item-muted);font-size:11px;line-height:1.6}.addTemplate{display:inline-flex;align-items:center;justify-content:flex-start;gap:6px;min-height:34px;border:0;background:transparent;color:#80541e;font:inherit;font-size:12px;cursor:pointer;padding:3px 0}.addTemplate:hover{text-decoration:underline}.unitEquivalents{display:flex;gap:7px;flex-wrap:wrap}.unitEquivalents span{padding:5px 9px;border:1px solid var(--item-border);border-radius:6px;background:var(--item-soft);font-size:11px;color:var(--item-muted);line-height:1.6}
 @media(prefers-reduced-motion:reduce){.spin{animation:none}.field input,.field select,.field textarea{transition:none}}
 @media(max-width:420px){.footer{flex-wrap:wrap}.status{flex:1;justify-content:space-between}.save{flex:1;white-space:nowrap}.status select{width:90px}}
+.imageInput{display:flex;align-items:center;gap:10px;min-width:0;padding:6px 10px;border:1px dashed var(--item-border);border-radius:10px;background:#fff}.imageInput>img{width:48px;height:48px;border-radius:8px;object-fit:cover;flex-shrink:0}.imageInput>svg{color:var(--item-accent);flex-shrink:0}.imageInput>input{min-width:0;flex:1;border:0;padding:0;min-height:0;font-size:12px;background:transparent}
+
+/* «يباع في نقاط البيع»: the item shows and sells at the Aldeem tills (aldeem_pos_private.sellable) */
+.sellable { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--item-border); border-radius: 12px; background: var(--item-soft); cursor: pointer; }
+.sellable input { width: 18px; height: 18px; margin-top: 3px; flex-shrink: 0; accent-color: var(--item-focus); }
+.sellable span { display: grid; gap: 2px; }
+.sellable strong { color: var(--item-ink); font-size: 14px; }
+.sellable small { color: #7a6a7e; font-size: 12px; line-height: 1.6; }
+.unitCodes{display:grid;gap:8px;padding:16px 20px 20px;min-width:0}.unitCodesHead,.unitCodesRow{display:grid;grid-template-columns:minmax(120px,.8fr) minmax(0,1.4fr) minmax(130px,.8fr);gap:12px;align-items:center}.unitCodesHead{font-size:12px;font-weight:700;color:var(--item-muted);padding-inline:4px}.unitCodesRow{padding:10px;border:1px solid var(--item-border);border-radius:10px;background:var(--item-surface)}.unitCodesRow input{width:100%;min-width:0}.unitName{display:grid;gap:2px;min-width:0}.unitName strong{font-size:14px}.unitName small{font-size:12px;color:var(--item-muted)}.unitPrice{font-weight:700;font-size:14px}.unitPrice small{font-weight:400;color:var(--item-muted)}
+.unitCodesLoading{margin:12px 20px 0;padding:10px 14px;border-radius:12px;background:#faf7fa;color:#776a79;font-size:13px}
+@media(max-width:600px){.unitCodes{padding:14px}.unitCodesHead{display:none}.unitCodesRow{grid-template-columns:1fr;gap:8px}}

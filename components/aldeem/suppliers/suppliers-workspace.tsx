@@ -2,15 +2,16 @@
 
 import { useEffect, useRef, useState } from "react";
 import { AldeemReportExport } from "@/components/aldeem/report-export";
-import { ArrowRight, BadgeDollarSign, Building2, FileText, PackageSearch, PencilLine, Percent, Plus, ReceiptText, Search, Star, Trash2, Truck, Wallet } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, BadgeDollarSign, Building2, FileText, KeyRound, PackageSearch, PencilLine, Percent, Plus, ReceiptText, Search, Star, Trash2, Truck, Wallet } from "lucide-react";
 import { AldeemDialog } from "@/components/aldeem/people/dialog";
 import { useAldeemConfirm } from "@/components/aldeem/use-confirm";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
-import { readSupplierAction, readSuppliersAction, writeSupplierItemAction } from "@/app/actions/aldeem-suppliers";
+import { SupplierPortalAccess } from "./supplier-portal-access";
+import { manageSupplierAction, readSupplierAction, readSupplierOpenInvoicesAction, readSuppliersAction, writeSupplierItemAction } from "@/app/actions/aldeem-suppliers";
 import { actPurchases } from "@/app/actions/erp-purchases";
 import { getAldeemPurchaseDefaults, searchAldeemPurchaseItems } from "@/app/actions/aldeem-purchases";
-import { DISCOUNT_KIND, DISCOUNT_SCOPE, type DiscountKind, type DiscountScope, type SupplierDocument, type SupplierItems, type SupplierList, type SupplierProfile, type SupplierRow, type SupplierStatementLine } from "@/lib/aldeem/suppliers";
+import { DISCOUNT_KIND, DISCOUNT_SCOPE, type DiscountKind, type DiscountScope, type SupplierDocument, type SupplierItems, type SupplierOpenInvoice, type SupplierList, type SupplierProfile, type SupplierRow, type SupplierStatementLine } from "@/lib/aldeem/suppliers";
 import type { AldeemPurchaseItem } from "@/lib/erp/aldeem-purchases";
 import p from "@/components/aldeem/people/people.module.css";
 import f from "@/components/aldeem/people/form.module.css";
@@ -23,6 +24,9 @@ const money = (value: number | null | undefined) => (value ?? 0).toLocaleString(
 const day = (value: string | null | undefined) => value ? new Intl.DateTimeFormat("ar-SA-u-ca-gregory", { timeZone: "Asia/Riyadh", day: "numeric", month: "short", year: "numeric" }).format(new Date(value)) : "—";
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
 const KIND_LABEL: Record<string, string> = { purchase: "فاتورة مشتريات", refund: "مرتجع مشتريات", expense: "سند صرف", settlement: "سداد فاتورة مشتريات", journal: "قيد" };
+// A supplier's journal in its documents is a payment booked to 1315 «دفعات وأرصدة الموردين»; in the statement the account says which
+const DOC_LABEL: Record<string, string> = { ...KIND_LABEL, journal: "دفعة للمورد" };
+const lineLabel = (kind: string | null | undefined, account: string | null | undefined) => kind === "journal" && account?.startsWith("1315") ? DOC_LABEL.journal : KIND_LABEL[kind ?? ""] ?? kind;
 type Part = "profile" | "statement" | "documents" | "items" | "discounts";
 
 /** «الموردون وحساباتهم»: a lean list; a supplier opens its own page with profile, account statement, documents, products and discounts */
@@ -35,6 +39,7 @@ export function AldeemSuppliersWorkspace() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Record<string, unknown> | null>(null);
   const [version, setVersion] = useState(0);
+  const [archived, setArchived] = useState(false);
 
   useEffect(() => {
     const timer = setTimeout(() => setTerm(query.trim()), 250);
@@ -42,11 +47,12 @@ export function AldeemSuppliersWorkspace() {
   }, [query]);
   useEffect(() => {
     let live = true;
-    readSuppliersAction(term).then(result => { if (live) { if (result.ok) { setData(result.data); setError(""); } else setError(result.message); } }, () => { if (live) setError("تعذر الاتصال"); });
+    readSuppliersAction(term, 0, archived).then(result => { if (live) { if (result.ok) { setData(result.data); setError(""); } else setError(result.message); } }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
-  }, [term, version]);
+  }, [term, version, archived]);
 
-  const can = { create: !!data?.can.create && tick("create"), update: !!data?.can.update && tick("update"), pay: !!data?.can.pay && tick("pay") };
+  const can = { create: !!data?.can.create && tick("create"), update: !!data?.can.update && tick("update"), delete: !!data?.can.delete && tick("delete"), pay: !!data?.can.pay && tick("pay"),
+    archive: !!(data?.can.archive ?? data?.can.update) && tick("update"), remove: !!(data?.can.remove ?? data?.can.delete) && tick("delete") };
   const payable = (data?.rows ?? []).reduce((sum, row) => sum + row.balance, 0);
 
   if (openId) return <SupplierPage id={openId} can={can} onBack={() => { setOpenId(null); setVersion(value => value + 1); }} onEdit={supplier => setEditing(supplier)} editing={editing} onEdited={() => { setEditing(null); setVersion(value => value + 1); }} onCloseEdit={() => setEditing(null)} />;
@@ -66,9 +72,10 @@ export function AldeemSuppliersWorkspace() {
       <article className={p.stat}><span><BadgeDollarSign size={21} aria-hidden="true" /></span><div><strong>{data ? count(data.rows.filter(row => row.balance > 0).length) : "—"}</strong><small>مورد له رصيد مستحق</small></div></article>
     </section>
     <div className={p.toolbar}><label className={p.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="اسم المورد أو الجوال أو الرقم الضريبي" aria-label="بحث في الموردين" onChange={event => setQuery(event.target.value)} /></label>
-      <AldeemReportExport disabled={!data?.rows.length} build={() => data && { title: "أرصدة الموردين", filters: [term ? `البحث: ${term}` : null],
+      <div className={p.filters} role="group" aria-label="حالة الموردين"><button type="button" aria-pressed={!archived} onClick={() => setArchived(false)}>الموردون الحاليون</button><button type="button" aria-pressed={archived} onClick={() => setArchived(true)}>الأرشيف{data?.archivedTotal ? ` (${count(data.archivedTotal)})` : ""}</button></div>
+      <AldeemReportExport disabled={!data?.rows.length} build={() => data && { title: archived ? "أرشيف الموردين" : "أرصدة الموردين", filters: [term ? `البحث: ${term}` : null],
         columns: ["المورد", "الجوال", "الرقم الضريبي", { label: "الرصيد المستحق", kind: "money", total: true }, { label: "آخر شراء", kind: "date" }, "الحالة"],
-        rows: data.rows.map(row => [row.name, row.phone, row.taxNumber, Number(row.balance), row.lastPurchase, row.active ? "نشط" : "موقوف"]),
+        rows: data.rows.map(row => [row.name, row.phone, row.taxNumber, Number(row.balance), row.lastPurchase, row.archived ? "مؤرشف" : row.active ? "نشط" : "موقوف"]),
         notes: [data.total > data.rows.length ? `يعرض الملف ${data.rows.length} من ${data.total} مورد كما في الشاشة` : null] }} /></div>
     {error && <div className={`${p.error} ${s.errorRow}`} role="alert"><span>{error}</span><button type="button" className={p.action} onClick={() => { setError(""); setVersion(value => value + 1); }}>إعادة المحاولة</button></div>}
     {!data && !error ? <div className={p.skeleton} style={{ height: 220 }} role="status" aria-label="جار تحميل الموردين" aria-busy="true" />
@@ -82,11 +89,11 @@ export function AldeemSuppliersWorkspace() {
             <td dir="ltr" className={s.mono}>{row.taxNumber || "—"}</td>
             <td className={row.balance > 0 ? s.due : s.mono}>{money(row.balance)}</td>
             <td>{day(row.lastPurchase)}</td>
-            <td><span className={t.status} data-active={row.active}>{row.active ? "نشط" : "موقوف"}</span></td>
+            <td><span className={t.status} data-active={row.active}>{row.archived ? "مؤرشف" : row.active ? "نشط" : "موقوف"}</span></td>
           </tr>)}</tbody>
         </table></div>
       </section>
-      : data && <div className={p.empty}><span><Truck size={28} aria-hidden="true" /></span><h2>{term ? "لا توجد نتائج مطابقة" : "لا يوجد موردون بعد"}</h2><p>{term ? "غيّر كلمة البحث" : "أضف أول مورد بملفه ورقمه الضريبي"}</p></div>}
+      : data && <div className={p.empty}><span><Truck size={28} aria-hidden="true" /></span><h2>{term ? "لا توجد نتائج مطابقة" : archived ? "لا يوجد موردون في الأرشيف" : "لا يوجد موردون بعد"}</h2><p>{term ? "غيّر كلمة البحث" : archived ? "يظهر هنا المورد بعد أرشفته ويمكن استعادته من ملفه" : can.create ? "أضف أول مورد بملفه ورقمه الضريبي" : "تظهر هنا ملفات الموردين المسجلة"}</p></div>}
     {editing && <SupplierForm value={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); setVersion(value => value + 1); }} />}
   </div>;
 }
@@ -97,14 +104,17 @@ function blankSupplier(): Record<string, unknown> {
 }
 
 function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit }: {
-  id: string; can: { create: boolean; update: boolean; pay: boolean }; onBack: () => void; onEdit: (supplier: Record<string, unknown>) => void;
+  id: string; can: { create: boolean; update: boolean; delete: boolean; pay: boolean; archive: boolean; remove: boolean }; onBack: () => void; onEdit: (supplier: Record<string, unknown>) => void;
   editing: Record<string, unknown> | null; onEdited: () => void; onCloseEdit: () => void;
 }) {
   const [part, setPart] = useState<Part>("profile");
   const [cache, setCache] = useState<Partial<Record<Part, unknown>>>({});
   const [error, setError] = useState("");
   const [paying, setPaying] = useState(false);
+  const [portal, setPortal] = useState(false);
   const [version, setVersion] = useState(0);
+  const [working, setWorking] = useState(false);
+  const [ask, confirmation] = useAldeemConfirm();
   useEffect(() => {
     if (cache[part] !== undefined) return;
     let live = true;
@@ -114,6 +124,18 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
   const refresh = () => { setError(""); setCache({}); setVersion(value => value + 1); };
   const profile = cache.profile as SupplierProfile | undefined;
   const supplier = profile?.supplier;
+  // Archive hides the supplier from every picker and closes its portal sign-in; delete only when nothing holds it
+  async function manage(action: "archive" | "restore" | "delete") {
+    if (!supplier) return;
+    const message = { archive: `أرشفة ${supplier.name}؟ يختفي من اختيار الموردين في المستندات الجديدة ويتوقف دخوله لصفحته ويبقى سجله وكشف حسابه`, restore: `استعادة ${supplier.name} من الأرشيف؟ يعود متاحًا في المستندات الجديدة`, delete: `حذف ${supplier.name} نهائيًا؟ لا يمكن التراجع عن الحذف` }[action];
+    if (!await ask(message, { archive: "أرشفة المورد", restore: "استعادة المورد", delete: "حذف المورد" }[action])) return;
+    setWorking(true); setError("");
+    try {
+      const result = await manageSupplierAction(action, supplier.id, Number(supplier.revision) || 0);
+      if (!result.ok) { setError(result.message); return; }
+      if (action === "delete") onBack(); else refresh();
+    } catch { setError("تعذر الاتصال حاول مجددًا"); } finally { setWorking(false); }
+  }
   const tabs: [Part, string, typeof FileText][] = [["profile", "الملف", Building2], ["statement", "كشف الحساب", ReceiptText], ["documents", "الفواتير والمرتجعات", FileText], ["items", "الأصناف", PackageSearch], ["discounts", "الخصومات", Percent]];
 
   return <div className={p.page} dir="rtl">
@@ -121,11 +143,14 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
       <div className={p.heroText}>
         <button type="button" className={s.back} onClick={onBack}><ArrowRight size={16} aria-hidden="true" />الموردون</button>
         <h1 className={s.title}>{supplier?.name ?? "المورد"}</h1>
-        <p>{supplier ? [supplier.taxNumber ? `الرقم الضريبي ${supplier.taxNumber}` : "بدون رقم ضريبي", supplier.phone].filter(Boolean).join(" · ") : "جار التحميل"}</p>
+        <p>{supplier ? [profile?.archived ? "في الأرشيف" : null, supplier.taxNumber ? `الرقم الضريبي ${supplier.taxNumber}` : "بدون رقم ضريبي", supplier.phone].filter(Boolean).join(" · ") : "جار التحميل"}</p>
       </div>
       <div className={p.heroActions}>
-        {can.update && supplier && <button type="button" className={p.heroGhost} onClick={() => onEdit(supplier)}><PencilLine size={17} aria-hidden="true" />تعديل الملف</button>}
-        {can.pay && supplier && <button type="button" className={p.heroButton} onClick={() => setPaying(true)}><Wallet size={18} aria-hidden="true" />سداد دفعة</button>}
+        {can.update && supplier && !profile?.archived && <button type="button" className={p.heroGhost} onClick={() => onEdit(supplier)}><PencilLine size={17} aria-hidden="true" />تعديل الملف</button>}
+        {can.update && supplier && !profile?.archived && <button type="button" className={p.heroGhost} onClick={() => setPortal(true)}><KeyRound size={17} aria-hidden="true" />دخول المورد لصفحته</button>}
+        {can.archive && supplier && !profile?.family && <button type="button" className={p.heroGhost} disabled={working} onClick={() => void manage(profile?.archived ? "restore" : "archive")}>{profile?.archived ? <ArchiveRestore size={17} aria-hidden="true" /> : <Archive size={17} aria-hidden="true" />}{profile?.archived ? "استعادة من الأرشيف" : "أرشفة المورد"}</button>}
+        {can.remove && supplier && profile?.deletable && <button type="button" className={`${p.heroGhost} ${s.dangerGhost}`} disabled={working} onClick={() => void manage("delete")}><Trash2 size={17} aria-hidden="true" />حذف المورد</button>}
+        {can.pay && supplier && !profile?.archived && <button type="button" className={p.heroButton} onClick={() => setPaying(true)}><Wallet size={18} aria-hidden="true" />سداد دفعة</button>}
       </div>
     </header>
     {profile && <section className={p.stats} aria-label="ملخص المورد">
@@ -142,7 +167,9 @@ function SupplierPage({ id, can, onBack, onEdit, editing, onEdited, onCloseEdit 
       : part === "items" ? <Items supplier={id} data={cache.items as SupplierItems} canEdit={can.update} onChanged={() => setCache(current => ({ ...current, items: undefined }))} />
       : <SupplierDiscounts rows={cache.discounts as DiscountSummary[]} />}
     {editing && <SupplierForm value={editing} onClose={onCloseEdit} onSaved={() => { onEdited(); refresh(); }} />}
+    {portal && supplier && <SupplierPortalAccess supplier={supplier} onClose={() => setPortal(false)} />}
     {paying && supplier && <PaymentDialog supplier={supplier} onClose={() => setPaying(false)} onPaid={() => { setPaying(false); refresh(); }} />}
+    {confirmation}
   </div>;
 }
 
@@ -164,11 +191,11 @@ function Statement({ lines, supplier }: { lines: SupplierStatementLine[]; suppli
   if (!lines.length) return <div className={p.empty}><span><ReceiptText size={28} aria-hidden="true" /></span><h2>لا توجد حركات على حساب المورد</h2><p>تظهر هنا فواتير الشراء والمرتجعات والسداد بقيودها</p></div>;
   return <section className={t.records}><header className={t.caption}><h2>كشف الحساب</h2><AldeemReportExport end build={() => ({ title: `كشف حساب المورد ${supplier}`, fileName: `كشف-حساب-${supplier}`,
       columns: [{ label: "التاريخ", kind: "date" }, "المستند", "البيان", "الحساب", { label: "مدين", kind: "money", total: true }, { label: "دائن", kind: "money", total: true }, { label: "الرصيد", kind: "money" }],
-      rows: lines.map(line => [line.at, line.number ? `${KIND_LABEL[line.kind ?? ""] ?? line.kind} ${line.displayNumber || `#${line.number}`}` : null, line.memo || null, line.account, Number(line.debit) || 0, Number(line.credit) || 0, Number(line.balance)]),
+      rows: lines.map(line => [line.at, line.number ? `${lineLabel(line.kind, line.account)} ${line.displayNumber || `#${line.number}`}` : null, line.memo || null, line.account, Number(line.debit) || 0, Number(line.credit) || 0, Number(line.balance)]),
       notes: [`الرصيد الختامي ${money(lines[lines.length - 1].balance)}`] })} /></header><div className={t.tableWrap}><table className={t.registerTable}>
     <thead><tr><th>التاريخ</th><th>المستند</th><th>البيان</th><th>الحساب</th><th>مدين</th><th>دائن</th><th>الرصيد</th><th><span className={t.srOnly}>القيود</span></th></tr></thead>
     <tbody>{lines.map(line => <tr key={line.id}>
-      <td>{day(line.at)}</td><td>{line.number ? `${KIND_LABEL[line.kind ?? ""] ?? line.kind} ${line.displayNumber || `#${line.number}`}` : "—"}</td><td>{line.memo || "—"}</td><td>{line.account}</td>
+      <td>{day(line.at)}</td><td>{line.number ? `${lineLabel(line.kind, line.account)} ${line.displayNumber || `#${line.number}`}` : "—"}</td><td>{line.memo || "—"}</td><td>{line.account}</td>
       <td className={s.mono}>{line.debit ? money(line.debit) : "—"}</td><td className={s.mono}>{line.credit ? money(line.credit) : "—"}</td><td className={s.mono}>{money(line.balance)}</td>
       <td>{line.document && <TrailButton kind="finance_document" id={line.document} label="القيود" />}</td>
     </tr>)}</tbody>
@@ -179,10 +206,10 @@ function Documents({ rows, supplier }: { rows: SupplierDocument[]; supplier: str
   if (!rows.length) return <div className={p.empty}><span><FileText size={28} aria-hidden="true" /></span><h2>لا توجد مستندات بعد</h2><p>تظهر هنا فواتير المشتريات والمرتجعات وسندات الصرف للمورد</p></div>;
   return <section className={t.records}><header className={t.caption}><h2>الفواتير والمرتجعات</h2><AldeemReportExport end build={() => ({ title: `مستندات المورد ${supplier}`, fileName: `مستندات-${supplier}`,
       columns: ["المستند", { label: "التاريخ", kind: "date" }, { label: "الضريبة", kind: "money" }, { label: "الإجمالي", kind: "money" }, { label: "المدفوع", kind: "money" }],
-      rows: rows.map(row => [`${KIND_LABEL[row.kind] ?? row.kind} ${row.displayNumber || `#${row.number}`}`, row.at, Number(row.tax), Number(row.total), Number(row.paid)]) })} /></header><div className={t.tableWrap}><table className={t.registerTable}>
+      rows: rows.map(row => [`${DOC_LABEL[row.kind] ?? row.kind} ${row.displayNumber || `#${row.number}`}`, row.at, Number(row.tax), Number(row.total), Number(row.paid)]) })} /></header><div className={t.tableWrap}><table className={t.registerTable}>
     <thead><tr><th>المستند</th><th>التاريخ</th><th>الضريبة</th><th>الإجمالي</th><th>المدفوع</th><th><span className={t.srOnly}>القيود</span></th></tr></thead>
     <tbody>{rows.map(row => <tr key={row.id}>
-      <td><strong>{KIND_LABEL[row.kind] ?? row.kind} <bdi>{row.displayNumber || `#${row.number}`}</bdi></strong></td><td>{day(row.at)}</td><td className={s.mono}>{money(row.tax)}</td><td className={s.mono}>{money(row.total)}</td><td className={s.mono}>{money(row.paid)}</td>
+      <td><strong>{DOC_LABEL[row.kind] ?? row.kind} <bdi>{row.displayNumber || `#${row.number}`}</bdi></strong></td><td>{day(row.at)}</td><td className={s.mono}>{money(row.tax)}</td><td className={s.mono}>{money(row.total)}</td><td className={s.mono}>{money(row.paid)}</td>
       <td><TrailButton kind="finance_document" id={row.id} label="الحركات والقيود" /></td>
     </tr>)}</tbody>
   </table></div></section>;
@@ -290,6 +317,8 @@ function SupplierForm({ value, onClose, onSaved }: { value: Record<string, unkno
   const [touched, setTouched] = useState(false);
   const tax = String(form.taxNumber ?? "").trim();
   const taxInvalid = tax !== "" && !/^3\d{13}3$/.test(tax);
+  // The database refuses a tax number another supplier holds; the answer shows under the field, not below the long form
+  const taxTaken = error.includes("الرقم الضريبي") ? error : "";
   async function save() {
     setTouched(true);
     if (!String(form.name ?? "").trim() || taxInvalid) return;
@@ -314,8 +343,9 @@ function SupplierForm({ value, onClose, onSaved }: { value: Record<string, unkno
         {text("name", "اسم المورد", { required: true, wide: true })}
         {touched && !String(form.name ?? "").trim() && <small className={`${f.invalid} ${f.wide}`}>اكتب اسم المورد</small>}
         <label className={f.field}><span className={f.label}>الرقم الضريبي<em>اختياري</em></span>
-          <input dir="ltr" inputMode="numeric" maxLength={15} value={tax} aria-invalid={taxInvalid} placeholder="3xxxxxxxxxxxxx3" onChange={event => set("taxNumber", event.target.value.replace(/\D/g, ""))} />
-          {taxInvalid && <small className={f.invalid}>الرقم الضريبي 15 رقمًا يبدأ وينتهي بالرقم 3</small>}</label>
+          <input dir="ltr" inputMode="numeric" maxLength={15} value={tax} aria-invalid={taxInvalid || !!taxTaken} placeholder="3xxxxxxxxxxxxx3" onChange={event => { set("taxNumber", event.target.value.replace(/\D/g, "")); if (taxTaken) setError(""); }} />
+          {taxInvalid && <small className={f.invalid}>الرقم الضريبي 15 رقمًا يبدأ وينتهي بالرقم 3</small>}
+          {taxTaken && <small className={f.invalid} role="alert">{taxTaken}</small>}</label>
         {text("commercialRegistration", "السجل التجاري", { ltr: true, max: 50 })}
         {text("phone", "الهاتف", { ltr: true, max: 30 })}
         {text("mobile", "الجوال", { ltr: true, max: 30 })}
@@ -329,7 +359,7 @@ function SupplierForm({ value, onClose, onSaved }: { value: Record<string, unkno
       </div>
       <label className={`${f.field} ${f.wide}`}><span className={f.label}>شروط الدفع والملاحظات<em>اختياري</em></span><textarea maxLength={5000} value={String(form.note ?? "")} onChange={event => set("note", event.target.value)} placeholder="مثل السداد خلال 30 يومًا من الفاتورة" /></label>
       <label className={s.check}><input type="checkbox" checked={!!form.active} onChange={event => set("active", event.target.checked)} />مورد نشط</label>
-      {error && <p className={p.error} role="alert">{error}</p>}
+      {error && !taxTaken && <p className={p.error} role="alert">{error}</p>}
     </div>
   </AldeemDialog>;
 }
@@ -337,20 +367,26 @@ function SupplierForm({ value, onClose, onSaved }: { value: Record<string, unkno
 function PaymentDialog({ supplier, onClose, onPaid }: { supplier: { id: string; name: string }; onClose: () => void; onPaid: () => void }) {
   const [accounts, setAccounts] = useState<{ id: string; name: string; code: string; balance: number }[] | null>(null);
   const [form, setForm] = useState({ accountId: "", amount: "", date: today(), note: "" });
+  // The payment settles one open invoice, the oldest by default; «دفعة مقدمة» books it on the supplier's advance account instead
+  const [invoices, setInvoices] = useState<SupplierOpenInvoice[] | null>(null);
+  const [invoiceId, setInvoiceId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const request = useRef<{ key: string; id: string } | null>(null);
   useEffect(() => {
     let live = true;
     getAldeemPurchaseDefaults().then(result => { if (live) { if (result.ok) setAccounts(result.data.accounts.filter(row => row.active)); else setError(result.message); } }, () => { if (live) setError("تعذر الاتصال"); });
+    readSupplierOpenInvoicesAction(supplier.id).then(result => { if (!live) return; if (result.ok) { setInvoices(result.data); setInvoiceId(result.data[0]?.id ?? ""); } else { setInvoices([]); setError(result.message); } }, () => { if (live) { setInvoices([]); setError("تعذر الاتصال"); } });
     return () => { live = false; };
-  }, []);
+  }, [supplier.id]);
+  const invoice = invoices?.find(row => row.id === invoiceId) ?? null;
   const amount = Number(form.amount);
+  const overInvoice = !!invoice && amount > 0 && Math.round(amount * 100) > Math.round(Number(invoice.outstanding) * 100);
   const amountInvalid = form.amount.trim() !== "" && !(amount > 0);
   async function pay() {
-    if (!form.accountId || !(amount > 0)) return;
+    if (!form.accountId || !(amount > 0) || overInvoice || invoices === null) return;
     setBusy(true); setError("");
-    const command = { action: "payment", payload: { supplierId: supplier.id, invoiceId: null, accountId: form.accountId, amount: Math.round(amount * 100) / 100, date: form.date, note: form.note.trim() || `سداد للمورد ${supplier.name}` } };
+    const command = { action: "payment", payload: { supplierId: supplier.id, invoiceId: invoice?.id ?? null, accountId: form.accountId, amount: Math.round(amount * 100) / 100, date: invoice ? today() : form.date, note: form.note.trim() || `سداد للمورد ${supplier.name}` } };
     const key = JSON.stringify(command);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
     try {
@@ -361,15 +397,23 @@ function PaymentDialog({ supplier, onClose, onPaid }: { supplier: { id: string; 
   return <AldeemDialog open title={`سداد دفعة لـ ${supplier.name}`} subtitle="يُقيد السداد على حساب المورد ويخرج من حساب الخزينة المختار" icon={<Wallet size={20} />}
     onClose={() => { if (!busy) onClose(); }}
     footer={<div className={p.formActions}><button type="button" className={p.secondary} onClick={onClose} disabled={busy}>إلغاء</button>
-      <button type="button" className={p.primary} disabled={busy || !form.accountId || !(amount > 0)} onClick={() => void pay()}>{busy ? "جار التسجيل" : "تسجيل السداد"}</button></div>}>
+      <button type="button" className={p.primary} disabled={busy || !form.accountId || !(amount > 0) || overInvoice || invoices === null} onClick={() => void pay()}>{busy ? "جار التسجيل" : "تسجيل السداد"}</button></div>}>
     <div className={f.form}><div className={f.grid}>
       <label className={`${f.field} ${f.wide}`}><span className={f.label}>من حساب<em data-required="true">مطلوب</em></span>
         <select value={form.accountId} disabled={!accounts} onChange={event => setForm({ ...form, accountId: event.target.value })}>
           <option value="">{accounts ? "اختر الصندوق أو البنك" : "جار التحميل"}</option>
           {(accounts ?? []).map(row => <option key={row.id} value={row.id}>{row.code} · {row.name} · الرصيد {money(row.balance)}</option>)}</select>
           {accounts && !accounts.length && <small className={f.hint}>لا يوجد صندوق أو بنك فعال أضفه من الخزينة أولًا</small>}</label>
-      <label className={f.field}><span className={f.label}>المبلغ<em data-required="true">مطلوب</em></span><input inputMode="decimal" dir="ltr" aria-invalid={amountInvalid} value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} />{amountInvalid && <small className={f.invalid}>اكتب مبلغًا أكبر من صفر بالأرقام</small>}</label>
-      <label className={f.field}><span className={f.label}>التاريخ</span><input type="date" value={form.date} max={today()} onChange={event => setForm({ ...form, date: event.target.value })} /></label>
+      <label className={`${f.field} ${f.wide}`}><span className={f.label}>عن فاتورة</span>
+        <select value={invoiceId} disabled={invoices === null} onChange={event => setInvoiceId(event.target.value)}>
+          {invoices === null ? <option value="">جار التحميل</option> : null}
+          {(invoices ?? []).map(row => <option key={row.id} value={row.id}>{row.displayNumber || `#${row.number}`} · {day(row.at)} · المتبقي {money(row.outstanding)}</option>)}
+          {invoices !== null && <option value="">دفعة مقدمة بدون فاتورة</option>}</select>
+        <small className={f.hint}>{invoice ? `يُخصم من المتبقي على الفاتورة ${money(invoice.outstanding)} ر.س` : invoices?.length ? "تُقيد دفعة مقدمة على حساب المورد وتُخصم من فواتيره لاحقًا" : invoices ? "لا توجد فواتير مفتوحة لهذا المورد فتُقيد دفعة مقدمة" : ""}</small></label>
+      <label className={f.field}><span className={f.label}>المبلغ<em data-required="true">مطلوب</em></span><input inputMode="decimal" dir="ltr" aria-invalid={amountInvalid || overInvoice} value={form.amount} onChange={event => setForm({ ...form, amount: event.target.value })} />{amountInvalid && <small className={f.invalid}>اكتب مبلغًا أكبر من صفر بالأرقام</small>}{overInvoice && invoice && <small className={f.invalid}>المبلغ أكبر من المتبقي على الفاتورة {money(invoice.outstanding)}</small>}
+        {invoice && !form.amount && <button type="button" className={s.fillAmount} onClick={() => setForm({ ...form, amount: String(Number(invoice.outstanding)) })}>سداد كامل المتبقي</button>}</label>
+      {/* Settling an invoice posts today in the finance ledger; only an advance takes a chosen date */}
+      {invoice ? null : <label className={f.field}><span className={f.label}>التاريخ</span><input type="date" value={form.date} max={today()} onChange={event => setForm({ ...form, date: event.target.value })} /></label>}
       <label className={`${f.field} ${f.wide}`}><span className={f.label}>البيان<em>اختياري</em></span><input maxLength={500} value={form.note} onChange={event => setForm({ ...form, note: event.target.value })} /></label>
     </div>{error && <p className={p.error} role="alert">{error}</p>}</div>
   </AldeemDialog>;

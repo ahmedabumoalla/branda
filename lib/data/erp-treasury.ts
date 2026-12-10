@@ -48,7 +48,10 @@ export async function getFinanceTreasury(slug?: string, scope?:BranchScope|null)
   const { client, cafe } = await treasuryContext(slug,scope);
   const { data, error } = await client.rpc("brand_finance_treasury_snapshot", { p_cafe_id: cafe.id });
   if (error) safeDatabaseError(error);
-  return { ...(data as TreasurySnapshot), canCorrect: !!await maintenanceContext(cafe.id) };
+  // The treasury screen lists and picks only cash, bank and card-terminal accounts: the rest of the chart (about 85% of the
+  // payload for Aldeem) stays on the server (user's rule: load only what the page shows)
+  const snapshot = data as TreasurySnapshot;
+  return { ...snapshot, accounts: (snapshot.accounts ?? []).filter((account) => ["cash", "bank", "pos"].includes(account.kind)), canCorrect: !!await maintenanceContext(cafe.id) };
 }
 
 export async function getFinanceAccountStatement(accountId: unknown, options: TreasuryStatementOptions = {}, slug?: string, scope?:BranchScope|null): Promise<TreasuryStatement> {

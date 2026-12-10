@@ -7,6 +7,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { ArrowDownToLine, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, ClipboardList, Factory, FileText, Info, Landmark, LayoutDashboard, LayoutGrid, LogOut, Menu, Monitor, Network, Package, ReceiptText, RotateCcw, Settings, ShoppingBag, Star, Store, Target, Trash2, Truck, UserRoundCog, UsersRound, Wallet, Warehouse, Percent, PackagePlus, X } from "lucide-react";
+import { Barcode, Image as ImageIcon, Palette, Printer, ShieldCheck } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import { exitMaintenanceModeAction } from "@/app/actions/maintenance";
 import styles from "./aldeem-clean-dashboard.module.css";
@@ -59,6 +60,10 @@ const AldeemPurchaseReturns = memo(dynamic(() => import("./aldeem-purchase-retur
 const AldeemPosManagement = memo(dynamic(() => import("./aldeem-pos-management").then(module => module.AldeemPosManagement)));
 const AldeemCustomers = memo(dynamic(() => import("./aldeem-customers").then(module => module.AldeemCustomers)));
 const AldeemManufacturing = dynamic(() => import("@/components/aldeem/aldeem-manufacturing").then(module => module.AldeemManufacturing));
+const AldeemFoodSafety = dynamic(() => import("@/components/aldeem/aldeem-manufacturing").then(module => module.AldeemFoodSafety));
+const AldeemProductImages = dynamic(() => import("@/components/aldeem/design-studio").then(module => module.AldeemProductImages));
+const AldeemLabelPrinting = dynamic(() => import("@/components/aldeem/design-studio").then(module => module.AldeemLabelPrinting));
+const AldeemCourierBoard = dynamic(() => import("@/components/aldeem/transfers/courier-board").then(module => module.AldeemCourierBoard));
 const AldeemWorkshop = dynamic(() => import("@/components/aldeem/workshop").then(module => module.AldeemWorkshop));
 const AldeemFranchiseWorkspace = dynamic(() => import("@/components/aldeem/franchise-workspace").then(module => module.AldeemFranchiseWorkspace));
 const AldeemCustomerBalances = dynamic(() => import("./aldeem-customer-balances").then(module => module.AldeemCustomerBalances));
@@ -155,6 +160,7 @@ const workshopSections = [
   { id: "workshop-product-order", title: "واجهة طلب المنتجات للفروع", icon: ShoppingBag },
   { id: "workshop-branch-requests", title: "استلام وتجهيز الطلبات", icon: ClipboardList },
   { id: "workshop-deliveries", title: "الإرسال واستلام الفروع", icon: Truck },
+  { id: "workshop-courier", title: "مندوب التوصيل بين الفروع", icon: Truck },
 ] as const;
 const customerSections = [
   { id: "customer-management", title: "إدارة العملاء", icon: UsersRound },
@@ -167,6 +173,13 @@ const manufacturingSections = [
   { id: "manufacturing-quality", title: "مركز الجودة", icon: ClipboardList },
   { id: "manufacturing-quality-reports", title: "تقارير الجودة", icon: FileText },
   { id: "manufacturing-batches", title: "تتبع الباتشات", icon: Package },
+  { id: "manufacturing-food-safety", title: "سجلات سلامة الغذاء", icon: ShieldCheck },
+] as const;
+// Design and print: product photos, print templates of the documents and labels, and barcode label printing
+const designSections = [
+  { id: "design-product-images", title: "صور المنتجات", icon: ImageIcon },
+  { id: "design-print-templates", title: "قوالب الطباعة", icon: Printer },
+  { id: "design-print-labels", title: "ملصقات الباركود", icon: Barcode },
 ] as const;
 const financeSections = [
   { id: "finance-warehouse-report", title: "تقرير مخزون المستودعات", icon: Warehouse },
@@ -192,7 +205,7 @@ const employeeSections = [
 const branchSections = [
   { id: "branch-management", title: "إدارة الفروع", icon: Store },
 ] as const;
-type Section = "overview" | typeof posSettingPages[number]["id"] | typeof settingsSections[number]["id"] | typeof salesSections[number]["id"] | typeof purchaseSections[number]["id"] | typeof posSections[number]["id"] | typeof inventorySections[number]["id"] | typeof producerSections[number]["id"] | typeof franchiseSections[number]["id"] | typeof workshopSections[number]["id"] | typeof customerSections[number]["id"] | typeof manufacturingSections[number]["id"] | typeof financeSections[number]["id"] | typeof employeeSections[number]["id"] | typeof branchSections[number]["id"];
+type Section = "overview" | typeof posSettingPages[number]["id"] | typeof settingsSections[number]["id"] | typeof salesSections[number]["id"] | typeof purchaseSections[number]["id"] | typeof posSections[number]["id"] | typeof inventorySections[number]["id"] | typeof producerSections[number]["id"] | typeof franchiseSections[number]["id"] | typeof workshopSections[number]["id"] | typeof customerSections[number]["id"] | typeof manufacturingSections[number]["id"] | typeof designSections[number]["id"] | typeof financeSections[number]["id"] | typeof employeeSections[number]["id"] | typeof branchSections[number]["id"];
 
 const systemGroups = [
   { id: "overview", title: "نظرة عامة", icon: LayoutDashboard, children: [] },
@@ -205,6 +218,7 @@ const systemGroups = [
   { id: "workshop", title: "المعمل", icon: Factory, children: workshopSections },
   { id: "customers", title: "العملاء", icon: UsersRound, children: customerSections },
   { id: "manufacturing", title: "المصنع", icon: Factory, children: manufacturingSections },
+  { id: "design", title: "التصميم والطباعة", icon: Palette, children: designSections },
   { id: "finance", title: "المالية", icon: Wallet, children: financeSections },
   { id: "employees", title: "الموظفين", icon: UsersRound, children: employeeSections },
   { id: "branches", title: "الفروع", icon: Store, children: branchSections },
@@ -317,6 +331,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const [customersOpen, setCustomersOpen] = useState(false);
   const [loyaltyOpen, setLoyaltyOpen] = useState(false);
   const [manufacturingOpen, setManufacturingOpen] = useState(false);
+  const [designOpen, setDesignOpen] = useState(false);
   const [financeOpen, setFinanceOpen] = useState(false);
   const [employeesOpen, setEmployeesOpen] = useState(false);
   const [branchesOpen, setBranchesOpen] = useState(false);
@@ -342,7 +357,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const staffPending = !!previewAllowed && section !== "overview" && !ALDEEM_STAFF_READY_SECTIONS.has(section.startsWith("pos-setting") ? "pos-main-settings" : section);
   // Pages with their own hero title do not repeat it in the shell header
   const heroSection = isAldeemPeopleSection(section) || section.startsWith("producer-") || section.startsWith("workshop-")
-    || ["inventory-transfers", "inventory-disposal-orders", "suppliers-directory", "discounts-management", "pos-main-settings"].includes(section);
+    || ["inventory-transfers", "inventory-disposal-orders", "suppliers-directory", "discounts-management", "pos-main-settings", "design-product-images", "design-print-labels"].includes(section);
   function setSection(value: Section) {
     setNavOpen(false);
     if (loyaltyPage) router.push(`/dashboard?aldeem.section=${encodeURIComponent(value)}`);
@@ -377,7 +392,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const linked = linkedPosPage(section);
   const [taxPending, setTaxPending] = useState(0);
   // Workshop orders waiting for this viewer, polled while the page is visible; shown to whoever has a workshop page
-  const [workshopPending, setWorkshopPending] = useState<{ prepare: number; receive: number } | null>(null);
+  const [workshopPending, setWorkshopPending] = useState<{ prepare: number; receive: number; courier?: number } | null>(null);
   const workshopVisible = !(preview && !employee) && (!previewAllowed || workshopSections.some(item => previewAllowed.has(item.id)));
   useEffect(() => {
     if (!workshopVisible) return;
@@ -388,8 +403,8 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
     document.addEventListener("visibilitychange", read);
     return () => { live = false; window.clearInterval(timer); document.removeEventListener("visibilitychange", read); };
   }, [workshopVisible, section]);
-  const workshopBadge = (id: string) => !workshopPending ? 0 : id === "workshop-branch-requests" ? workshopPending.prepare : id === "workshop-deliveries" ? workshopPending.receive : 0;
-  const workshopTotal = workshopPending ? workshopPending.prepare + workshopPending.receive : 0;
+  const workshopBadge = (id: string) => !workshopPending ? 0 : id === "workshop-branch-requests" ? workshopPending.prepare : id === "workshop-deliveries" ? workshopPending.receive : id === "workshop-courier" ? workshopPending.courier ?? 0 : 0;
+  const workshopTotal = workshopPending ? workshopPending.prepare + workshopPending.receive + (workshopPending.courier ?? 0) : 0;
   const inPosSettings = section === "pos-main-settings" || !!posSettingPage;
   const posSettingsExpanded = inPosSettings && !posSettingsCollapsed;
   const selectedInventory = inventorySections.find((item) => item.id === section);
@@ -398,10 +413,11 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
   const selectedWorkshop = workshopSections.find((item) => item.id === section);
   const selectedCustomer = customerSections.find((item) => item.id === section);
   const selectedManufacturing = manufacturingSections.find((item) => item.id === section);
+  const selectedDesign = designSections.find((item) => item.id === section);
   const selectedFinance = financeSections.find((item) => item.id === section);
   const selectedEmployee = employeeSections.find((item) => item.id === section);
   const selectedBranch = branchSections.find((item) => item.id === section);
-  const selectedPage = selectedSales ?? selectedPurchase ?? selectedPos ?? selectedInventory ?? selectedProducer ?? selectedFranchise ?? selectedWorkshop ?? selectedCustomer ?? selectedManufacturing ?? selectedFinance ?? selectedEmployee ?? selectedBranch ?? selectedSettings;
+  const selectedPage = selectedSales ?? selectedPurchase ?? selectedPos ?? selectedInventory ?? selectedProducer ?? selectedFranchise ?? selectedWorkshop ?? selectedCustomer ?? selectedManufacturing ?? selectedDesign ?? selectedFinance ?? selectedEmployee ?? selectedBranch ?? selectedSettings;
   // Old bookmarks reopen the new workspace, never the retired dashboard UI.
   useEffect(() => { if (!employee && pathname !== "/dashboard" && !loyaltyPage) router.replace(`/dashboard${window.location.search}`); }, [pathname, router, loyaltyPage, employee]);
   function exitMaintenance() {
@@ -476,7 +492,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
           <Factory size={19} strokeWidth={1.6} aria-hidden="true" /><span>المعمل</span>{workshopTotal > 0 && !workshopOpen && <b style={groupBadge} aria-label="طلبات معمل بانتظارك">{workshopTotal}</b>}<ChevronDown size={15} className={`${styles.chevron} ${workshopOpen ? styles.expanded : ""}`} aria-hidden="true" />
         </button>
         <div id="aldeem-workshop-menu" className={styles.submenu} hidden={!workshopOpen}>
-          {workshopSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span>{workshopBadge(id) > 0 && <b aria-label={id === "workshop-deliveries" ? "طلبات بانتظار تأكيد استلامك" : "طلبات بانتظار قبولك أو إرسالك"}>{workshopBadge(id)}</b>}</button>)}
+          {workshopSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span>{workshopBadge(id) > 0 && <b aria-label={id === "workshop-deliveries" ? "طلبات بانتظار تأكيد استلامك" : id === "workshop-courier" ? "طلبات بانتظار توصيلك" : "طلبات بانتظار قبولك أو إرسالك"}>{workshopBadge(id)}</b>}</button>)}
         </div>
         <button type="button" className={`${styles.navItem} ${selectedCustomer ? styles.groupSelected : ""}`} onClick={() => setCustomersOpen((open) => !open)} aria-expanded={customersOpen} aria-controls="aldeem-customers-menu" hidden={previewHides(customerSections)}>
           <UsersRound size={19} strokeWidth={1.6} aria-hidden="true" /><span>العملاء</span><ChevronDown size={15} className={`${styles.chevron} ${customersOpen ? styles.expanded : ""}`} aria-hidden="true" />
@@ -497,6 +513,12 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
         </button>
         <div id="aldeem-manufacturing-menu" className={styles.submenu} hidden={!manufacturingOpen}>
           {manufacturingSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onPointerEnter={() => warmPanel(id)} onFocus={() => warmPanel(id)} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
+        </div>
+        <button type="button" className={`${styles.navItem} ${selectedDesign ? styles.groupSelected : ""}`} onClick={() => setDesignOpen((open) => !open)} aria-expanded={designOpen} aria-controls="aldeem-design-menu" hidden={previewHides(designSections)}>
+          <Palette size={19} strokeWidth={1.6} aria-hidden="true" /><span>التصميم والطباعة</span><ChevronDown size={15} className={`${styles.chevron} ${designOpen ? styles.expanded : ""}`} aria-hidden="true" />
+        </button>
+        <div id="aldeem-design-menu" className={styles.submenu} hidden={!designOpen}>
+          {designSections.filter(previewShows).map(({ id, title, icon: Icon }) => <button key={id} type="button" className={`${styles.subItem} ${section === id ? styles.subActive : ""}`} aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}><Icon size={16} strokeWidth={1.6} aria-hidden="true" /><span>{title}</span></button>)}
         </div>
         <button type="button" className={`${styles.navItem} ${selectedFinance ? styles.groupSelected : ""}`} onClick={() => setFinanceOpen((open) => !open)} aria-expanded={financeOpen} aria-controls="aldeem-finance-menu" hidden={previewHides(financeSections)}>
           <Wallet size={19} strokeWidth={1.6} aria-hidden="true" /><span>المالية</span><ChevronDown size={15} className={`${styles.chevron} ${financeOpen ? styles.expanded : ""}`} aria-hidden="true" />
@@ -524,6 +546,8 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
         </div>
       </nav>
       <footer className={styles.footer}>
+        {/* A cashier opens his other pages here from his section chooser and goes back to it from this button */}
+        {employee?.role === "cashier" && <button type="button" style={{ marginBottom: 8, color: "var(--aldeem-primary)" }} onClick={() => window.location.assign("/finance/khayal-aldeem/pos")}><LayoutGrid size={17} aria-hidden="true" />العودة لأقسامي</button>}
         {employee ? <button type="button" onClick={() => { void logoutFinanceAction().finally(() => window.location.replace("/finance/khayal-aldeem/login?access=employee")); }}><LogOut size={17} aria-hidden="true" />تسجيل الخروج</button> : maintenance ? <button type="button" onClick={exitMaintenance} disabled={pending}><LogOut size={17} aria-hidden="true" />{pending ? "جار إنهاء الصيانة" : "إنهاء وضع الصيانة"}</button> : <form action={logoutAction}><LogoutButton /></form>}
         {error && <p role="alert">{error}</p>}
         <div className={styles.platformSignature}>
@@ -547,14 +571,18 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
           : linked === "customers" ? <AldeemCustomers />
           : <AccountPosOperations section={section} go={id => setSection(id as Section)} />}
       </section>}
-      {selectedPage && !heroSection && <header className={styles.pageHeader}><span>{selectedSales ? "المبيعات" : selectedPurchase ? "المشتريات" : selectedPos ? "نقاط البيع" : selectedInventory ? "المخزون" : selectedProducer ? "الأسر المنتجة" : selectedFranchise ? "الفرنشايز" : selectedWorkshop ? "المعمل" : selectedCustomer ? "العملاء" : selectedManufacturing ? "التصنيع" : selectedFinance ? "المالية" : selectedEmployee ? "الموظفين" : selectedBranch ? "الفروع" : "الإعدادات"}</span><h1>{selectedPage.title}</h1></header>}
+      {selectedPage && !heroSection && <header className={styles.pageHeader}><span>{selectedSales ? "المبيعات" : selectedPurchase ? "المشتريات" : selectedPos ? "نقاط البيع" : selectedInventory ? "المخزون" : selectedProducer ? "الأسر المنتجة" : selectedFranchise ? "الفرنشايز" : selectedWorkshop ? "المعمل" : selectedCustomer ? "العملاء" : selectedManufacturing ? "التصنيع" : selectedDesign ? "التصميم والطباعة" : selectedFinance ? "المالية" : selectedEmployee ? "الموظفين" : selectedBranch ? "الفروع" : "الإعدادات"}</span><h1>{selectedPage.title}</h1></header>}
       {section === "pos-main-settings" && <AldeemPosSettingsHub pages={posSettingPages.filter(previewShows)} taxPending={taxPending} onOpen={id => setSection(id as Section)} />}
       {section === "system-sections" && <SystemSectionSettings onOpen={value => setSection(value)} />}
-      {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <AldeemEmployeeHome self={employee} onOpen={openPage} /> : preview ? <PreviewHome name={preview.name} allowed={preview.allowed} onOpen={openPage} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "inventory-disposal-orders" ? <AldeemDisposalOrders key={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
+      {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <><AldeemEmployeeHome self={employee} onOpen={openPage} />{pageActions?.overview?.includes("view") && <AldeemRealOverview onNavigate={value => openPage(value)} />}</> : preview ? <PreviewHome name={preview.name} allowed={preview.allowed} onOpen={openPage} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "inventory-disposal-orders" ? <AldeemDisposalOrders key={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
       {!staffPending && <>
       {section === "producer-receiving" ? <AldeemFamilyReceiving /> : selectedProducer && <AldeemFamiliesWorkspace key={section} section={section as FamilySection} />}
-      {selectedManufacturing && <AldeemManufacturing key={section} initialTab={section === "manufacturing-quality-reports" ? "report" : section === "manufacturing-batches" ? "trace" : section === "manufacturing-operations" || section === "manufacturing-monitor" ? "production" : "quality"} />}
-      {selectedWorkshop && <AldeemTransfersWorkspace key={section} scope="workshop" view={section === "workshop-product-order" ? "order" : section === "workshop-branch-requests" ? "requests" : "deliveries"} legacy={<AldeemWorkshop section={section} />} />}
+      {section === "manufacturing-food-safety" && <AldeemFoodSafety />}
+      {section === "design-product-images" && <AldeemProductImages />}
+      {section === "design-print-labels" && <AldeemLabelPrinting />}
+      {selectedManufacturing && section !== "manufacturing-food-safety" && <AldeemManufacturing key={section} initialTab={section === "manufacturing-quality-reports" ? "report" : section === "manufacturing-batches" ? "trace" : section === "manufacturing-operations" || section === "manufacturing-monitor" ? "production" : "quality"} />}
+      {section === "workshop-courier" && <AldeemCourierBoard />}
+      {selectedWorkshop && section !== "workshop-courier" && <AldeemTransfersWorkspace key={section} scope="workshop" view={section === "workshop-product-order" ? "order" : section === "workshop-branch-requests" ? "requests" : "deliveries"} legacy={<AldeemWorkshop section={section} />} />}
       {selectedFranchise && <AldeemFranchiseWorkspace key={section} section={section} />}
       {section === "customer-points" && <AldeemCustomerPoints />}
       {section === "customer-points" && <AldeemFranchisePointsTrail key={section} />}

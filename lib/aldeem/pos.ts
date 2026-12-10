@@ -14,7 +14,7 @@ export type AldeemPosRegister = {
   warehouses: { id: string; name: string }[]; accounts: FinanceAccount[];
 };
 export type AldeemPosContext = {
-  point: AldeemPoint; products: (FinanceProduct & { catalogSource: "inventory"; sku: string; barcode: string; unitName: string; unitFactor: number; priceSource?: "point" | "branch" | "default"; pricingError?: string | null })[]; userId: string; shift: FinanceShift | null;
+  point: AldeemPoint; products: (FinanceProduct & { catalogSource: "inventory"; sku: string; barcode: string; unitName: string; unitFactor: number; priceSource?: "point" | "branch" | "default"; pricingError?: string | null; imagePath?: string | null })[]; userId: string; shift: FinanceShift | null;
   settings: { vat_rate: number; tax_inclusive: boolean }; pointsSettings: PointsSettings;
   operations?: import("./pos-operations").SellerOperations;
   /** The signed-in seller's options from «تعريف البائعين»; null for the owner or a user outside the employee register */

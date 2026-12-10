@@ -4,7 +4,7 @@ import { z } from "zod";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { actionResult } from "@/lib/platform/action-result";
 import type {
-  DiscountItemOption, DiscountList, DiscountOptions, PosDiscountQuote, PurchaseDiscountQuote, SupplierDocument, SupplierItems, SupplierList, SupplierProfile, SupplierStatementLine,
+  DiscountItemOption, DiscountList, DiscountOptions, PosDiscountQuote, PurchaseDiscountQuote, SupplierDocument, SupplierItems, SupplierOpenInvoice, SupplierList, SupplierProfile, SupplierStatementLine,
 } from "@/lib/aldeem/suppliers";
 
 // Every permission lives in the database: suppliers by their action keys, discounts by the «الخصومات» ticks
@@ -27,14 +27,32 @@ async function suppliers<T>(mode: string, id: string | null, filter: Record<stri
   fail(error, fallback);
   return data as T;
 }
-export async function readSuppliersAction(search: string, from = 0) {
-  return actionResult(() => suppliers<SupplierList>("list", null, { query: query.parse(search), offset: offset.parse(from) }, "تعذر تحميل الموردين"), "تعذر تحميل الموردين");
+export async function readSuppliersAction(search: string, from = 0, archived = false) {
+  return actionResult(() => suppliers<SupplierList>("list", null, { query: query.parse(search), offset: offset.parse(from), ...(archived ? { archived: "true" } : {}) }, "تعذر تحميل الموردين"), "تعذر تحميل الموردين");
 }
 export async function readSupplierAction(id: string, part: "profile" | "statement" | "documents" | "items" | "discounts", from = 0) {
   return actionResult(async () => {
     const mode = z.enum(["profile", "statement", "documents", "items", "discounts"]).parse(part);
     return suppliers<SupplierProfile | SupplierStatementLine[] | SupplierDocument[] | SupplierItems | unknown[]>(mode, uuid.parse(id), { offset: offset.parse(from) }, "تعذر تحميل بيانات المورد");
   }, "تعذر تحميل بيانات المورد");
+}
+/** The supplier's unpaid purchase invoices oldest first, for «سداد دفعة»; the database requires both the read and the pay rights */
+export async function readSupplierOpenInvoicesAction(id: string) {
+  return actionResult(async () => {
+    const { client } = await connection();
+    const { data, error } = await client.rpc("aldeem_supplier_open_invoices", { p_supplier: uuid.parse(id) });
+    fail(error, "تعذر تحميل الفواتير المفتوحة");
+    return (data ?? []) as SupplierOpenInvoice[];
+  }, "تعذر تحميل الفواتير المفتوحة");
+}
+/** Archive or restore a supplier («تعديل»), or delete one that has no documents («حذف»); the database checks both */
+export async function manageSupplierAction(action: "archive" | "restore" | "delete", id: string, revision: number) {
+  return actionResult(async () => {
+    const { client } = await connection();
+    const { error } = await client.rpc("aldeem_supplier_manage", { p_action: z.enum(["archive", "restore", "delete"]).parse(action), p_id: uuid.parse(id), p_revision: z.number().int().min(0).parse(revision) });
+    fail(error, "تعذر حفظ حالة المورد");
+    return true;
+  }, "تعذر حفظ حالة المورد");
 }
 const supplierItemSchema = z.object({
   supplier: uuid, item: uuid, supplierSku: z.string().trim().max(80).default(""), lastPrice: z.number().min(0).max(100000000).nullable().default(null),

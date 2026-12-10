@@ -33,7 +33,9 @@ export type AldeemEmployeeSelf = {
 export const ALDEEM_EMPLOYEE_LOGIN = "/finance/khayal-aldeem/login?access=employee";
 
 // Lean reads: only what each page displays
-export type AldeemBranchDirectory = { branches: BranchRecord[]; team: Record<string, { count: number; names: string[] }>; canWrite: boolean };
+/** The branch manager named in the branch form (migration 20261210150100) */
+export type AldeemBranchManager = { id: string; name: string };
+export type AldeemBranchDirectory = { branches: (BranchRecord & { manager?: AldeemBranchManager | null })[]; team: Record<string, { count: number; names: string[] }>; staff?: { id: string; name: string; code: string; branchId: string | null }[]; canWrite: boolean };
 export type AldeemOrgUnit = OrganizationUnit & { members: number; names: string[]; heads: string[] };
 export type AldeemOrgDirectory = { units: AldeemOrgUnit[]; departments: { id: string; name: string; active: boolean }[]; staff: { id: string; name: string }[]; canWrite: boolean };
 export type AldeemRegisterRow = { id: string; code: string; name: string; mobile: string; jobRole?: string | null; departmentId: string | null; designationId: string | null; branchId: string | null;
@@ -42,10 +44,10 @@ export type AldeemEmployeeRegister = { total: number; rows: AldeemRegisterRow[];
 /** One employee, read when their window opens */
 export type AldeemEmployeeProfile = { employee: HrEmployee; data: HrSnapshot };
 export type AldeemBranchDetail = {
-  branch: BranchRecord & { created_at: string };
+  branch: BranchRecord & { created_at: string; manager?: AldeemBranchManager | null };
   team: { id: string; code: string; name: string; designation: string | null; department: string | null; mobile: string; active: boolean; manager: string; login: boolean }[];
   activity: { sales: number; salesTotal: number; refunds: number; refundsTotal: number; purchases: number; documents: number; lastAt: string | null };
-  events: { id: string; action: string; created_at: string; actor: string }[];
+  events: { id: string; action: string; created_at: string; actor: string; detail?: { name: string | null; branch: string | null } | null }[];
   canWrite: boolean;
 };
 export type AldeemWarehouseAccess = {

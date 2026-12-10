@@ -6,6 +6,7 @@ import { AldeemDialog } from "@/components/aldeem/people/dialog";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { readDiscountOptionsAction, readDiscountsAction, searchDiscountItemsAction, writeDiscountAction } from "@/app/actions/aldeem-suppliers";
 import { DISCOUNT_KIND, DISCOUNT_SCOPE, type DiscountItemOption, type DiscountKind, type DiscountList, type DiscountOptions, type DiscountRow, type DiscountScope } from "@/lib/aldeem/suppliers";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
 import p from "@/components/aldeem/people/people.module.css";
 import f from "@/components/aldeem/people/form.module.css";
 import t from "@/components/erp/hr/employee-register.module.css";
@@ -100,6 +101,12 @@ export function AldeemDiscountsWorkspace() {
         <button type="button" aria-pressed={filter === "pending"} onClick={() => setFilter("pending")}>بانتظار الاعتماد</button>
         {(Object.keys(DISCOUNT_KIND) as DiscountKind[]).map(kind => <button key={kind} type="button" aria-pressed={filter === kind} onClick={() => setFilter(kind)}>{DISCOUNT_KIND[kind].label}</button>)}
       </div>
+      <AldeemReportExport end disabled={!rows.length} build={() => ({
+        title: "سجل الخصومات",
+        filters: [filter ? `النوع: ${filter === "pending" ? "بانتظار الاعتماد" : DISCOUNT_KIND[filter as DiscountKind].label}` : null, query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["الرقم", "الخصم", "النوع", "المورد", "الفرع", "النطاق", "القيمة", { label: "من", kind: "date" }, { label: "إلى", kind: "date" }, "الحالة", { label: "مرات التطبيق", kind: "number", total: true }, { label: "قيمة المطبق", kind: "money", total: true }],
+        rows: rows.map(row => [`#${row.number}`, row.name, DISCOUNT_KIND[row.kind].label, row.supplier || null, row.branch || null, `${DISCOUNT_SCOPE[row.scope]}${row.scopeValue ? `: ${row.scopeValue}` : ""}`, row.mode === "percent" ? `${row.value}%` : `${row.value} ر.س`, row.startsOn || null, row.endsOn || null, state(row).label, row.used.count, row.used.amount]),
+      })} />
     </div>
     {error && <p className={p.error} role="alert">{error} <button type="button" className={p.action} onClick={() => { setError(""); setVersion(value => value + 1); }}>إعادة المحاولة</button></p>}
     {message && <p className={message.error ? p.error : p.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}

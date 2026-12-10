@@ -22,7 +22,7 @@ const finance = (readKeys: string[], domain: string, keyPrefix: string): Partial
 });
 const erpOnly = (domain: string, actions: ("create" | "update" | "delete" | "approve")[]): Partial<Record<PageAction, PageGrant>> => Object.fromEntries([
   ["view", { erp: [[domain, "read"]] }],
-  ...actions.map(action => [action, { erp: [[domain, action], ...(action === "update" && domain === "hr" ? [[domain, "files"]] : []), ...(action === "update" && domain === "organization" ? [[domain, "approve"]] : [])] }]),
+  ...actions.map(action => [action, { erp: [[domain, action], ...(action === "update" && ["hr", "payroll", "attendance"].includes(domain) ? [[domain, "files"]] : []), ...(action === "update" && domain === "organization" ? [[domain, "approve"]] : [])] }]),
 ]);
 const purchases: Partial<Record<PageAction, PageGrant>> = {
   view: { keys: ["purchases.read", "suppliers.read"], erp: [["purchases", "read"]] },
@@ -36,6 +36,12 @@ const purchases: Partial<Record<PageAction, PageGrant>> = {
   item: { keys: ["inventory.create"], erp: [["inventory", "create"]] },
 };
 const pricedPurchases: Partial<Record<PageAction, PageGrant>> = { ...purchases, price: { page: true } };
+// A purchase invoice is usually bought on account: saving or issuing one with part or none of it paid needs purchases.credit
+const invoicePurchases: Partial<Record<PageAction, PageGrant>> = {
+  ...pricedPurchases,
+  create: { keys: ["purchases.create", "purchases.credit"], erp: [["purchases", "create"]] },
+  approve: { keys: ["purchases.approve", "purchases.credit"], erp: [["purchases", "approve"]] },
+};
 const pos: Partial<Record<PageAction, PageGrant>> = {
   view: { keys: ["pos.read", "shifts.read"] }, create: { keys: ["pos.create", "shifts.create"] }, update: { keys: ["shifts.update"] }, approve: { keys: ["shifts.approve"] },
 };
@@ -53,7 +59,7 @@ export const ALDEEM_PAGE_PERMISSIONS: PagePermissionMap = {
   "sales-invoices": { view: { keys: ["sales.read"] }, create: { keys: ["sales.create"] }, update: { keys: ["sales.update"] }, pay: { keys: ["sales.pay"] }, delete: { keys: ["sales.delete"] } },
   "sales-quotes": { view: { keys: ["sales.read"] }, create: { keys: ["sales.create"] }, update: { keys: ["sales.update"] } },
   "sales-returns": { view: { keys: ["sales.read"] }, return: { keys: ["sales.return"] } },
-  "purchase-invoices": pricedPurchases, "purchase-requests": purchases, "purchase-orders": pricedPurchases,
+  "purchase-invoices": invoicePurchases, "purchase-requests": purchases, "purchase-orders": pricedPurchases,
   // Suppliers: directory, accounts and balances, products, payments
   "suppliers-directory": {
     view: { keys: ["suppliers.read", "purchases.read"], erp: [["purchases", "read"]] }, create: { keys: ["suppliers.create"] }, update: { keys: ["suppliers.update"] },
@@ -77,21 +83,33 @@ export const ALDEEM_PAGE_PERMISSIONS: PagePermissionMap = {
     update: { keys: ["inventory.update"] }, approve: { keys: ["inventory.approve"] },
   },
   "inventory-disposal-orders": { view: { keys: ["inventory.read"], erp: [["inventory", "read"]] }, create: { keys: ["inventory.create"], erp: [["inventory", "create"]] }, approve: { keys: ["inventory.approve"], erp: [["inventory", "approve"]] } },
-  // Productive families: receiving their goods (at a branch or the cashier), their sales and returns, settlements and accounts
-  "producer-receiving": { view: { page: true }, create: { page: true } },
-  "producer-sales": { view: { keys: ["sales.read"] }, create: { page: true } }, "producer-returns": { view: { keys: ["sales.read"] }, return: { page: true } },
-  "producer-settlements": { view: { keys: ["sales.read"] }, approve: { page: true }, pay: { page: true } }, "producer-accounts": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true } },
-  "franchise-partners": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true } }, "franchise-products": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true } },
-  "franchise-agreements": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true } }, "franchise-settlements": { view: { keys: ["sales.read"] }, pay: { page: true } },
+  // Productive families: receiving their goods (at a branch or the cashier), their sales and returns, settlements and accounts.
+  // approve on receiving turns a cashier's counter receipt into a priced receipt (never by whoever recorded it, migration
+  // 20261210114000); the sales page only reports point-of-sale sales; delete removes a family that has no documents
+  "producer-receiving": { view: { page: true }, create: { page: true }, approve: { page: true } },
+  "producer-sales": { view: { keys: ["sales.read"] } }, "producer-returns": { view: { keys: ["sales.read"] }, return: { page: true } },
+  "producer-settlements": { view: { keys: ["sales.read"] }, approve: { page: true }, pay: { page: true } }, "producer-accounts": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true }, delete: { page: true } },
+  "franchise-partners": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true }, delete: { page: true } }, "franchise-products": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true }, delete: { page: true } },
+  "franchise-agreements": { view: { keys: ["sales.read"] }, create: { page: true }, update: { page: true }, delete: { page: true } }, "franchise-settlements": { view: { keys: ["sales.read"] }, pay: { page: true } },
   // The workshop runs on transfers from a workshop warehouse: the branch requests (create), the workshop accepts or rejects (approve)
   // and prepares and sends (update), the branch confirms receipt (update on deliveries). Each also needs the warehouse right
   "workshop-product-order": { view: { keys: ["inventory.read"], erp: [["inventory", "read"]] }, create: { keys: ["inventory.create"] } },
   "workshop-branch-requests": { view: { keys: ["inventory.read"], erp: [["inventory", "read"]] }, approve: { keys: ["inventory.approve"] }, update: { keys: ["inventory.update"] } },
   "workshop-deliveries": { view: { keys: ["inventory.read"], erp: [["inventory", "read"]] }, update: { keys: ["inventory.update"] } },
-  "customer-management": { view: { keys: ["loyalty.read"], erp: [["customers", "read"]] }, create: { erp: [["customers", "create"]] }, update: { erp: [["customers", "update"]] } },
+  // The courier between branches (migration 20261210110100): view reads workshop orders on the road, update confirms pickup
+  // from the workshop and handover to the branch. Needs no warehouse right; the branch still confirms receipt
+  "workshop-courier": { view: { keys: ["inventory.read"], erp: [["inventory", "read"]] }, update: { page: true } },
+  // update also archives and restores a customer; delete removes one with no history (migration 20261210130000)
+  "customer-management": { view: { keys: ["loyalty.read"], erp: [["customers", "read"]] }, create: { erp: [["customers", "create"]] }, update: { erp: [["customers", "update"]] }, delete: { erp: [["customers", "delete"]] } },
   "customer-balances": { view: { keys: ["loyalty.read"], erp: [["customers", "read"]] } },
   "customer-points": { view: { keys: ["loyalty.read"] }, create: { keys: ["loyalty.stamp", "loyalty.redeem"] }, update: { page: true } },
   "manufacturing-monitor": manufacturing, "manufacturing-operations": { ...manufacturing, approve: { erp: [["manufacturing", "approve"]] } }, "manufacturing-quality": { ...manufacturing, approve: { page: true } }, "manufacturing-quality-reports": { view: manufacturing.view }, "manufacturing-batches": { view: manufacturing.view },
+  // Food safety records on their own page (migration 20261210124000): create records them, approve closes a deviation after verification
+  "manufacturing-food-safety": { view: { page: true }, create: { page: true }, approve: { page: true } },
+  // Design and print: product photos, print templates of the documents and labels, and barcode label printing (migration 20261210124000)
+  "design-product-images": { view: { page: true }, update: { page: true } },
+  "design-print-templates": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true } },
+  "design-print-labels": { view: { page: true } },
   "finance-warehouse-report": { view: { keys: ["inventory.read", "reports.read"], erp: [["inventory", "read"], ["reports", "read"]] } },
   "finance-treasuries": { view: { keys: ["finance.read"], erp: [["finance", "read"]] }, create: { keys: ["finance.create"], erp: [["finance", "create"]] }, update: { keys: ["finance.update"], erp: [["finance", "update"]] }, delete: { keys: ["finance.delete"], erp: [["finance", "delete"]] }, approve: { keys: ["finance.approve"], erp: [["finance", "approve"]] } },
   "finance-journal": { ...accounting, approve: { keys: ["accounting.approve"], erp: [["accounting", "approve"]] } },
@@ -101,7 +119,10 @@ export const ALDEEM_PAGE_PERMISSIONS: PagePermissionMap = {
   "employee-management": erpOnly("hr", ["create", "update", "delete"]),
   "employee-departments": erpOnly("organization", ["create", "update", "delete"]), "employee-designations": erpOnly("organization", ["create", "update", "delete"]),
   "employee-types": erpOnly("organization", ["create", "update", "delete"]), "employee-organization": erpOnly("organization", []),
-  "employee-schedules": erpOnly("attendance", ["create", "update", "approve"]), "employee-payroll": erpOnly("payroll", ["create", "update", "approve"]),
+  "employee-schedules": erpOnly("attendance", ["create", "update", "delete", "approve"]),
+  // Payroll (migration 20261210150000): delete removes a draft or rejected record, approve approves, rejects and cancels,
+  // pay pays salaries, reverses a payment, collects and reverses advance repayments and downloads the bank file
+  "employee-payroll": { ...erpOnly("payroll", ["create", "update", "delete", "approve"]), pay: { erp: [["payroll", "approve"]] } },
   "branch-management": erpOnly("branches", ["create", "update", "delete"]),
   // Job roles and employee permissions: a holder grants only buttons they hold themselves and never edits their own access
   "employee-roles": { view: { page: true }, create: { page: true }, update: { page: true }, delete: { page: true } },

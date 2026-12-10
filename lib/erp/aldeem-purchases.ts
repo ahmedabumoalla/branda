@@ -17,8 +17,12 @@ export type AldeemPurchaseItem = z.infer<typeof aldeemPurchaseItemSchema>;
 export const aldeemPurchaseListRowSchema = z.object({
   id: z.uuid(), kind: aldeemPurchaseKindSchema, number: z.string(), displayNumber: z.string().nullable(),
   date: z.string(), createdAt: z.string(), status, supplierName: z.string(), total: z.number().finite(), financeId: z.uuid().nullable(),
-  draft: purchaseDocumentSchema.optional(),
-}).transform(({ draft, ...row }) => ({ ...row, total: draft ? purchaseTotals(draft).sarTotal : row.total }));
+  // A draft is read only for its running total: one malformed stored draft keeps the stored total instead of hiding the whole list
+  draft: z.unknown().optional(),
+}).transform(({ draft, ...row }) => {
+  const parsed = draft === undefined ? null : purchaseDocumentSchema.safeParse(draft);
+  return { ...row, total: parsed?.success ? purchaseTotals(parsed.data).sarTotal : row.total };
+});
 export type AldeemPurchaseListRow = z.infer<typeof aldeemPurchaseListRowSchema>;
 export const aldeemPurchasePageSchema = z.object({ items: z.array(aldeemPurchaseListRowSchema).max(30), hasMore: z.boolean() });
 const permissions = { canCreate: z.boolean(), canUpdate: z.boolean(), canApprove: z.boolean() };

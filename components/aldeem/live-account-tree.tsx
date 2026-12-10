@@ -82,7 +82,7 @@ export function LiveAccountTree() {
     const ordered: { row: LiveAccount; depth: number }[] = [];
     const visit = (rows: LiveAccount[], depth: number) => { for (const row of [...rows].sort((a, b) => a.code.localeCompare(b.code, undefined, { numeric: true }))) { ordered.push({ row, depth }); visit(children.get(row.id) ?? [], depth + 1); } };
     if (term) results.forEach(row => ordered.push({ row, depth: 0 })); else visit(roots, 0);
-    const total = (row: LiveAccount) => totals.get(row.id) ?? 0;
+    const total = (row: LiveAccount) => Math.round((totals.get(row.id) ?? 0) * 100) / 100;
     return { title: 'شجرة الحسابات', filters: [term ? `البحث: ${query.trim()}` : null],
       columns: ['رقم الحساب', 'الحساب', 'المسار', 'النوع', { label: 'المستوى', kind: 'number' }, { label: 'مدين', kind: 'money' }, { label: 'دائن', kind: 'money' }],
       rows: ordered.map(({ row, depth }) => [row.code, `${'  '.repeat(Math.min(depth, 10))}${row.name}`, path(row) || null, row.group ? 'حساب رئيسي' : ACCOUNT_KIND_LABELS[row.kind] ?? row.kind, depth + 1, total(row) > 0 ? total(row) : null, total(row) < 0 ? -total(row) : null]),

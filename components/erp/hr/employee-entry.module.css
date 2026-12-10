@@ -22,6 +22,8 @@
 .fields > p,.fields > details,.fields > label:has(textarea) {grid-column:1/-1}
 .fields p {margin:0}
 .fields label {min-width:0}
+.fields > label:has(> input[type=checkbox]) {grid-column:1/-1;display:flex;align-items:center;gap:10px;min-height:44px;padding:10px 14px;border:1px solid #eadfea;border-radius:10px;background:#fbf8fb;color:#49314b;font-weight:600;cursor:pointer}
+.fields input[type=checkbox] {inline-size:18px;block-size:18px;margin:0;accent-color:#78367e;flex:none}
 .editor .fields :is(input:not([type=checkbox]),select,textarea) {box-sizing:border-box;background:#fff;border:1px solid #d9cdda;border-radius:8px;font-size:14px;min-height:44px}
 .fields details {border-top:1px solid #eadfea;padding-block:12px 0}
 .fields summary {cursor:pointer;color:#69476c;font-weight:600;min-height:36px}
@@ -32,6 +34,8 @@
 .save:hover {background:#682b6d}
 .cancel {background:white;color:#554655;border:1px solid #d9cdda}
 .editor :is(button,a,summary):focus-visible {outline:2px solid #8b4091;outline-offset:2px}
+.content h2[tabindex="-1"]:focus {outline:none}
+.content h2[tabindex="-1"]:focus-visible {outline:none;box-shadow:inset 0 -2px 0 #c9a45a}
 .error {color:#9b2542;background:#fff4f6;padding:12px;border-radius:8px}
 @media(max-width:760px){
   .sheet {grid-template-columns:minmax(0,1fr)}

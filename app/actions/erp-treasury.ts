@@ -5,6 +5,7 @@ import { invalidateFinanceViews } from "@/lib/performance/finance-route-invalida
 import { actionResult } from "@/lib/platform/action-result";
 import { getFinanceTreasury, getFinanceAccountStatement, getFinanceTreasuryHistory, getFinanceTerminalFeeHistory, executeFinanceTreasury, executeFinanceTreasuryCorrection } from "@/lib/data/erp-treasury";
 import type { TreasuryStatementOptions } from "@/lib/finance/treasury";
+import { readErpBranchFinanceSnapshot } from "@/lib/data/erp-branches";
 
 export async function fetchFinanceTreasuryAction(slug?: string, scope?:BranchScope|null) {
   return actionResult(() => getFinanceTreasury(slug,scope), "تعذر تحميل الخزينة حاول مجددا");
@@ -31,4 +32,8 @@ export async function executeFinanceTreasuryCorrectionAction(operation: string, 
     invalidateFinanceViews(slug);
     return result;
   }, "تعذر تنفيذ التصحيح تحقق من جلسة الدخول بالنيابة");
+}
+/** The full finance snapshot a treasury page opened as a light shell reads once an account is opened (invoice documents, shifts) */
+export async function fetchTreasuryFinanceSnapshotAction(slug?: string) {
+  return actionResult(() => readErpBranchFinanceSnapshot(slug), "تعذر تحميل مستندات الخزينة حاول مجددا");
 }

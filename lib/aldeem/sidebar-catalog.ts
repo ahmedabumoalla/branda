@@ -29,7 +29,7 @@ export const ALDEEM_SIDEBAR_CATALOG: AldeemSidebarGroup[] = [
   ] },
   { id: 'workshop', title: 'المعمل', children: [
     { id: 'workshop-product-order', title: 'واجهة طلب المنتجات للفروع' }, { id: 'workshop-branch-requests', title: 'استلام وتجهيز الطلبات' },
-    { id: 'workshop-deliveries', title: 'الإرسال واستلام الفروع' },
+    { id: 'workshop-deliveries', title: 'الإرسال واستلام الفروع' }, { id: 'workshop-courier', title: 'مندوب التوصيل بين الفروع' },
   ] },
   { id: 'customers', title: 'العملاء', children: [
     { id: 'customer-management', title: 'إدارة العملاء' }, { id: 'customer-balances', title: 'أرصدة العملاء' }, { id: 'customer-points', title: 'نقاط العملاء' },
@@ -37,7 +37,10 @@ export const ALDEEM_SIDEBAR_CATALOG: AldeemSidebarGroup[] = [
   { id: 'manufacturing', title: 'المصنع', children: [
     { id: 'manufacturing-monitor', title: 'مراقبة الإنتاج' }, { id: 'manufacturing-operations', title: 'عمليات التصنيع' },
     { id: 'manufacturing-quality', title: 'مركز الجودة' }, { id: 'manufacturing-quality-reports', title: 'تقارير الجودة' },
-    { id: 'manufacturing-batches', title: 'تتبع الباتشات' },
+    { id: 'manufacturing-batches', title: 'تتبع الباتشات' }, { id: 'manufacturing-food-safety', title: 'سجلات سلامة الغذاء' },
+  ] },
+  { id: 'design', title: 'التصميم والطباعة', children: [
+    { id: 'design-product-images', title: 'صور المنتجات' }, { id: 'design-print-templates', title: 'قوالب الطباعة' }, { id: 'design-print-labels', title: 'ملصقات الباركود' },
   ] },
   { id: 'finance', title: 'المالية', children: [
     { id: 'finance-warehouse-report', title: 'تقرير مخزون المستودعات' }, { id: 'finance-treasuries', title: 'الخزائن والحسابات البنكية' },
@@ -79,13 +82,14 @@ export const ALDEEM_SIDEBAR_SECTION_IDS = ALDEEM_SIDEBAR_CATALOG.flatMap(group =
 export const ALDEEM_STAFF_READY_SECTIONS = new Set([
   'overview',
   'inventory-products', 'inventory-warehouses', 'inventory-transfers', 'inventory-disposal-orders',
-  'workshop-product-order', 'workshop-branch-requests', 'workshop-deliveries', 'employee-roles',
+  'workshop-product-order', 'workshop-branch-requests', 'workshop-deliveries', 'workshop-courier', 'employee-roles',
   'pos-main-settings', 'branch-pos-management', 'pos-active-shifts', 'suppliers-directory', 'discounts-management', 'pos-price-management',
   'purchase-invoices', 'purchase-returns', 'purchase-requests', 'purchase-orders',
   'sales-invoices', 'sales-quotes', 'sales-returns', 'customer-management', 'customer-balances', 'customer-points', 'finance-treasuries',
   'franchise-partners', 'franchise-products', 'franchise-agreements', 'franchise-settlements',
   'producer-receiving', 'producer-sales', 'producer-returns', 'producer-settlements', 'producer-accounts',
-  'manufacturing-monitor', 'manufacturing-operations', 'manufacturing-quality', 'manufacturing-quality-reports', 'manufacturing-batches',
+  'manufacturing-monitor', 'manufacturing-operations', 'manufacturing-quality', 'manufacturing-quality-reports', 'manufacturing-batches', 'manufacturing-food-safety',
+  'design-product-images', 'design-print-templates', 'design-print-labels',
   'finance-warehouse-report', 'finance-journal', 'finance-reports', 'finance-disbursements', 'finance-receipts', 'finance-chart-of-accounts', 'finance-cost-centers',
   'employee-management', 'employee-departments', 'employee-designations', 'employee-types', 'employee-schedules', 'employee-payroll', 'employee-organization',
   'branch-management', 'system-sections',

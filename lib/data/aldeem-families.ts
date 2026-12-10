@@ -8,7 +8,7 @@ import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { normalizeSaudiPhone } from "@/lib/auth/phone-utils";
 import { getSupabaseServiceRoleKey } from "@/lib/barndaksa/env";
 import { greenApiProviderInstanceKey } from "@/lib/whatsapp/green-api";
-import type { CounterOptions, CounterReceipt, FamilyAction, FamilyDetail, FamilyOptions, FamilyPortal, FamilyReceiptRow, FamilyRow, FamilySalesReport, FamilySettlementRow } from "@/lib/aldeem/families";
+import type { CounterOptions, CounterReceipt, FamilyAction, FamilyDetail, FamilyOptions, FamilyPortal, FamilyReceiptRow, FamilyReturnRow, FamilyRow, FamilySalesReport, FamilySettlementRow } from "@/lib/aldeem/families";
 
 // Aldeem productive families. Staff calls carry the signed-in session; the database checks the page ticks and warehouse rights.
 // The family portal reads only the signed-in account's verified phone; no phone from the browser reaches a read
@@ -41,6 +41,7 @@ export const readFamilyList = () => read<FamilyRow[]>("list");
 export const readFamilyOptions = () => read<FamilyOptions>("options");
 export const readFamilyReceipts = () => read<FamilyReceiptRow[]>("receipts");
 export const readFamilySettlements = () => read<FamilySettlementRow[]>("settlements");
+export const readFamilyReturns = () => read<FamilyReturnRow[]>("returns");
 export async function readFamilyDetail(id: string, from?: string, to?: string) {
   return read<FamilyDetail>("family", z.uuid().parse(id), { from: from ? date.parse(from) : "", to: to ? date.parse(to) : "" });
 }
@@ -58,6 +59,9 @@ const payloads: Record<FamilyAction, z.ZodType> = {
   }).strict(),
   item: z.object({ family: z.uuid(), item: z.uuid().optional(), name: z.string().trim().max(150).optional(), barcode: z.string().trim().max(64).optional(), unit: z.string().trim().max(30).optional(),
     flavor: z.string().trim().max(100).optional(), cost: z.number().min(0).max(1_000_000).optional(), price: z.number().min(0).max(1_000_000).optional() }).strict(),
+  item_update: z.object({ family: z.uuid(), item: z.uuid(), name: z.string().trim().min(2).max(150), barcode: z.string().trim().max(64).optional(), unit: z.string().trim().max(30).optional(),
+    flavor: z.string().trim().max(100).optional(), cost: z.number().min(0).max(1_000_000).optional(), price: z.number().min(0).max(1_000_000).optional() }).strict(),
+  delete_family: z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict(),
   unlink: z.object({ family: z.uuid(), item: z.uuid() }).strict(),
   receive: z.object({ family: z.uuid(), warehouse: z.uuid(), mode: z.enum(["cash", "after_sale"]), note: z.string().max(1000).optional(),
     lines: z.array(z.object({ item: z.uuid(), quantity, cost: z.number().min(0).max(1_000_000) }).strict()).min(1).max(100) }).strict(),
@@ -65,6 +69,7 @@ const payloads: Record<FamilyAction, z.ZodType> = {
   settle: z.object({ family: z.uuid(), amount: z.number().positive().max(100_000_000), note: z.string().max(1000).optional() }).strict(),
   pay: z.object({ id: z.uuid(), revision: z.number().int().positive(), account: z.uuid() }).strict(),
   cancel_settlement: z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict(),
+  reverse_payment: z.object({ id: z.uuid(), revision: z.number().int().positive() }).strict(),
 };
 export async function writeFamily(request: string, action: FamilyAction, payload: unknown) {
   const schema = payloads[action];

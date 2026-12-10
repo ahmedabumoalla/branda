@@ -8,6 +8,8 @@ import { stockRights, type Right } from "@/lib/aldeem/packaging";
 import { portalRoleTitle, type AldeemWarehouseAccess } from "@/lib/aldeem/people";
 import { writeAldeemLocation } from "@/lib/aldeem/location";
 import { AldeemDialog } from "./dialog";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import type { AldeemReport } from "@/lib/export/aldeem-report";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
 import s from "./people.module.css";
 import t from "@/components/erp/hr/employee-register.module.css";
@@ -94,6 +96,15 @@ export function AldeemWarehouseAccess() {
       <label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث بالاسم أو الكود أو القسم أو الفرع" aria-label="ابحث في الموظفين" /></label>
       <div className={s.filters} role="group" aria-label="عرض">{([["all", "كل الموظفين"], ["granted", "لديهم صلاحيات"], ["login", "مفعّل دخولهم"]] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={scope === id} onClick={() => setScope(id)}>{label}</button>)}</div>
+      {/* The matrix as it stands on screen: the same people, filters and warehouses, one column per warehouse */}
+      <AldeemReportExport end disabled={!data || !employees.length || !data.warehouses.length} build={(): AldeemReport | null => data && ({
+        title: "صلاحيات المستودعات",
+        filters: [scope !== "all" ? `العرض: ${scope === "granted" ? "لديهم صلاحيات" : "مفعّل دخولهم"}` : null, query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["الموظف", "الكود", "الفرع", "الدخول", ...data.warehouses.map(site => site.name), { label: "مستودعات بصلاحية", kind: "number", total: true }],
+        rows: employees.map(person => [person.name, person.code || null, person.branch || null, person.login ? portalRoleTitle(person.role) : "غير مفعّل",
+          ...data.warehouses.map(site => { const rights = rightsOf(person.id, site.id); return rights.length ? ORDER.filter(right => rights.includes(right)).map(right => stockRights[right]).join("، ") : "بلا صلاحية"; }),
+          data.warehouses.filter(site => rightsOf(person.id, site.id).length > 0).length]),
+      })} />
     </div>
     <div className={w.legend} aria-label="دليل الصلاحيات">{ORDER.map(right => <span key={right} title={HINTS[right]}><i className={w.dot} data-right={right} aria-hidden="true" />{stockRights[right]}</span>)}</div>
     {notice && <p className={s.notice} role="status">{notice}</p>}

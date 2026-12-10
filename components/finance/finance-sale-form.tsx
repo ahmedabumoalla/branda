@@ -28,6 +28,9 @@ import { CompanyInvoiceFiles } from "./company-invoice-files";
 import { listInvoiceFilesAction } from "@/app/actions/finance-invoice-files";
 import { invoiceDepositAmount, invoiceOptionsNote, invoiceShippingAddress, type InvoiceDelivery, type InvoiceDeposit, type InvoiceFile, type ShippingMode } from "@/lib/finance/company-invoice-options";
 import { listInvoiceDraftsAction, openInvoiceDraftAction, saveInvoiceDraftAction } from "@/app/actions/finance-invoice-drafts";
+import { deleteAldeemInvoiceDraft, listAldeemInvoiceDrafts, type AldeemInvoiceDraft } from "@/app/actions/aldeem-invoice-drafts";
+import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { useAldeemConfirm } from "@/components/aldeem/use-confirm";
 import { useInvoiceOrderSource } from "./use-invoice-order-source";
 import { useInvoiceLineNotes } from "./use-invoice-line-notes";
 import { useInvoiceShippingCharge } from "./use-invoice-shipping-charge";
@@ -173,6 +176,13 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
   const defaultsApplied = useRef(false);
   const pricingContext = useInvoicePricingContext(data.cafe.slug, invoice.partyId, invoice.lines.map(line => line.productId), settingsReady && (!onDemand || !!invoice.partyId || invoice.lines.some(line => !!line.productId || !!line.name)));
   const [localError, setLocalError] = useState("");
+  // The warehouse and collection account lists are read as soon as the Aldeem form opens: a native list opened on its
+  // first focus showed only its placeholder while the options were still on their way
+  useEffect(() => {
+    if (!onDemand) return;
+    void loadPaymentOptions().catch(cause => setLocalError(cause instanceof Error ? cause.message : "تعذر تحميل خيارات التحصيل والمستودع"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onDemand]);
   const [preparing, setPreparing] = useState(false);
 
   const [customerOpen, setCustomerOpen] = useState(false);
@@ -213,6 +223,10 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [drafts, setDrafts] = useState<InvoiceDraftSummary[]>([]);
   const [draftChoice, setDraftChoice] = useState("");
+  // Aldeem: open drafts only, each with its customer and author, deletable with «حذف» on «فواتير المبيعات»
+  const [aldeemDrafts, setAldeemDrafts] = useState<AldeemInvoiceDraft[]>([]);
+  const invoicePage = usePageCan("sales-invoices");
+  const [askDraft, draftConfirm] = useAldeemConfirm();
   const [initialDraftLoaded, setInitialDraftLoaded] = useState(!initialDraftId);
   const orderSource = useInvoiceOrderSource(data.cafe.slug, initialDraftId, contextLoader.orderSource);
   const loadOrderSource = orderSource.loadDraft;
@@ -319,10 +333,29 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     if (draftLock.current) return;
     draftLock.current = true; setDraftBusy(true); setLocalError(""); setDraftChoice("");
     try {
+      if (onDemand) {
+        const result = await listAldeemInvoiceDrafts();
+        if (!result.ok) { setLocalError(result.message); return; }
+        setAldeemDrafts(result.data); setDraftsOpen(true); return;
+      }
       const result = await listInvoiceDraftsAction(data.cafe.slug);
       if (!result.ok) { setLocalError(result.message); return; }
       setDrafts(result.data); setDraftsOpen(true);
     } catch { setLocalError("تعذر تحميل المسودات أعد المحاولة"); }
+    finally { draftLock.current = false; setDraftBusy(false); }
+  };
+  const removeDraft = async (draft: AldeemInvoiceDraft) => {
+    if (draftLock.current) return;
+    if (!await askDraft(`حذف مسودة ${draft.customerName || "بدون عميل"}؟ تُحذف المسودة نهائيًا${draft.quote ? " ويعود عرض السعر المرتبط بها قابلًا للتحويل" : ""}`, "حذف المسودة")) return;
+    draftLock.current = true; setDraftBusy(true); setLocalError("");
+    try {
+      const result = await deleteAldeemInvoiceDraft(draft.id);
+      if (!result.ok) { setLocalError(result.message); return; }
+      setAldeemDrafts(previous => previous.filter(row => row.id !== draft.id));
+      // The form that holds the deleted draft saves a new one next time
+      if (draftIdentity.current.id === draft.id) { draftIdentity.current = { id: "", revision: 0 }; setDraftRenderId(""); }
+      setDraftNotice("تم حذف المسودة");
+    } catch { setLocalError("تعذر تأكيد حذف المسودة حدّث القائمة للتحقق"); }
     finally { draftLock.current = false; setDraftBusy(false); }
   };
   const restoreDraft = useCallback(async (id: string, loaded?: Awaited<ReturnType<typeof openInvoiceDraftAction>>) => {
@@ -394,6 +427,13 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     const found = result.data.find(product => product.available && [product.barcode, product.sku].some(value => (value ?? "").trim().toLowerCase() === wanted));
     const listPrice = (product: InvoiceCatalogProduct) => selectedPriceList?.prices.find(item => item.productId === product.id)?.price ?? product.price;
     if (found) return { ...found, price: moneyRound(listPrice(found) / exchangeRate) };
+    // A unit barcode (Khayal Aldeem): the item in that unit, at the unit's own price or the sale unit's price scaled by its factor
+    for (const product of result.data) {
+      const unit = product.available && product.catalogSource === "inventory" ? product.units?.find(row => (row.barcode ?? "").trim().toLowerCase() === wanted) : undefined;
+      if (!unit) continue;
+      const price = unit.price != null && unit.name !== product.unitName ? unit.price : listPrice(product) * unit.factor / (product.unitFactor ?? 1);
+      return { ...product, unitName: unit.name, unitFactor: unit.factor, price: moneyRound(price / exchangeRate) };
+    }
     // A scale label: the item code with its weight or price, read as «إعدادات الباركود» defines; an exact code above always wins
     const label = onDemand ? readScaleLabel(code, inventoryPreferences) : null;
     if (!label) return null;
@@ -448,6 +488,8 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
     { key: "tax", label: "ضريبة القيمة المضافة", ok: !!aldeemPolicy && (invoice.vatRate ?? 0) > 0, hint: "انتظر تحميل إعدادات الضريبة" },
     { key: "issuer", label: "بيانات المنشأة", ok: issuerReady, hint: issuerLoading ? "جار تحميل بيانات المنشأة" : (onDemand ? "أكمل الرقم الضريبي ومعرّف المنشأة والعنوان الوطني من إعدادات الضرائب" : "أكمل الاسم القانوني والعنوان والرقم الضريبي من إعدادات الحساب") },
     { key: "payment", label: "التحصيل", ok: (invoice.paymentKind === "credit" || !!accountId) && paid <= totals.total + 0.005 && !creditBlocked, hint: creditBlocked ? "المبلغ الآجل يتجاوز المتاح للعميل" : invoice.paymentKind === "credit" ? "المدفوع أكبر من الإجمالي" : "اختر حساب التحصيل لوسيلة الدفع" },
+    // Issuing waits for the customer's prices and balance: name it instead of the general review message
+    { key: "pricing", label: "الأسعار ورصيد العميل", ok: !!pricingContext.data && !pricingContext.loading && !pricingContext.error, hint: pricingContext.loading || !pricingContext.data ? "انتظر اكتمال تحميل الأسعار ورصيد العميل" : pricingContext.error || "تعذر تحميل الأسعار أعد المحاولة" },
     { key: "warehouse", label: "المستودع", ok: !filledLines.some(({ line }) => line.catalogSource === "inventory") || !!invoice.warehouseId, hint: "اختر المستودع من المستودع وبيانات التوريد" },
   ] : [];
   const missing = readiness.filter(item => !item.ok);
@@ -697,14 +739,19 @@ export function FinanceSaleForm({ snapshot: snapshotData, pending, stale, error,
       <div className={editor.bottomActions}><span className={styles.muted}>{!issuerReady && !issued ? "يمكن حفظ المسودة الآن ويتاح الإصدار بعد تجهيز بيانات المنشأة" : "بعد الإصدار تُحفظ نسخة ثابتة من الفاتورة ويُسجل أثرها المالي والمخزني"}</span><button type="submit" className={styles.primary} onClick={event => { if (onDemand && (resourcesPending || !issuerReady)) { event.preventDefault(); void saveDraft(true); } }} disabled={disabled || (!onDemand && !issueReady)}>{draftBusy ? "جار تنفيذ الطلب" : issued ? `فاتورة رقم ${issued.displayNumber || issued.number}` : deliveryMethod === "whatsapp" ? "إصدار وإرسال بالواتساب" : deliveryMethod === "email" || deliveryMethod === "both" ? "إصدار وإرسال بالبريد" : "إصدار الفاتورة"}</button></div>
     </fieldset>
   </form><div onKeyDown={event => event.stopPropagation()}>
-  <Modal open={draftsOpen} title="المسودات المحفوظة" onClose={() => { if (!draftBusy) setDraftsOpen(false); }}>
+  <Modal open={draftsOpen} title="المسودات المحفوظة" panelClassName={onDemand ? customerDesign.dialog : undefined} onClose={() => { if (!draftBusy) setDraftsOpen(false); }}>
     <div className={styles.form}>
       <p className={styles.muted}>فتح مسودة يستبدل البيانات الحالية احفظ تعديلاتك أولًا إذا أردت الاحتفاظ بها</p>
       {localError && <p className={styles.error} role="alert">{localError}</p>}
-      {drafts.length ? <Field label="اختر المسودة"><select disabled={draftBusy} value={draftChoice} onChange={event => setDraftChoice(event.target.value)}><option value="">اختر المسودة</option>{drafts.map(draft => <option key={draft.id} value={draft.id}>{data.parties.find(party => party.id === draft.partyId)?.name || "بدون عميل"} — {new Date(draft.updatedAt).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh" })} — {draft.note || draft.id.slice(0, 8)}</option>)}</select></Field> : <p>لا توجد مسودات محفوظة</p>}
-      <div className={styles.actions}><button type="button" className={styles.primary} disabled={draftBusy || !draftChoice} onClick={() => { setDraftBusy(true); void restoreDraft(draftChoice); }}>{draftBusy ? "جار فتح المسودة" : "فتح المسودة"}</button><button type="button" className={styles.secondary} disabled={draftBusy} onClick={() => setDraftsOpen(false)}>إلغاء</button></div>
+      {onDemand ? (aldeemDrafts.length ? <ul className={aldeem.drafts} aria-label="المسودات المحفوظة">{aldeemDrafts.map(draft => <li key={draft.id}>
+        <div><strong>{draft.customerName || "بدون عميل"}</strong><span>{new Date(draft.updatedAt).toLocaleString("ar-SA-u-nu-latn", { timeZone: "Asia/Riyadh", dateStyle: "medium", timeStyle: "short" })} · {draft.lines} {draft.lines === 1 ? "بند" : "بنود"}{draft.author ? ` · ${draft.author}` : ""}{draft.quote ? ` · من عرض السعر ${draft.quote}` : ""}</span>{draft.note && <small>{draft.note}</small>}</div>
+        <div className={aldeem.draftActions}><button type="button" className={styles.primary} disabled={draftBusy} onClick={() => { setDraftBusy(true); void restoreDraft(draft.id); }}>فتح المسودة</button>{invoicePage.can("delete") && <button type="button" className={aldeem.draftDelete} disabled={draftBusy} onClick={() => void removeDraft(draft)}><Trash2 size={15} aria-hidden="true" />حذف</button>}</div>
+      </li>)}</ul> : <p className={styles.muted}>لا توجد مسودات محفوظة لم تصدر بعد</p>) : drafts.length ? <Field label="اختر المسودة"><select disabled={draftBusy} value={draftChoice} onChange={event => setDraftChoice(event.target.value)}><option value="">اختر المسودة</option>{drafts.map(draft => <option key={draft.id} value={draft.id}>{data.parties.find(party => party.id === draft.partyId)?.name || "بدون عميل"} — {new Date(draft.updatedAt).toLocaleString("ar-SA", { timeZone: "Asia/Riyadh" })} — {draft.note || draft.id.slice(0, 8)}</option>)}</select></Field> : <p>لا توجد مسودات محفوظة</p>}
+      {onDemand ? <div className={styles.actions}><button type="button" className={styles.secondary} disabled={draftBusy} onClick={() => setDraftsOpen(false)}>إغلاق</button></div>
+        : <div className={styles.actions}><button type="button" className={styles.primary} disabled={draftBusy || !draftChoice} onClick={() => { setDraftBusy(true); void restoreDraft(draftChoice); }}>{draftBusy ? "جار فتح المسودة" : "فتح المسودة"}</button><button type="button" className={styles.secondary} disabled={draftBusy} onClick={() => setDraftsOpen(false)}>إلغاء</button></div>}
     </div>
   </Modal>
+  {draftConfirm}
   <Modal open={previewOpen} title="معاينة الفاتورة" onClose={closePreview} panelClassName={styles.invoicePanel}>
     {pdfLoading ? <p role="status" className={editor.pdfLoading}>جار تجهيز معاينة PDF</p> : pdfUrl ? <div className={editor.pdfPreview}><p>{issued ? `فاتورة ضريبية رقم ${issued.displayNumber || issued.number}` : "معاينة غير محفوظة"}</p><a href={pdfUrl} download={issued ? `invoice-${issued.displayNumber || issued.number}.pdf` : "barnda-invoice-preview.pdf"}>تنزيل ملف الفاتورة</a><iframe src={pdfUrl} title="معاينة الفاتورة PDF" /><button type="button" className={styles.secondary} onClick={closePreview}>العودة للتعديل</button></div> : previewOpen && <div className={`${editor.preview} ${template === "thermal" ? editor.thermalPreview : ""}`}>
       <div className={editor.previewHeader}><div><h3>{data.cafe.name}</h3><p>فاتورة شركات</p></div><span className={styles.badge}>معاينة غير محفوظة</span></div>

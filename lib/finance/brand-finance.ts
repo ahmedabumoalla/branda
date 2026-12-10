@@ -34,6 +34,8 @@ export type FinanceSnapshot = Partial<FinanceShiftSnapshot> & {
   receiptSeller?: FinanceReceiptSeller | null;
   units?: import("./inventory-catalog").FinanceInventoryUnit[];
   canResetBalances?: boolean;
+  /** A shell without records: the page reads the full snapshot only when a screen inside it needs one */
+  light?: boolean;
   cafe: { id: string; name: string; slug: string; phoneCountry?: BrandPhoneCountry; businessCategory?: string }; userId: string; canManage: boolean; canAdminister: boolean; canManageCashiers?: boolean; role: FinanceRole;
   settings: { vat_rate: number; tax_inclusive: boolean; currency: "SAR"; closed_through: string | null };
   accounts: FinanceAccount[]; parties: FinanceParty[]; products: FinanceProduct[]; items: FinanceItem[];

@@ -45,7 +45,7 @@ export async function loadPackView(view: Exclude<PackView,'entry'>, warehouse?: 
     // the report opens on a warehouse whose report the viewer may read, not merely the first assigned one
     const reportable = (s: PackSite) => s.rights.some(r=>r==='report'||r==='owner');
     const site = warehouse ? sites.find(s=>s.id===warehouse) : view==='report' ? sites.find(reportable) ?? sites[0] : sites[0];
-    if (!site) throw new Error('لا يوجد مستودع مسند لهذا الموظف');
+    if (!site) throw new Error('لا يوجد مستودع مسند لك بعد ويسنده المالك من صفحة صلاحيات المستودعات');
     const output: PackData={sites,site,items:[],history:[],accounts:[],suppliers:[],catalog:[],centers:[],staff:[],pending:[]};
     const jobs:Promise<void>[]=[];
     if (['stock','items','count','report','alerts'].includes(view)) jobs.push(read<PackData['items']>(view==='report'?'report':'stock',site.id).then(v=>{output.items=v;}));
@@ -102,6 +102,6 @@ export async function readWorkshopPendingAction() {
     const {client,scope} = await connection();
     const {data,error} = await client.rpc('aldeem_transfer_read',{p_cafe:scope,p_mode:'pending',p_id:null,p_filter:{}});
     if (error) throw new Error(error.message);
-    return data as {prepare:number; receive:number};
+    return data as {prepare:number; receive:number; courier?:number};
   }, 'تعذر قراءة طلبات المعمل');
 }

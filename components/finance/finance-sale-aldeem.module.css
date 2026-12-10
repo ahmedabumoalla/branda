@@ -127,3 +127,14 @@
 .form.form.form [aria-label="جدول بنود الفاتورة"] table thead th:is(:first-child,:last-child){width:72px;min-width:72px}
 .form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:is(:first-child,:last-child){text-align:center}
 .form.form.form [aria-label="جدول بنود الفاتورة"] tbody td:is(:first-child,:last-child)>button{margin-inline:auto}
+/* Saved drafts window of the Aldeem invoice: one card per open draft with open and delete (migration 20261210131000) */
+.drafts{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+.drafts li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border:1px solid #ecdfeb;border-radius:14px;background:#fff}
+.drafts li>div:first-child{display:grid;gap:3px;min-width:0;flex:1 1 220px}
+.drafts strong{color:#463c4a;font-size:14px}
+.drafts span{color:#7f7080;font-size:12.5px;overflow-wrap:anywhere}
+.drafts small{color:#7f7080;font-size:12px;overflow-wrap:anywhere}
+.draftActions{display:flex;gap:8px;flex-wrap:wrap}
+.draftActions button{min-height:40px;padding:8px 14px;border-radius:10px;font-family:inherit;font-weight:600;font-size:13px;cursor:pointer}
+.draftDelete{display:inline-flex;align-items:center;gap:6px;border:1px solid #f0c7d2;background:#fff1f4;color:#a42448}
+.draftDelete:hover:not(:disabled){background:#ffe3ea;border-color:#e8b2c2}

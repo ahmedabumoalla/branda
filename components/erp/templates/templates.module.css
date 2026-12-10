@@ -3,3 +3,4 @@
 
 /* Administrative purchase template controls only; document paper keeps its own styles. */
 .purchaseSection{margin:20px 0}.purchaseTemplateCard{border-color:#e8dfd3;border-radius:14px}.purchaseTabs{padding:6px;gap:6px;border:1px solid #e8dfd3;border-radius:12px;background:#fff}.purchaseTabs a{border-bottom:0;border-radius:8px}.purchaseTabs [aria-current=page]{background:#6b472d;color:#fff}
+.imageButton{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:40px;margin:8px;padding:8px 14px;border:1px solid #d7d1c6;border-radius:10px;background:#fff;cursor:pointer;font-weight:600}.imageButton:focus-within{outline:2px solid #9b4aa0;outline-offset:2px}

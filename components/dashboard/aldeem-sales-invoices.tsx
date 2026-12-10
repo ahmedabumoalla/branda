@@ -13,7 +13,9 @@ import { AldeemSalesInvoiceDetail } from "./aldeem-sales-invoice-detail";
 import { TrailButton } from "@/components/aldeem/trail/record-trail";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { AmendmentQueueButton } from "@/components/aldeem/invoice-amendments/amendments";
 import { collectPages, periodLabel, type AldeemReport } from "@/lib/export/aldeem-report";
+import { aldeemLocationEvent, readAldeemLocation, writeAldeemLocation } from "@/lib/aldeem/location";
 
 const loadForm = () => import("../finance/finance-sale-form").then(module => module.FinanceSaleForm);
 const InvoiceForm = dynamic(loadForm);
@@ -43,7 +45,9 @@ function range(period: Period): { from: string | null; to: string | null } {
 
 /** One register of sale invoices from POS and accounting; the database filters and totals every matching invoice */
 export function AldeemSalesInvoices() {
-  const { can, owner } = usePageCan("sales-invoices");
+  const { can } = usePageCan("sales-invoices");
+  // The settings shortcut follows the settings page ticks: view opens it read-only, update saves
+  const settings = usePageCan("config-sales-invoices");
   const canCreate = can("create");
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [snapshot, setSnapshot] = useState<FinanceSnapshot | null>(null);
@@ -72,6 +76,11 @@ export function AldeemSalesInvoices() {
   const registerParties = useRef<FinanceParty[]>([]);
   const [parties, setParties] = useState<FinanceParty[]>([]);
   const loadedRows = useRef(0);
+  // A quote converted to an invoice opens its saved draft here (aldeem.draft in the address, set by the quote editor)
+  const [draftToOpen, setDraftToOpen] = useState<string | undefined>(undefined);
+  // The id read from the address waits here until the form opens: a state set inside the first effect is lost when
+  // React replays the mount in development, while a ref and the form opening that follows keep it
+  const pendingDraft = useRef<string | null>(null);
 
   async function load(more: boolean) {
     const ticket = ++latest.current;
@@ -123,6 +132,8 @@ export function AldeemSalesInvoices() {
         // Issuing is checked by the database: the invoice keys follow the employee's ticks
         setSnapshot({ ...result.data, parties: registerParties.current });
       }
+      // The address keeps the draft until the form takes it, so a section that mounts again still finds it
+      if (pendingDraft.current) { setDraftToOpen(pendingDraft.current); pendingDraft.current = null; writeAldeemLocation("draft", null); }
       if (formIssued.current) {
         setFormVersion(value => value + 1);
         formIssued.current = false;
@@ -136,6 +147,19 @@ export function AldeemSalesInvoices() {
       if (mounted.current) setOpening(false);
     }
   }
+  useEffect(() => {
+    const take = () => {
+      const id = readAldeemLocation("draft");
+      if (!id || !canCreate) return;
+      pendingDraft.current = id; formIssued.current = true; setSelectedInvoice(null);
+      void openForm();
+    };
+    take();
+    window.addEventListener(aldeemLocationEvent, take);
+    return () => window.removeEventListener(aldeemLocationEvent, take);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [canCreate]);
+  const startNew = () => { pendingDraft.current = null; if (draftToOpen) { setDraftToOpen(undefined); formIssued.current = true; } void openForm(); };
   async function createCustomer(payload: Record<string, unknown>) {
     if (savingCustomer) return false;
     setSavingCustomer(true); setFormError("");
@@ -187,21 +211,22 @@ export function AldeemSalesInvoices() {
   }
 
   return <div className={styles.page}>
-    {settingsOpen && <AldeemDialog open title="إعدادات فواتير المبيعات" subtitle="الترقيم والتاريخ والأسعار والمخزون وطرق الإصدار والدفع" icon={<Settings2 size={20} />} size="lg" onClose={() => setSettingsOpen(false)}><SalesSettings /></AldeemDialog>}
+    {settingsOpen && <AldeemDialog open title="إعدادات فواتير المبيعات" subtitle="الترقيم والتاريخ والأسعار والمخزون وطرق الإصدار والدفع" icon={<Settings2 size={20} />} size="lg" onClose={() => setSettingsOpen(false)}>{settings.can("update") ? <SalesSettings /> : <fieldset disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><SalesSettings /></fieldset>}</AldeemDialog>}
     {selectedInvoice && <AldeemSalesInvoiceDetail key={selectedInvoice.id} initialInvoice={selectedInvoice} initialCustomer={parties.find(party => party.id === selectedInvoice.party_id)} slug={slug} onBack={closeInvoice} />}
     <div hidden={!!selectedInvoice}>
       <header className={styles.toolbar}>
         <div>{creating && <h2>إنشاء فاتورة مبيعات</h2>}<p>{creating ? "فاتورة مالية تُحفظ ضمن سجل المبيعات نفسه" : "كل فواتير البيع من نقاط البيع والمالية في سجل واحد مع المحصّل والمتبقي لكل فاتورة"}</p></div>
         <div className={styles.toolbarActions}>
-          {!creating && owner && <button type="button" className={styles.ghost} onClick={() => setSettingsOpen(true)}><Settings2 size={16} aria-hidden="true" />إعدادات الفواتير</button>}
+          {!creating && <AmendmentQueueButton className={styles.ghost} />}
+          {!creating && settings.can("view") && <button type="button" className={styles.ghost} onClick={() => setSettingsOpen(true)}><Settings2 size={16} aria-hidden="true" />إعدادات الفواتير</button>}
           {!creating && <AldeemReportExport disabled={!rows.length} build={report} />}
           {!creating && <button type="button" className={styles.ghost} disabled={loading} onClick={() => setReload(value => value + 1)}><RefreshCw size={16} className={loading ? styles.spin : undefined} aria-hidden="true" />تحديث</button>}
           {creating ? <button type="button" className={styles.ghost} onClick={() => setCreating(false)}><ArrowRight size={17} aria-hidden="true" />سجل الفواتير</button>
-            : canCreate && <button className={styles.primary} type="button" disabled={opening} aria-busy={opening} onPointerEnter={() => { void loadForm().catch(() => undefined); }} onFocus={() => { void loadForm().catch(() => undefined); }} onClick={() => void openForm()}><Plus size={18} aria-hidden="true" />{opening ? "جار التجهيز" : "إنشاء فاتورة مبيعات"}</button>}
+            : canCreate && <button className={styles.primary} type="button" disabled={opening} aria-busy={opening} onPointerEnter={() => { void loadForm().catch(() => undefined); }} onFocus={() => { void loadForm().catch(() => undefined); }} onClick={startNew}><Plus size={18} aria-hidden="true" />{opening ? "جار التجهيز" : "إنشاء فاتورة مبيعات"}</button>}
         </div>
       </header>
       {!snapshot && formError && <div className={styles.error} role="alert"><CircleAlert size={18} aria-hidden="true" />{formError}</div>}
-      {formVisited && snapshot && <section hidden={!creating} className={styles.editor} aria-label="نموذج فاتورة مالية"><InvoiceForm key={formVersion} appearance="aldeem" stale={false} snapshot={snapshot} pending={savingCustomer} error={formError} onCancel={() => setCreating(false)} onCreateCustomer={createCustomer} onIssued={() => { formIssued.current = true; setReload(value => value + 1); }} /></section>}
+      {formVisited && snapshot && <section hidden={!creating} className={styles.editor} aria-label="نموذج فاتورة مالية"><InvoiceForm key={formVersion} initialDraftId={draftToOpen} appearance="aldeem" stale={false} snapshot={snapshot} pending={savingCustomer} error={formError} onCancel={() => setCreating(false)} onCreateCustomer={createCustomer} onIssued={() => { formIssued.current = true; setReload(value => value + 1); }} /></section>}
 
       <div hidden={creating} className={styles.body}>
         <section className={styles.kpis} aria-label="ملخص الفواتير المطابقة" aria-busy={!summary}>
@@ -246,7 +271,7 @@ export function AldeemSalesInvoices() {
             <h3>{filtered ? "لا توجد فواتير مطابقة" : "لا توجد فواتير مبيعات بعد"}</h3>
             <p>{filtered ? "جرّب تغيير المصدر أو الحالة أو الفترة أو كلمة البحث" : "تظهر هنا فواتير نقاط البيع والفواتير المنشأة من المالية فور إصدارها"}</p>
             {filtered ? <button type="button" className={styles.ghost} onClick={clear}>مسح التصفية</button>
-              : canCreate && <button type="button" className={styles.primary} disabled={opening} onClick={() => void openForm()}><Plus size={17} aria-hidden="true" />إنشاء أول فاتورة</button>}
+              : canCreate && <button type="button" className={styles.primary} disabled={opening} onClick={startNew}><Plus size={17} aria-hidden="true" />إنشاء أول فاتورة</button>}
           </div>}
           {register && rows.length > 0 && <footer className={styles.footer}><span>{count(rows.length)} من {count(register.summary.count)} فاتورة · المبالغ بالريال السعودي</span>{register.more && <button type="button" className={styles.ghost} disabled={loading} onClick={() => void load(true)}>{loading ? "جار التحميل" : "تحميل المزيد"}</button>}</footer>}
         </section>

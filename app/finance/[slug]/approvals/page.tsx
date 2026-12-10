@@ -10,5 +10,5 @@ export default async function Page({ params }: { params: Promise<{ slug: string 
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) notFound();
   if (!await getSessionUser()) redirect(`/finance/${slug}/login`);
   const data = await loadEmployeeApprovals(slug);
-  return <EmployeeApprovalWorkspace slug={slug} name={data.name} initial={data.rows} back={slug === ALDEEM_SLUG ? await aldeemHomeHref() : undefined} />;
+  return <EmployeeApprovalWorkspace slug={slug} name={data.name} initial={data.rows} initialNames={data.names} aldeem={slug === ALDEEM_SLUG} back={slug === ALDEEM_SLUG ? await aldeemHomeHref() : undefined} />;
 }

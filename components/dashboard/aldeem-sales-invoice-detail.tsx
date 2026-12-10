@@ -1,10 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Eye, MessageCircle, Printer, ReceiptText, RefreshCw } from "lucide-react";
+import { ArrowRight, Eye, MessageCircle, Printer, ReceiptText, RefreshCw, Wallet } from "lucide-react";
+import { InvoicePaymentDialog } from "./aldeem-invoice-payment";
 import { readInvoiceDetailAction } from "@/app/actions/finance-invoice-management";
 import { sendSalesInvoiceWhatsAppAction } from "@/app/actions/aldeem-invoice-preview";
-import { TaxInvoiceAction } from "@/components/aldeem/tax-counter-workspace";
+import { InvoiceAmendmentPanel } from "@/components/aldeem/invoice-amendments/amendments";
 import { taxStamp } from "@/app/actions/aldeem-cashier-tax";
 import { Modal } from "@/components/dashboard/ui/modal";
 import type { InvoiceDetail } from "@/lib/finance/invoice-management";
@@ -69,14 +70,15 @@ function useInvoicePdf(id: string, slug: string) {
 /** Paint the authorized register snapshot immediately, then refresh only this invoice. */
 export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug, onBack }: { initialInvoice: FinanceDocument; initialCustomer?: FinanceParty; slug: string; onBack: () => void }) {
   const id = initialInvoice.id;
-  // Buyer tax corrections run through the till's checks: offered to the owner and maintenance, employees use the till screens
-  const { owner } = usePageCan("sales-invoices");
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(true);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const { pdf, load: loadPdf } = useInvoicePdf(id, slug);
+  // «تحصيل وسداد» records a partial or full collection on a credit or partly paid invoice
+  const salesPage = usePageCan("sales-invoices");
+  const [paying, setPaying] = useState(false), [paidNotice, setPaidNotice] = useState("");
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   useEffect(() => {
@@ -120,7 +122,8 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
         <div className={detailStyles.identityTitle}><ReceiptText size={25} aria-hidden="true" /><div><strong>{customer}</strong><span>{date(issued?.issuedAt || invoice.created_at)}</span></div></div>
         <div className={detailStyles.badges}><span className={styles.source}>{invoice.shift_id ? "نقطة بيع" : "المالية"}</span><span className={returned > 0 || invoice.refunded ? styles.neutral : invoice.outstanding > 0.009 ? styles.unpaid : styles.paid}>{status}</span></div>
       </div>
-      {invoice.shift_id && owner && <TaxInvoiceAction doc={id} />}
+      {/* Editing the confirmed invoice and adding the buyer VAT number: requested with the «تعديل» tick, approved by the owner's named approvers */}
+      <InvoiceAmendmentPanel documentId={id} number={String(number ?? "")} onChanged={() => setAttempt(value => value + 1)} />
       <div className={detailStyles.overview}>
         <section className={detailStyles.panel} aria-labelledby="aldeem-invoice-customer"><h3 id="aldeem-invoice-customer">بيانات العميل</h3><dl>
           <div><dt>العميل</dt><dd>{customer}</dd></div>
@@ -152,9 +155,11 @@ export function AldeemSalesInvoiceDetail({ initialInvoice, initialCustomer, slug
           <div><dt>{returned > 0 ? "المدفوع بعد الاسترداد" : "المدفوع"}</dt><dd>{money(collected)}</dd></div><div className={detailStyles.balance}><dt>المتبقي</dt><dd>{money(invoice.outstanding)}</dd></div>
         </dl></section>
       </div>
-      <section className={styles.register} aria-labelledby="aldeem-invoice-payments"><div className={detailStyles.sectionHeading}><h3 id="aldeem-invoice-payments">سجل المدفوعات</h3></div>
+      <section className={styles.register} aria-labelledby="aldeem-invoice-payments"><div className={detailStyles.sectionHeading}><h3 id="aldeem-invoice-payments">سجل المدفوعات</h3>{salesPage.can("pay") && detail && !invoice.refunded && invoice.outstanding > 0.009 && <button type="button" className={styles.primary} onClick={() => { setPaidNotice(""); setPaying(true); }}><Wallet size={16} aria-hidden="true" />تسجيل دفعة</button>}</div>
+        {paidNotice && <p className={detailStyles.empty} role="status">{paidNotice}</p>}
         {detail?.payments?.length ? <div className={styles.tableScroll} role="region" aria-label="جدول مدفوعات الفاتورة" tabIndex={0}><table><thead><tr>{["رقم الدفعة", "التاريخ", "طريقة الدفع", "الحساب", "المبلغ", "الحالة"].map(label => <th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{detail.payments.map(payment => <tr key={payment.id}><td><bdi>{payment.initial ? "مع الفاتورة" : payment.displayNumber || `#${payment.number}`}</bdi></td><td>{date(payment.date)}{payment.reference && <small>{payment.reference}</small>}</td><td>{paymentMethods[payment.method] || "—"}</td><td>{payment.accountName || "—"}</td><td className={styles.money}>{money(payment.amount)}</td><td><span className={payment.status === "completed" ? styles.paid : payment.status === "pending" ? styles.unpaid : styles.neutral}>{paymentStates[payment.status]}</span></td></tr>)}</tbody></table></div> : <p className={detailStyles.empty}>{detail ? "لا توجد دفعات مسجلة لهذه الفاتورة" : refreshing ? "" : "تعذر تحميل سجل المدفوعات"}</p>}
       </section>
+    {paying && <InvoicePaymentDialog documentId={id} number={`#${number}`} total={invoice.total - returned} outstanding={invoice.outstanding} slug={slug} onClose={() => setPaying(false)} onPaid={value => { setPaying(false); setPaidNotice(`تم تسجيل دفعة بمبلغ ${money(value)} ريال`); setAttempt(current => current + 1); void loadPdf(true); }} />}
     {previewOpen && <InvoicePdfPreview id={id} slug={slug} number={String(number)} phone={phone || undefined} pdf={pdf} tillSale={Boolean(invoice.shift_id)} onRetry={() => { void loadPdf(true); }} onClose={() => setPreviewOpen(false)} />}
   </section>;
 }

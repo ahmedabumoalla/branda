@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { HandCoins, LogOut, Package, PackageMinus, ReceiptText, ScrollText, ShoppingBag, Truck } from "lucide-react";
 import { readAldeemFamilyPortalAction, signOutAldeemFamilyAction } from "@/app/actions/aldeem-families";
 import { FAMILY_MODES, SETTLEMENT_STATUS, familyDate, familyMoney, familyQty, type FamilyPortal } from "@/lib/aldeem/families";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import { periodLabel, type AldeemReport } from "@/lib/export/aldeem-report";
 import c from "@/components/aldeem/customer/customer-portal.module.css";
 import s from "./families.module.css";
 
@@ -38,6 +40,23 @@ export function AldeemFamilyPortal({ portal: initial }: { portal: FamilyPortal }
     await signOutAldeemFamilyAction().catch(() => undefined);
     router.replace("/aldeem/family/login"); router.refresh();
   }
+  // The tab on screen as the family's own report, from the page already read for her
+  function report(): AldeemReport | null {
+    const who = portal.name;
+    if (tab === "supplies") return { title: `توريدات ${who} للديم`, columns: ["التوريد", { label: "التاريخ", kind: "datetime" }, "الفرع", "المستودع", "المنتج", { label: "الكمية", kind: "quantity" }, "الوحدة", { label: "سعر الوحدة", kind: "money" }, { label: "القيمة", kind: "money", total: true }],
+      rows: portal.receipts.flatMap(receipt => (receipt.lines ?? []).map(line => [`#${receipt.number}`, receipt.at, receipt.branch || null, receipt.warehouse, line.name, Number(line.quantity), line.unit, Number(line.cost), Number(line.value)])) };
+    if (tab === "sales") return { title: `مبيعات منتجات ${who}`, period: periodLabel(portal.from, portal.to), columns: ["الفرع", "المنتج", { label: "الكمية المباعة", kind: "quantity", total: true }, { label: "قيمة البيع قبل الضريبة", kind: "money", total: true }],
+      rows: portal.sales.map(row => [row.branch, row.item, Number(row.quantity), Number(row.value)]) };
+    if (tab === "products") return { title: `منتجات ${who}`, columns: ["المنتج", "الوحدة", { label: "المورد للفروع", kind: "quantity", total: true }, { label: "المرتجع", kind: "quantity", total: true }, { label: "المباع", kind: "quantity", total: true }, "المتبقي في الفروع"],
+      rows: portal.items.map(item => [item.name, item.unit, Number(item.received), Number(item.returned), Number(item.sold), item.stock.map(row => `${row.warehouse} ${familyQty(row.quantity)}`).join(" · ") || null]) };
+    if (tab === "returns") return { title: `مرتجعات ${who}`, columns: ["المرتجع", { label: "التاريخ", kind: "datetime" }, "المستودع", "السبب", "المنتج", { label: "الكمية", kind: "quantity" }, { label: "القيمة", kind: "money", total: true }],
+      rows: portal.returns.flatMap(row => (row.lines ?? []).map(line => [`#${row.number}`, row.at, row.warehouse, row.reason, line.name, Number(line.quantity), Number(line.value)])) };
+    if (tab === "settlements") return { title: `تسويات ${who}`, columns: ["الرقم", { label: "المبلغ", kind: "money", total: true }, "الحالة", { label: "تاريخ الاعتماد", kind: "datetime" }, { label: "تاريخ السداد", kind: "datetime" }],
+      rows: portal.settlements.map(row => [`#${row.number}`, Number(row.amount), SETTLEMENT_STATUS[row.status].label, row.approvedAt, row.paidAt ?? null]) };
+    return { title: `كشف حساب ${who} لدى الديم`, columns: [{ label: "التاريخ", kind: "datetime" }, "البيان", { label: "لك", kind: "money", total: true }, { label: "عليك أو مسدد", kind: "money", total: true }, { label: "الرصيد لك", kind: "money" }],
+      rows: portal.statement.map(row => [row.at, row.note || `مستند ${row.number}`, Number(row.credit) || 0, Number(row.debit) || 0, Number(row.balance)]), notes: [`المستحق لك ${familyMoney(portal.owed)} ر.س`] };
+  }
+  const reportRows = tab === "supplies" ? portal.receipts.length : tab === "sales" ? portal.sales.length : tab === "products" ? portal.items.length : tab === "returns" ? portal.returns.length : tab === "settlements" ? portal.settlements.length : portal.statement.length;
   const tabs: [Tab, string, typeof Truck][] = [["supplies", "توريدي للفروع", Truck], ["sales", "مبيعاتي", ShoppingBag], ["products", "منتجاتي", Package],
     ["returns", "المرتجعات", PackageMinus], ["settlements", "التسويات", HandCoins], ["statement", "كشف الحساب", ScrollText]];
 
@@ -58,8 +77,8 @@ export function AldeemFamilyPortal({ portal: initial }: { portal: FamilyPortal }
       <section className={c.wallet} aria-label="حسابك لدى الديم">
         <div className={c.balance}>
           <small>المستحق لك لدى الديم</small>
-          <strong>{familyMoney(portal.owed)}</strong>
-          <span>{portal.approvedUnpaid > 0 ? `منها ${familyMoney(portal.approvedUnpaid)} ر.س معتمدة بانتظار السداد` : "ريال سعودي"}</span>
+          <strong>{familyMoney(portal.owed ?? 0)}</strong>
+          <span>{(portal.approvedUnpaid ?? 0) > 0 ? `منها ${familyMoney(portal.approvedUnpaid ?? 0)} ر.س معتمدة بانتظار السداد` : "ريال سعودي"}</span>
         </div>
         <div className={c.figures}>
           <div className={c.figure}><small>توريدات</small><strong>{portal.receipts.length.toLocaleString("ar-SA")}</strong></div>
@@ -72,6 +91,7 @@ export function AldeemFamilyPortal({ portal: initial }: { portal: FamilyPortal }
       <nav className={c.tabs} role="tablist" aria-label="أقسام صفحتك">{tabs.map(([value, label, Icon]) =>
         <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}><Icon size={16} aria-hidden="true" />{label}</button>)}</nav>
       {error && <p className={c.error} role="alert">{error}</p>}
+      {reportRows > 0 && <AldeemReportExport end build={report} />}
 
       {tab === "supplies" && (portal.receipts.length ? <section className={c.panel} aria-label="توريدي للفروع">{portal.receipts.map(receipt => <div key={receipt.id} className={s.doc}>
         <div className={s.docHead}><strong>توريد رقم {receipt.number} · {familyDate(receipt.at)}</strong><span className={s.money}>{familyMoney(receipt.total)} ر.س</span></div>

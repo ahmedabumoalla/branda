@@ -200,23 +200,24 @@ export function FamilyEditor({ initial, onClose, onDone }: { initial?: FamilyDra
   </AldeemDialog>;
 }
 
-/** A new product for the family, or an existing inventory item linked to it */
-function ProductEditor({ family, onClose, onDone }: { family: string; onClose: () => void; onDone: () => void }) {
-  const [draft, setDraft] = useState({ name: "", unit: "حبة", barcode: "", flavor: "", cost: "", price: "" });
+type ProductDraft = { name: string; unit: string; barcode: string; flavor: string; cost: string; price: string };
+/** A new product for the family, or the edit of one of its products (its unit only while nothing was received) */
+function ProductEditor({ family, initial, onClose, onDone }: { family: string; initial?: ProductDraft & { id: string; received: boolean }; onClose: () => void; onDone: () => void }) {
+  const [draft, setDraft] = useState<ProductDraft>(initial ?? { name: "", unit: "حبة", barcode: "", flavor: "", cost: "", price: "" });
   const { run, busy, message } = useFamilyWrite();
   const costInvalid = draft.cost.trim() !== "" && !(Number(draft.cost) >= 0), priceInvalid = draft.price.trim() !== "" && !(Number(draft.price) >= 0);
   async function save() {
     if (costInvalid || priceInvalid) return;
-    const id = await run("item", { family, name: draft.name.trim(), unit: draft.unit.trim() || undefined, barcode: draft.barcode.trim() || undefined, flavor: draft.flavor.trim() || undefined,
+    const id = await run(initial ? "item_update" : "item", { family, ...(initial ? { item: initial.id } : {}), name: draft.name.trim(), unit: draft.unit.trim() || undefined, barcode: draft.barcode.trim() || undefined, flavor: draft.flavor.trim() || undefined,
       cost: draft.cost ? Number(draft.cost) : undefined, price: draft.price ? Number(draft.price) : undefined });
     if (id) onDone();
   }
-  return <AldeemDialog open title="منتج جديد للأسرة" icon={<Plus size={20} />} size="md" onClose={() => { if (!busy) onClose(); }}
+  return <AldeemDialog open title={initial ? `تعديل ${initial.name}` : "منتج جديد للأسرة"} icon={initial ? <PencilLine size={20} /> : <Plus size={20} />} size="md" onClose={() => { if (!busy) onClose(); }}
     footer={<div className={s.footer}><button type="button" disabled={busy} onClick={onClose}>إلغاء</button>
       <button type="button" data-tone="primary" disabled={busy || draft.name.trim().length < 2 || costInvalid || priceInvalid} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ المنتج"}</button></div>}>
     <div className={s.sheet}><div className={s.grid2}>
       <label className={`${s.field} ${s.wide}`}>اسم المنتج<input value={draft.name} maxLength={150} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
-      <label className={s.field}>الوحدة<input value={draft.unit} maxLength={30} onChange={event => setDraft({ ...draft, unit: event.target.value })} /></label>
+      <label className={s.field}>الوحدة{initial?.received && <small>لا تتغير بعد استلام المنتج</small>}<input value={draft.unit} maxLength={30} disabled={initial?.received} onChange={event => setDraft({ ...draft, unit: event.target.value })} /></label>
       <label className={s.field}>النكهة<small>اختياري</small><input value={draft.flavor} maxLength={100} onChange={event => setDraft({ ...draft, flavor: event.target.value })} /></label>
       <label className={s.field}>الباركود<small>اختياري</small><input dir="ltr" value={draft.barcode} maxLength={64} onChange={event => setDraft({ ...draft, barcode: event.target.value })} /></label>
       <label className={s.field}>تكلفة الشراء من الأسرة<input inputMode="decimal" dir="ltr" aria-invalid={costInvalid} value={draft.cost} onChange={event => setDraft({ ...draft, cost: event.target.value })} />{costInvalid && <small className={s.invalid}>اكتب التكلفة بالأرقام</small>}</label>
@@ -250,13 +251,17 @@ export function SettleDialog({ family, owed, onClose, onDone }: { family: { id: 
 export function PayDialog({ settlement, accounts, onClose, onDone }: { settlement: { id: string; number: number; amount: number; revision: number; family: string }; accounts: FamilyOptions["accounts"]; onClose: () => void; onDone: () => void }) {
   const [account, setAccount] = useState(accounts.length === 1 ? accounts[0].id : "");
   const { run, busy, message } = useFamilyWrite();
-  async function save() { if (await run("pay", { id: settlement.id, revision: settlement.revision, account })) onDone(); }
+  const chosen = accounts.find(a => a.id === account);
+  // A cash treasury pays only what it holds; the database refuses the rest with the same message
+  const short = chosen?.kind === "cash" && typeof chosen.balance === "number" && chosen.balance + 0.005 < settlement.amount;
+  async function save() { if (short) return; if (await run("pay", { id: settlement.id, revision: settlement.revision, account })) onDone(); }
   return <AldeemDialog open title={`سداد تسوية رقم ${settlement.number}`} subtitle={`${settlement.family} · ${familyMoney(settlement.amount)} ر.س`} icon={<HandCoins size={20} />} size="md" onClose={() => { if (!busy) onClose(); }}
     footer={<div className={s.footer}><button type="button" disabled={busy} onClick={onClose}>إلغاء</button>
-      <button type="button" data-tone="primary" disabled={busy || !account} onClick={() => void save()}>{busy ? "جار السداد" : "تأكيد السداد"}</button></div>}>
+      <button type="button" data-tone="primary" disabled={busy || !account || short} onClick={() => void save()}>{busy ? "جار السداد" : "تأكيد السداد"}</button></div>}>
     <div className={s.sheet}>
       <label className={s.field}>السداد من<select value={account} onChange={event => setAccount(event.target.value)}><option value="">اختر الصندوق أو البنك</option>
-        {accounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}</option>)}</select></label>
+        {accounts.map(a => <option key={a.id} value={a.id}>{a.code} · {a.name}{a.kind === "cash" && typeof a.balance === "number" ? ` · المتاح ${familyMoney(Math.max(a.balance, 0))} ر.س` : ""}</option>)}</select>
+        {short && <small className={s.invalid} role="alert">رصيد الخزينة لا يكفي لسداد التسوية · المتاح {familyMoney(Math.max(chosen?.balance ?? 0, 0))} ر.س</small>}</label>
       {!accounts.length && <p className={s.error} role="status">لا يوجد صندوق أو بنك متاح لك للسداد</p>}
       <p className={s.muted}>يُقيد المبلغ مدينًا على ذمم الأسرة ودائنًا على الحساب المختار</p>
       {message && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
@@ -267,15 +272,26 @@ export function PayDialog({ settlement, accounts, onClose, onDone }: { settlemen
 type Tab = "summary" | "products" | "receipts" | "returns" | "settlements" | "statement" | "sales";
 /** One family: summary, products, receipts, returns, settlements, statement and sales, loaded when it opens */
 export function FamilyWindow({ id, options, initialTab = "summary", onClose, onChanged }: { id: string; options: FamilyOptions | null; initialTab?: Tab; onClose: () => void; onChanged: () => void }) {
-  const accounts = usePageCan("producer-accounts"), receiving = usePageCan("producer-receiving"), returns = usePageCan("producer-returns"), settlements = usePageCan("producer-settlements");
+  const accounts = usePageCan("producer-accounts"), receiving = usePageCan("producer-receiving"), returns = usePageCan("producer-returns"), settlements = usePageCan("producer-settlements"), sales = usePageCan("producer-sales");
+  // Each tab only for the pages the viewer holds; the family read returns the same parts
+  const shows: Record<Tab, boolean> = {
+    summary: true, products: accounts.can("view") || receiving.can("view") || returns.can("view"), receipts: accounts.can("view") || receiving.can("view"),
+    returns: accounts.can("view") || returns.can("view"), settlements: accounts.can("view") || settlements.can("view"),
+    statement: accounts.can("view") || settlements.can("view"), sales: accounts.can("view") || sales.can("view"),
+  };
+  const money = shows.statement;
   const [data, setData] = useState<FamilyDetail | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<Tab>(initialTab);
+  const [tab, setTab] = useState<Tab>(shows[initialTab] ? initialTab : "summary");
   const [reload, setReload] = useState(0);
-  const [dialog, setDialog] = useState<"edit" | "product" | "receive" | "return" | "settle" | { pay: FamilyDetail["settlements"][number] } | null>(null);
+  const [dialog, setDialog] = useState<"edit" | "product" | "receive" | "return" | "settle" | { pay: FamilyDetail["settlements"][number] } | { product: FamilyDetail["items"][number] } | null>(null);
   const [period, setPeriod] = useState<{ from: string; to: string } | null>(null);
   const { run, busy, message } = useFamilyWrite();
   const [ask, confirmation] = useAldeemConfirm();
+  async function remove() {
+    if (!data || !await ask(`حذف الأسرة ${data.name}؟ تُحذف الأسرة لعدم وجود مستندات لها ولا يمكن التراجع`, "حذف الأسرة")) return;
+    if (await run("delete_family", { id: data.id, revision: data.revision })) { onChanged(); onClose(); }
+  }
   async function confirmRun(text: string, label: string, action: "unlink" | "cancel_settlement", payload: unknown, done: string) {
     if (!await ask(text, label)) return;
     if (await run(action, payload, done)) changed();
@@ -286,8 +302,8 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
     return () => { live = false; };
   }, [id, reload, period]);
   const changed = () => { setDialog(null); setReload(value => value + 1); onChanged(); };
-  const available = data ? Math.max(0, data.owed - data.approvedUnpaid) : 0;
-  const tabs: [Tab, string][] = [["summary", "الملخص"], ["products", "المنتجات"], ["receipts", "الاستلامات"], ["returns", "المرتجعات"], ["settlements", "التسويات"], ["statement", "كشف الحساب"], ["sales", "المبيعات"]];
+  const available = data ? Math.max(0, (data.owed ?? 0) - (data.approvedUnpaid ?? 0)) : 0;
+  const tabs: [Tab, string][] = ([["summary", "الملخص"], ["products", "المنتجات"], ["receipts", "الاستلامات"], ["returns", "المرتجعات"], ["settlements", "التسويات"], ["statement", "كشف الحساب"], ["sales", "المبيعات"]] as [Tab, string][]).filter(([value]) => shows[value]);
   // The tab on screen as a report of this family, from the file already read for this viewer
   function report(): AldeemReport | null {
     if (!data) return null;
@@ -302,7 +318,7 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
     if (tab === "settlements") return { ...base, columns: ["الرقم", "الاستلام", { label: "المبلغ", kind: "money", total: true }, "الحالة", "اعتمدها", { label: "تاريخ الاعتماد", kind: "datetime" }, "سددها", { label: "تاريخ السداد", kind: "datetime" }, "الحساب"],
       rows: data.settlements.map(row => [`#${row.number}`, row.receipt ?? null, Number(row.amount), SETTLEMENT_STATUS[row.status].label, row.approvedBy, row.approvedAt, row.paidBy ?? null, row.paidAt ?? null, row.account ?? null]) };
     if (tab === "statement") return { ...base, title: `كشف حساب الأسرة ${who}`, columns: [{ label: "التاريخ", kind: "datetime" }, "البيان", { label: "مدين", kind: "money", total: true }, { label: "دائن", kind: "money", total: true }, { label: "الرصيد للأسرة", kind: "money" }],
-      rows: data.statement.map(row => [row.at, row.note || `مستند ${row.number}`, Number(row.debit) || 0, Number(row.credit) || 0, Number(row.balance)]), notes: [`المستحق للأسرة ${familyMoney(data.owed)} ر.س`] };
+      rows: data.statement.map(row => [row.at, row.note || `مستند ${row.number}`, Number(row.debit) || 0, Number(row.credit) || 0, Number(row.balance)]), notes: [`المستحق للأسرة ${familyMoney(data.owed ?? 0)} ر.س`] };
     if (tab === "sales") return { ...base, period: periodLabel(period?.from ?? data.from, period?.to ?? data.to), columns: ["الفرع", "المنتج", { label: "الكمية المباعة", kind: "quantity", total: true }, { label: "قيمة البيع قبل الضريبة", kind: "money", total: true }],
       rows: data.sales.map(row => [row.branch, row.item, Number(row.quantity), Number(row.value)]) };
     return null;
@@ -311,6 +327,7 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
 
   return <AldeemDialog open title={data?.name ?? "ملف الأسرة"} subtitle={data ? `أسرة رقم ${data.number}${data.active ? "" : " · موقوفة"}` : undefined} icon={<UsersRound size={20} />} size="xl" onClose={onClose}
     footer={data && <div className={s.footer}>
+      {accounts.can("delete") && options?.can.delete && !data.receipts.length && !data.returns.length && !data.settlements.length && !data.statement.length && <button type="button" data-tone="danger" disabled={busy} onClick={() => void remove()}><Trash2 size={16} aria-hidden="true" />حذف الأسرة</button>}
       {accounts.can("update") && options?.can.update && <button type="button" onClick={() => setDialog("edit")}><PencilLine size={16} aria-hidden="true" />تعديل البيانات</button>}
       {accounts.can("update") && options?.can.update && <button type="button" onClick={() => setDialog("product")}><Plus size={16} aria-hidden="true" />منتج جديد</button>}
       {returns.can("return") && options?.can.return && options.warehouses.some(w => w.issue) && <button type="button" data-tone="danger" onClick={() => setDialog("return")}><PackageMinus size={16} aria-hidden="true" />إرجاع</button>}
@@ -320,10 +337,10 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
     {!data ? error ? <div className={s.errorRow} role="alert"><span>{error}</span><button type="button" className={s.ghost} onClick={() => { setError(""); setReload(value => value + 1); }}>إعادة المحاولة</button></div> : <div className={s.loading} role="status" aria-label="جار فتح ملف الأسرة" aria-busy="true" />
       : <div className={s.sheet}>
         <div className={s.cards}>
-          <div className={s.figure}><small>المستحق للأسرة</small><strong className={s.owed}>{familyMoney(data.owed)}</strong></div>
-          <div className={s.figure}><small>تسويات معتمدة لم تُسدد</small><strong>{familyMoney(data.approvedUnpaid)}</strong></div>
-          <div className={s.figure}><small>الاستلامات</small><strong>{data.receipts.length.toLocaleString("ar-SA")}</strong></div>
-          <div className={s.figure}><small>المنتجات</small><strong>{data.items.length.toLocaleString("ar-SA")}</strong></div>
+          {money && <div className={s.figure}><small>المستحق للأسرة</small><strong className={s.owed}>{familyMoney(data.owed ?? 0)}</strong></div>}
+          {money && <div className={s.figure}><small>تسويات معتمدة لم تُسدد</small><strong>{familyMoney(data.approvedUnpaid ?? 0)}</strong></div>}
+          {shows.receipts && <div className={s.figure}><small>الاستلامات</small><strong>{data.receipts.length.toLocaleString("ar-SA")}</strong></div>}
+          {shows.products && <div className={s.figure}><small>المنتجات</small><strong>{data.items.length.toLocaleString("ar-SA")}</strong></div>}
         </div>
         <div className={s.tabs} role="tablist" aria-label="أقسام ملف الأسرة">{tabs.map(([value, label]) => <button key={value} type="button" role="tab" aria-selected={tab === value} onClick={() => setTab(value)}>{label}</button>)}</div>
         {tab !== "summary" && reportRows > 0 && <AldeemReportExport end build={report} />}
@@ -337,12 +354,13 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
         </div>}
 
         {tab === "products" && (data.items.length ? <div className={s.linesWrap}><table className={s.lines}>
-          <thead><tr><th>المنتج</th><th>التكلفة</th><th>المستلم</th><th>المرتجع</th><th>المباع</th><th>المخزون</th>{accounts.can("update") && options?.can.update && <th><span className={s.srOnly}>فصل</span></th>}</tr></thead>
+          <thead><tr><th>المنتج</th><th>التكلفة</th><th>المستلم</th><th>المرتجع</th><th>المباع</th><th>المخزون</th>{accounts.can("update") && options?.can.update && <th><span className={s.srOnly}>تعديل وفصل</span></th>}</tr></thead>
           <tbody>{data.items.map(item => <tr key={item.id}>
             <td><strong>{item.name}</strong><div className={s.muted}>{[item.flavor, item.unit, item.barcode].filter(Boolean).join(" · ")}</div></td>
             <td className={s.money}>{familyMoney(item.cost)}</td><td>{familyQty(item.received)}</td><td>{familyQty(item.returned)}</td><td>{familyQty(item.sold)}</td>
             <td className={s.muted}>{item.stock.length ? item.stock.map(row => `${row.warehouse} ${familyQty(row.quantity)}`).join(" · ") : "—"}</td>
-            {accounts.can("update") && options?.can.update && <td>{item.received === 0 && <button type="button" className={s.ghost} data-tone="danger" disabled={busy} onClick={() => void confirmRun(`فصل ${item.name} عن الأسرة؟ يبقى الصنف في المخزون ولا يظهر ضمن منتجاتها`, "فصل المنتج", "unlink", { family: data.id, item: item.id }, "تم فصل المنتج عن الأسرة")}>فصل</button>}</td>}
+            {accounts.can("update") && options?.can.update && <td><span className={s.rowActions}><button type="button" className={s.ghost} disabled={busy} onClick={() => setDialog({ product: item })}>تعديل</button>
+              {item.received === 0 && <button type="button" className={s.ghost} data-tone="danger" disabled={busy} onClick={() => void confirmRun(`فصل ${item.name} عن الأسرة؟ يبقى الصنف في المخزون ولا يظهر ضمن منتجاتها`, "فصل المنتج", "unlink", { family: data.id, item: item.id }, "تم فصل المنتج عن الأسرة")}>فصل</button>}</span></td>}
           </tr>)}</tbody></table></div> : <p className={s.muted}>لا توجد منتجات مسجلة لهذه الأسرة بعد</p>)}
 
         {tab === "receipts" && (data.receipts.length ? data.receipts.map(receipt => <div key={receipt.id} className={s.doc}>
@@ -379,7 +397,8 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
           <thead><tr><th>التاريخ</th><th>البيان</th><th>مدين</th><th>دائن</th><th>الرصيد للأسرة</th><th>القيود</th></tr></thead>
           <tbody>{data.statement.map((row, index) => <tr key={index}><td className={s.muted}>{familyDate(row.at)}</td><td>{row.note || `مستند ${row.number}`}</td>
             <td className={s.money}>{row.debit ? familyMoney(row.debit) : "—"}</td><td className={s.money}>{row.credit ? familyMoney(row.credit) : "—"}</td>
-            <td className={`${s.money} ${s.owed}`}>{familyMoney(row.balance)}</td><td><TrailButton kind="finance_document" id={row.document} label="القيود" /></td></tr>)}</tbody></table></div>
+            <td className={`${s.money} ${s.owed}`}>{familyMoney(row.balance)}</td>
+            <td><span className={s.rowActions}>{(row.documents?.length ? row.documents : [row.document]).map((document, at, all) => <TrailButton key={document} kind="finance_document" id={document} label={all.length > 1 ? `القيود ${(at + 1).toLocaleString("ar-SA")}` : "القيود"} />)}</span></td></tr>)}</tbody></table></div>
           : <p className={s.muted}>لا توجد حركات مالية بعد</p>)}
 
         {tab === "sales" && <>
@@ -398,7 +417,10 @@ export function FamilyWindow({ id, options, initialTab = "summary", onClose, onC
     {dialog === "receive" && data && options && <ReceiveDialog options={options} presetFamily={data.id} onClose={() => setDialog(null)} onDone={changed} />}
     {dialog === "return" && data && options && <ReturnDialog options={options} presetFamily={data.id} onClose={() => setDialog(null)} onDone={changed} />}
     {dialog === "settle" && data && <SettleDialog family={{ id: data.id, name: data.name }} owed={available} onClose={() => setDialog(null)} onDone={changed} />}
-    {dialog && typeof dialog === "object" && data && options && <PayDialog settlement={{ ...dialog.pay, family: data.name }} accounts={options.accounts} onClose={() => setDialog(null)} onDone={changed} />}
+    {dialog && typeof dialog === "object" && "product" in dialog && data && <ProductEditor family={data.id} initial={{ id: dialog.product.id, received: dialog.product.received > 0, name: dialog.product.name, unit: dialog.product.unit,
+      barcode: dialog.product.barcode ?? "", flavor: dialog.product.flavor ?? "", cost: dialog.product.cost === null ? "" : String(dialog.product.cost), price: dialog.product.price === null ? "" : String(dialog.product.price) }}
+      onClose={() => setDialog(null)} onDone={changed} />}
+    {dialog && typeof dialog === "object" && "pay" in dialog && data && options && <PayDialog settlement={{ ...dialog.pay, family: data.name }} accounts={options.accounts} onClose={() => setDialog(null)} onDone={changed} />}
     {confirmation}
   </AldeemDialog>;
 }

@@ -11,6 +11,7 @@ import {BundleWorkspace,SalesRequisitions} from './packaging-bundles';
 import {useAldeemInventoryPreferences} from './use-inventory-preferences';
 import s from './packaging.module.css';
 import { AldeemSkeleton } from '@/components/aldeem/skeleton';
+import { AldeemReportExport } from '@/components/aldeem/report-export';
 import { useAldeemAutoLoad } from './use-auto-load';
 import { useAldeemConfirm } from './use-confirm';
 
@@ -112,7 +113,9 @@ function WarehouseDirectory({directory,initialResult}:DirectoryProps){
       <><div className={s.directoryHeading}><div className={s.titleGroup}><span className={s.mark}><Warehouse/></span><div><h2>دليل المستودعات</h2><p>اختر المستودع لإدارة مخزونه وحركاته</p></div></div>
         {owner&&<button type="button" className={s.main} disabled={busy||loading} onClick={()=>void add()}><Plus/> إضافة مستودع</button>}</div>
       <div className={s.directoryTools}><label className={s.search}><Search/><input aria-label="بحث في المستودعات" type="search" placeholder="بحث بالاسم أو الموقع" value={search} onChange={e=>setSearch(e.target.value)}/></label>
-        <button type="button" disabled={loading||busy} onClick={()=>setVersion(n=>n+1)}><RefreshCw/> {error?'إعادة المحاولة':'تحديث الدليل'}</button></div>
+        <button type="button" disabled={loading||busy} onClick={()=>setVersion(n=>n+1)}><RefreshCw/> {error?'إعادة المحاولة':'تحديث الدليل'}</button>
+        <AldeemReportExport disabled={loading||!visible.length} build={()=>({title:'دليل المستودعات',filters:[search.trim()?`البحث: ${search.trim()}`:null],
+          columns:['المستودع','الفرع','الموقع'],rows:visible.map(site=>[site.name,site.branchName||null,site.address||(site.lat!=null?'الموقع محدد على الخريطة':null)])})}/></div>
       <div className={s.cards} aria-busy={loading}>
         {visible.map(site=><button type="button" key={site.id} className={s.siteCard} disabled={busy||loading} onClick={()=>{setError('');setSelected(site);}}>
           <span className={s.siteIcon}><Warehouse/></span><strong>{site.name}</strong><span className={s.location}><MapPin/>{site.address||(site.lat!=null?'الموقع محدد على الخريطة':'لم يُحدد الموقع')}</span><span className={s.cardLink}>فتح المستودع <ArrowLeft/></span></button>)}</div>

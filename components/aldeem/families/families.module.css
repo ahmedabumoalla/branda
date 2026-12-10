@@ -1,8 +1,8 @@
 /* Aldeem productive families. Dialog content renders in a portal, so colours here are literal */
 .sheet { display: grid; gap: 16px; color: #2f2232; }
 .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 14px; }
-.field { display: grid; gap: 6px; font-size: 13.5px; font-weight: 700; color: #3e2a40; min-width: 0; }
-.field input, .field select, .field textarea { min-height: 44px; padding: 0 12px; border: 1px solid #e2d4e3; border-radius: 11px; background: #fff; font: inherit; font-weight: 500; color: #2f2232; }
+.field { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; font-size: 13.5px; font-weight: 700; color: #3e2a40; min-width: 0; }
+.field input, .field select, .field textarea { width: 100%; min-width: 0; min-height: 44px; padding: 0 12px; border: 1px solid #e2d4e3; border-radius: 11px; background: #fff; font: inherit; font-weight: 500; color: #2f2232; }
 .field textarea { min-height: 72px; padding: 10px 12px; resize: vertical; }
 .field small { color: #776a79; font-weight: 500; font-size: 12px; }
 .wide { grid-column: 1 / -1; }

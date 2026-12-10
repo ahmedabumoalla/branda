@@ -48,13 +48,17 @@ export function AldeemPurchaseReturns() {
   }
   const canReturn = usePageCan("purchase-returns").can("return");
   // Every page of the search applied on screen, read with the same reader and rights
-  async function report(): Promise<AldeemReport> {
+  function report(): AldeemReport | Promise<AldeemReport> {
     const search = appliedQuery.current;
-    const all = await collectPages(async next => {
+    // Everything is already on screen (one page, no more): build it now, so Excel and print never wait on the server
+    if (offset === 0 && !hasMore) return reportOf(search, { rows, capped: false });
+    return collectPages(async next => {
       const result = await listAldeemPurchases("return", search, next);
       if (!result.ok) throw new Error(result.message);
       return { rows: result.data.items, more: result.data.hasMore };
-    });
+    }).then(all => reportOf(search, all));
+  }
+  function reportOf(search: string, all: { rows: typeof rows; capped: boolean }): AldeemReport {
     return { title: "سجل مرتجعات المشتريات", filters: [search ? `البحث: ${search}` : null],
       columns: ["المرتجع", "المورد", { label: "تاريخ الإصدار", kind: "datetime" }, { label: "الإجمالي بالريال", kind: "money", total: true }, "الحالة"],
       rows: all.rows.map(row => [String(row.displayNumber || row.number), row.supplierName || null, row.createdAt, Number(row.total), "مرحل"]),
@@ -88,6 +92,8 @@ export function AldeemPurchaseReturns() {
 }
 
 function ReturnEditor({ onBack, onSaved }: { onBack: () => void; onSaved: (id: string) => void }) {
+  // «مرتجع» on this page grants purchases.return, the key the database checks for a purchase return
+  const canReturn = usePageCan("purchase-returns").can("return");
   const [query, setQuery] = useState(""), [rows, setRows] = useState<Row[]>([]), [searched, setSearched] = useState(false);
   const [offset, setOffset] = useState(0), [hasMore, setHasMore] = useState(false);
   const [source, setSource] = useState<Detail | null>(null), [defaults, setDefaults] = useState<Defaults | null>(null);
@@ -125,7 +131,7 @@ function ReturnEditor({ onBack, onSaved }: { onBack: () => void; onSaved: (id: s
       const result = await readAldeemPurchaseRecord(id);
       if (!result.ok) throw new Error(result.message);
       if (result.data.document?.kind !== "purchase") throw new Error("اختر فاتورة شراء مرحلة");
-      if (!result.data.canApprove) throw new Error("لا تملك صلاحية اعتماد مرتجعات المشتريات");
+      if (!canReturn) throw new Error("لا تملك صلاحية تسجيل مرتجعات المشتريات");
       setSource(result.data); setQuantities({}); setAccount(""); setDefaults(null); setConfirmed(false);
     } catch (e) { setError(errorText(e)); } finally { lock.current = false; setBusy(false); }
   }

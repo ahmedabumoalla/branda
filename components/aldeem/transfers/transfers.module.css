@@ -89,3 +89,34 @@
 
 /* Phones: the order lines fit the window instead of hiding the quantity and delete columns off screen */
 @media (max-width: 640px) { .lines { min-width: 0; } .lines th, .lines td { padding: 9px 8px; } .lines input { width: 76px; } }
+
+/* Item photo tile, unit choice (workshop requests in any template unit) */
+.itemRow { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.thumb { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; object-fit: cover; background: #f4edf4; color: #8c3f91; font-weight: 800; font-size: 16px; border: 1px solid #ebe1ec; }
+.unitSelect { min-height: 40px; max-width: 100%; padding: 0 10px; border: 1px solid #e2d4e3; border-radius: 10px; background: #fff; color: #2f2232; font: inherit; font-weight: 600; }
+.unitSelect:focus-visible { outline: 2px solid #9b4aa0; outline-offset: 1px; }
+.lines .muted { display: block; }
+@media (max-width: 640px) { .thumb { width: 36px; height: 36px; border-radius: 10px; } .unitSelect { min-height: 36px; padding: 0 6px; } }
+/* Four or five stages (the courier stage on workshop orders) share the row */
+.steps { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+@media (max-width: 640px) { .steps { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+/* Disposal register: dates, numbers and amounts stay on one line and the reason gets room to read */
+.disposalTable {min-width:1120px}
+.disposalTable td:nth-child(1),.disposalTable td:nth-child(2),.disposalTable td:nth-child(4),.disposalTable td:nth-child(5),.disposalTable td:nth-child(8) {white-space:nowrap}
+.disposalTable td:nth-child(3) {min-width:150px}
+.disposalTable td:nth-child(6) {min-width:240px;line-height:1.7}
+/* In the orders register the route stays on one line, the table scrolls sideways instead */
+td .flow { flex-wrap: nowrap; white-space: nowrap; }
+
+/* The request form on a phone: each line is a card so the quantity field never hides behind a sideways scroll */
+@media (max-width: 640px) {
+  .entryLines thead { display: none; }
+  .entryLines, .entryLines tbody { display: block; min-width: 0; }
+  .entryLines tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; padding: 12px; border-bottom: 1px solid #f4edf4; }
+  .entryLines tbody tr:last-child { border-bottom: 0; }
+  .entryLines td { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 0; border: 0; grid-column: 1 / -1; }
+  .entryLines td:first-child { grid-column: 1; grid-row: 1; }
+  .entryLines td:last-child { grid-column: 2; grid-row: 1; align-self: start; }
+  .entryLines td[data-label]::before { content: attr(data-label); min-width: 104px; color: #776a79; font-size: 12.5px; font-weight: 700; }
+  .entryLines .muted { display: inline; }
+}

@@ -21,10 +21,12 @@ export async function readAldeemRealOverview(input: unknown) {
     // The existing context validates the authenticated owner and signed maintenance
     // session. The RPC repeats authorization and applies the current branch scope.
     const { cafe, client } = await getBrandFinanceContext("khayal-aldeem");
-    if (cafe.slug !== "khayal-aldeem" || cafe.role !== "owner") throw new Error("النظرة الشاملة متاحة لمالك حساب الديم");
+    // An employee reads it with his «نظرة عامة: عرض» tick, which the database checks with his branch scope
+    if (cafe.slug !== "khayal-aldeem") throw new Error("النظرة الشاملة متاحة لحساب الديم");
     const { data, error } = await client.rpc("aldeem_overview_read", {
       p_cafe: cafe.id, p_from: p.from, p_to: p.to, p_branch: p.branch, p_department: p.department,
     });
+    if (error?.code === "42501") throw new Error("عرض النظرة العامة ليس ضمن صلاحياتك");
     if (error || !data) throw new Error("تعذر قراءة النظرة العامة من سجلات الحساب أعد المحاولة");
     return data as RealOverview;
   }, "تعذر تحميل النظرة العامة أعد المحاولة");

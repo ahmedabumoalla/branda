@@ -115,7 +115,7 @@ export function AldeemDisposalOrders({directory}: {directory?: ReturnType<typeof
             notes: [!older ? 'يعرض الملف أحدث 200 أمر فقط' : all.capped ? `يعرض الملف أحدث ${all.rows.length} أمر` : null],
             columns: ['الرقم', {label: 'التاريخ', kind: 'date'}, 'الصنف', {label: 'الكمية', kind: 'quantity'}, 'الوحدة', {label: 'القيمة', kind: 'money', total: true}, 'السبب', 'سبب الرفض', 'سجله', 'اعتمده أو رفضه', 'الحالة'],
             rows: all.rows.map(row => [`#${row.number}`, row.date, row.item, Number(row.quantity), row.unit, Number(row.value), row.reason, row.rejectReason, row.createdBy, row.decidedBy, STATUS[row.status].label])};}}/></header>
-        <div className={t.tableWrap}><table className={t.registerTable}>
+        <div className={t.tableWrap}><table className={`${t.registerTable} ${x.disposalTable}`}>
           <thead><tr><th>الرقم</th><th>التاريخ</th><th>الصنف</th><th>الكمية</th><th>القيمة</th><th>السبب</th><th>سجله</th><th>الحالة</th><th>إجراء</th></tr></thead>
           <tbody>{rows.map(row => <tr key={row.id}>
             <td>#{row.number}</td>

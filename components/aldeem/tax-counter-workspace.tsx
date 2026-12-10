@@ -9,6 +9,7 @@ import { withMaintenance } from "@/lib/platform/maintenance-workspace";
 import { usePageCan } from "@/components/aldeem/people/page-capability";
 import { AldeemSkeleton } from "./skeleton";
 import { useAldeemConfirm } from "./use-confirm";
+import { readAmendmentMe } from "@/app/actions/aldeem-invoice-amendments";
 
 export const approvalTitle="اعتماد طلب موظف بإضافة رقم ضريبي لفاتورة";
 type Choice={id:string;name:string};
@@ -17,7 +18,9 @@ const changed=()=>window.dispatchEvent(new Event("aldeem-tax-queue"));
 function unpack<T>(res:{ok:true;data:T}|{ok:false;message:string}){if(!res.ok)throw new Error(res.message);return res.data;}
 const errorText=(err:unknown)=>err instanceof Error?err.message:"تعذر تنفيذ العملية";
 export function TaxAdminSettings({demoPoints,permissions=false}:{demoPoints?:Choice[];permissions?:boolean}){
-  const canEdit = usePageCan("pos-main-settings").can("update");
+  // The counter window follows the POS settings ticks; the direct-issue list is set like the invoice approvers (aldeem_cashier_tax)
+  const posSettings = usePageCan("pos-main-settings"), invoiceSettings = usePageCan("config-sales-invoices");
+  const canEdit = permissions ? invoiceSettings.owner || invoiceSettings.can("update") : posSettings.can("update");
  const [points,setPoints]=useState<Point[]>([]),[staff,setStaff]=useState<(Choice&{allowed:boolean})[]>([]),[key,setKey]=useState(""),[version,setVersion]=useState(permissions ? 1 : 0);
  const [on,setOn]=useState(false),[value,setValue]=useState("1"),[unit,setUnit]=useState("1"),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false);
  const demoKey=JSON.stringify(demoPoints??null);
@@ -45,7 +48,7 @@ export function TaxAdminSettings({demoPoints,permissions=false}:{demoPoints?:Cho
    {loaded && rows.length>0&&<fieldset disabled={busy} className={s.grid}><label className={s.field}>{permissions?"حساب البائع أو الكاشير":"الكاونتر التشغيلي"}<select value={row?.id} onChange={e=>{setKey(e.target.value);setNotice("");}}>{rows.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label>
    <SettingHelp label={permissions?"الإصدار المباشر":"تفعيل المهلة"} explanation={permissions?"عند الإيقاف يُرسل طلب الموظف إلى الأدمن للاعتماد":"تبدأ المدة من أول أمر طباعة مسجل للفاتورة وإعادة الطباعة تحفظ الوقت الأول"}><label className={s.flag}><input type="checkbox" checked={on} onChange={e=>setOn(e.target.checked)}/>{permissions?"السماح بإصدار التصحيح مباشرة":"تفعيل مهلة إضافة الرقم الضريبي"}</label></SettingHelp>
    {!permissions&&on&&<><label className={s.field}>مدة السماح<input type="number" min={1} max={Math.floor(2147483647/Number(unit))} value={value} onChange={e=>setValue(e.target.value)}/></label><label className={s.field}>الوحدة<select value={unit} onChange={e=>setUnit(e.target.value)}><option value="1">ساعة</option><option value="24">يوم</option></select></label></>}
-   <button type="button" className={s.primary} disabled={!canEdit} onClick={()=>void save()}>{busy?"جار الحفظ":"حفظ "+(permissions?"الصلاحية":"مهلة الكاونتر")}</button></fieldset>}
+   <button type="button" className={s.primary} disabled={!canEdit} onClick={()=>void save()}>{busy?"جار الحفظ":"حفظ "+(permissions?"الصلاحية":"مهلة الكاونتر")}</button>{permissions&&!canEdit&&<p className={s.hint}>يحدد الإصدار المباشر المالك أو من يملك تعديل إعدادات فواتير المبيعات</p>}</fieldset>}
    {loaded&&!rows.length&&!error&&<p className={s.hint}>{permissions?"لا يوجد بائعون أو كاشيرون مسجلون بعد":"لا توجد كاونترات تشغيلية مسجلة بعد"}</p>}{error&&<p role="alert" className={s.alert}>{error} <button type="button" onClick={()=>setVersion(v=>v+1)}>تحديث</button></p>}{notice&&<p role="status" className={s.notice}>{notice}</p>}
  </fieldset>;
 }
@@ -74,7 +77,9 @@ export function TaxInvoiceAction({doc,demo}:{doc:string;demo?:DemoTaxInvoice}){
  {error&&<p role="alert" className={s.alert}>{error}</p>}</fieldset>}</section>;
 }
 export function TaxApprovalQueue({demo,onCount,onExit}:{demo:boolean;onCount?:(count:number)=>void;onExit?:()=>void}){
-  const canEdit = usePageCan("pos-main-settings").can("update");
+  // Only the approvers the owner named decide these requests, as the database enforces
+  const [canEdit,setCanEdit]=useState(false);
+  useEffect(()=>{if(demo)return;let active=true;void readAmendmentMe().then(r=>{if(active)setCanEdit(r.ok&&r.data.approver);}).catch(()=>undefined);return()=>{active=false;};},[demo]);
  const [rows,setRows]=useState<{id:string;number:string;actor:string;buyer:BuyerCorrection;at:string}[]>([]),[version,setVersion]=useState(1),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[reason,setReason]=useState<Record<string,string>>({});
  const [loaded,setLoaded]=useState(false);
  const [ask,confirmWindow]=useAldeemConfirm();

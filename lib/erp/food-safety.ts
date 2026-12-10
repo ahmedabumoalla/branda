@@ -25,6 +25,6 @@ export type FoodSafetyRecord = {
   payload: Record<string, string | number>; corrective: string; actor: string; closedNote: string | null; closedAt: string | null; closedBy: string;
 };
 export type FoodSafetySnapshot = {
-  role: string; branchId: string | null; canClose: boolean; slug: string; brand: string; from: string; to: string; kind: string; filterBranchId: string;
+  role: string; branchId: string | null; canClose: boolean; /** Aldeem: whether the viewer's ticks let him record (migration 20261210124000) */ canRecord?: boolean; slug: string; brand: string; from: string; to: string; kind: string; filterBranchId: string;
   branches: { id: string; name: string }[]; openDeviations: number; counts: Partial<Record<FoodSafetyKind, number>>; records: FoodSafetyRecord[];
 };

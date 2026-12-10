@@ -28,11 +28,16 @@ function Label({ text, required = false }: { text: string; required?: boolean })
 }
 
 /** Adding or editing a branch: four clear groups, checked before it is sent */
-export function AldeemBranchForm({ initial, editing, busy, error, onSave, onClose }: {
+export function AldeemBranchForm({ initial, editing, busy, error, onSave, onClose, staff, manager = null }: {
   initial: BranchInput; editing: boolean; busy: boolean; error: string;
-  onSave: (value: BranchInput) => void; onClose: () => void;
+  onSave: (value: BranchInput, managerId: string | null) => void; onClose: () => void;
+  /** Active employees offered as the branch manager; the field shows only when given */
+  staff?: { id: string; name: string; code: string; branchId: string | null }[]; manager?: string | null;
 }) {
   const [value, setValue] = useState<BranchInput>(initial);
+  const [managerId, setManagerId] = useState<string>(manager ?? "");
+  // The branch team first, then everyone else
+  const choices = staff ? [...staff.filter(person => person.branchId === initial.id), ...staff.filter(person => person.branchId !== initial.id)] : [];
   const [errors, setErrors] = useState<Errors>({});
   const [locating, setLocating] = useState("");
   const [latText, setLatText] = useState(initial.lat === null ? "" : String(initial.lat));
@@ -50,7 +55,7 @@ export function AldeemBranchForm({ initial, editing, busy, error, onSave, onClos
       first?.focus();
       return;
     }
-    onSave(clean);
+    onSave(clean, managerId || null);
   }
   function locate() {
     if (!navigator.geolocation) { setLocating("المتصفح لا يدعم تحديد الموقع"); return; }
@@ -83,6 +88,11 @@ export function AldeemBranchForm({ initial, editing, busy, error, onSave, onClos
             <input value={value.name} maxLength={160} onChange={event => set("name", event.target.value)} placeholder="مثال: فرع خميس مشيط" autoFocus {...field("name")} />{message("name")}</label>
           <label className={f.field}><Label text="كود الفرع" /><input value={value.code} maxLength={60} dir="ltr" onChange={event => set("code", event.target.value)} placeholder="KM-01" /></label>
           <label className={f.field}><Label text="المدينة" /><input value={value.city} maxLength={100} onChange={event => set("city", event.target.value)} placeholder="خميس مشيط" /></label>
+          {staff && staff.length > 0 && <label className={`${f.field} ${f.wide}`}><Label text="مدير الفرع" />
+            <select value={managerId} onChange={event => setManagerId(event.target.value)}>
+              <option value="">بدون مدير</option>
+              {choices.map(person => <option key={person.id} value={person.id}>{person.name}{person.code ? ` · ${person.code}` : ""}{person.branchId === initial.id ? " · من موظفي الفرع" : ""}</option>)}
+            </select></label>}
         </div>
       </section>
 

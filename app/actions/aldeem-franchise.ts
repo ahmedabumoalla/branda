@@ -44,3 +44,12 @@ export async function settleAldeemFranchise(input: unknown) {
     fail(result.error); return result.data as { id: string; number: number };
   }, 'تعذر تسجيل الدفعة');
 }
+// Deletes a partner, product link or agreement behind the page's «حذف» tick; settlements stay in the finance ledger
+export async function deleteAldeemFranchise(input: unknown) {
+  return actionResult(async () => {
+    const payload = z.object({ id: z.uuid(), revision: z.number().int().min(0) }).strict().parse(input);
+    const ctx = await context();
+    const result = await ctx.client.rpc('aldeem_franchise_delete', { p_cafe: ctx.cafe.id, p_id: payload.id, p_revision: payload.revision });
+    fail(result.error); return result.data as { id: string; deleted: boolean };
+  }, 'تعذر حذف سجل الفرنشايز');
+}

@@ -1,7 +1,8 @@
 'use client';
 
-import {useId, useRef, useState, type ReactNode} from 'react';
-import {Barcode, ChevronDown, Layers3, LoaderCircle, Package, Plus, Save, SlidersHorizontal, Tags, TrendingUp, Warehouse} from 'lucide-react';
+import {useEffect, useId, useRef, useState, type ReactNode} from 'react';
+import Image from 'next/image';
+import {Barcode, ChevronDown, ImagePlus, Layers3, LoaderCircle, Package, Plus, Save, SlidersHorizontal, Tags, TrendingUp, Warehouse} from 'lucide-react';
 import {BundleRecipe, type BundleComponent} from './lifecycle';
 import {trackingModes} from '@/lib/erp/inventory-tracking';
 import {inventoryItemInput, inventoryItemSchema, type InventorySnapshot, type InventoryItem, type InventoryCatalog, type InventoryItemInput} from '@/lib/erp/inventory';
@@ -16,6 +17,10 @@ import {Select, type SaveInventory} from './ui';
 import s from './item-editor.module.css';
 import {isAldeemStockCatalog} from '@/lib/aldeem/catalog';
 import {useAldeemInventoryPreferences} from '@/components/aldeem/use-inventory-preferences';
+import {uploadInventoryImage} from '@/lib/finance/inventory-image-upload';
+import {INVENTORY_IMAGE_MAX_BYTES, inventoryImageUrl} from '@/lib/finance/inventory-catalog';
+import {readAldeemItemUnitsAction} from '@/app/actions/aldeem-item-units';
+import type {AldeemItemUnitDraft} from '@/lib/aldeem/item-units';
 
 function Field({label, children, wide = false, hint}: {label: string; children: ReactNode; wide?: boolean; hint?: string}) {
   return <label className={`${s.field} ${wide ? s.wide : ''}`}><span>{label}</span>{children}{hint && <small>{hint}</small>}</label>;
@@ -38,11 +43,28 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
   const [addedUnits, setAddedUnits] = useState<{id: string; name: string}[]>([]);
   const [lookupPending, setLookupPending] = useState(false);
   const [templateOpen, setTemplateOpen] = useState(false);
+  // Aldeem: the product photo shown at the cashier and in the workshop requests, saved to the item by executeInventory
+  const [imageUrl, setImageUrl] = useState(() => item?.image_path ? inventoryImageUrl(item.image_path, snapshot.slug) : '');
+  const [uploading, setUploading] = useState(false);
   const lookupLock = useRef(false);
+  // Aldeem: a barcode for each unit of the item and, when its template allows it, a price for each unit other than the sale unit
+  const [unitCodes, setUnitCodes] = useState<Record<string, AldeemItemUnitDraft>>({});
+  const [unitCodesReady, setUnitCodesReady] = useState(!item || !retail);
+  useEffect(() => {
+    if (!item || !retail) return;
+    let live = true;
+    readAldeemItemUnitsAction(item.id).then(result => {
+      if (!live) return;
+      if (result.ok) { setUnitCodes(Object.fromEntries(result.data.units.map(unit => [unit.name, {name: unit.name, barcode: unit.barcode ?? '', price: unit.price === null ? '' : String(unit.price)}]))); setUnitCodesReady(true); }
+      else setError(result.message);
+    }, () => { if (live) setError('تعذر قراءة باركود الوحدات أعد تحميل الصفحة'); });
+    return () => { live = false; };
+  }, [item, retail]);
   const lookupRequests = useRef(new Map<string, string>());
   const priceFromMargin = useRef(Number(item?.meta.payload.margin ?? 0) > 0);
   const errorId = useId();
   const templateFieldId = useId();
+  const unitCodesId = useId();
   const set = (key: string, value: unknown) => setD(current => ({...current, [key]: value}));
   function detail(key: string, value: unknown) {
     if (key === 'margin') priceFromMargin.current = true;
@@ -57,7 +79,17 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
   const units = [...snapshot.units, ...addedUnits.filter(row => !snapshot.units.some(existing => existing.id === row.id))];
   const catalog = (kind: string) => catalogs.filter(row => row.kind === kind && row.active);
   const fields = (snapshot.settings.payload.itemFields ?? []) as ErpCustomField[];
-  const disabled = busy || lookupPending || templateOpen || !(item ? snapshot.canUpdate : snapshot.canCreate);
+  const disabled = busy || lookupPending || templateOpen || uploading || !unitCodesReady || !(item ? snapshot.canUpdate : snapshot.canCreate);
+  async function uploadImage(file?: File) {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > INVENTORY_IMAGE_MAX_BYTES) { setError('اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 3 ميجابايت'); return; }
+    setUploading(true); setError('');
+    try {
+      const result = await uploadInventoryImage(`/api/finance/${encodeURIComponent(snapshot.slug)}/inventory-image`, file, new AbortController().signal, () => undefined);
+      detail('imagePath', result.path); setImageUrl(result.url);
+    } catch { setError('تعذر رفع صورة المنتج حاول مجددًا'); }
+    finally { setUploading(false); }
+  }
   function markLookupPending(pending: boolean) { lookupLock.current = pending; setLookupPending(pending); }
   async function createLookup(kind: 'brand' | 'category' | 'unit', typedName: string) {
     if (!snapshot.canCreate) throw new Error('لا تملك صلاحية إضافة سجل جديد');
@@ -88,6 +120,12 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
   const selectedTemplate = catalogs.find(row => row.id === d.unitTemplateId && row.kind === 'unit_template');
   const templateUnits = (selectedTemplate?.payload.units ?? []) as {name: string; factor: number}[];
   const unitOptions = templateUnits.map(unit => ({id: unit.name, name: unit.name}));
+  const baseUnitName = units.find(unit => unit.id === d.unitId)?.name ?? '';
+  const codeUnits = selectedTemplate ? [...templateUnits].sort((a, b) => Number(a.factor) - Number(b.factor)) : baseUnitName ? [{name: baseUnitName, factor: 1}] : [];
+  const unitPricesAllowed = !!selectedTemplate && selectedTemplate.payload.unitPrices === true;
+  const saleUnitName = String(d.payload.saleUnitName || baseUnitName);
+  const saleFactor = Number(codeUnits.find(unit => unit.name === saleUnitName)?.factor ?? 1) || 1;
+  const setUnitCode = (name: string, key: 'barcode' | 'price', value: string) => setUnitCodes(current => ({...current, [name]: {name, barcode: current[name]?.barcode ?? '', price: current[name]?.price ?? '', [key]: value}}));
   function applyMargin(value: InventoryItemInput, template = catalogs.find(row => row.id === value.unitTemplateId && row.kind === 'unit_template')): InventoryItemInput {
     const templateUnits = (template?.payload.units ?? []) as {name: string; factor: number}[];
     const baseName = units.find(unit => unit.id === value.unitId)?.name ?? '';
@@ -142,6 +180,16 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
     if (disabled || lookupLock.current) return;
     const parsed = inventoryItemSchema.safeParse(d);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'راجع بيانات الصنف'); return; }
+    if (retail) {
+      const rows = codeUnits.map(unit => ({name: unit.name, barcode: (unitCodes[unit.name]?.barcode ?? '').trim(), price: unitPricesAllowed && unit.name !== saleUnitName && (unitCodes[unit.name]?.price ?? '').trim() !== '' ? Number(unitCodes[unit.name]?.price) : null}));
+      const wrong = rows.find(row => row.barcode && !/^[0-9A-Za-z-]{3,64}$/.test(row.barcode));
+      if (wrong) { setError(`باركود الوحدة ${wrong.name} من ٣ إلى ٦٤ حرفًا إنجليزيًا أو رقمًا`); return; }
+      const repeated = rows.find((row, index) => row.barcode && (row.barcode === d.barcode.trim() || rows.findIndex(other => other.barcode === row.barcode) !== index));
+      if (repeated) { setError(`باركود الوحدة ${repeated.name} مكرر مع باركود الصنف أو وحدة أخرى`); return; }
+      const badPrice = rows.find(row => row.price !== null && !(row.price >= 0 && row.price <= 1000000 && Math.round(row.price * 100) === row.price * 100));
+      if (badPrice) { setError(`سعر الوحدة ${badPrice.name} من صفر إلى مليون بمنزلتين عشريتين`); return; }
+      parsed.data.payload = {...parsed.data.payload, unitCodes: rows};
+    }
     setError('');
     await save('item', parsed.data, item?.id, item?.meta.revision ?? 0);
   }}>
@@ -169,6 +217,7 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
                 <Field label="الوزن"><input maxLength={80} placeholder="مثل 500 جرام" autoComplete="off" value={String(d.payload.weight ?? '')} onChange={event => detail('weight', event.target.value)}/></Field>
                 <Field label="التعبئة"><input maxLength={80} placeholder="مثل علبة كرتون أو صندوق" autoComplete="off" value={String(d.payload.packaging ?? '')} onChange={event => detail('packaging', event.target.value)}/></Field>
                 <Field label="الشكل"><input maxLength={80} placeholder="مثل دائري أو أصابع" autoComplete="off" value={String(d.payload.shape ?? '')} onChange={event => detail('shape', event.target.value)}/></Field>
+                <Field label="صورة المنتج" hint="JPG أو PNG أو WebP حتى 3 ميجابايت"><span className={s.imageInput}>{imageUrl ? <Image src={imageUrl} unoptimized width={48} height={48} alt="صورة المنتج"/> : <ImagePlus size={22} aria-hidden="true"/>}<input type="file" aria-label="صورة المنتج" accept="image/jpeg,image/png,image/webp" onChange={event => { void uploadImage(event.target.files?.[0]); event.target.value = ''; }}/>{uploading && <LoaderCircle size={18} className={s.spin} aria-hidden="true"/>}</span></Field>
               </>}
             </div>
           </div>
@@ -178,6 +227,7 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
           <div className={s.cardBody}>
             <div className={s.priceRow}><div className={s.priceWithUnit}>{priceInput('buyPrice', 'سعر الشراء', 'ر.س')}{selectedTemplate && <Field label="سعر الشراء لكل"><Select value={String(d.payload.buyUnitName || units.find(unit => unit.id === d.unitId)?.name || '')} onChange={value => detail('buyUnitName', value)} options={unitOptions} required/></Field>}</div><div className={s.priceWithUnit}>{priceInput('salePrice', retail ? 'سعر التجزئة' : 'سعر البيع', 'ر.س')}{selectedTemplate && <Field label="سعر البيع لكل"><Select value={String(d.payload.saleUnitName || units.find(unit => unit.id === d.unitId)?.name || '')} onChange={value => detail('saleUnitName', value)} options={unitOptions} required/></Field>}</div></div>
             {retail && <Field label="سعر الجملة" hint="اختياري لنفس وحدة البيع"><span className={s.amountInput}><input type="number" inputMode="decimal" min="0.01" max="1000000000" step="0.01" value={String(d.payload.wholesalePrice ?? '')} onChange={event => detail('wholesalePrice', event.target.value === '' ? undefined : Number(event.target.value))}/><span aria-hidden="true">ر.س</span></span></Field>}
+            {retail && <label className={s.sellable}><input type="checkbox" checked={typeof d.payload.posSellable === 'boolean' ? d.payload.posSellable : Number(d.payload.salePrice ?? 0) > 0} onChange={event => detail('posSellable', event.target.checked)}/><span><strong>يباع في نقاط البيع</strong><small>يظهر الصنف في شاشة الكاشير ويباع منها وتبقى المواد الخام ومواد التغليف خارجها</small></span></label>}
             <div className={s.priceSummary}><span>سعر البيع المسجّل{selectedTemplate ? ` لكل ${String(d.payload.saleUnitName || units.find(unit => unit.id === d.unitId)?.name || '')}` : ''}</span><strong>{money(d.payload.salePrice)} <small>ر.س</small></strong></div>
             {selectedTemplate && <div className={s.unitEquivalents}>{templateUnits.filter(unit => Number(unit.factor) !== 1).map(unit => <span key={unit.name}>{unit.name} = {Number(unit.factor).toLocaleString('ar-SA', {maximumFractionDigits: 6})} {units.find(base => base.id === d.unitId)?.name}</span>)}</div>}
             <div className={s.grid}>{showMinimum && priceInput('minimumPrice', 'أقل سعر بيع', 'ر.س')}{priceInput('margin', 'هامش الربح', '%')}{priceInput('tax1', 'الضريبة الأولى', '%')}{priceInput('tax2', 'الضريبة الثانية', '%')}{retail && priceInput('maxPerSale', 'الحد الأقصى للبيع في الفاتورة')}</div>
@@ -193,6 +243,18 @@ export function ItemEditor({snapshot, item, save, busy}: {snapshot: InventorySna
         <div className={s.stockFields}>
           {showTrackingMode && <Field label="طريقة التتبع"><select value={String(d.payload.trackingMode ?? item?.meta.tracking_mode ?? 'quantity')} onChange={event => detail('trackingMode', event.target.value)}>{Object.entries(trackingModes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>}
           <Field label="حد التنبيه" hint="ينبّهك النظام عندما تقل الكمية المتوفرة عن هذا الحد"><span className={s.amountInput}><input aria-label="حد التنبيه لانخفاض المخزون" type="number" min={0} step="0.001" value={d.minQuantity} onChange={event => set('minQuantity', Number(event.target.value))}/><span>{units.find(unit => unit.id === d.unitId)?.name ?? 'وحدة'}</span></span></Field>
+        </div>
+      </section>}
+      {retail && codeUnits.length > 0 && <section className={s.card} aria-labelledby={unitCodesId}>
+        <header className={s.sectionTitle}><span className={s.sectionIcon} aria-hidden="true"><Barcode size={20}/></span><div><h2 id={unitCodesId}>باركود وسعر كل وحدة</h2><p>{unitPricesAllowed ? 'باركود مستقل لكل وحدة وسعر خاص لأي وحدة غير وحدة البيع ويترك فارغًا ليحسب من سعر التجزئة' : 'باركود مستقل لكل وحدة ويحسب سعرها من سعر التجزئة حسب معامل التحويل'}</p></div></header>
+        {!unitCodesReady && <p role="status" className={s.unitCodesLoading}>جار قراءة باركود الوحدات وأسعارها</p>}
+        <div className={s.unitCodes} role="table" aria-label="وحدات الصنف" aria-busy={!unitCodesReady}>
+          <div className={s.unitCodesHead} role="row"><span role="columnheader">الوحدة</span><span role="columnheader">الباركود</span><span role="columnheader">السعر</span></div>
+          {codeUnits.map(unit => { const scaled = Math.round(Number(d.payload.salePrice ?? 0) * Number(unit.factor) / saleFactor * 100) / 100; const priced = unitPricesAllowed && unit.name !== saleUnitName; return <div key={unit.name} className={s.unitCodesRow} role="row">
+            <span role="cell" className={s.unitName}><strong>{unit.name}</strong><small>{Number(unit.factor) === 1 ? 'الوحدة الأساسية' : `${Number(unit.factor).toLocaleString('ar-SA', {maximumFractionDigits: 6})} ${baseUnitName}`}{unit.name === saleUnitName ? ' · وحدة البيع' : ''}</small></span>
+            <span role="cell"><span className={s.barcodeInput}><Barcode size={18} aria-hidden="true"/><input dir="ltr" maxLength={64} aria-label={`باركود ${unit.name}`} placeholder="باركود الوحدة" value={unitCodes[unit.name]?.barcode ?? ''} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} onChange={event => setUnitCode(unit.name, 'barcode', event.target.value)}/></span></span>
+            <span role="cell">{priced ? <span className={s.amountInput}><input type="number" inputMode="decimal" min={0} max={1000000} step="0.01" aria-label={`سعر ${unit.name}`} placeholder={money(scaled)} value={unitCodes[unit.name]?.price ?? ''} onChange={event => setUnitCode(unit.name, 'price', event.target.value)}/><span aria-hidden="true">ر.س</span></span> : <span className={s.unitPrice}>{money(scaled)} <small>ر.س</small></span>}</span>
+          </div>; })}
         </div>
       </section>}
       {showBundle && <details className={s.disclosure} open={Array.isArray(d.payload.bundleComponents) && d.payload.bundleComponents.length > 0 ? true : undefined}><summary><span><Layers3 size={20} aria-hidden="true"/><strong>مكونات الصنف المركب</strong><small>اختياري</small></span><ChevronDown size={18} aria-hidden="true"/></summary><div className={s.bundle}><BundleRecipe snapshot={snapshot} itemId={item?.id} value={(d.payload.bundleComponents ?? []) as BundleComponent[]} onChange={value => detail('bundleComponents', value)} disabled={disabled || !snapshot.settings.payload.bundlesEnabled}/></div></details>}

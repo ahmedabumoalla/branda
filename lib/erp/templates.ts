@@ -23,7 +23,7 @@ export type TemplateDelivery={id:string;rule_id:string|null;template_id:string;e
 // Whether template email leaves the platform: on, off by the account's own switch (Aldeem), or off on the platform
 export type TemplateEmailStatus="on"|"account_off"|"platform_off";
 export const templateEmailMessages={account_off:"إرسال البريد غير مفعل للحساب ويُفعّل من قوالب الرواتب",platform_off:"إرسال البريد غير مفعل في المنصة"} as const;
-export type TemplatesSnapshot={templates:DocumentTemplate[];rules:TemplateRule[];deliveries:TemplateDelivery[];canWrite:boolean;slug:string;brand:string;externalDeliveryEnabled:boolean;emailDelivery:boolean;emailStatus:TemplateEmailStatus;emailSwitch:{on:boolean;provider:boolean}|null;providers:{email:boolean;sms:boolean;whatsapp:boolean}};
+export type TemplatesSnapshot={templates:DocumentTemplate[];rules:TemplateRule[];deliveries:TemplateDelivery[];canWrite:boolean;canCreate?:boolean;canUpdate?:boolean;canDelete?:boolean;slug:string;brand:string;externalDeliveryEnabled:boolean;emailDelivery:boolean;emailStatus:TemplateEmailStatus;emailSwitch:{on:boolean;provider:boolean}|null;providers:{email:boolean;sms:boolean;whatsapp:boolean}};
 export type DocumentTemplateTable={head:string[];rows:string[][]};
 export type DocumentTemplateValues=Record<string,string|number>;
 export function normalizeDocumentTemplateValues(values:DocumentTemplateValues,kind:string):DocumentTemplateValues{
@@ -39,3 +39,6 @@ export function documentTemplateLink(kind:string){return `/dashboard/system/temp
 const aliases:Record<string,string>={"invoice-no":"رقم_الفاتورة","business-name":"العلامة","client-name":"العميل","invoice-total":"المبلغ","due-date":"تاريخ_الاستحقاق",unpaid:"المتبقي",paid:"المدفوع","invoice-date":"التاريخ","invoice-notes":"الوصف"};
 export function substituteTemplate(text:string,values:DocumentTemplateValues,escape=(v:string)=>v){return text.replace(/\{\{\s*([^{}]{1,80})\s*\}\}|\{%\s*([^{}]{1,80})\s*%\}/g,(_all,a,b)=>escape(String(values[aliases[String(a??b).trim()]??String(a??b).trim()]??"")));}
 export function templateDue(anchor:string,timing:TemplateRule['timing'],offset:number,unit:TemplateRule['unit']){const d=new Date(anchor);if(!Number.isFinite(d.getTime()))throw new Error("تاريخ القاعدة غير صالح");if(timing!=="immediate"){const n=offset*(timing==="before"?-1:1);if(unit==="months"){const day=d.getUTCDate();d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+n);const last=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()+1,0)).getUTCDate();d.setUTCDate(Math.min(day,last));}else d.setTime(d.getTime()+n*(unit==="hours"?3600000:86400000));}return d.toISOString();}
+
+// Aldeem gets «إضافة» «تعديل» «حذف» separately from the database (erp_templates); other brands fall back to canWrite
+export const templateCan=(snapshot:Pick<TemplatesSnapshot,"canWrite"|"canCreate"|"canUpdate"|"canDelete">)=>({create:snapshot.canCreate??snapshot.canWrite,update:snapshot.canUpdate??snapshot.canWrite,delete:snapshot.canDelete??snapshot.canWrite});

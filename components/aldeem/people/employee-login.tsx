@@ -69,7 +69,7 @@ export function AldeemEmployeeLogin() {
       </div>
       <h2 id="employee-login-title">{method === "email" ? "ادخل بالبريد وكلمة المرور" : sent ? "أدخل الرمز" : "سجّل دخولك برقم جوالك"}</h2>
       <p className={s.hint}>{method === "email" ? "البريد وكلمة المرور التي حددها لك مدير الحساب" : sent ? `أرسلنا رمزًا من ستة أرقام إلى واتساب ${phone}` : "استخدم رقم الجوال المسجل في ملفك لدى الديم"}</p>
-      <form onSubmit={submit} aria-busy={busy} noValidate>
+      <form method="post" onSubmit={submit} aria-busy={busy} noValidate>
         {method === "email" ? <>
           <label>البريد الإلكتروني<input name="email" type="email" autoComplete="username" required maxLength={160} dir="ltr" placeholder="name@example.com" disabled={busy} /></label>
           <label>كلمة المرور<input name="password" type="password" autoComplete="current-password" required maxLength={72} dir="ltr" disabled={busy} /></label>

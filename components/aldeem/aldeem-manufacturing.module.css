@@ -35,3 +35,6 @@
 .page{--ink:#2f2232;--muted:#776a79;--line:#e2d4e3;--paper:#fff;--wash:#fbf5fc;--gold:#6d2f71;--danger:#a32923}
 .page :is([class*="manufacturing_field__"],[class*="manufacturing-module__"][class*="__field"]) :is(input,select,textarea){border-radius:11px}
 .page :is([class*="manufacturing_total__"],[class*="manufacturing-module__"][class*="__total"]),.page :is([class*="manufacturing_heading__"],[class*="manufacturing-module__"][class*="__heading"]){border-radius:14px;background:radial-gradient(120% 140% at 100% 0%,#8c3f91 0%,#5b235f 46%,#3a163d 100%)}
+
+/* A non-approver saves orders and plans as drafts: the note under the form says so */
+.hint{color:var(--food-muted);margin:10px 0 0;font-size:13px}

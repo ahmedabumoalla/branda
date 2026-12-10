@@ -5,7 +5,7 @@ import { BadgeCheck, Percent, ReceiptText, TriangleAlert } from "lucide-react";
 import { readAldeemTaxStatusAction, saveAldeemTaxIdentityAction, saveAldeemVatAction, type AldeemTaxStatus } from "@/app/actions/aldeem-tax-settings";
 import { ALDEEM_INVOICE_VAT_RATE } from "@/lib/finance/aldeem-sales-policy";
 import { ALDEEM_IDENTIFIER_TYPES, aldeemTaxIdentityFields, aldeemTaxIdentityIssues, type AldeemTaxIdentity } from "@/lib/aldeem/tax-identity";
-import s from "./tax-settings-card.module.css";
+import s from "./tax-settings.module.css";
 
 const emptyIdentity: AldeemTaxIdentity = { taxNumber: "", identifierType: "", identifier: "", building: "", street: "", secondary: "", district: "", city: "", postal: "", shortAddress: "" };
 const pick = (status: AldeemTaxStatus): AldeemTaxIdentity => Object.fromEntries(aldeemTaxIdentityFields.map(key => [key, key === "taxNumber" ? status.vatNumber : String(status[key] ?? "")])) as AldeemTaxIdentity;
@@ -81,7 +81,7 @@ export function AldeemTaxSettingsCard(_props: { onIdentity?: () => void } = {}) 
     return <label className={s.field} htmlFor={id}>{label}
       <input id={id} className={s.input} dir={extra.ltr ? "ltr" : undefined} inputMode={extra.inputMode} maxLength={extra.maxLength ?? 200} value={identity[key]} disabled={!editable}
         aria-invalid={!!issue} aria-describedby={issue ? `${id}-issue` : extra.hint ? `${id}-hint` : undefined}
-        onChange={event => { const value = event.target.value; setIdentity(current => ({ ...current, [key]: value })); }} onBlur={() => setTouched(current => ({ ...current, [key]: true }))} />
+        onChange={event => { const value = event.target.value; setMessage(null); setIdentity(current => ({ ...current, [key]: value })); }} onBlur={() => setTouched(current => ({ ...current, [key]: true }))} />
       {issue ? <small id={`${id}-issue`} className={s.fieldError} role="alert">{issue}</small> : extra.hint ? <small id={`${id}-hint`}>{extra.hint}</small> : null}
     </label>;
   };
@@ -105,7 +105,7 @@ export function AldeemTaxSettingsCard(_props: { onIdentity?: () => void } = {}) 
             <label className={s.field} htmlFor="aldeem-tax-identifierType">نوع معرّف المنشأة
               <select id="aldeem-tax-identifierType" className={s.input} value={identity.identifierType} disabled={!editable} aria-invalid={!!typeIssue}
                 aria-describedby={typeIssue ? "aldeem-tax-identifierType-issue" : undefined}
-                onChange={event => { const value = event.target.value; setIdentity(current => ({ ...current, identifierType: value })); setTouched(current => ({ ...current, identifierType: true })); }}>
+                onChange={event => { const value = event.target.value; setMessage(null); setIdentity(current => ({ ...current, identifierType: value })); setTouched(current => ({ ...current, identifierType: true })); }}>
                 <option value="">اختر نوع المعرّف</option>
                 {Object.entries(ALDEEM_IDENTIFIER_TYPES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
               </select>
@@ -135,8 +135,8 @@ export function AldeemTaxSettingsCard(_props: { onIdentity?: () => void } = {}) 
           <small id="aldeem-tax-rate-hint">النسبة النظامية في المملكة ثابتة لكل فواتير الديم ونقاط البيع</small></label>
         <fieldset className={s.mode} disabled={!status.canEdit || busy}>
           <legend>أسعار الأصناف المسجلة</legend>
-          <label><input type="radio" name="aldeem-tax-inclusive" checked={inclusive} onChange={() => setInclusive(true)} />شاملة الضريبة</label>
-          <label><input type="radio" name="aldeem-tax-inclusive" checked={!inclusive} onChange={() => setInclusive(false)} />غير شاملة وتضاف الضريبة عند البيع</label>
+          <label><input type="radio" name="aldeem-tax-inclusive" checked={inclusive} onChange={() => { setMessage(null); setInclusive(true); }} />شاملة الضريبة</label>
+          <label><input type="radio" name="aldeem-tax-inclusive" checked={!inclusive} onChange={() => { setMessage(null); setInclusive(false); }} />غير شاملة وتضاف الضريبة عند البيع</label>
         </fieldset>
         {status.canEdit ? <button type="button" className={s.save} disabled={busy} onClick={() => void save()}>{busy ? "جار الحفظ" : "حفظ الضريبة"}</button>
           : <p className={s.hint}>تعديل طريقة التسعير متاح لمالك الحساب</p>}

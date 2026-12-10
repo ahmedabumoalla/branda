@@ -1,0 +1,19 @@
+/* The supplier's own page: the customer and family portals' plum and gold identity, with what a supplier reads */
+.name { overflow-wrap: anywhere; }
+.tabs { width: 100%; flex-wrap: wrap; overflow: visible; }
+.tabs button { flex: 1 1 auto; justify-content: center; }
+.end { display: inline-flex; align-items: center; gap: 6px; color: #9b4aa0; }
+.stack { display: grid; gap: 18px; }
+.panelHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 14px 18px; border-bottom: 1px solid #f4edf4; }
+.panelHead h2 { margin: 0; font-size: 16px; color: #3e2a40; }
+.panelHead span { color: #776a79; font-size: 13px; font-weight: 700; }
+.tableWrap { overflow-x: auto; }
+.start { text-align: start; }
+.retry { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.terms { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border-radius: 12px; background: #faf7fa; border: 1px solid #ebe1ec; color: #3e2a40; line-height: 1.9; white-space: pre-line; overflow-wrap: anywhere; }
+.terms strong { font-size: 13px; color: #776a79; }
+@media (max-width: 560px) {
+  .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tabs button { min-width: 0; }
+  .end { gap: 2px; }
+}

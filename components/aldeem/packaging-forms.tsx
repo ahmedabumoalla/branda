@@ -73,7 +73,7 @@ export function PackagingStaff({data,save}:Props){
 export function PackagingItems({data,save}:Props){
   const [mode,setMode]=useState('item'); const [item,setItem]=useState('');const found=data.items.find(x=>x.id===item);
   const suppliersPage=usePageCan('suppliers-directory');const supplierTab=suppliersPage.owner||suppliersPage.can('create');
-  return <><div className={s.tabs}>{[['item','صنف كرتون'],...(supplierTab?[['supplier','مورد جديد']]:[])].map(([id,name])=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}>{name}</button>)}</div>
+  return <><div className={s.tabs}>{[['item',`أصناف ${data.site.name}`],...(supplierTab?[['supplier','مورد جديد']]:[])].map(([id,name])=><button key={id} type="button" aria-pressed={mode===id} onClick={()=>setMode(id)}>{name}</button>)}</div>
     {mode==='supplier'?<form className={s.form} onSubmit={e=>void save('supplier',{...values(e),warehouse:data.site.id})}>
       <SupplierFields/><button className={s.main}>حفظ المورد</button>
     </form>:<><Field label="الصنف من دليل المخزون"><select value={item} onChange={e=>setItem(e.target.value)}><option value="">إنشاء صنف جديد</option><Options rows={data.catalog}/></select></Field>
@@ -87,7 +87,7 @@ export function PackagingItems({data,save}:Props){
 const todayInRiyadh=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'});
 
 export function CountForm({data,save}:Props){
-  if(!data.items.length)return <p>أضف صنف الكرتون للمستودع من «الأصناف والموردون» قبل تسجيل الحركة</p>;
+  if(!data.items.length)return <p>أضف أصناف المستودع من «الأصناف والموردون» قبل تسجيل الحركة</p>;
   return <MovementFields site={data.site} operation="count" data={data} save={save}/>;
 }
 

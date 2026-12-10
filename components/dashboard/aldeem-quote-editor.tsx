@@ -1,9 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowRight, Download, Eye, FileText, Plus, Printer, Save } from "lucide-react";
+import { ArrowRight, Download, Eye, FileText, FileOutput, Plus, Printer, Save } from "lucide-react";
 import { getAldeemQuoteDefaults } from "@/app/actions/aldeem-quotes";
-import { saveQuoteAction } from "@/app/actions/finance-quotes";
+import { convertQuoteAction, saveQuoteAction } from "@/app/actions/finance-quotes";
+import { usePageCan } from "@/components/aldeem/people/page-capability";
+import { writeAldeemLocation } from "@/lib/aldeem/location";
 import { searchAldeemInvoiceProducts } from "@/app/actions/aldeem-invoice-lookups";
 import { executeBrandFinanceAction } from "@/app/actions/brand-finance";
 import { newAldeemQuote } from "@/lib/finance/aldeem-quotation";
@@ -13,6 +15,7 @@ import { displayRecordNumber } from "@/lib/erp/settings-numbering";
 import type { FinanceParty } from "@/lib/finance/brand-finance";
 import type { InvoiceCatalogProduct } from "@/lib/finance/inventory-sales";
 import type { CompanyInvoicePreview } from "@/lib/export/company-invoice-preview-pdf";
+import { ALDEEM_BRAND } from "@/lib/export/aldeem-report";
 import { CompanyInvoiceLines } from "../finance/company-invoice-lines";
 import { InvoiceCustomerSearch } from "../finance/invoice-customer-search";
 import { AldeemCustomerForm } from "../finance/aldeem-customer-form";
@@ -71,6 +74,18 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
   const invoice = payload.document.invoice;
   const amounts = quoteAmounts(payload.document);
   const disabled = busy || !!record?.invoiceDraftId;
+  // Converting needs «تعديل» on quotes and «إضافة» on sales invoices; the database checks both (brand_finance_convert_quote)
+  const quotesPage = usePageCan("sales-quotes"), invoicesPage = usePageCan("sales-invoices");
+  const canConvert = quotesPage.can("update") && invoicesPage.can("create");
+  const convertible = !!record && !dirty && ["ready", "accepted"].includes(quoteStatus(record));
+  const openInvoiceDraft = (id: string) => { writeAldeemLocation("section", "sales-invoices"); writeAldeemLocation("draft", id); };
+  async function convert() {
+    if (!record) return;
+    if (dirty) throw new Error("احفظ التعديلات قبل تحويل العرض إلى فاتورة");
+    const result = await convertQuoteAction({ id: record.id, revision: record.revision }, "khayal-aldeem");
+    if (!result.ok) throw new Error(result.message);
+    openInvoiceDraft(result.data.id);
+  }
 
   // Lifecycle only: no requests on mount, focus, sidebar navigation or browser visibility.
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; previewVersion.current++; if (pdfUrl.current) URL.revokeObjectURL(pdfUrl.current); }; }, []);
@@ -148,7 +163,7 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
     const next = await prepare();
     closePreview();
     setPreview({ ...quotePreview(next, {
-      brand: defaultsValue.current?.brand || "الديم", customer: customer?.name || record?.customerName || "",
+      brand: defaultsValue.current?.brand || ALDEEM_BRAND, customer: customer?.name || record?.customerName || "",
       warehouse: defaultsValue.current?.warehouses.find(warehouse => warehouse.id === next.document.invoice.warehouseId)?.name || record?.warehouseName || "",
       products,
     }, record), appearance: "aldeem" });
@@ -182,7 +197,9 @@ export function AldeemQuoteEditor({ saved, onBack, onSaved }: { saved?: QuoteRec
 
   return <>
     <form className={`${css.editor} ${aldeem.form}`} inert={customerOpen || cancelOpen || !!preview} onSubmit={event => { event.preventDefault(); if (!disabled) void run(() => save(payload.status === "draft" ? "ready" : payload.status)); }}>
-      <header className={css.toolbar} data-invoice-toolbar><div><h2>{record ? `عرض سعر رقم ${displayRecordNumber(record)}` : "إنشاء عرض سعر"}</h2><p>{record ? quoteStatusLabels[quoteStatus(record)] : "العميل والأصناف وتفاصيل العرض"}</p></div><div className={css.actions}><button type="button" disabled={busy} onClick={() => dirty ? setCancelOpen(true) : onBack()}><ArrowRight size={17} aria-hidden="true" />سجل العروض</button><button type="button" disabled={busy} onClick={() => void run(showPreview)}><Eye size={17} aria-hidden="true" />استعراض عرض السعر</button><button type="button" disabled={disabled} onClick={() => void run(() => save("draft"))}><Save size={17} aria-hidden="true" />حفظ كمسودة</button><button type="submit" className={css.primary} disabled={disabled}>{busy ? "جار تنفيذ الطلب" : "حفظ عرض السعر"}</button></div></header>
+      <header className={css.toolbar} data-invoice-toolbar><div><h2>{record ? `عرض سعر رقم ${displayRecordNumber(record)}` : "إنشاء عرض سعر"}</h2><p>{record ? quoteStatusLabels[quoteStatus(record)] : "العميل والأصناف وتفاصيل العرض"}</p></div><div className={css.actions}><button type="button" disabled={busy} onClick={() => dirty ? setCancelOpen(true) : onBack()}><ArrowRight size={17} aria-hidden="true" />سجل العروض</button><button type="button" disabled={busy} onClick={() => void run(showPreview)}><Eye size={17} aria-hidden="true" />استعراض عرض السعر</button><button type="button" disabled={disabled} onClick={() => void run(() => save("draft"))}><Save size={17} aria-hidden="true" />حفظ كمسودة</button><button type="submit" className={css.primary} disabled={disabled}>{busy ? "جار تنفيذ الطلب" : "حفظ عرض السعر"}</button>{record && canConvert && (record.invoiceDraftId
+        ? <button type="button" className={css.primary} disabled={busy} onClick={() => openInvoiceDraft(record.invoiceDraftId!)}><FileOutput size={17} aria-hidden="true" />فتح الفاتورة المحولة</button>
+        : <button type="button" className={css.primary} disabled={busy || !convertible} title={convertible ? undefined : dirty ? "احفظ التعديلات أولا" : "يُحوَّل العرض الجاهز أو المقبول الساري"} onClick={() => void run(convert)}><FileOutput size={17} aria-hidden="true" />تحويل إلى فاتورة</button>)}</div></header>
       {error && <p ref={errorRef} tabIndex={-1} role="alert" className={css.error}>{error}</p>}{notice && <p className={css.notice} role="status">{notice}</p>}
       <fieldset disabled={disabled} className={css.formBody}>
         <section className={css.template}><span><FileText size={20} aria-hidden="true" />عرض سعر</span><label>قالب العرض<select value={payload.document.template} onChange={event => patch({ document: { ...payload.document, template: event.target.value as "standard" | "thermal" } })}><option value="standard">التصميم الافتراضي</option><option value="thermal">تصميم حراري</option></select></label></section>

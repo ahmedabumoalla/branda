@@ -14,12 +14,21 @@ function failure(error: { code?: string; message: string }): never {
   if (error.code === "40001") throw new Error("تغير إذن الاستلام افتح النسخة المحفوظة قبل المتابعة");
   throw new Error(/[\u0600-\u06ff]/.test(error.message) ? error.message : "تعذر تنفيذ العملية أعد تحميل الفاتورة ثم حاول مجددًا");
 }
+// Reading returns: a finance role with reports, or an Aldeem employee whose file holds «عرض» on «مرتجعات الفواتير» (the showroom
+// supervisor may hold a cashier portal role); the database checks the same ticks on every read
+async function canReadReturns(cafe: { role: string; slug: string }, client: Awaited<ReturnType<typeof getBrandFinanceContext>>["client"]) {
+  if (canFinance(cafe.role, "reports")) return true;
+  if (cafe.slug !== "khayal-aldeem") return false;
+  const self = await client.rpc("aldeem_employee_self");
+  const actions = (self.data as { actions?: Record<string, string[]> | null } | null)?.actions;
+  return !self.error && !!actions && (actions["sales-returns"] ?? []).includes("view");
+}
 export async function readSalesReturnsAction(slug: string, filters: unknown = {}) {
   return actionResult(async () => {
     const parsed = salesReturnFiltersSchema.safeParse(filters);
     if (!parsed.success) throw new Error("راجع خيارات البحث");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "reports")) throw new Error("لا تملك صلاحية عرض الفواتير المرتجعة");
+    if (!await canReadReturns(cafe, client)) throw new Error("لا تملك صلاحية عرض الفواتير المرتجعة");
     const { data, error } = await client.rpc("brand_finance_sales_returns", { p_cafe_id: cafe.id, p_filters: { ...parsed.data, query: normalizeSalesReturnQuery(parsed.data.query) } });
     if (error) failure(error);
     return data as { items: SalesReturnSummary[]; total: number; offset: number; limit: number };
@@ -29,7 +38,7 @@ export async function readSalesReturnAction(id: string, slug: string) {
   return actionResult(async () => {
     if (!z.uuid().safeParse(id).success) throw new Error("الفاتورة المرتجعة غير متاحة");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "reports")) throw new Error("لا تملك صلاحية عرض الفاتورة المرتجعة");
+    if (!await canReadReturns(cafe, client)) throw new Error("لا تملك صلاحية عرض الفاتورة المرتجعة");
     const { data, error } = await client.rpc("brand_finance_sales_returns", { p_cafe_id: cafe.id, p_id: id });
     if (error) failure(error);
     if (!data) throw new Error("الفاتورة المرتجعة غير موجودة أو غير متاحة");
@@ -40,7 +49,7 @@ export async function readSalesReturnPrintAction(id: string, slug: string) {
   return actionResult(async () => {
     if (!z.uuid().safeParse(id).success) throw new Error("الفاتورة المرتجعة غير متاحة");
     const { client, cafe } = await getBrandFinanceContext(slug);
-    if (!canFinance(cafe.role, "reports")) throw new Error("لا تملك صلاحية عرض الفاتورة المرتجعة");
+    if (!await canReadReturns(cafe, client)) throw new Error("لا تملك صلاحية عرض الفاتورة المرتجعة");
     const returned = await client.rpc("brand_finance_sales_returns", { p_cafe_id: cafe.id, p_id: id });
     if (returned.error) failure(returned.error);
     if (!returned.data) throw new Error("المرتجع غير معتمد أو غير متاح");

@@ -6,12 +6,14 @@ import { ERP_FILE_MAX,type ErpFile,type ErpFileEntity } from "@/lib/erp/files";
 import { Modal } from "@/components/dashboard/ui/modal";
 import s from "./erp.module.css";
 
-export function ErpFiles({entityType,recordId,slug,canWrite}:{entityType:ErpFileEntity;recordId:string;slug:string;canWrite:boolean}){
- const [files,setFiles]=useState<ErpFile[]>([]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState(false),[deleting,setDeleting]=useState<ErpFile|null>(null);
+// initialFiles: the list already read with the record (the Aldeem item card), so the first list call is skipped
+export function ErpFiles({entityType,recordId,slug,canWrite,initialFiles}:{entityType:ErpFileEntity;recordId:string;slug:string;canWrite:boolean;initialFiles?:ErpFile[]}){
+ const [files,setFiles]=useState<ErpFile[]>(initialFiles??[]),[busy,setBusy]=useState(false),[error,setError]=useState(""),[loaded,setLoaded]=useState(!!initialFiles),[deleting,setDeleting]=useState<ErpFile|null>(null);
  const picker=useRef<HTMLInputElement>(null),request=useRef<{key:string;id:string}|null>(null),lock=useRef(false);
  const target={entityType,recordId};
  const refresh=useCallback(async()=>{const result=await listErpFiles(slug,{entityType,recordId});if(result.ok){setFiles(result.data);setLoaded(true);}else setError(result.message);},[slug,entityType,recordId]);
- useEffect(()=>{let alive=true;listErpFiles(slug,{entityType,recordId}).then(r=>{if(alive){if(r.ok){setFiles(r.data);setLoaded(true);}else setError(r.message);}}).catch(()=>{if(alive)setError("تعذر تحميل المرفقات");});return()=>{alive=false;};},[slug,entityType,recordId]);
+ const preloadedFor=useRef(initialFiles?recordId:null);
+ useEffect(()=>{if(preloadedFor.current===recordId)return;let alive=true;listErpFiles(slug,{entityType,recordId}).then(r=>{if(alive){if(r.ok){setFiles(r.data);setLoaded(true);}else setError(r.message);}}).catch(()=>{if(alive)setError("تعذر تحميل المرفقات");});return()=>{alive=false;};},[slug,entityType,recordId]);
  async function upload(file:File){
   if(lock.current||!canWrite)return;
   if(file.size>ERP_FILE_MAX){setError("الملف يتجاوز خمسة ميجابايت");return;}

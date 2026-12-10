@@ -9,7 +9,7 @@ import { deriveAldeemItemInsights } from "@/lib/aldeem/item-insights";
 import { overviewPeriod } from "@/lib/aldeem/overview";
 import { InventoryBarcode } from "@/components/erp/inventory/barcode";
 import { TrailButton } from "./trail/record-trail";
-import css from "./item-card.module.css";
+import css from "./item-sheet.module.css";
 import { itemInsightExample } from "@/lib/aldeem/item-insight-example";
 import { useAldeemLocation } from "./use-location";
 import { usePageCan } from "./people/page-capability";
@@ -119,6 +119,7 @@ function BranchPrice({ row, item, blocked, onBlock, onSaved }: {
   </form>;
 }
 
+let cardRequest: { key: string; at: number; promise: ReturnType<typeof readAldeemItemCard> } | null = null;
 export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; onPendingChange?: (pending: boolean) => void }) {
   const [page, setPage] = useAldeemLocation<ItemPage>("itemPage", "movements", itemPages.map(([id]) => id));
   const [filters, setFilters] = useState<Omit<AldeemItemCardFilters, "itemId">>(() => ({ ...overviewPeriod(30), branchId: null, offset: 0 }));
@@ -130,13 +131,13 @@ export function AldeemItemCard({ itemId, onPendingChange }: { itemId: string; on
   const { owner } = usePageCan("inventory-products");
   const preferences = useAldeemInventoryPreferences();
   useEffect(() => { onPendingChange?.(blocked); return () => onPendingChange?.(false); }, [blocked, onPendingChange]);
-  const request = useRef<{ key: string; promise: ReturnType<typeof readAldeemItemCard> } | null>(null);
   useEffect(() => {
     let active = true;
     const query = { ...filters, itemId }, key = JSON.stringify({ query, refresh });
     setLoading(true); setError("");
-    if (request.current?.key !== key) request.current = { key, promise: readAldeemItemCard(query) };
-    request.current.promise.then(result => { if (!active) return; if (result.ok) setData(result.data); else setError(result.message); })
+    // Shared by Strict Mode replays and by the remount the page does when a fresher copy of it arrives
+    if (cardRequest?.key !== key || Date.now() - cardRequest.at > 15000) cardRequest = { key, at: Date.now(), promise: readAldeemItemCard(query) };
+    cardRequest.promise.then(result => { if (!active) return; if (result.ok) setData(result.data); else setError(result.message); })
       .catch(() => { if (active) setError("تعذر تحميل بطاقة الصنف أعد المحاولة"); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };

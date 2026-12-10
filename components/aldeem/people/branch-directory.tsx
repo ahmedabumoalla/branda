@@ -5,11 +5,12 @@ import { BadgeCheck, Crown, PencilLine, Plus, Power, Search, Store, Trash2, User
 import { AldeemDialog as Modal } from "./dialog";
 import { AldeemBranchForm } from "./branch-form";
 import { actBranches } from "@/app/actions/erp-branches";
-import { readAldeemBranchDirectoryAction } from "@/app/actions/aldeem-people";
+import { readAldeemBranchDirectoryAction, setAldeemBranchManagerAction } from "@/app/actions/aldeem-people";
 import type { AldeemBranchDirectory } from "@/lib/aldeem/people";
 import { branchEditorValue, type BranchCommand, type BranchInput, type BranchRecord } from "@/lib/erp/branches";
 import { usePageCan } from "./page-capability";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
 import s from "./people.module.css";
 import t from "@/components/erp/hr/employee-register.module.css";
 import { AldeemBranchPage } from "./branch-page";
@@ -58,8 +59,22 @@ export function AldeemBranchDirectory() {
 
   const dialogs = <>
     {draft && <AldeemBranchForm key={draft.id} initial={draft} editing={branches.some(branch => branch.id === draft.id)} busy={busy} error={error}
+      staff={data?.staff} manager={branches.find(branch => branch.id === draft.id)?.manager?.id ?? null}
       onClose={() => setDraft(null)}
-      onSave={async value => { const editing = branches.some(branch => branch.id === value.id); if (await perform({ action: "save", payload: value }, editing ? "تم حفظ بيانات الفرع" : "تمت إضافة الفرع")) setDraft(null); }} />}
+      onSave={async (value, managerId) => {
+        const editing = branches.some(branch => branch.id === value.id);
+        const before = branches.find(branch => branch.id === value.id)?.manager?.id ?? null;
+        if (!await perform({ action: "save", payload: value }, editing ? "تم حفظ بيانات الفرع" : "تمت إضافة الفرع")) return;
+        // The manager is saved after the branch exists; a failure keeps the form open with its message
+        if (data?.staff && managerId !== before) {
+          setBusy(true);
+          const result = await setAldeemBranchManagerAction(value.id, managerId).catch(() => ({ ok: false as const, message: "تعذر حفظ مدير الفرع حاول مجددًا" }));
+          setBusy(false);
+          if (!result.ok) { setError(result.message); await load(); return; }
+          setNotice(managerId ? "تم حفظ بيانات الفرع ومديره" : "تم حفظ بيانات الفرع وإزالة مديره"); setVersion(current => current + 1); await load();
+        }
+        setDraft(null);
+      }} />}
 
     <Modal open={!!removing} title="حذف الفرع" onClose={() => { if (!busy) setRemoving(null); }} size="md">
       {removing && <div className={s.form}><p className={s.hint}>سيُحذف فرع «{removing.name}» ولن يظهر في ملفات الموظفين ونقاط البيع</p>{error && <p className={s.error} role="alert">{error}</p>}
@@ -90,6 +105,11 @@ export function AldeemBranchDirectory() {
 
     <div className={s.toolbar}>
       <label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder="ابحث باسم الفرع أو المدينة أو الكود" aria-label="ابحث في الفروع" /></label>
+      <AldeemReportExport end disabled={!visible.length} build={() => ({
+        title: "فروع المنشأة", filters: [query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["الفرع", "الكود", "مدير الفرع", "المدينة", "العنوان", "الهاتف", { label: "الموظفون", kind: "number", total: true }, "الحالة", "الفرع الرئيسي"],
+        rows: visible.map(branch => [branch.name, branch.details.code || null, branch.manager?.name || null, branch.city || null, branch.address || null, branch.phone || null, team(branch).count, branch.active ? "نشط" : "معطل", branch.is_primary ? "نعم" : "لا"]),
+      })} />
     </div>
     {notice && <p className={s.notice} role="status">{notice}</p>}
     {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => { setError(""); void load().catch(() => setError("تعذر الاتصال حدّث الصفحة")); }}>إعادة المحاولة</button>}</p>}
@@ -103,7 +123,7 @@ export function AldeemBranchDirectory() {
             const people = team(branch);
             return <tr key={branch.id} className={t.row} onClick={event => { if (!(event.target as Element).closest("button,a")) setOpenId(branch.id); }}>
               <td><button type="button" className={t.person} onClick={() => setOpenId(branch.id)}><span className={t.avatar} aria-hidden="true"><Store size={17} /></span>
-                <span><strong>{branch.name}</strong>{branch.details.code ? <small dir="ltr">{branch.details.code}</small> : null}</span></button></td>
+                <span><strong>{branch.name}</strong>{branch.details.code ? <small dir="ltr">{branch.details.code}</small> : null}{branch.manager ? <small>المدير: {branch.manager.name}</small> : null}</span></button></td>
               <td>{branch.city || "—"}</td>
               <td>{branch.address || "—"}</td>
               <td dir="ltr" className={t.phone}>{branch.phone || "—"}</td>

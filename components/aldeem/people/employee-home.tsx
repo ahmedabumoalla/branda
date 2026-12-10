@@ -2,17 +2,18 @@
 
 import Link from "next/link";
 
-import { BadgeCheck, Boxes, Building2, ChevronLeft, ClipboardCheck, Clock3, Factory, HandHeart, Landmark, LayoutGrid, MapPin, MonitorSmartphone, Receipt, Settings, ShieldCheck, ShoppingCart, Store, UserRound, UsersRound, Wrench, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Boxes, Building2, ChevronLeft, ClipboardCheck, Clock3, Factory, HandHeart, Landmark, LayoutGrid, MapPin, MonitorSmartphone, Palette, Receipt, Settings, ShieldCheck, ShoppingCart, Store, UserRound, UsersRound, Wrench, type LucideIcon } from "lucide-react";
 import { ALDEEM_SIDEBAR_CATALOG, ALDEEM_STAFF_READY_SECTIONS } from "@/lib/aldeem/sidebar-catalog";
 import { portalRoleTitle, type AldeemEmployeeSelf } from "@/lib/aldeem/people";
 import { hrIdExpiry, hrIdTypes } from "@/lib/erp/hr";
 import { normalizeActions, type PageActions } from "@/lib/aldeem/page-permissions";
+import { AldeemSelfService } from "./employee-self";
 import s from "./people.module.css";
 
 // Each group of pages carries its own mark instead of a bare first letter
 const GROUP_ICONS: Record<string, LucideIcon> = {
   sales: Receipt, purchases: ShoppingCart, pos: MonitorSmartphone, inventory: Boxes, producers: HandHeart, finance: Landmark,
-  employees: UsersRound, branches: Building2, settings: Settings, manufacturing: Factory, workshop: Wrench, franchise: Store, customers: UsersRound,
+  employees: UsersRound, branches: Building2, settings: Settings, manufacturing: Factory, workshop: Wrench, franchise: Store, customers: UsersRound, design: Palette,
 };
 
 const riyadhToday = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh" }).format(new Date());
@@ -42,6 +43,7 @@ export function AldeemEmployeeHome({ self, onOpen }: { self: AldeemEmployeeSelf;
         ? <article className={s.stat}><span><UsersRound size={21} aria-hidden="true" /></span><div><strong>{self.reports.toLocaleString("ar-SA")}</strong><small>موظف تحت إدارتك</small></div></article>
         : <article className={s.stat}><span><MapPin size={21} aria-hidden="true" /></span><div><strong style={{ fontSize: 19 }}>{self.branch ?? "كل الفروع"}</strong><small>فرعك</small></div></article>}
     </section>
+    <AldeemSelfService />
     {groups.length ? <>
       <h2 className={s.homeHeading}>صفحاتك</h2>
       <div className={s.homeGrid}>{groups.map(group => { const Icon = GROUP_ICONS[group.id] ?? LayoutGrid; return <article key={group.id} className={s.homeCard}>

@@ -3,7 +3,15 @@
 .body fieldset:disabled { opacity: .82; }
 .lineTable { min-width: 1050px !important; }
 .lineTable td { padding: 10px !important; vertical-align: top; }
-.lineTable th:first-child { width: 250px; }
+/* The shared invoice-line columns (company-invoice-lines) belong to the sales table whose first column is a reorder handle; the purchase table sets its own */
+.lineTable.lineTable.lineTable :is(th, td):first-child { width: 250px; }
+.lineTable.lineTable.lineTable th:nth-child(2) { width: 130px; }
+.lineTable.lineTable.lineTable th:nth-child(3) { width: 110px; }
+.lineTable.lineTable.lineTable th:nth-child(4) { width: 120px; }
+.lineTable.lineTable.lineTable th:nth-child(5) { width: 150px; }
+.lineTable.lineTable.lineTable th:nth-child(6) { width: 100px; }
+.lineTable.lineTable.lineTable th:nth-child(7) { width: 120px; }
+.lineTable.lineTable.lineTable th:last-child { width: 72px; }
 .lineTable input[type=number] { min-width: 90px; }
 .lineTable select { min-width: 95px; }
 .body .remove { color: #ad244d; border-color: #edbed0; background: #fff4f7; }
@@ -30,3 +38,5 @@
 .newItem h4 { margin: 0; font-size: 15px; color: #5b235f; }
 .newItem label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; }
 .newItem input { min-height: 44px; padding: 10px 12px; border: 1px solid #ecdfeb; border-radius: 10px; background: #fff; font: inherit; }
+.danger { display: inline-flex; align-items: center; gap: 6px; color: #ad244d !important; border-color: #edbed0 !important; background: #fff4f7 !important; }
+.danger:hover:not(:disabled) { background: #fde7ee !important; }

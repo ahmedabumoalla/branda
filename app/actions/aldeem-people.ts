@@ -1,7 +1,7 @@
 "use server";
 import { actionResult } from "@/lib/platform/action-result";
 import {
-  deleteEmployee, deleteJobRole, enableEmployeePortal, readEmployeeLinks, unlinkEmployee, readBranchAssets, readBranchStock, readEmployeePageAccess, readJobRoles, saveEmployeeAccess, saveJobRole, readEmployeePreview, readWarehouseAccess, readBranchDetail, readBranchDirectory, readEmployeeProfile, readEmployeeRegister, readOrgDirectory, readLevelRoles, readPortalState, requestEmployeeCode, revokeEmployeePortal, setEmployeeEmailLogin, setLevelRole, signInEmployeeWithPassword, verifyEmployeeCode,
+  deleteEmployee, deleteJobRole, enableEmployeePortal, readEmployeeLinks, unlinkEmployee, readBranchAssets, readBranchStock, readEmployeePageAccess, readJobRoles, saveEmployeeAccess, saveJobRole, readEmployeePreview, readWarehouseAccess, readBranchDetail, readBranchDirectory, setBranchManager, readEmployeeProfile, readEmployeeRegister, readOrgDirectory, readLevelRoles, readPortalState, requestEmployeeCode, revokeEmployeePortal, setEmployeeEmailLogin, setLevelRole, signInEmployeeWithPassword, verifyEmployeeCode,
 } from "@/lib/data/aldeem-people";
 import type { AldeemPortalRole } from "@/lib/aldeem/people";
 
@@ -37,6 +37,9 @@ export async function signInAldeemEmployeeWithPasswordAction(email: string, pass
 }
 export async function readAldeemBranchDirectoryAction() {
   return actionResult(() => readBranchDirectory(), "تعذر تحميل الفروع");
+}
+export async function setAldeemBranchManagerAction(branchId: string, employeeId: string | null) {
+  return actionResult(() => setBranchManager(branchId, employeeId), "تعذر حفظ مدير الفرع");
 }
 export async function readAldeemOrgDirectoryAction(kind: string) {
   return actionResult(() => readOrgDirectory(kind), "تعذر تحميل البيانات");

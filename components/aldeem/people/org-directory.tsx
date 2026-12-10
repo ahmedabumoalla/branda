@@ -9,6 +9,8 @@ import type { OrganizationAction, OrganizationKind } from "@/lib/erp/organizatio
 import type { AldeemLevelRoles, AldeemOrgDirectory, AldeemOrgUnit as OrganizationUnit } from "@/lib/aldeem/people";
 import { usePageCan } from "./page-capability";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
+import type { AldeemReport } from "@/lib/export/aldeem-report";
 import s from "./people.module.css";
 import f from "./form.module.css";
 
@@ -112,6 +114,12 @@ export function AldeemOrgDirectory({ kind }: { kind: OrganizationKind }) {
       <label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} onChange={event => setQuery(event.target.value)} placeholder={`ابحث في ${text.title}`} aria-label={`ابحث في ${text.title}`} /></label>
       <div className={s.filters} role="group" aria-label="الحالة">{([["all", "الكل"], ["active", "النشط"], ["inactive", "المعطل"]] as const).map(([id, label]) =>
         <button key={id} type="button" aria-pressed={filter === id} onClick={() => setFilter(id)}>{label}</button>)}</div>
+      <AldeemReportExport end disabled={!visible.length} build={(): AldeemReport => ({
+        title: text.title,
+        filters: [filter !== "all" ? `الحالة: ${filter === "active" ? "النشط" : "المعطل"}` : null, query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["الاسم", "الاختصار", ...(kind === "designation" || kind === "department" ? [kind === "designation" ? "القسم" : "يتبع القسم"] : []), ...(kind === "department" ? ["المعتمد النهائي"] : []), "الوصف", { label: "الموظفون المرتبطون", kind: "number", total: true }, "الحالة"],
+        rows: visible.map(unit => [unit.name, unit.abbreviation || null, ...(kind === "designation" || kind === "department" ? [unit.parent_id ? departmentName(unit.parent_id) ?? null : null] : []), ...(kind === "department" ? [managerNames(unit).join("، ") || null] : []), unit.description || null, unit.members, unit.active ? "نشط" : "معطل"]),
+      })} />
     </div>
     {notice && <p className={s.notice} role="status">{notice}</p>}
     {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => void retry()}>إعادة المحاولة</button>}</p>}

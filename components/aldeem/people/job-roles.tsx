@@ -9,6 +9,7 @@ import { ALDEEM_PORTAL_ROLES, portalRoleTitle, type AldeemPortalRole } from "@/l
 import { actionsOf, type PageActions } from "@/lib/aldeem/page-permissions";
 import type { JobRole } from "@/lib/aldeem/job-roles";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
+import { AldeemReportExport } from "@/components/aldeem/report-export";
 import s from "./people.module.css";
 import f from "./form.module.css";
 
@@ -92,7 +93,12 @@ export function AldeemJobRoles() {
       <article className={s.stat}><span><UsersRound size={21} aria-hidden="true" /></span><div><strong>{data ? count(linked) : "—"}</strong><small>موظف مرتبط بدور</small></div></article>
     </section>
 
-    <div className={s.toolbar}><label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="ابحث باسم الدور أو وصفه" aria-label="بحث في الأدوار" onChange={event => setQuery(event.target.value)} /></label></div>
+    <div className={s.toolbar}><label className={s.search}><Search size={18} aria-hidden="true" /><input type="search" value={query} placeholder="ابحث باسم الدور أو وصفه" aria-label="بحث في الأدوار" onChange={event => setQuery(event.target.value)} /></label>
+      <AldeemReportExport end disabled={!roles.length} build={() => ({
+        title: "الأدوار الوظيفية", filters: [query.trim() ? `البحث: ${query.trim()}` : null],
+        columns: ["الدور", "الوصف", "نوع الدخول", { label: "الصفحات", kind: "number" }, { label: "الأزرار", kind: "number" }, { label: "الموظفون", kind: "number", total: true }, "الحالة"],
+        rows: roles.map(role => [role.name, role.description || null, portalRoleTitle(role.portalRole), Object.keys(role.actions).length, buttonsOf(role.actions), role.employees, role.active ? "فعّال" : "معطل"]),
+      })} /></div>
     {error && <p className={s.error} role="alert">{error}{!data && <button type="button" className={s.retry} onClick={() => { setError(""); invalidateAldeem("people:job-roles"); setVersion(value => value + 1); }}>إعادة المحاولة</button>}</p>}
     {message && !draft && !removing && <p className={message.error ? s.error : s.notice} role={message.error ? "alert" : "status"}>{message.text}</p>}
 

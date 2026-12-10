@@ -9,7 +9,9 @@ import { getOwnerCafeContext } from "@/lib/data/cafes";
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
-  if ((await getOwnerCafeContext())?.slug === "khayal-aldeem") return null;
+  // The layout sends a visitor without a brand to sign in; the page renders nothing instead of throwing alongside it
+  const owner = await getOwnerCafeContext();
+  if (!owner || owner.slug === "khayal-aldeem") return null;
   const features = await getOwnerFeatureCodes();
   const firstService = getBrandNavigationFeatures().find((feature) => features.includes(feature.id));
   if (firstService) {

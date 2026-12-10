@@ -149,3 +149,10 @@
   .toolbarActions > [data-no-help] { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
   .toolbarActions > [data-no-help] button { width: 100%; }
 }
+/* Customers register: archive state, the delete button and the success notice (migration 20261210130000) */
+.grade[data-grade="archived"] { background: #f2eef2; color: #6f6270; }
+.grade[data-grade="active"] { background: #e7f3ec; color: var(--green); }
+.rowButton[data-tone="danger"] { color: #a42448; border-color: #f0c7d2; }
+.rowButton[data-tone="danger"]:hover { background: #fff1f4; color: #8b1d3a; border-color: #e8b2c2; }
+.rowButton:disabled { opacity: .55; cursor: not-allowed; }
+.notice { display: flex; align-items: center; gap: 10px; padding: 12px 16px; background: #eef7f1; border: 1px solid #cfe7d8; color: #1f6b42; border-radius: 14px; font-weight: 600; }

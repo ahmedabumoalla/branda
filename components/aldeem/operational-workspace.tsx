@@ -18,7 +18,7 @@ import { ALDEEM_SETTINGS_PAGE_IDS } from '@/lib/aldeem/sidebar-catalog';
 import { CostCenterDirectory } from './cost-center-directory';
 import { AldeemAccountTree } from './account-tree';
 import { readAldeemLocation, writeAldeemLocation } from '@/lib/aldeem/location';
-import { peekAldeem, rememberAldeem } from '@/lib/aldeem/client-cache';
+import { invalidateAldeem, peekAldeem, rememberAldeem } from '@/lib/aldeem/client-cache';
 import { EmployeeDetails, EmployeeIdentity } from '@/components/erp/hr/employee-details';
 import profileStyles from '@/components/erp/hr/employee-profile.module.css';
 import { AldeemSkeleton } from '@/components/aldeem/skeleton';
@@ -97,6 +97,9 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
   const pendingRoute = useRef('');
   const routeRef = useRef(route);
   const serial = useRef(0);
+  // A screen opened from the cache keeps a dialog or a field the person is working in: the fresh copy is remembered for the next open instead of remounting under them
+  const surfaceRef = useRef<HTMLDivElement>(null);
+  const engaged = () => { const root = surfaceRef.current; if (!root) return false; const active = document.activeElement; return !!root.querySelector('[role=dialog]') || (!!active && root.contains(active) && /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName)); };
   const initialRequest = useRef<{ route: string; promise: ReturnType<typeof readAldeemOperationalPage> } | null>(null);
   useEffect(() => () => { serial.current++; }, []);
   useEffect(() => {
@@ -120,7 +123,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
       if (!active || request !== serial.current) return;
       if (result.ok) {
         rememberAldeem(`ops:${initialRoute}`, result.data);
-        if (!cached || JSON.stringify(cached) !== JSON.stringify(result.data)) { setPage(result.data); setRoute(initialRoute); routeRef.current = initialRoute; setRevision(value => value + 1); }
+        if (!cached || (JSON.stringify(cached) !== JSON.stringify(result.data) && !engaged())) { setPage(result.data); setRoute(initialRoute); routeRef.current = initialRoute; setRevision(value => value + 1); }
       }
       else setError(result.message);
     }).catch(() => {
@@ -139,8 +142,10 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
   async function load(href: string) {
     const entry = journalEntry(href);
     if (entry) { openJournal(entry); return; }
-    const next = aldeemOperationalRoute(href);
-    if (!next) { setError('هذا الإجراء يتطلب فتح القسم المختص من القائمة الجانبية'); return; }
+    const opened = aldeemOperationalRoute(href);
+    if (!opened) { setError('هذا الإجراء يتطلب فتح القسم المختص من القائمة الجانبية'); return; }
+    // «قوالب الطباعة» keeps every template link inside its own section and kinds
+    const next = section === 'design-print-templates' && /^\/dashboard\/system\/templates(?:[/?]|$)/.test(opened) && !/[?&]scope=print(?:&|$)/.test(opened) ? `${opened}${opened.includes('?') ? '&' : '?'}scope=print` : opened;
     // The lean register lives outside this workspace: going back to it hands over instead of reading the full list
     if (onRegister && next.split('?')[0] === employeesRoute) { serial.current++; onRegister(); return; }
     // An employee opens only the screens of the buttons ticked for them; the database refuses the rest anyway
@@ -166,7 +171,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
       if (request !== serial.current) return;
       if (!result.ok) { setError(result.message); routeRef.current = route; return; }
       if (cacheable) rememberAldeem(`ops:${next}`, result.data);
-      if (!cached || JSON.stringify(cached) !== JSON.stringify(result.data)) { setPage(result.data); setRoute(next); setRevision(value => value + 1); }
+      if (!cached || (JSON.stringify(cached) !== JSON.stringify(result.data) && !engaged())) { setPage(result.data); setRoute(next); setRevision(value => value + 1); }
       const bookmark = new URL(next, window.location.origin);
       bookmark.searchParams.delete('query');
       writeAldeemLocation('route', bookmark.pathname + bookmark.search);
@@ -223,7 +228,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
     {!directory && !page && !employeeRegister && (busy ? <div className={s.loadingRecords} role="status" aria-label={'جار تجهيز ' + config.title}><span /><span /><span /></div> : <OperationalEntryControls section={section} route={config.route} title={config.title} busy={busy} load={load} can={can} limited={limited} />)}
     {error && <p role="alert" className={s.error}>{error}</p>}
     
-    {page && <ErpNavigationProvider slug="khayal-aldeem"><ErpEmbeddedNavigationProvider navigation={{ navigate: href => { void load(href); }, refresh: () => { void load(routeRef.current); } }}>
+    {page && <ErpNavigationProvider slug="khayal-aldeem"><ErpEmbeddedNavigationProvider navigation={{ navigate: href => { void load(href); }, refresh: () => { invalidateAldeem(`ops:${routeRef.current.split('?')[0].split('/').slice(0, 4).join('/')}`); void load(routeRef.current); } }}>
       {openingEmployee && register && <div className={profileStyles.profile}>
         <EmployeeIdentity employee={openingEmployee} onBack={()=>{
           serial.current++; pendingRoute.current=''; routeRef.current=route; setBusy(false);
@@ -231,7 +236,7 @@ export function AldeemOperationalWorkspace({ section, recordsRequested = false, 
         <EmployeeDetails employee={openingEmployee} data={register} slug="khayal-aldeem"/>
         <AldeemSkeleton label="جار تحميل بقية الملف" height={120} />
       </div>}
-      <div className={s.surface} hidden={!!openingEmployee} onClickCapture={click} onSubmitCapture={submit} aria-busy={busy} inert={busy || undefined} key={revision}>
+      <div ref={surfaceRef} className={s.surface} hidden={!!openingEmployee} onClickCapture={click} onSubmitCapture={submit} aria-busy={busy} inert={busy || undefined} key={revision}>
         {readOnly ? <fieldset disabled style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}><OperationalPage page={shownPage ?? page} load={load} disposal={false} canUpdate={false}/></fieldset>
           : <OperationalPage page={shownPage ?? page} load={load} disposal={section === 'inventory-disposal-orders'} canUpdate={!limited || can('update')}/>}
       </div>
@@ -245,7 +250,7 @@ function OperationalPage({ page, load, disposal, canUpdate }: { page: AldeemOper
     case 'inventory-item-card': return <AldeemItemCardWorkspace itemId={page.itemId} canUpdate={canUpdate} canFiles={canUpdate}/>;
     case 'inventory': return <Inventory {...page.props} disposal={disposal && page.props.module === 'requisitions'} kind={disposal && page.props.module === 'requisitions' ? 'issue' : page.props.kind} snapshot={disposal && page.props.module === 'requisitions' && page.props.mode === 'list' ? { ...page.props.snapshot, documents: page.props.snapshot.documents.filter(row => row.payload.purpose === 'disposal') } : page.props.snapshot}/>;
     case 'accounting': return <Accounting {...page.props}/>;
-    case 'finance': return <Finance {...page.props}>{page.treasury && <Treasury snapshot={page.treasury} canApprove={page.props.initial.canApprove} scope={branchScopeOf(page.props.initial)}/>}</Finance>;
+    case 'finance': return <Finance {...page.props}>{page.treasury && <Treasury snapshot={page.treasury} initialData={page.treasuryData ?? null} canApprove={page.props.initial.canApprove} scope={branchScopeOf(page.props.initial)}/>}</Finance>;
     case 'employees': return <Employees {...page.props}/>;
     case 'payroll': return <Payroll {...page.props}/>;
     case 'organization': return <Organization {...page.props}/>;

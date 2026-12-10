@@ -37,3 +37,24 @@
 .errorRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .back:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .contacts li > * { min-width: 0; overflow-wrap: anywhere; }
+/* «دخول المورد لصفحته» */
+.portalState { display: grid; gap: 4px; margin: 0; padding: 12px 14px; border-radius: 14px; border: 1px solid #ebe1ec; background: #faf7fa; color: #3e2a40; font-weight: 700; overflow-wrap: anywhere; }
+.portalState[data-active="true"] { border-color: #c4e2cf; background: #e9f5ee; color: #24603f; }
+.portalState span { color: #8a5a10; font-weight: 600; font-size: 13px; }
+.passwordRow { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.passwordRow input { flex: 1 1 auto; min-width: 0; }
+.passwordRow button { flex: none; }
+.handover { display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px; border: 1px dashed #d9c3da; background: #fff; }
+.handover strong { color: #3e2a40; }
+.handover span { font-family: ui-monospace, Consolas, monospace; font-size: 15px; color: #2f2232; overflow-wrap: anywhere; text-align: start; }
+.handover button { justify-self: start; }
+.linkRow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 10px 12px; border-radius: 14px; background: #faf7fa; border: 1px solid #ebe1ec; }
+.linkRow > span { color: #776a79; font-size: 13px; font-weight: 700; }
+.linkRow code { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; color: #5b235f; }
+@media (max-width: 480px) { .passwordRow { flex-wrap: wrap; } .passwordRow button { flex: 1 1 100%; } }
+.dangerGhost { border-color: rgba(255, 196, 190, .6); }
+.dangerGhost:hover:not(:disabled) { background: rgba(214, 69, 65, .35); }
+
+/* «سداد كامل المتبقي» under the amount: a quiet text action that fills the open invoice balance */
+.fillAmount { align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: #6f2c74; font: inherit; font-size: 12.5px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.fillAmount:focus-visible { outline: 2px solid #8c3f91; outline-offset: 2px; border-radius: 4px; }

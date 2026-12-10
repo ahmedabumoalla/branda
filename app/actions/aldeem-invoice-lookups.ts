@@ -70,6 +70,8 @@ export async function searchAldeemInvoiceProducts(query: string, ids: string[] =
       catalogs: { id: string; name: string; payload: Record<string, unknown>; active: boolean }[];
       categories: { id: string; name: string }[];
       branchPrices?: { itemId: string; price: number | null; unitFactor: number; stale: boolean }[];
+      /** A barcode per unit and, where the unit template allows it, the unit's own price (migration 20261210116100) */
+      unitCodes?: { itemId: string; unitName: string; barcode: string | null; price: number | null }[];
     };
     const items = { data: bundle.items }, metas = { data: bundle.metas }, catalogs = { data: bundle.catalogs };
     // One item with an incomplete unit template, tax or price is left out of the results instead of failing the whole search
@@ -79,7 +81,9 @@ export async function searchAldeemInvoiceProducts(query: string, ids: string[] =
       if (!item) return [];
       const payload = (meta.payload ?? {}) as Record<string, unknown>;
       const template = catalogs.data?.find(row => row.id === meta.unit_template_id);
-      const units = (template?.payload as { units?: { name: string; factor: number }[] } | undefined)?.units ?? [{ name: item.unit, factor: 1 }];
+      const codes = bundle.unitCodes?.filter(row => row.itemId === item.id) ?? [];
+      const units = ((template?.payload as { units?: { name: string; factor: number }[] } | undefined)?.units ?? [{ name: item.unit, factor: 1 }])
+        .map(unit => { const code = codes.find(row => row.unitName === unit.name); return { ...unit, barcode: code?.barcode ?? null, price: code?.price ?? null }; });
       const unitName = String(payload.saleUnitName || item.unit);
       const factor = units.find(unit => unit.name === unitName)?.factor;
       if (!factor || !Number.isFinite(factor) || factor <= 0) return [];

@@ -14,7 +14,7 @@
 .field input:hover, .field textarea:hover, .field select:hover { border-color: #cdb8ce; }
 .field input:focus, .field textarea:focus, .field select:focus { outline: none; background: #fff; border-color: #9b4aa0; box-shadow: 0 0 0 4px rgba(155, 74, 160, .14); }
 .field [aria-invalid="true"] { border-color: #c4403b; background: #fff8f7; }
-.field [aria-invalid="true"]:focus { box-shadow: 0 0 0 4px rgba(196, 64, 59, .14); }
+.field [aria-invalid="true"]:focus { border-color: #c4403b; box-shadow: 0 0 0 4px rgba(196, 64, 59, .14); }
 .required { justify-self: start; margin-top: -4px; padding: 1px 8px; border-radius: 999px; background: #f6eef6; color: #9b4aa0; font-size: 11px; font-weight: 700; }
 .invalid { color: #a3302e; font-size: 12.5px; font-weight: 600; }
 .hint { color: #776a79; font-size: 12.5px; font-weight: 400; }
@@ -34,3 +34,5 @@
 
 /* Helper lines inside a field read as hints, not labels */
 .field > small { color: #776a79; font-size: 12.5px; font-weight: 400; line-height: 1.8; }
+/* A field message keeps its error colour: .field > small is more specific than .invalid */
+.field > small.invalid { color: #a3302e; font-weight: 600; }

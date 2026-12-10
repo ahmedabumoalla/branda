@@ -10,7 +10,9 @@ import { ALDEEM_INVOICE_VAT_RATE } from "@/lib/finance/aldeem-sales-policy";
 
 async function context(slug: string) {
   const ctx = await getBrandFinanceContext(slug);
-  if (!canFinance(ctx.cafe.role, "accounting_write")) throw new Error("لا تملك صلاحية إدارة عروض الأسعار");
+  // Khayal Aldeem: an employee holding the «عروض الأسعار» ticks works on quotes whatever his finance role card; every quote read,
+  // save and conversion checks those ticks in the database (section_gate on sales-quotes and sales-invoices)
+  if (!canFinance(ctx.cafe.role, "accounting_write") && ctx.cafe.slug !== "khayal-aldeem") throw new Error("لا تملك صلاحية إدارة عروض الأسعار");
   return ctx;
 }
 function failure(error: { code?: string; message: string }) {

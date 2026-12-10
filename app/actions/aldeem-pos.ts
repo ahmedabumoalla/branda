@@ -6,6 +6,8 @@ import { z } from "zod";
 import { getFinanceInvoiceSettings } from "@/app/actions/finance-invoice-settings";
 import { getBrandFinanceContext } from "@/lib/data/brand-finance";
 import { actionResult } from "@/lib/platform/action-result";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { INVENTORY_IMAGE_BUCKET, isInventoryImagePath } from "@/lib/finance/inventory-catalog";
 import type { AldeemCustomerAccount, AldeemExchangeSale, AldeemPosContext, AldeemPosCustomer, AldeemPosRegister } from "@/lib/aldeem/pos";
 import type { FinanceCommandResult } from "@/lib/finance/brand-finance";
 
@@ -55,7 +57,20 @@ export async function getAldeemCounterPriceLists() {
 }
 
 export async function openAldeemPos(point: string, query = "") {
-  return actionResult(async () => await rpc("aldeem_pos_read", { p_point: z.uuid().parse(point), p_query: z.string().max(100).parse(query) }) as AldeemPosContext, "تعذر فتح نقطة البيع");
+  return actionResult(async () => {
+    const context = await rpc("aldeem_pos_read", { p_point: z.uuid().parse(point), p_query: z.string().max(100).parse(query) }) as AldeemPosContext;
+    return { ...context, products: await withProductImages(context.products ?? []) };
+  }, "تعذر فتح نقطة البيع");
+}
+/** The till's product photos: the database returns each authorized product's private image path, signed here for one hour.
+ *  A photo that cannot be signed leaves the card with its icon, never blocks the till */
+async function withProductImages<T extends { imagePath?: string | null; imageUrl: string | null }>(products: T[]) {
+  const { cafe } = await getBrandFinanceContext("khayal-aldeem");
+  const paths = [...new Set(products.map(product => product.imagePath).filter((path): path is string => isInventoryImagePath(path, cafe.id)))];
+  if (!paths.length) return products;
+  const signed = await createAdminClient().storage.from(INVENTORY_IMAGE_BUCKET).createSignedUrls(paths, 3600).catch(() => null);
+  const urls = new Map((signed?.data ?? []).filter(row => row.path && row.signedUrl).map(row => [row.path as string, row.signedUrl]));
+  return products.map(product => ({ ...product, imageUrl: product.imagePath ? urls.get(product.imagePath) ?? null : null }));
 }
 export async function findAldeemPosCustomers(point: string, query: string) {
   return actionResult(async () => await rpc("aldeem_pos_customers", { p_point: z.uuid().parse(point), p_query: z.string().trim().min(2).max(100).parse(query) }) as AldeemPosCustomer[], "تعذر البحث عن العميل");
@@ -74,7 +89,7 @@ export async function findAldeemCustomerCard(point: string, code: string) {
 }
 // productId identifies the existing inventory item in Aldeem retail POS.
 // The RPC supplies catalogSource and validates warehouse/unit/price server-side.
-const line = z.object({ productId: z.uuid(), quantity: z.number().positive().max(1000), expectedUnitPrice: z.number().nonnegative().max(100000), priceEdit: z.enum(["price", "value", "gross"]).optional() }).strict();
+const line = z.object({ productId: z.uuid(), quantity: z.number().positive().max(1000), expectedUnitPrice: z.number().nonnegative().max(100000), priceEdit: z.enum(["price", "value", "gross"]).optional(), unitName: z.string().trim().min(1).max(100).optional() }).strict();
 const salePayload = z.object({ pointId: z.uuid(), revision: z.number().int().positive(), partyId: z.uuid().nullable(), method: z.enum(["cash", "card", "credit"]), sellerId: z.uuid().nullable().optional(), networkId: z.uuid().nullable().optional(), deliveryCompanyId: z.uuid().nullable().optional(), directoryRevision: z.string().max(256).optional(), note:z.string().trim().max(240).optional(), cardAuthorization:z.string().trim().max(64).optional(), voucherCode: z.string().max(80).optional(), promotionSignature: z.string().max(5000).optional(), discountSignature: z.string().max(64).optional(), lines: z.array(line).min(1).max(100), redeemPoints: z.number().int().nonnegative().max(1000000), rounding: z.number().nonnegative().max(0.99).optional(), manualDiscount: z.number().nonnegative().max(100000000).optional(), manualDiscountMode: z.enum(["invoice", "line", "hasm"]).optional(), lineDiscounts: z.record(z.uuid(), z.number().nonnegative().max(100000000)).optional(), splitCard: z.number().nonnegative().max(100000000).optional(), splitNetworkId: z.uuid().nullable().optional(), cashCustomer: z.object({ name: z.string().trim().max(80), phone: z.string().trim().max(20) }).strict().optional(), expectedTotal: z.number().nonnegative().max(100000000) }).strict();
 const commands = z.discriminatedUnion("action", [
   z.object({ action: z.literal("point"), payload: z.object({ id: z.uuid(), revision: z.number().int().min(0), name: z.string().trim().min(2).max(100), branchId: z.uuid(), employeeId: z.uuid(), warehouseId: z.uuid(), cashAccountId: z.uuid(), cardAccountId: z.uuid(), enabled: z.boolean() }).strict() }),

@@ -2,7 +2,9 @@
 
 import type { FormEvent } from "react";
 import { accountingSections, attendanceLabels, attendanceModules, financeSections, organizationKinds, payrollSections, roleTabs, systemSettingsSections } from "@/lib/erp/module-navigation";
-import type { PageAction } from "@/lib/aldeem/page-permissions";
+import { pageCan, type PageAction } from "@/lib/aldeem/page-permissions";
+import { aldeemRouteSections } from "@/lib/aldeem/operational-sections";
+import { useCapability } from "./people/page-capability";
 import s from "./operational-workspace.module.css";
 
 const employeeTabs = [["", "الموظفون"], ["documents", "إدارة المستندات"], ["settings", "الإعدادات"]] as const;
@@ -49,7 +51,13 @@ export function OperationalEntryControls({ section, route, title, busy, load, ca
   const attendance = domain === "attendance";
   const searchLabel = searchLabels[section];
   // A limited viewer never sees settings tabs: settings stay with the owner
-  const tabs = tabsFor(domain).filter(([id]) => !limited || (id !== "settings" && domain !== "settings"));
+  const { actions } = useCapability();
+  const hrefOf = (id: string) => domain === "roles" ? base + "?tab=" + id : id ? base + "/" + id : base;
+  // ...and sees only the tabs of pages ticked for him: a tab into another section's page would only be refused
+  const tabs = tabsFor(domain).filter(([id]) => !limited || (id !== "settings" && domain !== "settings" && (() => {
+    const owners = aldeemRouteSections(hrefOf(id));
+    return !owners || owners.includes(section) || owners.some(owner => pageCan(actions, owner, "view"));
+  })()));
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,7 +71,7 @@ export function OperationalEntryControls({ section, route, title, busy, load, ca
   return <div className={s.entryControls} aria-busy={busy}>
     {tabs.length > 0 && <nav aria-label={title} className={s.entryTabs}>{tabs.map(([id, label]) =>
       <button key={id} type="button" aria-current={(domain === "roles" ? id === "roles" : id === activeTab) ? "page" : undefined}
-        onClick={() => void load(domain === "roles" ? base + "?tab=" + id : id ? base + "/" + id : base)}>{label}</button>
+        onClick={() => void load(hrefOf(id))}>{label}</button>
     )}</nav>}
     {(searchLabel || attendance) && <form className={s.entryFilter} onSubmit={submit}>
       {searchLabel && <label>{searchLabel}<input type="search" name="query" maxLength={120} /></label>}

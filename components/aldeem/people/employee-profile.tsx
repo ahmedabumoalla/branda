@@ -23,7 +23,7 @@ const count = (value: number) => value.toLocaleString("ar-SA");
 const regions = new Intl.DisplayNames(["ar"], { type: "region" });
 const longDate = (value: string) => new Intl.DateTimeFormat("ar-SA", { dateStyle: "long", calendar: "gregory", timeZone: "UTC" }).format(new Date(value + "T00:00:00Z"));
 const stamp = (value: string) => new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeStyle: "short", calendar: "gregory", timeZone: "Asia/Riyadh" }).format(new Date(value));
-const actionNames: Record<string, string> = { save_employee: "تحديث بيانات الموظف", delete_employee: "حذف الموظف", save_document: "حفظ مستند", delete_document: "حذف مستند", start_flow: "تشغيل مسار مهام", photo: "تحديث الصورة" };
+const actionNames: Record<string, string> = { save_employee: "تحديث بيانات الموظف", delete_employee: "حذف الموظف", save_document: "حفظ مستند", delete_document: "حذف مستند", start_flow: "تشغيل مسار مهام", photo: "تحديث الصورة", transfer: "نقل بين الفروع" };
 
 function span(from: string, to: string) {
   const a = new Date(from + "T00:00:00Z"), b = new Date(to + "T00:00:00Z");

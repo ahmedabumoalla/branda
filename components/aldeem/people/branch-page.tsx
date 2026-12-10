@@ -15,7 +15,14 @@ const count = (value: number) => value.toLocaleString("ar-SA");
 const money = (value: number) => new Intl.NumberFormat("ar-SA", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 const dateTime = (value: string) => new Intl.DateTimeFormat("ar-SA", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh", calendar: "gregory" }).format(new Date(value));
 const day = (value: string) => new Intl.DateTimeFormat("ar-SA", { dateStyle: "long", timeZone: "Asia/Riyadh", calendar: "gregory" }).format(new Date(value));
-const actions: Record<string, string> = { save: "تحديث بيانات الفرع", settings: "تعديل إعدادات الفروع", members: "تعديل موظفي الفرع", resource: "تخصيص بيانات للفرع", select: "اختيار فرع العمل", delete: "حذف الفرع" };
+const actions: Record<string, string> = { save: "تحديث بيانات الفرع", settings: "تعديل إعدادات الفروع", members: "تعديل موظفي الفرع", resource: "تخصيص بيانات للفرع", select: "اختيار فرع العمل", delete: "حذف الفرع", manager: "تعيين مدير الفرع", employee_in: "انضمام موظف بالنقل", employee_out: "نقل موظف إلى فرع آخر" };
+const eventLine = (event: { action: string; detail?: { name: string | null; branch: string | null } | null }) => {
+  const name = event.detail?.name, branch = event.detail?.branch;
+  if (event.action === "manager") return name ? `مدير الفرع: ${name}` : "إزالة مدير الفرع";
+  if (event.action === "employee_in" && name) return `انضم ${name}${branch ? ` من ${branch}` : ""}`;
+  if (event.action === "employee_out" && name) return `انتقل ${name}${branch ? ` إلى ${branch}` : ""}`;
+  return actions[event.action] ?? "تحديث على الفرع";
+};
 const hoursOf = (hours: Record<string, string> | null) => (hours?.summary ?? hours?.default ?? "").trim();
 
 /** One branch, read when it is opened: its card, its people, its last thirty days and its log */
@@ -46,6 +53,7 @@ export function AldeemBranchPage({ id, version, busy, onBack, onEdit, onToggle, 
   const activeTeam = data.team.filter(person => person.active).length;
   const facts: [typeof Hash, string, React.ReactNode][] = ([
     [Hash, "كود الفرع", details.code],
+    [Crown, "مدير الفرع", branch.manager?.name],
     [MapPin, "المدينة", branch.city],
     [MapPinned, "العنوان", branch.address],
     [Phone, "الهاتف", branch.phone ? <a href={`tel:${branch.phone}`} dir="ltr">{branch.phone}</a> : null],
@@ -103,7 +111,7 @@ export function AldeemBranchPage({ id, version, busy, onBack, onEdit, onToggle, 
       <section className={b.panel} aria-labelledby="branch-log">
         <h2 id="branch-log">سجل الفرع</h2>
         {data.events.length ? <ol className={b.timeline}>{data.events.map(event => <li key={event.id}>
-          <strong>{actions[event.action] ?? "تحديث على الفرع"}</strong><span>{event.actor} · {dateTime(event.created_at)}</span>
+          <strong>{eventLine(event)}</strong><span>{event.actor} · {dateTime(event.created_at)}</span>
         </li>)}</ol> : <p className={b.hint}>لا توجد تغييرات مسجلة</p>}
       </section>
     </div>

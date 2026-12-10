@@ -1,6 +1,6 @@
 // Aldeem payroll run bank file: the approved payslips of a run as a salary transfer sheet in the layout Saudi banks and the
 // wage protection service (Mudad) take, with a summary sheet and a notes sheet. The rows come from the database function
-// aldeem_payroll_bank_file, which checks the payroll page's view tick and computes the amounts as posted to the journal.
+// aldeem_payroll_bank_file, which checks the payroll page's «تحصيل وسداد» tick and computes the amounts as posted to the journal.
 // This module has no server or browser imports: the page builds the workbook in the browser and the rehearsal script in Node
 import type ExcelJSNamespace from "exceljs";
 
@@ -156,7 +156,8 @@ export function buildPayrollBankWorkbook(ExcelJS: typeof ExcelJSNamespace, data:
   line("إجمالي صافي الرواتب المحولة", prepared.totals.net, true);
   line("العملة", "SAR");
   line("قسائم خارج الملف", data.rows.length - prepared.rows.length);
-  line("تاريخ إنشاء الملف", new Date().toISOString().slice(0, 16).replace("T", " "));
+  // Riyadh time, as the run dates and the bank read it
+  line("تاريخ إنشاء الملف", new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Riyadh", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date()).replace(", ", " "));
   summary.getColumn(1).width = 30;
   summary.getColumn(2).width = 34;
 

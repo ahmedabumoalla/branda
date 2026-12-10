@@ -9,6 +9,8 @@ import { readAldeemTaxStatusAction, type AldeemTaxStatus } from "@/app/actions/a
 import { writeAldeemLocation } from "@/lib/aldeem/location";
 import { readAldeemSalesDisplay, saveAldeemSalesDisplay, saveAldeemSalesPolicy } from "@/app/actions/aldeem-sales-policy";
 import { loadAldeemAccountPolicy, aldeemPolicyChanged } from "@/lib/finance/aldeem-sales-policy-client";
+import { AmendmentApproversCard } from "@/components/aldeem/invoice-amendments/amendments";
+import { usePageCan } from "@/components/aldeem/people/page-capability";
 type ToggleKey = { [K in keyof Policy]: Policy[K] extends boolean ? K : never }[keyof Policy];
 
 export function AldeemSalesSettings() {
@@ -20,6 +22,8 @@ export function AldeemSalesSettings() {
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
+  // Reading these settings is open to the sales forms; saving them follows «تعديل» on this page, as the database does
+  const editable = usePageCan("config-sales-invoices").can("update");
   const [attempt, setAttempt] = useState(1);
   const [reading, setReading] = useState(false);
   const saveLock = useRef(false);
@@ -57,6 +61,7 @@ export function AldeemSalesSettings() {
     </label>;
   }
   async function save() {
+    if (!editable) return;
     if (!ready || saveLock.current) return;
     // A field hidden by its switch keeps the last saved value, so clearing it before switching off never blocks the save
     const validNumber = (value: number) => Number.isInteger(value) && value >= 1 && value <= 999999999;
@@ -86,10 +91,10 @@ export function AldeemSalesSettings() {
     finally { saveLock.current = false; setSaving(false); }
   }
   return <form className={styles.form} onSubmit={event => { event.preventDefault(); save(); }}>
-    <div className={styles.notice}>إعدادات الفواتير مرتبطة بحساب الديم وتظهر عند الدخول من أي جهاز</div>
+    <div className={styles.notice}>إعدادات الفواتير مرتبطة بحساب الديم وتظهر عند الدخول من أي جهاز{!editable && " · عرض فقط لأن تعديل هذه الإعدادات ليس ضمن صلاحياتك"}</div>
     {!ready && (reading || !error) && <div className={styles.loading} role="status" aria-label="جار تحميل إعدادات الحساب" aria-busy="true">{[0, 1, 2, 3].map(index => <span key={index} />)}</div>}
     {!ready && !reading && error && <div className={styles.loadError} role="alert"><span>{error}</span><button type="button" className={styles.button} onClick={() => setAttempt(value => value + 1)}>إعادة تحميل إعدادات الحساب</button></div>}
-    {ready && <><fieldset disabled={saving} className={styles.fields}>
+    {ready && <><fieldset disabled={saving || !editable} className={styles.fields}>
       <section className={styles.section}>
         <h3><Hash size={18} aria-hidden="true" />الترقيم والتاريخ</h3>
         {toggle("autoNumber", "الترقيم التلقائي", "النظام يرقّم الفواتير تلقائيًا بدءًا من الرقم الذي تحدده، مثل الرقم التالي لآخر فاتورة في نظامكم السابق")}
@@ -133,7 +138,8 @@ export function AldeemSalesSettings() {
     </fieldset>
     <footer className={styles.footer}>
       <div aria-live="polite">{error ? <span role="alert" className={styles.error}>{error}</span> : message || (!ready ? "" : dirty ? "تغييرات غير محفوظة" : hasSaved ? "محفوظة على حساب الديم" : "خيارات افتراضية لم تُحفظ بعد")}</div>
-      <div className={styles.actions}>{error && <button type="button" disabled={saving} onClick={() => setAttempt(value => value + 1)}>إعادة تحميل إعدادات الحساب</button>}<button type="button" disabled={!dirty || saving} onClick={() => { setDraft(saved); setShowStock(savedShowStock); setError(""); setMessage(""); }}>تراجع</button><button type="submit" disabled={saving} className={styles.save}><Save size={17} aria-hidden="true" />{saving ? "جار الحفظ" : "حفظ الإعدادات"}</button></div>
+      <div className={styles.actions}>{error && <button type="button" disabled={saving} onClick={() => setAttempt(value => value + 1)}>إعادة تحميل إعدادات الحساب</button>}<button type="button" disabled={!dirty || saving} onClick={() => { setDraft(saved); setShowStock(savedShowStock); setError(""); setMessage(""); }}>تراجع</button><button type="submit" disabled={saving || !editable} className={styles.save}><Save size={17} aria-hidden="true" />{saving ? "جار الحفظ" : "حفظ الإعدادات"}</button></div>
     </footer></>}
+    <AmendmentApproversCard />
   </form>;
 }

@@ -31,7 +31,7 @@
 .missing a { color: #4a281d; font-weight: 700; }
 @media (max-width: 600px) { .receipt { padding: 22px 16px; } .meta, .parties { grid-template-columns: 1fr; } }
 @media print {
-  :global(body *) { visibility: hidden; }
+  :global(body *):not(.receipt):not(.receipt *) { visibility: hidden; }
   .receipt, .receipt * { visibility: visible; }
   .receipt { position: absolute; inset: 0 auto auto 0; width: 100%; border: 0; border-radius: 0; }
   .actions { display: none; }

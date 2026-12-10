@@ -182,6 +182,13 @@ export async function readBranchDirectory(): Promise<AldeemBranchDirectory> {
   return result.data as AldeemBranchDirectory;
 }
 
+export async function setBranchManager(branchId: string, employeeId: string | null) {
+  const { client } = await teamContext();
+  const result = await client.rpc("aldeem_branch_manager", { p_branch: uuid.parse(branchId), p_employee: employeeId ? uuid.parse(employeeId) : null });
+  failure(result.error, "تعذر حفظ مدير الفرع");
+  return result.data as { branch: string; manager: string | null };
+}
+
 export async function readOrgDirectory(kind: string): Promise<AldeemOrgDirectory> {
   const parsed = z.enum(["department", "designation", "level", "type"]).parse(kind);
   const { client } = await teamContext();

@@ -43,6 +43,8 @@ export const ALDEEM_OPERATIONAL_SECTIONS: Record<string, { title: string; route:
   'config-employee-tasks': { title: 'قوالب مهام الموظفين', route: '/dashboard/system/tasks/templates', description: 'قوالب مهام التهيئة والمغادرة وأنواع المهام', tabs: [{ title: 'قوالب المهام', route: '/dashboard/system/tasks/templates' }, { title: 'أنواع المهام', route: '/dashboard/system/tasks/types' }] },
   'config-commissions': { title: 'العمولات', route: '/dashboard/system/commissions', description: 'قواعد عمولات البائعين وفتراتها واعتمادها قبل إدراجها في الرواتب' },
   'config-payroll-templates': { title: 'قوالب الرواتب', route: '/dashboard/system/templates', description: 'قوالب طباعة القسائم والعقود والسلف وقوالب بريدها وإشعارات العقود بالبريد' },
+  // «قوالب الطباعة» of «التصميم والطباعة»: the print templates of the documents and the product labels, every link carrying scope=print
+  'design-print-templates': { title: 'قوالب الطباعة', route: '/dashboard/system/templates?scope=print', description: 'قوالب طباعة الفواتير والسندات والأذون المخزنية ومستندات المصنع وملصقات المنتجات' },
 };
 
 export const chartSection = 'finance-chart-of-accounts';
@@ -61,6 +63,12 @@ export function aldeemRouteSections(href: string): string[] | null {
   if (/^\/dashboard\/system\/inventory\/items\/[0-9a-f-]{36}$/i.test(path)) return ['inventory-products', 'inventory-warehouses'];
   // An employee's onboarding or offboarding tasks open from his file, for whoever sees the employees
   if (/^\/dashboard\/system\/tasks\/(flows|task)\/[0-9a-f-]{36}(\/edit)?$/i.test(path)) return ['employee-management'];
+  // Finance tabs without a sidebar page of their own open with the page that owns them, as the database checks their writes
+  if (/^\/dashboard\/system\/finance\/(custodies|bank-statements)(\/|$)/.test(path)) return ['finance-treasuries'];
+  if (/^\/dashboard\/system\/finance\/settlement-types(\/|$)/.test(path)) return ['config-finance'];
+  if (/^\/dashboard\/system\/finance\/schedules(\/|$)/.test(path)) return ['finance-disbursements', 'finance-receipts'];
+  // The print templates page keeps its links inside its own section (scope=print), apart from «قوالب الرواتب»
+  if (/^\/dashboard\/system\/templates(\/|$)/.test(path) && new URLSearchParams(route.split('?')[1] ?? '').get('scope') === 'print') return ['design-print-templates'];
   let best: string | null = null, length = 0;
   for (const [id, section] of Object.entries(ALDEEM_OPERATIONAL_SECTIONS)) {
     for (const candidate of [section.route, ...(section.tabs ?? []).map(tab => tab.route)]) {

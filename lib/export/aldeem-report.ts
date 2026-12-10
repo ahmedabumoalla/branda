@@ -23,7 +23,24 @@ export type AldeemReport = {
   brand?: string;
 };
 
-export const ALDEEM_BRAND = "خيال الديم";
+/** Fallback brand line, the account's registered name; the pages register the name read from the account record */
+export const ALDEEM_BRAND = "سلسلة خيال الديم للحلويات";
+let registeredBrand: string | null = null;
+/** The account's registered name (cafes.name), set once by the page that opens the Aldeem dashboard, cashier or portal */
+export function registerAldeemReportBrand(name: string | null | undefined) {
+  const value = name?.trim();
+  if (value) registeredBrand = value.slice(0, 120);
+}
+let brandRequest: Promise<void> | null = null;
+/** Reads the registered name from the account record once per page; every export awaits it before building its header */
+export function loadAldeemReportBrand() {
+  if (registeredBrand || typeof window === "undefined") return Promise.resolve();
+  brandRequest ??= import("@/app/actions/aldeem-report-brand").then(module => module.readAldeemReportBrandAction()).then(registerAldeemReportBrand, () => { brandRequest = null; });
+  // A busy server must not hold the export: after a few seconds the file is built with the account's known name
+  return Promise.race([brandRequest, new Promise<void>(resolve => setTimeout(resolve, 6000))]);
+}
+/** The brand line of every Aldeem report: the registered account name, whatever a screen passed */
+export const aldeemReportBrand = (report?: Pick<AldeemReport, "brand">) => registeredBrand || report?.brand?.trim() || ALDEEM_BRAND;
 const ZONE = "Asia/Riyadh";
 const locale = "ar-SA-u-nu-latn-ca-gregory";
 const clean = (value: string) => value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "");
@@ -101,6 +118,8 @@ export async function buildAldeemReportBook(report: AldeemReport) {
   const book = new ExcelJS.Workbook();
   book.creator = "Branda";
   book.created = new Date();
+  // Excel and LibreOffice recompute the totals row when the file opens, whatever cached value it carries
+  book.calcProperties = { ...book.calcProperties, fullCalcOnLoad: true };
   const sheet = book.addWorksheet(clean(report.title).replace(/[\\/?*[\]:]/g, "-").slice(0, 31) || "التقرير", { views: [{ rightToLeft: true }] });
   const title = (text: string, size: number, bold: boolean) => {
     const row = sheet.addRow([clean(text)]);
@@ -108,7 +127,7 @@ export async function buildAldeemReportBook(report: AldeemReport) {
     row.getCell(1).font = { bold, size, color: { argb: bold ? "FF5B235F" : "FF5F4A63" } };
     row.getCell(1).alignment = { horizontal: "right", vertical: "middle" };
   };
-  title(report.brand ?? ALDEEM_BRAND, 15, true);
+  title(aldeemReportBrand(report), 15, true);
   title(report.title, 13, true);
   for (const line of headerLines(report)) title(line, 10, false);
   sheet.addRow([]);
@@ -170,6 +189,7 @@ export async function buildAldeemReportBook(report: AldeemReport) {
 }
 
 export async function downloadAldeemReport(report: AldeemReport) {
+  await loadAldeemReportBrand();
   const book = await buildAldeemReportBook(report);
   const buffer = await book.xlsx.writeBuffer();
   const url = URL.createObjectURL(new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
@@ -201,11 +221,17 @@ export function aldeemReportHtml(report: AldeemReport) {
   const hasTotals = columns.some(column => column.total) && report.rows.length > 0;
   const labelAt = columns.findIndex(column => !column.total);
   const cellClass = (kind: ReportKind | undefined) => numeric(kind) ? ' class="n"' : "";
-  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${escapeHtml(`${report.title} - ${report.brand ?? ALDEEM_BRAND}`)}</title><style>
+  // The Aldeem fonts from the site the page was opened from (the print window has no address of its own)
+  const origin = typeof window !== "undefined" && /^https?:/.test(window.location.origin) ? window.location.origin : "";
+  return `<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${escapeHtml(`${report.title} - ${aldeemReportBrand(report)}`)}</title><style>
 @page{size:A4 ${columns.length > 7 ? "landscape" : "portrait"};margin:12mm}
-*{box-sizing:border-box}body{margin:0;padding:22px;font-family:Tajawal,"Segoe UI",Tahoma,system-ui,sans-serif;color:#442b4e;background:#fff}
+@font-face{font-family:Aldeem;src:url(${origin}/fonts/bistro-sans-regular-ar.woff2) format("woff2");font-weight:400}
+@font-face{font-family:Aldeem;src:url(${origin}/fonts/bistro-sans-semibold-ar.woff2) format("woff2");font-weight:600 900}
+@font-face{font-family:AldeemDisplay;src:url(${origin}/fonts/fawasel/Doran-ExtraBold.woff2) format("woff2");font-weight:800}
+*{box-sizing:border-box}body{margin:0;padding:22px;font-family:Aldeem,Tajawal,"Segoe UI",Tahoma,system-ui,sans-serif;color:#442b4e;background:#fff}
+.wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
 header{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;padding-bottom:12px;margin-bottom:14px;border-bottom:3px solid #5b235f}
-.brand{font-size:13px;font-weight:700;color:#a43a6a}h1{margin:2px 0 0;font-size:20px;color:#5b235f}
+.brand{font-size:13px;font-weight:700;color:#a43a6a}h1{margin:2px 0 0;font-size:20px;color:#5b235f;font-family:AldeemDisplay,Aldeem,sans-serif;font-weight:800}
 .meta{display:grid;gap:2px;font-size:11px;color:#766379;text-align:left}
 table{width:100%;border-collapse:collapse;font-size:11.5px}th,td{padding:6px 8px;border:1px solid #eadde7;text-align:right;vertical-align:top}
 thead th{background:#5b235f;color:#fff;font-weight:700}tbody tr:nth-child(even){background:#fff9fc}
@@ -213,12 +239,13 @@ td.n,th.n{text-align:left;font-variant-numeric:tabular-nums;white-space:nowrap;d
 tfoot td{background:#fbe9f1;font-weight:700;border-top:2px solid #5b235f}
 .empty{padding:28px;text-align:center;color:#766379}.notes{margin-top:12px;font-size:11px;color:#5f4a63}
 thead{display:table-header-group}tr{break-inside:avoid}
-@media print{body{padding:0}}
+@media (max-width:640px){body{padding:14px}header{flex-direction:column;align-items:stretch}.meta{text-align:right}}
+@media print{body{padding:0}.wrap{overflow:visible}}
 </style></head><body>
-<header><div><div class="brand">${escapeHtml(report.brand ?? ALDEEM_BRAND)}</div><h1>${escapeHtml(report.title)}</h1></div><div class="meta">${headerLines(report).map(line => `<span>${escapeHtml(line)}</span>`).join("")}<span>عدد السجلات: ${numberText.format(report.rows.length)}</span></div></header>
-${report.rows.length ? `<table><thead><tr>${columns.map(column => `<th${cellClass(column.kind)}>${escapeHtml(column.label)}</th>`).join("")}</tr></thead>
+<header><div><div class="brand">${escapeHtml(aldeemReportBrand(report))}</div><h1>${escapeHtml(report.title)}</h1></div><div class="meta">${headerLines(report).map(line => `<span>${escapeHtml(line)}</span>`).join("")}<span>عدد السجلات: ${numberText.format(report.rows.length)}</span></div></header>
+${report.rows.length ? `<div class="wrap"><table><thead><tr>${columns.map(column => `<th${cellClass(column.kind)}>${escapeHtml(column.label)}</th>`).join("")}</tr></thead>
 <tbody>${report.rows.map(row => `<tr>${columns.map((column, index) => `<td${cellClass(column.kind)}>${escapeHtml(printCell(row[index], column.kind))}</td>`).join("")}</tr>`).join("")}</tbody>
-${hasTotals ? `<tfoot><tr>${columns.map((column, index) => `<td${cellClass(column.kind)}>${column.total ? escapeHtml(printCell(totals[index], column.kind === "money" ? "money" : "number")) : index === labelAt ? escapeHtml(report.totalLabel ?? "الإجمالي") : ""}</td>`).join("")}</tr></tfoot>` : ""}</table>` : `<p class="empty">لا توجد سجلات مطابقة</p>`}
+${hasTotals ? `<tfoot><tr>${columns.map((column, index) => `<td${cellClass(column.kind)}>${column.total ? escapeHtml(printCell(totals[index], column.kind === "money" ? "money" : "number")) : index === labelAt ? escapeHtml(report.totalLabel ?? "الإجمالي") : ""}</td>`).join("")}</tr></tfoot>` : ""}</table></div>` : `<p class="empty">لا توجد سجلات مطابقة</p>`}
 ${(report.notes ?? []).filter(Boolean).map(note => `<p class="notes">${escapeHtml(String(note))}</p>`).join("")}
 <script>window.onload=function(){setTimeout(function(){window.print()},150)}</script></body></html>`;
 }

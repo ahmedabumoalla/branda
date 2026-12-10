@@ -13,6 +13,7 @@ import { PageActionsEditor } from "./page-actions-editor";
 import { hrIdExpiry, hrIdTypes, hrName } from "@/lib/erp/hr";
 import { ALDEEM_EMPLOYEE_LOGIN, ALDEEM_PORTAL_ROLES, portalRoleTitle, type AldeemEmployeeProfile, type AldeemEmployeeRegister, type AldeemPortalRole, type AldeemRegisterRow } from "@/lib/aldeem/people";
 import { normalizeActions, type PageAction, type PageActions } from "@/lib/aldeem/page-permissions";
+import { aldeemEntryPlan } from "@/lib/aldeem/entry-sections";
 import { usePageCan } from "./page-capability";
 import { cachedAldeem, invalidateAldeem, peekAldeem } from "@/lib/aldeem/client-cache";
 import p from "./people.module.css";
@@ -287,6 +288,11 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
   }
   const busy = working || !access;
   const self = !!access?.self;
+  // A cashier enters the sections his role and personal ticks open together: the role's ticks plus the ones added here
+  const cashier = (chosen?.portalRole ?? (login?.active ? login.role : role)) === "cashier";
+  const entry = cashier && access ? aldeemEntryPlan(normalizeActions(Object.fromEntries([...new Set([...Object.keys(locked), ...Object.keys(actions)])].map(section => [section, [...new Set([...(locked[section] ?? []), ...(actions[section] ?? [])])]])) as PageActions, null)) : null;
+  // A cashier login with inventory ticks still starts in the point of sale: the inventory pages wait for him under «صفحاتي الأخرى» on the entry screen
+  const stockPages = entry ? entry.others.filter(page => page.id.startsWith("inventory-")) : [];
   // A strong password made in the owner's browser, shown once for the owner to hand over
   const generate = () => {
     const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
@@ -360,6 +366,8 @@ export function AccessDialog({ row, department, manager, onClose, onChanged }: {
           </select>
           {chosen?.description && <small>{chosen.description}</small>}
         </label>
+        {entry && <p className={styles.approval} role="status">{entry.sections.length ? `يدخل الكاشير إلى ${entry.sections.map(section => section.title).join(" و")}${entry.others.length ? " وصفحاته الأخرى" : ""}${entry.direct ? " مباشرة" : " ويختار القسم بعد الدخول ويتنقل بينها من شريط الأقسام"}` : entry.others.length ? `يدخل إلى صفحاته ${entry.others.map(page => page.title).join(" و")} من صفحة الدخول دون نقطة بيع` : "لم تُحدد له صفحة نقطة البيع ولا أقسام أخرى بعد"} ·لجعله مسؤول طلبات المعمل أو مشرف المعرض أضف أزرار صفحاتها فوق دوره هنا وتبقى عند تعديل الدور</p>}
+        {stockPages.length > 0 && <p className={p.notice} role="note" data-testid="cashier-stock-notice">هذا حساب كاشير يدخل على نقطة البيع بدل لوحة التحكم وتظهر له {stockPages.map(page => `«${page.title}»`).join(" و")} من «صفحاتي الأخرى» في مساحة عمله</p>}
         {!access ? <div className={p.skeleton} style={{ height: 160 }} aria-busy="true" />
           : <PageActionsEditor value={actions} onChange={setActions} locked={locked} lockedLabel={fromLevel ? "من دور المستوى" : "من الدور"} disabled={busy || self} />}
         <div className={p.formActions}><button className={p.primary} disabled={busy || self}>{working ? "جار الحفظ" : "حفظ الدور والصلاحيات"}</button></div>

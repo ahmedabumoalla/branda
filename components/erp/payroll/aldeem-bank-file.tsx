@@ -1,6 +1,6 @@
 "use client";
 // «ملف البنك للرواتب»: the approved payslips of a payroll run as an Excel salary transfer file in the layout Saudi banks and the
-// wage protection service take. The data comes from the database, which checks the payroll page's view tick; the file is built
+// wage protection service take. The data comes from the database, which checks the payroll page's «تحصيل وسداد» tick (migration 20261210150000); the file is built
 // here and only after every employee in it has a valid IBAN and identity number
 import {useState} from "react";
 import {Modal} from "@/components/dashboard/ui/modal";

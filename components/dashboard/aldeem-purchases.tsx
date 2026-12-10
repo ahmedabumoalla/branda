@@ -69,12 +69,16 @@ export function AldeemPurchases({ kind }: { kind: Exclude<AldeemPurchaseKind, "r
   function back() { setEditor(null); requestAnimationFrame(() => returnButton.current?.focus({ preventScroll: true })); }
   const visible = rows.filter(row => status === "all" || row.status === status);
   // The report reads every page of the search applied on screen with the same reader and rights, then the chosen status
-  async function report(): Promise<AldeemReport> {
-    const all = await collectPages(async pageOffset => {
+  function report(): AldeemReport | Promise<AldeemReport> {
+    // Everything is already on screen (one page, no more): build it now, so Excel and print never wait on the server
+    if (offset === 0 && !hasMore) return reportOf({ rows, capped: false });
+    return collectPages(async pageOffset => {
       const result = await listAldeemPurchases(kind, appliedQuery, pageOffset);
       if (!result.ok) throw new Error(result.message);
       return { rows: result.data.items, more: result.data.hasMore };
-    });
+    }).then(reportOf);
+  }
+  function reportOf(all: { rows: AldeemPurchaseListRow[]; capped: boolean }): AldeemReport {
     return { title: `سجل ${labels[kind][0]}`, filters: [appliedQuery ? `البحث: ${appliedQuery}` : null, status !== "all" ? `الحالة: ${statuses[status]}` : null],
       columns: ["المستند", "المورد", { label: "التاريخ", kind: "date" }, { label: "الإجمالي بالريال", kind: "money", total: true }, "الحالة"],
       rows: all.rows.filter(row => status === "all" || row.status === status).map(row => [String(row.displayNumber || row.number || "مسودة"), row.supplierName || "غير محدد", row.date, Number(row.total), statuses[row.status] ?? row.status]),
@@ -86,7 +90,7 @@ export function AldeemPurchases({ kind }: { kind: Exclude<AldeemPurchaseKind, "r
 
     {editor && (editor.detail?.document && !editor.detail.record
       ? <PostedPurchase detail={editor.detail} onBack={back} onSaved={detail => { if (detail.document) cache.current.set(detail.document.id, detail); }} />
-      : <AldeemPurchaseEditor key={editor.key} kind={editorKind === "request" || editorKind === "order" || editorKind === "invoice" ? editorKind : kind} initial={editor.detail} onBack={back} onSaved={saved} onOpenRecord={id => { cache.current.delete(id); void open(id); }} />)}
+      : <AldeemPurchaseEditor key={editor.key} kind={editorKind === "request" || editorKind === "order" || editorKind === "invoice" ? editorKind : kind} initial={editor.detail} onBack={back} onSaved={saved} onOpenRecord={id => { cache.current.delete(id); void open(id); }} onDeleted={id => { generation.current++; cache.current.delete(id); setRows(current => current.filter(row => row.id !== id)); back(); }} />)}
     <div hidden={!!editor}>
       <header className={css.toolbar}><div><p>{kind === "request" ? "حدّد احتياجك من الأصناف ثم أرسل الطلب للاعتماد" : kind === "order" ? "جهّز أمر المورد وتابع اعتماده وتحويله إلى فاتورة" : "أضف فواتير الموردين وتابع اعتمادها واستلامها"}</p></div><div className={css.actions}>
         <button type="button" disabled={loading} onClick={() => void load()}><RefreshCw size={17} aria-hidden="true" />{error ? "إعادة المحاولة" : loading ? "جار التحديث" : "تحديث السجل"}</button>

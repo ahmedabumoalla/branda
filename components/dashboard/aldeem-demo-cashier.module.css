@@ -52,6 +52,8 @@
 .product:hover:not(:disabled) { border-color: var(--accent); background: #fff; box-shadow: 0 6px 18px #6d2f7114; }
 .productArt { position: relative; display: grid; place-items: center; width: 100%; height: 100px; margin-bottom: 10px; background: #f7eef6; color: #ac68aa; }
 .productArt.box { background: #f8ebf4; color: #ba619e; }
+.productImage { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #f8ebf4; }
+.productImage[hidden] { display: none; }
 .productArt b { position: absolute; inset-inline-end: 9px; top: 9px; display: grid; place-items: center; min-width: 26px; height: 26px; padding: 3px; background: var(--accent); border-radius: 8px; color: #fff; font-size: 12px; }
 .productName { padding-inline: 12px; font-size: 13.5px; line-height: 1.6; font-weight: 700; overflow-wrap: anywhere; }
 .productUnit { padding-inline: 12px; margin: 3px 0 6px; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }

@@ -6,7 +6,10 @@ import { FinanceAccessDenied } from "@/components/finance/finance-access-denied"
 import { getOwnerCafeContext } from "@/lib/data/cafes";
 import { readEmployeeSelf } from "@/lib/data/aldeem-people";
 import { AldeemCashierEntry } from "@/components/aldeem/cashier-entry";
-export default async function StandaloneFinancePOS({ params }: { params: Promise<{ slug: string }> }) {
+import { AldeemSectionEntry } from "@/components/aldeem/entry/section-entry";
+import { aldeemEntryPlan } from "@/lib/aldeem/entry-sections";
+import { normalizeActions, type PageActions } from "@/lib/aldeem/page-permissions";
+export default async function StandaloneFinancePOS({ params, searchParams }: { params: Promise<{ slug: string }>; searchParams: Promise<{ section?: string | string[]; page?: string | string[] }> }) {
   const { slug } = await params;
   if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug)) notFound();
   // Aldeem sells only from its own points of sale, with each employee's ticks and point assignment; the generic POS is closed.
@@ -14,7 +17,16 @@ export default async function StandaloneFinancePOS({ params }: { params: Promise
   if (slug === "khayal-aldeem") {
     if (!await getSessionUser()) redirect("/finance/khayal-aldeem/login?access=employee");
     const self = await readEmployeeSelf();
-    if (self?.role === "cashier") return <AldeemCashierEntry employee={self} />;
+    // A cashier who also holds workshop or showroom pages chooses his section and switches between them (user's word of 2026-12-09);
+    // a cashier with only the point of sale lands in it as before
+    if (self?.role === "cashier") {
+      const plan = aldeemEntryPlan(normalizeActions((self.actions ?? self.employee.pageActions) as PageActions | null, self.employee.sidebarSections) ?? {});
+      if (plan.direct) return <AldeemCashierEntry employee={self} />;
+      // The section and page in the address reopen where the employee was after a refresh; the entry checks both against his plan
+      const query = await searchParams;
+      const one = (value?: string | string[]) => (typeof value === "string" ? value : null);
+      return <AldeemSectionEntry employee={self} place={{ section: one(query.section), page: one(query.page) }} />;
+    }
     redirect("/finance/khayal-aldeem/team");
   }
   if (!await getSessionUser()) redirect(`/finance/${slug}/login`);

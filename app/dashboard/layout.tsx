@@ -20,6 +20,7 @@ import { BrandCurrencyProvider } from "@/components/currency/brand-currency";
 import { currencyForCountry } from "@/lib/currency/account-currency";
 import { InterfaceLanguageArea } from "@/components/i18n/interface-language";
 import { isReadingLanguage, type ReadingLanguage } from "@/lib/i18n/reading-languages";
+import { AldeemDateFieldFix } from "@/components/aldeem/date-field-fix";
 import { getInterfaceLanguageChoice } from "@/lib/i18n/server-language";
 
 // Installable web app for the owner: home screen icon and lock-screen notices of coupon orders (user's word of 2026-12-06)
@@ -59,7 +60,7 @@ export default async function DashboardLayout({
     // The warehouse directory starts reading with the page and streams into the dashboard
     const warehouseDirectory = loadPackDirectory();
     const [maintenance, features] = await Promise.all([getCurrentMaintenanceSession(), getCafeFeatureCodes(cafe.id).catch(() => [])]);
-    return <div className={dashboardFont.className}>{accountSwitch}<AldeemCleanDashboard warehouseDirectory={warehouseDirectory} costCenters={aldeemCostCenters} maintenance={!!maintenance} enabledFeatures={features}>{children}</AldeemCleanDashboard></div>;
+    return <div className={dashboardFont.className}>{accountSwitch}<AldeemDateFieldFix always /><AldeemCleanDashboard warehouseDirectory={warehouseDirectory} costCenters={aldeemCostCenters} maintenance={!!maintenance} enabledFeatures={features}>{children}</AldeemCleanDashboard></div>;
   }
   const [maintenanceSession, entryClient, initialSnapshot] = await Promise.all([
     getCurrentMaintenanceSession(),

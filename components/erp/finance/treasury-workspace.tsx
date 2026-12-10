@@ -1,11 +1,13 @@
 "use client";
 import {displayRecordNumber} from "@/lib/erp/settings-numbering";
+import { clearPendingRequestId, pendingRequestId } from "@/lib/finance/pending-request-id";
 import {TemplatePrintChooser} from "@/components/erp/templates/template-print-chooser";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Archive, ArrowDownLeft, ArrowLeft, ArrowLeftRight, ArrowUpRight, Banknote, Building2, CalendarDays, Check, ChevronLeft, CreditCard, Download, History, MessageCircle, Plus, Trash2, RefreshCw, Search, Settings2, ShieldCheck, Wallet } from "lucide-react";
 import { Modal } from "@/components/dashboard/ui/modal";
 import {useTreasuryApi} from "./treasury-api";
+import { fetchTreasuryFinanceSnapshotAction } from "@/app/actions/erp-treasury";
 import { canFinance } from "@/lib/finance/permissions";
 import { getPrimaryFinanceAccount, type FinanceSnapshot } from "@/lib/finance/brand-finance";
 import type { TreasuryAccount, TreasuryAudit, TreasuryHistory, TreasuryReconciliation, TreasurySnapshot, TreasuryStatement } from "@/lib/finance/treasury";
@@ -27,7 +29,7 @@ type FormState = { operation: FormKind; values: Record<string, string>; title: s
 type DocumentSelection = { id: string; displayNumber?: string; number?: number; kind: string; note: string; category?: string; subcategory?: string; costCenter?: string; canReverse?: boolean; createdAt?: string; actor?: string; debit?: number; credit?: number; balance?: number };
 /** Per-operation rights when the page decides them (Aldeem ticks); otherwise the finance role decides all of them */
 export type TreasuryCan = { create: boolean; update: boolean; delete: boolean; approve: boolean };
-type Props = { snapshot: FinanceSnapshot; slug?: string; onRefresh: () => void; initialAccountId?: string; onCloseAccount?: () => void; detailOnly?: boolean; can?: TreasuryCan };
+type Props = { snapshot: FinanceSnapshot; initialData?: TreasurySnapshot | null; slug?: string; onRefresh: () => void; initialAccountId?: string; onCloseAccount?: () => void; detailOnly?: boolean; can?: TreasuryCan };
 const groups = [
   { kind: "cash" as const, label: "النقدية والخزائن", single: "خزينة", included: 2, includedText: "خزينتين بما فيها صناديق الكاشير", limit: 3, icon: Wallet, hint: "الرصيد النقدي المحفوظ في الصناديق" },
   { kind: "bank" as const, label: "الحسابات البنكية", single: "حساب بنكي", included: 3, includedText: "3 حسابات بنكية", limit: 5, icon: Building2, hint: "المبالغ المستلمة والمسجلة في البنك" },
@@ -55,10 +57,17 @@ function FormSection({ title, hint, children, icon }: { title: string; hint?: st
 }
 
 /** Treasury views are local state transitions; only their data is fetched. */
-export function ScopedTreasury({ snapshot, slug, onRefresh, initialAccountId, onCloseAccount, detailOnly = false, can }: Props) {
+export function ScopedTreasury({ snapshot: shell, initialData = null, slug, onRefresh, initialAccountId, onCloseAccount, detailOnly = false, can }: Props) {
+  // A light shell (Aldeem) lists the accounts from the treasury read and reads the full snapshot once an account opens
+  const [full, setFull] = useState<FinanceSnapshot | null>(null);
+  const snapshot = full ?? shell;
   const {executeFinanceTreasuryAction,executeFinanceTreasuryCorrectionAction,fetchFinanceAccountStatementAction,fetchFinanceTreasuryAction,fetchFinanceTreasuryHistoryAction}=useTreasuryApi();
-  const [data, setData] = useState<TreasurySnapshot | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Aldeem reads the accounts with the page itself, so the screen opens with its balances in one round trip
+  const [data, setData] = useState<TreasurySnapshot | null>(initialData);
+  const [loading, setLoading] = useState(!initialData);
+  // The page read the balances with the shell: the first fetch is skipped while they are still the ones it brought, also on the development double mount
+  const dataRef = useRef(data);
+  useEffect(() => { dataRef.current = data; }, [data]);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [stale, setStale] = useState(false);
@@ -101,6 +110,8 @@ export function ScopedTreasury({ snapshot, slug, onRefresh, initialAccountId, on
   const canWrite = allow.create || allow.update || allow.delete || allow.approve;
   const editable = canWrite && !!data && !loading && !pending && !stale;
   const effectiveSlug = slug ?? snapshot.cafe.slug;
+  // Aldeem is outside every package (user's word 2026-12-09): no included count, no paid-increase step
+  const packaged = !isAldeemCafe({ slug: effectiveSlug });
   const archiveReasons = selectedAccount?.active ? [
     selectedAccount.is_cashier_drawer ? "صندوق الكاشير مخصص للورديات ولا يمكن أرشفته" : "",
     selectedAccount.is_primary ? "عيّن حسابًا آخر رئيسيًا من نفس النوع قبل الأرشفة" : "",
@@ -116,7 +127,14 @@ export function ScopedTreasury({ snapshot, slug, onRefresh, initialAccountId, on
     catch (cause) { setError(message(cause)); setStale(true); }
     finally { setLoading(false); }
   }, [slug,fetchFinanceTreasuryAction]);
-  useEffect(() => { void refresh(); }, [refresh]);
+  useEffect(() => { if (initialData && dataRef.current === initialData) return; void refresh(); }, [refresh, initialData]);
+  const needsFull = !!shell.light && !full && (!!selected || handoverReceiptOpen);
+  useEffect(() => {
+    if (!needsFull) return;
+    let live = true;
+    fetchTreasuryFinanceSnapshotAction(slug ?? shell.cafe.slug).then(result => { if (live && result.ok) setFull(result.data); }, () => undefined);
+    return () => { live = false; };
+  }, [needsFull, slug, shell.cafe.slug]);
   useEffect(() => { if (initialAccountId) { setSelected(initialAccountId); setTab("statement"); } }, [initialAccountId]);
 
   const loadStatement = useCallback(async (accountId: string, page: number, dates: typeof period) => {
@@ -166,12 +184,12 @@ export function ScopedTreasury({ snapshot, slug, onRefresh, initialAccountId, on
     if (busy.current || !editable) return false;
     busy.current = true; setPending(true); setError(""); setNotice("");
     const fingerprint = JSON.stringify({ operation, payload });
-    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: crypto.randomUUID() };
+    if (request.current?.fingerprint !== fingerprint) request.current = { fingerprint, id: pendingRequestId(`treasury:${slug ?? snapshot.cafe.slug}`, fingerprint) };
     try {
       const correction = ["reverse", "reset", "reconcile_adjust"].includes(operation);
       const result = await (correction ? executeFinanceTreasuryCorrectionAction : executeFinanceTreasuryAction)(operation, payload, request.current.id, slug);
       if (!result.ok) throw new Error(result.message);
-      request.current = null; setForm(null); setNotice(operation === "account_primary" ? "تم تعيين الحساب الرئيسي لهذا القسم" : "تم حفظ العملية وتحديث سجل الخزينة");
+      clearPendingRequestId(`treasury:${slug ?? snapshot.cafe.slug}`, fingerprint); request.current = null; setForm(null); setNotice(operation === "account_primary" ? "تم تعيين الحساب الرئيسي لهذا القسم" : "تم حفظ العملية وتحديث سجل الخزينة");
       if (operation === "voucher" && result.data.id) setDocumentFiles({ id: result.data.id, files: draftFiles });
       if (["voucher", "transfer", "pos_settle", "pos_fee_pay", "opening"].includes(operation) && result.data.id) setDocument({ id: result.data.id, number: result.data.number, kind: operation === "voucher" ? String(payload.kind) : operation, note: String(payload.note ?? ""), category: String(payload.category ?? ""), subcategory: String(payload.subcategory ?? ""), costCenter: String(payload.costCenter ?? ""), canReverse: true });
       if (operation === "account_save") {
@@ -231,7 +249,7 @@ export function ScopedTreasury({ snapshot, slug, onRefresh, initialAccountId, on
     {!detailOnly && <>
     <div className={styles.heading}><div><span className={styles.eyebrow}><Wallet size={16} aria-hidden="true" /> إدارة الأرصدة</span><h2>الخزينة الرئيسية</h2><p>كل حساب مستقل برصيده وحركاته ومطابقاته</p></div><button className={styles.secondary} disabled={loading || pending} onClick={() => { void refresh(); onRefresh(); }}><RefreshCw size={16} aria-hidden="true" />{loading ? "جارٍ التحديث" : "تحديث الأرصدة"}</button></div>
     {error && !form && <div className={styles.error} role="alert">{error}</div>}
-    {notice && <div className={styles.success} role="status"><Check size={17} aria-hidden="true" />{notice}</div>}
+    {notice && !document && <div className={styles.success} role="status"><Check size={17} aria-hidden="true" />{notice}</div>}
     <div className={styles.summary}>
       <Balance label="النقدية في الخزائن" value={active.filter((account) => account.kind === "cash").reduce((sum, account) => sum + account.balance, 0)} />
       <Balance label="الأرصدة البنكية" value={active.filter((account) => account.kind === "bank").reduce((sum, account) => sum + account.balance, 0)} />
@@ -252,11 +270,12 @@ export function ScopedTreasury({ snapshot, slug, onRefresh, initialAccountId, on
     <div className={styles.groups} aria-busy={loading}>
       {groups.map((group) => {
         const count = (group.kind === "cash" ? accounts : active).filter((account) => account.kind === group.kind).length;
+        const full = packaged && count >= group.included;
         const rows = accounts.filter((account) => account.kind === group.kind && (showArchived || account.active) && `${account.name} ${account.code}`.includes(query.trim()));
-        return <section className={styles.group} key={group.kind}><header><div className={styles.groupName}><group.icon size={20} aria-hidden="true" /><h3>{group.label}</h3><span data-full={count >= group.included}>{count} / {group.included} ضمن الباقة</span></div><p>{group.hint}</p></header>
+        return <section className={styles.group} key={group.kind}><header><div className={styles.groupName}><group.icon size={20} aria-hidden="true" /><h3>{group.label}</h3><span data-full={full}>{packaged ? `${count} / ${group.included} ضمن الباقة` : count}</span></div><p>{group.hint}</p></header>
           <div className={styles.accounts}>{rows.map((account) => <div className={styles.accountCard} key={account.id} data-negative={account.balance < 0 || undefined}><button className={styles.account} onClick={() => openAccount(account.id)} aria-label={`عرض حساب ${account.name}`}><div><div className={styles.accountName}><strong>{account.name}</strong>{account.is_cashier_drawer && <span className={styles.primaryBadge}>صندوق الكاشير</span>}{account.active && account.is_primary && <span className={styles.primaryBadge}><Check size={12} aria-hidden="true" />رئيسي</span>}</div><small>{account.kind === "pos" ? accountLabel(accounts.find((bank) => bank.id === account.linked_bank_id)) || "يحتاج ربطًا بحساب بنكي" : account.bank_name || accountCaption(account)}</small></div><div className={styles.accountAmount}><strong><Numeric value={account.balance} money /></strong><small>{!account.active ? "مؤرشف" : account.opening_recorded_at ? "الرصيد الحالي" : "الرصيد الافتتاحي غير مسجل"}</small></div><ChevronLeft size={18} aria-hidden="true" /></button>{allow.update && account.active && !account.is_primary && !account.is_cashier_drawer && <div className={styles.accountCardActions}><button className={styles.setPrimary} type="button" disabled={!editable} aria-label={`تعيين ${account.name} كرئيسي`} onClick={() => void execute("account_primary", { accountId: account.id })}>تعيين كرئيسي</button></div>}</div>)}{rows.length === 0 && <div className={styles.empty}>{loading ? "جارٍ تحميل الحسابات" : "لا توجد حسابات مطابقة"}</div>}</div>
-          {allow.create && <footer><div className={styles.actions}><button className={styles.add} data-paid={count >= group.included} disabled={!editable} onClick={() => count >= group.included ? setIncreaseOpen({ single: group.single, includedText: group.includedText }) : openForm("account_save", `إضافة ${group.single}`, { kind: group.kind, name: "", openingAmount: "0", ...(group.kind === "pos" ? { linkedBankId: preferredAccount("bank")?.id ?? "" } : {}) })}><Plus size={16} aria-hidden="true" />إضافة {group.single}</button></div><small>{`الباقة تشمل ${group.includedText} وأي إضافة برسوم 12 ريال شهريا`}</small></footer>}
-          {allow.create && group.kind === "cash" && <footer><button className={styles.add} data-paid={count >= group.included} disabled={!editable} onClick={() => count >= group.included ? setIncreaseOpen({ single: "صندوق كاشير", includedText: group.includedText }) : openForm("account_save", "إضافة صندوق كاشير", { kind: "cash", cashierDrawer: "true", name: "", openingAmount: "0" })}><Plus size={16} aria-hidden="true" />إضافة صندوق كاشير</button><small>صندوق مستقل لكل جهاز كاشير</small></footer>}
+          {allow.create && <footer><div className={styles.actions}><button className={styles.add} data-paid={full} disabled={!editable} onClick={() => full ? setIncreaseOpen({ single: group.single, includedText: group.includedText }) : openForm("account_save", `إضافة ${group.single}`, { kind: group.kind, name: "", openingAmount: "0", ...(group.kind === "pos" ? { linkedBankId: preferredAccount("bank")?.id ?? "" } : {}) })}><Plus size={16} aria-hidden="true" />إضافة {group.single}</button></div>{packaged && <small>{`الباقة تشمل ${group.includedText} وأي إضافة برسوم 12 ريال شهريا`}</small>}</footer>}
+          {allow.create && group.kind === "cash" && <footer><button className={styles.add} data-paid={full} disabled={!editable} onClick={() => full ? setIncreaseOpen({ single: "صندوق كاشير", includedText: group.includedText }) : openForm("account_save", "إضافة صندوق كاشير", { kind: "cash", cashierDrawer: "true", name: "", openingAmount: "0" })}><Plus size={16} aria-hidden="true" />إضافة صندوق كاشير</button><small>صندوق مستقل لكل جهاز كاشير</small></footer>}
         </section>;
       })}
     </div>

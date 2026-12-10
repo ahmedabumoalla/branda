@@ -171,6 +171,9 @@ export async function executeBrandFinanceCommand(input: unknown, slug?: string):
       }
     }
     if (/[\u0600-\u06ff]/.test(error.message) && error.message.length < 300) throw new Error(error.message);
+    // The employee approval catalog (employee_access_private.assert_and_consume) raises these two in English
+    if (error.message === "Approved request matching this operation is required") throw new Error("تحتاج هذه العملية طلبًا معتمدًا مطابقًا لها قدّم الطلب وانتظر اعتماده ثم أعد المحاولة");
+    if (error.message === "Assigned approver is unavailable") throw new Error("المسؤول المحدد لاعتماد هذه العملية غير متاح راجع مالك الحساب");
     if (error.code === "42501") throw new Error("لا تملك صلاحية تنفيذ هذه العملية");
     throw new Error("لم تحفظ العملية راجع البيانات والأرصدة ثم أعد المحاولة بنفس الطلب");
   }

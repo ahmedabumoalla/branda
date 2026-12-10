@@ -1,7 +1,7 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { FileSpreadsheet, Printer } from "lucide-react";
-import { downloadAldeemReport, openAldeemPrintWindow, printAldeemReport, type AldeemReport } from "@/lib/export/aldeem-report";
+import { downloadAldeemReport, loadAldeemReportBrand, openAldeemPrintWindow, printAldeemReport, type AldeemReport } from "@/lib/export/aldeem-report";
 import s from "./report-export.module.css";
 
 type Build = () => AldeemReport | null | Promise<AldeemReport | null>;
@@ -14,6 +14,8 @@ type Build = () => AldeemReport | null | Promise<AldeemReport | null>;
 export function AldeemReportExport({ build, disabled, print = true, excel = true, end, className }: { build: Build; disabled?: boolean; print?: boolean; excel?: boolean; end?: boolean; className?: string }) {
   const [busy, setBusy] = useState<"" | "excel" | "print">("");
   const [error, setError] = useState("");
+  // The registered account name heads every report: read once per page, before any button is pressed
+  useEffect(() => { void loadAldeemReportBrand(); }, []);
   async function run(kind: "excel" | "print") {
     if (busy) return;
     setError("");
@@ -30,7 +32,7 @@ export function AldeemReportExport({ build, disabled, print = true, excel = true
     if (kind === "print" && !view) { setError("اسمح للمتصفح بفتح النوافذ المنبثقة لطباعة التقرير"); return; }
     setBusy(kind);
     try {
-      const report = await immediate;
+      const [report] = await Promise.all([immediate, loadAldeemReportBrand()]);
       if (!report) { view?.close(); return; }
       if (kind === "excel") await downloadAldeemReport(report);
       else if (!printAldeemReport(report, view)) setError("اسمح للمتصفح بفتح النوافذ المنبثقة لطباعة التقرير");

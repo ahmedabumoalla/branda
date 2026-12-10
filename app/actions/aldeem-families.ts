@@ -3,7 +3,7 @@
 import { actionResult } from "@/lib/platform/action-result";
 import {
   decideCounterReceipt, readCounterOptions, readCounterReceipts, recordCounterReceipt,
-  readFamilyDetail, readFamilyList, readFamilyOptions, readFamilyPortalPeriod, readFamilyReceipts, readFamilySales, readFamilySettlements,
+  readFamilyDetail, readFamilyList, readFamilyOptions, readFamilyPortalPeriod, readFamilyReceipts, readFamilyReturns, readFamilySales, readFamilySettlements,
   requestFamilyCode, signOutFamily, verifyFamilyCode, writeFamily,
 } from "@/lib/data/aldeem-families";
 import type { FamilyAction } from "@/lib/aldeem/families";
@@ -11,6 +11,7 @@ import type { FamilyAction } from "@/lib/aldeem/families";
 export async function readAldeemFamiliesAction() { return actionResult(() => readFamilyList(), "تعذر تحميل الأسر المنتجة"); }
 export async function readAldeemFamilyOptionsAction() { return actionResult(() => readFamilyOptions(), "تعذر تحميل الخيارات"); }
 export async function readAldeemFamilyReceiptsAction() { return actionResult(() => readFamilyReceipts(), "تعذر تحميل الاستلامات"); }
+export async function readAldeemFamilyReturnsAction() { return actionResult(() => readFamilyReturns(), "تعذر تحميل المرتجعات"); }
 export async function readAldeemFamilySettlementsAction() { return actionResult(() => readFamilySettlements(), "تعذر تحميل التسويات"); }
 export async function readAldeemFamilyAction(id: string, from?: string, to?: string) { return actionResult(() => readFamilyDetail(id, from, to), "تعذر فتح ملف الأسرة"); }
 export async function readAldeemFamilySalesAction(from: string, to: string) { return actionResult(() => readFamilySales(from, to), "تعذر تحميل المبيعات"); }

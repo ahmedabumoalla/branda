@@ -16,6 +16,7 @@ import type { TrackingRow } from "@/lib/erp/inventory-tracking";
 import type { AldeemPurchasePrintModel } from "@/lib/export/aldeem-purchase-pdf";
 import { ErpFieldValues } from "../erp/fields/field-values";
 import { Modal } from "@/components/aldeem/aldeem-modal";
+import { usePageCan } from "@/components/aldeem/people/page-capability";
 import css from "./aldeem-sales-quotes.module.css";
 import style from "./aldeem-purchase-editor.module.css";
 import aldeem from "../finance/finance-sale-aldeem.module.css";
@@ -30,8 +31,8 @@ const money = (value: number) => new Intl.NumberFormat("ar-SA", { minimumFractio
 type Kind = keyof typeof labels;
 
 /** All reads are initiated by an explicit user action; opening a draft never loads a legacy workspace. */
-export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRecord }: {
-  kind: Kind; initial?: AldeemPurchaseDetail; onBack: () => void; onSaved: (detail: AldeemPurchaseDetail) => void; onOpenRecord?: (id: string) => void;
+export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRecord, onDeleted }: {
+  kind: Kind; initial?: AldeemPurchaseDetail; onBack: () => void; onSaved: (detail: AldeemPurchaseDetail) => void; onOpenRecord?: (id: string) => void; onDeleted?: (id: string) => void;
 }) {
   const [value, setValue] = useState<PurchaseInput>(() => initial?.record ?? newAldeemPurchase(kind));
   const [detail, setDetail] = useState(initial);
@@ -60,7 +61,9 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
   const paidEdited = useRef(!!initial), unitPriceOrigins = useRef(new Map<string, { unit: string; price: number }>());
   valueRef.current = value;
   const record = detail?.record;
-  const editable = record ? ["draft", "rejected"].includes(record.status) && !!detail?.canUpdate : defaults?.canCreate !== false;
+  // The purchase action keys are shared by requests, orders and invoices; this page's own ticks decide its buttons
+  const pageCan = usePageCan(kind === "invoice" ? "purchase-invoices" : kind === "order" ? "purchase-orders" : "purchase-requests");
+  const editable = record ? ["draft", "rejected"].includes(record.status) && !!detail?.canUpdate && pageCan.can("update") : defaults?.canCreate !== false && pageCan.can("create");
   const priced = kind !== "request";
   // The employee's purchase buttons on this page: prices, receiving warehouse and new items (the database guards the same)
   const [scope, setScope] = useState<AldeemPurchaseScope | null>(null);
@@ -73,7 +76,9 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
   const fixedPrice = !!scope && !scope.price;
   const warehouseChoices = (rows: { id: string; active: boolean; name: string }[]) => scope && !scope.warehouse ? rows.filter(row => scope.warehouses.includes(row.id)) : rows;
   const totals = purchaseTotals(value);
-  const canApprove = detail?.canApprove ?? defaults?.canApprove ?? false;
+  const canApprove = (detail?.canApprove ?? defaults?.canApprove ?? false) && pageCan.can("approve");
+  // «حذف» on this page removes a draft or rejected document; the database checks purchases.delete on the same call
+  const canDelete = pageCan.can("delete");
   const readonly = !editable || busy || !!recoveryId;
 
   useEffect(() => { alive.current = true; return () => { alive.current = false; lookupVersion.current++; pdfVersion.current++; if (pdfUrl.current) URL.revokeObjectURL(pdfUrl.current); }; }, []);
@@ -216,6 +221,7 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
       const result = await actPurchases("khayal-aldeem", JSON.parse(body), requestId);
       if (!result.ok) throw new Error(result.message);
       retry.current = null; setConfirm(null);
+      if (action.action === "delete") { setDirty(false); onDeleted?.(action.payload.id); return; }
       const id = action.action === "receive" ? valueRef.current.id : result.data.id ?? valueRef.current.id;
       try {
         if (action.action === "convert" && onOpenRecord) { await acceptDetail(action.payload.id); setDirty(false); onOpenRecord(id); }
@@ -259,7 +265,9 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
         {editable && priced && supplier && value.lines.length > 0 && <button type="button" disabled={busy || !!recoveryId} onClick={() => void applySupplierDiscounts()}>تطبيق خصومات المورد</button>}
         {record && !dirty && !recoveryId && <>
           {canApprove && kind !== "invoice" && record.status === "approved" && onOpenRecord && <button type="button" disabled={busy} onClick={() => openLookup("supplier")}>{(conversionSupplier ?? supplier) ? `مورد التحويل ${(conversionSupplier ?? supplier)?.name}` : "اختيار مورد التحويل"}</button>}
-          {detail?.canUpdate && ["draft", "rejected"].includes(record.status) && <button type="button" disabled={busy} onClick={() => setConfirm({ action: "submit", payload: { id: record.id, revision: record.revision } })}>إرسال للاعتماد</button>}
+          {detail?.canUpdate && pageCan.can("update") && ["draft", "rejected"].includes(record.status) && <button type="button" disabled={busy} onClick={() => setConfirm({ action: "submit", payload: { id: record.id, revision: record.revision } })}>إرسال للاعتماد</button>}
+          {canDelete && onDeleted && ["draft", "rejected"].includes(record.status) && <button type="button" className={style.danger} disabled={busy} onClick={() => setConfirm({ action: "delete", payload: { id: record.id, revision: record.revision } })}><Trash2 size={16} />حذف المسودة</button>}
+          {canApprove && ["pending", "approved"].includes(record.status) && <button type="button" className={style.danger} disabled={busy} onClick={() => setConfirm({ action: "cancel", payload: { id: record.id, revision: record.revision } })}>إلغاء المستند</button>}
           {canApprove && record.status === "pending" && <><button type="button" disabled={busy} onClick={() => setConfirm({ action: "approve", payload: { id: record.id, revision: record.revision } })}>اعتماد المستند</button><button type="button" disabled={busy} onClick={() => setConfirm({ action: "reject", payload: { id: record.id, revision: record.revision } })}>رفض المستند</button></>}
           {canApprove && kind === "invoice" && ["draft", "approved"].includes(record.status) && <button type="button" className={css.primary} disabled={busy} onClick={() => setConfirm({ action: "post", payload: { id: record.id, revision: record.revision, expectedTotal: purchaseTotals(record).sarTotal } })}>إصدار فاتورة المشتريات</button>}
           {canApprove && kind !== "invoice" && record.status === "approved" && onOpenRecord && <button type="button" disabled={busy || !(conversionSupplier?.id ?? record.supplierId)} onClick={() => setConfirm({ action: "convert", payload: { id: record.id, revision: record.revision, kind: kind === "request" ? "order" : "invoice", supplierId: conversionSupplier?.id ?? record.supplierId, supplierIds: [] } })}>{kind === "request" ? "تحويل إلى أمر شراء" : "تحويل إلى فاتورة مشتريات"}</button>}
@@ -323,7 +331,7 @@ export function AldeemPurchaseEditor({ kind, initial, onBack, onSaved, onOpenRec
         <div className={css.actions}><button type="submit" className={css.primary} disabled={newItemBusy}>{newItemBusy ? "جار الإضافة" : "إضافة الصنف واختياره"}</button><button type="button" disabled={newItemBusy} onClick={() => setNewItem(null)}>إلغاء</button></div>
       </form> : <button type="button" className={style.newItemToggle} onClick={() => setNewItem({ name: query.trim(), barcode: "", buyPrice: "" })}><Plus size={16} />صنف جديد غير موجود في المخزون</button>)}
     </div></Modal>
-    <Modal open={!!confirm} title="تأكيد العملية" onClose={() => { if (!busy) setConfirm(null); }} panelClassName={css.dialog}><div className={css.page}><p>{confirm?.action === "post" ? "سيصدر المستند قيدًا ماليًا ويطبق الدفع والاستلام المحددين في الفاتورة" : confirm?.action === "convert" ? "سيتم إنشاء مستند مرتبط مع الاحتفاظ بالمستند الأصلي" : "تأكيد تغيير حالة المستند"}</p><div className={css.actions}><button className={css.primary} disabled={busy} onClick={() => confirm && void execute(confirm)}>{busy ? "جار التنفيذ" : "تأكيد"}</button><button disabled={busy} onClick={() => setConfirm(null)}>رجوع</button></div></div></Modal>
+    <Modal open={!!confirm} title="تأكيد العملية" onClose={() => { if (!busy) setConfirm(null); }} panelClassName={css.dialog}><div className={css.page}><p>{confirm?.action === "post" ? "سيصدر المستند قيدًا ماليًا ويطبق الدفع والاستلام المحددين في الفاتورة" : confirm?.action === "convert" ? "سيتم إنشاء مستند مرتبط مع الاحتفاظ بالمستند الأصلي" : confirm?.action === "delete" ? "حذف المسودة نهائيًا ولا يمكن التراجع عنه" : confirm?.action === "cancel" ? "إلغاء المستند يوقفه نهائيًا ويبقى في السجل بحالة ملغى" : "تأكيد تغيير حالة المستند"}</p><div className={css.actions}><button className={css.primary} disabled={busy} onClick={() => confirm && void execute(confirm)}>{busy ? "جار التنفيذ" : "تأكيد"}</button><button disabled={busy} onClick={() => setConfirm(null)}>رجوع</button></div></div></Modal>
     <Modal open={leaveOpen} title="تغييرات غير محفوظة" onClose={() => setLeaveOpen(false)} panelClassName={css.dialog}><div className={css.page}><p>توجد تغييرات لم تحفظ بعد</p><div className={css.actions}><button onClick={() => setLeaveOpen(false)}>متابعة التحرير</button><button onClick={onBack}>الرجوع دون حفظ</button></div></div></Modal>
     <Modal open={!!preview} title={`استعراض ${labels[kind]}`} onClose={closePreview} panelClassName={css.previewDialog}>{preview && <div className={css.page}><div className={css.actions}><button className={css.primary} disabled={pdfBusy} onClick={() => void preparePdf()}><Printer size={16} />{"تجهيز ملف الطباعة"}</button>{pdf && <><button type="button" disabled={!pdfReady} onClick={() => { try { pdfFrame.current?.contentWindow?.focus(); pdfFrame.current?.contentWindow?.print(); } catch { setPdfError("استخدم زر الطباعة في عارض المستند أو نزل الملف للطباعة"); } }}><Printer size={16} />طباعة المستند</button><a href={pdf} target="_blank" rel="noopener noreferrer">فتح للطباعة</a><a href={pdf} download={`${labels[kind]}-${preview.number}.pdf`}>تنزيل المستند</a></>}</div>{pdfError && <p role="alert" className={css.error}>{pdfError}</p>}{pdf ? <iframe ref={pdfFrame} onLoad={() => setPdfReady(true)} title={`ملف ${labels[kind]} للطباعة`} src={pdf} className={css.pdf} /> : <article className={style.document}><header className={css.previewHeader}><div><h3>{preview.brand}</h3><p>المورد {preview.supplier}</p></div><div><h3>{preview.title} {preview.number}</h3><p>التاريخ <bdi>{preview.date}</bdi></p><p>{preview.status}</p></div></header><div className={css.tableScroll}><table><thead><tr><th>الصنف</th><th>الوحدة</th><th>الكمية</th>{priced && <><th>السعر</th><th>الضريبة</th><th>الإجمالي</th></>}</tr></thead><tbody>{preview.lines.map((line, index) => <tr key={index}><td>{line.name}</td><td>{line.unit}</td><td>{line.quantity}</td>{priced && <><td>{money(line.price)}</td><td>{money(line.tax)}</td><td>{money(line.total)}</td></>}</tr>)}</tbody></table></div>{priced && <div className={css.totals}><div><span>الضريبة</span><strong>{money(preview.tax)}</strong></div><div><span>الإجمالي</span><strong>{money(preview.total)} {preview.currency}</strong></div></div>}<p className={css.note}>{preview.note}</p><p className={css.note}>{preview.terms}</p></article>}</div>}</Modal>
   </section>;

@@ -116,7 +116,8 @@ export function CounterReceiptsPanel({ options, onApproved }: { options: FamilyO
     readAldeemCounterReceiptsAction("pending").then(result => { if (!live) return; if (result.ok) setRows(result.data); else setError(result.message); }, () => { if (live) setError("تعذر الاتصال"); });
     return () => { live = false; };
   }, [version]);
-  const canDecide = receiving.can("create") || receiving.owner;
+  // «اعتماد» on the receiving page decides a cashier's receipt; the employee who recorded it never decides it
+  const canDecide = receiving.owner || (receiving.can("approve") && !!options?.can.approveCounter);
   async function decide(receipt: CounterReceipt, decision: "approve" | "reject", payload: unknown): Promise<{ ok: true } | { ok: false; message: string }> {
     const key = receipt.id + decision + JSON.stringify(payload);
     if (request.current?.key !== key) request.current = { key, id: crypto.randomUUID() };
@@ -136,8 +137,8 @@ export function CounterReceiptsPanel({ options, onApproved }: { options: FamilyO
         <td>{row.lines.map(line => `${line.name} × ${familyQty(line.quantity)}`).join("، ")}{row.note ? <div className={s.muted}>{row.note}</div> : null}</td>
         <td className={s.muted}>{row.by}</td>
         <td>{canDecide && <div className={s.toolbar}>
-          <button type="button" className={s.ghost} disabled={!options} onClick={() => setApproving(row)}><CheckCircle2 size={15} aria-hidden="true" />اعتماد</button>
-          <button type="button" className={s.ghost} onClick={() => { setReason(""); setRejectError(""); setRejecting(row); }}><XCircle size={15} aria-hidden="true" />رفض</button>
+          <button type="button" className={s.ghost} disabled={!options || (row.mine && !options.can.owner)} title={row.mine && !options?.can.owner ? "يعتمد الاستلام موظف غير الذي سجله" : undefined} onClick={() => setApproving(row)}><CheckCircle2 size={15} aria-hidden="true" />اعتماد</button>
+          <button type="button" className={s.ghost} disabled={row.mine && !options?.can.owner} title={row.mine && !options?.can.owner ? "يرفض الاستلام موظف غير الذي سجله" : undefined} onClick={() => { setReason(""); setRejectError(""); setRejecting(row); }}><XCircle size={15} aria-hidden="true" />رفض</button>
         </div>}</td>
       </tr>)}</tbody>
     </table></div>}

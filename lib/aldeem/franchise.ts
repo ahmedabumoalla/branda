@@ -9,7 +9,7 @@ export const franchiseInput = z.object({
   payload: z.object({ reference: z.string().trim().max(100), territory: z.string().trim().max(300), from: z.union([z.iso.date(), z.literal('')]), to: z.union([z.iso.date(), z.literal('')]), royalty: z.number().finite().min(0).max(100), price: z.number().finite().min(0).max(1000000), note: z.string().trim().max(2000) }).strict(),
 }).strict().superRefine((value, ctx) => {
   if (value.kind === 'partner' ? !value.partyId || !!value.partnerId || !!value.productId : !value.partnerId || !!value.partyId) ctx.addIssue({ code: 'custom', message: 'اختر حساب العميل للشريك أو الشريك للسجل' });
-  if (value.kind === 'product' && !value.productId) ctx.addIssue({ code: 'custom', message: 'اختر منتج المنيو' });
+  if (value.kind === 'product' && !value.productId) ctx.addIssue({ code: 'custom', message: 'اختر المنتج' });
   if (value.kind === 'agreement' && (!value.payload.reference || !value.payload.from || !value.payload.to || value.payload.to < value.payload.from)) ctx.addIssue({ code: 'custom', message: 'أكمل رقم الاتفاقية وتواريخها الصحيحة' });
 });
 export type FranchiseInput = z.infer<typeof franchiseInput>;

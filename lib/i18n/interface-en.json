@@ -5801,5 +5801,10 @@
 "تغيرت الإعدادات أعد تحميلها":"The settings changed, reload them",
 "الرقم الضريبي للمنشأة":"Establishment VAT number",
 "معرّف المنشأة":"Establishment identifier",
-"نسبة ضريبة القيمة المضافة":"VAT rate"
-}
+"نسبة ضريبة القيمة المضافة":"VAT rate",
+"JPG أو PNG أو WebP حتى 3 ميجابايت":"JPG, PNG or WebP up to 3 MB",
+"اختر صورة JPG أو PNG أو WebP بحجم لا يتجاوز 3 ميجابايت":"Choose a JPG, PNG or WebP image no larger than 3 MB",
+"تعذر رفع صورة المنتج حاول مجددًا":"Could not upload the product photo, try again",
+"صورة المنتج غير صالحة لهذا الحساب أعد رفعها":"The product photo is not valid for this account, upload it again",
+"تم حفظ الصنف وصورة المنتج غير موجودة أعد رفعها":"The item was saved but the product photo is missing, upload it again",
+"تم حفظ الصنف وتعذر حفظ صورة المنتج أعد رفعها":"The item was saved but its photo could not be saved, upload it again"}

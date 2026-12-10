@@ -9,8 +9,11 @@ import { inventoryKinds, inventoryModules } from '@/lib/erp/inventory';
 import { readAccountingForContext } from '@/lib/data/erp-accounting';
 import { accountingSections } from '@/lib/erp/accounting';
 import { readErpFinance } from '@/lib/data/erp-finance';
+import { getFinanceTreasury } from '@/lib/data/erp-treasury';
+import { branchScopeOf } from '@/lib/erp/branches';
 import { financeSections, type BankStatementDetail } from '@/lib/erp/finance';
-import { readBranches, readErpBranchFinanceSnapshot } from '@/lib/data/erp-branches';
+import { readBranches } from '@/lib/data/erp-branches';
+import type { FinanceSnapshot } from '@/lib/finance/brand-finance';
 import { readAldeemEmployeePage } from '@/lib/data/aldeem-employee-page';
 import { readPayroll } from '@/lib/data/erp-payroll';
 import { payrollSections } from '@/lib/erp/payroll';
@@ -29,6 +32,7 @@ import { taskQuerySchema } from '@/lib/erp/tasks';
 import { readCommissions } from '@/lib/data/erp-commissions';
 import { commissionListQuerySchema } from '@/lib/erp/commissions';
 import { readTemplatesSnapshot } from '@/lib/data/erp-templates';
+import { ALDEEM_PRINT_TEMPLATE_KINDS } from '@/lib/aldeem/print-templates';
 
 const slug = 'khayal-aldeem';
 const day = (offset = 0) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Riyadh' }).format(new Date(Date.now() + offset * 86400000));
@@ -90,14 +94,28 @@ export async function readAldeemOperationalPage(href: string) {
       const section = parts[0] || 'expenses';
       if (!financeSections.some(([id]) => id === section)) throw new Error('القسم المالي غير متاح');
       const id = record(parts[1]);
-      const initial = await readErpFinance({ offset, id, kind: section === 'expenses' ? 'expense' : section === 'receipts' ? 'receipt' : undefined }, slug);
+      // The treasury reads its accounts on the server with the page instead of a second call from the screen
+      // The treasury reads its accounts on the server alongside the page, in the unscoped context most readers have. The database
+      // checks the expected branch scope and refuses a mismatch, so a branch-scoped reader is read again in its own scope
+      const [initial, unscoped] = await Promise.all([
+        readErpFinance({ offset, id, kind: section === 'expenses' ? 'expense' : section === 'receipts' ? 'receipt' : undefined }, slug),
+        section === 'treasury' ? getFinanceTreasury(slug, null).catch(() => null) : Promise.resolve(null),
+      ]);
+      const treasuryData = section !== 'treasury' ? null : unscoped ?? await getFinanceTreasury(slug, branchScopeOf(initial)).catch(() => null);
+      // The treasury lists its accounts from its own read: the page opens with a shell of the brand only and reads the full
+      // finance snapshot (441 KB for Aldeem) once an account is opened (user's rule: load only what the page shows)
+      const treasury: FinanceSnapshot | null = section === 'treasury' ? {
+        light: true, cafe: { id: context.cafe.id, name: context.cafe.name, slug: context.cafe.slug }, userId: '', canManage: false, canAdminister: false, role: initial.role as FinanceSnapshot['role'],
+        settings: { vat_rate: 0, tax_inclusive: true, currency: 'SAR', closed_through: null }, accounts: [], parties: [], products: [], items: [], warehouses: [], stock: [], documents: [], shifts: [],
+        staff: [], journal: [], movements: [], summary: { sales: 0, purchases: 0, expenses: 0, profit: 0, receivables: 0, payables: 0, inventoryValue: 0 }, trialBalance: [], truncated: false,
+      } : null;
       let bankDetail: BankStatementDetail | undefined;
       if (section === 'bank-statements' && id) {
         const result = await context.client.rpc('erp_finance_detail', { p_cafe_id: context.cafe.id, p_kind: 'bank', p_id: id });
         if (result.error) throw new Error('تعذر تحميل كشف البنك');
         bankDetail = result.data as BankStatementDetail;
       }
-      return { kind: 'finance' as const, props: { initialQuery, initial, section, recordId: parts[1], edit: parts[2] === 'edit', today, initialOffset: offset, bankDetail }, treasury: section === 'treasury' ? await readErpBranchFinanceSnapshot(slug) : null };
+      return { kind: 'finance' as const, props: { initialQuery, initial, section, recordId: parts[1], edit: parts[2] === 'edit', today, initialOffset: offset, bankDetail }, treasury, treasuryData };
     }
     if (domain === 'roles') {
       if (parts[0] && parts[0] !== 'new') record(parts[0]);
@@ -168,13 +186,16 @@ export async function readAldeemOperationalPage(href: string) {
     if (domain === 'templates') {
       // «قوالب الرواتب»: print templates of payslips, contracts and advances, their email templates, and the payroll sending
       // rules (contract notices), by email only
-      const kinds = ['payroll', 'payroll_contract', 'payroll_loan'];
+      // «قوالب الطباعة» (scope=print): the print templates of the documents and product labels, print section only
+      const printScope = text('scope') === 'print';
+      const kinds: string[] = printScope ? [...ALDEEM_PRINT_TEMPLATE_KINDS] : ['payroll', 'payroll_contract', 'payroll_loan'];
       const [section = 'print', id] = parts;
       const kind = text('kind');
+      if (printScope && section !== 'print') throw new Error('الصفحة غير متاحة');
       if (parts.length > 2 || !['print', 'email', 'rules'].includes(section) || (section === 'rules' && id) || (id && id !== 'new' && !z.uuid().safeParse(id).success) || (kind && !kinds.includes(kind))) throw new Error('الصفحة غير متاحة');
       const snapshot = await readTemplatesSnapshot(slug);
       if (id && id !== 'new' && !snapshot.templates.some(row => row.id === id && kinds.includes(row.kind))) throw new Error('القالب غير متاح');
-      return { kind: 'templates' as const, props: { snapshot, segments: parts, kind, customers: [], sections: ['print', 'email', 'rules'], kinds, ruleChannels: ['email'] } };
+      return { kind: 'templates' as const, props: { snapshot: printScope ? { ...snapshot, templates: snapshot.templates.filter(row => row.channel === 'print' && kinds.includes(row.kind)), rules: [], deliveries: [] } : snapshot, segments: parts, kind, customers: [], sections: printScope ? ['print'] : ['print', 'email', 'rules'], kinds, ruleChannels: ['email'] } };
     }
     throw new Error('الصفحة غير متاحة');
   }, 'تعذر تحميل بيانات القسم حاول مجددًا');
