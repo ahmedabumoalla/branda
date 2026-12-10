@@ -163,8 +163,26 @@ export async function isPublicHomeMenuSlug(slug: string): Promise<boolean> {
   return Boolean(data);
 }
 
+// The catalogue checks every public brand's menu entitlement, one query per brand, so each server instance keeps a
+// complete answer for one minute and requests that arrive together share one read. A partial answer is never kept.
+// Logo links are signed for ten minutes, longer than the answer is kept
+const CATALOG_TTL_MS = 60_000;
+let catalogCache: { at: number; value: Promise<PublicHomeCatalog> } | null = null;
+
 /** Explicit public DTO; privileged credentials and full database rows never cross this boundary. */
-export async function getPublicHomeCatalog(): Promise<PublicHomeCatalog> {
+export function getPublicHomeCatalog(): Promise<PublicHomeCatalog> {
+  const now = Date.now();
+  if (catalogCache && now - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
+  const value = readPublicHomeCatalog();
+  const entry = { at: now, value };
+  catalogCache = entry;
+  void value.then(result => {
+    if ((result.errors.plans || result.errors.partners || result.errors.menus) && catalogCache === entry) catalogCache = null;
+  });
+  return value;
+}
+
+async function readPublicHomeCatalog(): Promise<PublicHomeCatalog> {
   try {
     const admin = createAdminClient();
     const [plans, partners] = await Promise.allSettled([readPlans(admin), readPartners(admin)]);
