@@ -38,7 +38,9 @@ export async function loginCashierAction(email: string, password: string) {
 }
 
 export async function requestCashierOtpAction(phone: string) {
-  return requestCashierOtp(phone);
+  const result = await requestCashierOtp(phone);
+  if (result.ok && result.direct) redirect(await getCashierLandingPath());
+  return result;
 }
 
 export async function verifyCashierOtpAction(code: string) {

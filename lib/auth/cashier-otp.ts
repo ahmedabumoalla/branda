@@ -12,7 +12,10 @@ import { MERAM_CAFE_ID } from "@/lib/commerce/meram-profile";
 import { cashierSessionCookie } from "@/lib/data/cashier";
 
 const CHALLENGE_COOKIE = "barndaksa_staff_otp";
-export type CashierOtpResult = { ok: boolean; message: string; retryAfterSeconds?: number };
+// User's word of 2026-12-10: these registered staff numbers enter without a WhatsApp code
+// They still pass every database eligibility check of begin_staff_otp and verify_staff_otp
+const DIRECT_LOGIN_PHONES = new Set<string>(["971544444855"]);
+export type CashierOtpResult = { ok: boolean; message: string; retryAfterSeconds?: number; direct?: boolean };
 const unregisteredStaffPhone = "هذا الرقم غير مسجل كموظف لدى أي براند مسجل في برندة يجب تسجيل الرقم من إدارة الموظفين ثم إضافة موظف";
 const unavailable = (): CashierOtpResult => ({ ok: false, message: "تعذر إرسال رمز واتساب حاول مجددًا بعد قليل" });
 function hash(value: string) {
@@ -40,6 +43,21 @@ export async function requestCashierOtp(phone: string): Promise<CashierOtpResult
     if (!started.data?.ok) return { ok: false, message: "انتظر قليلًا قبل طلب رمز آخر أو حاول لاحقًا إذا بلغت حد المحاولات", retryAfterSeconds: 60 };
     // User's word of 2026-12-05: a number no brand registered as staff is told so, and where the owner adds it
     if (!started.data.brandName) return { ok: false, message: unregisteredStaffPhone };
+    if (DIRECT_LOGIN_PHONES.has(parsed.data!)) {
+      const marked = await admin.rpc("mark_staff_otp_sent", { p_id: id, p_session_hash: sessionHash });
+      if (marked.error || marked.data !== true) return unavailable();
+      const verified = await admin.rpc("verify_staff_otp", {
+        p_id: id, p_session_hash: sessionHash, p_code_hash: hash(`code:${id}:${code}`),
+      });
+      const session = verified.data;
+      if (verified.error || !session?.ok || !/^[a-f0-9]{48}$/.test(session.token ?? "")) return unavailable();
+      const seconds = Math.floor((Date.parse(session.expiresAt) - Date.now()) / 1000);
+      if (!Number.isFinite(seconds) || seconds <= 0) return unavailable();
+      (await cookies()).set(cashierSessionCookie, session.token, {
+        httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax", path: "/", maxAge: Math.min(seconds, 400 * 24 * 60 * 60),
+      });
+      return { ok: true, direct: true, message: "تم تسجيل الدخول" };
+    }
     const cafeId = z.uuid().parse(started.data.cafeId);
     if (cafeId === MERAM_CAFE_ID) {
       const sender = await selectBrandOtpSender(cafeId);
