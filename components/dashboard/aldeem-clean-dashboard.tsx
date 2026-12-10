@@ -7,7 +7,7 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import Image from "next/image";
 import { ArrowDownToLine, ArrowUpFromLine, ChartNoAxesCombined, ChevronDown, ClipboardList, Factory, FileText, Info, Landmark, LayoutDashboard, LayoutGrid, LogOut, Menu, Monitor, Network, Package, ReceiptText, RotateCcw, Settings, ShoppingBag, Star, Store, Target, Trash2, Truck, UserRoundCog, UsersRound, Wallet, Warehouse, Percent, PackagePlus, X } from "lucide-react";
-import { Barcode, Image as ImageIcon, Palette, Printer, ShieldCheck } from "lucide-react";
+import { ArrowRight, Barcode, Image as ImageIcon, Palette, Printer, ShieldCheck } from "lucide-react";
 import { logoutAction } from "@/app/actions/auth";
 import { exitMaintenanceModeAction } from "@/app/actions/maintenance";
 import styles from "./aldeem-clean-dashboard.module.css";
@@ -363,6 +363,15 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
     if (loyaltyPage) router.push(`/dashboard?aldeem.section=${encodeURIComponent(value)}`);
     else setWorkspaceSection(value);
   }
+  // «رجوع» above each page title returns to the pages opened before it in this visit, then to the overview (user's word of 2026-12-10).
+  // The address is replaced on each move, so the browser's own history cannot do this
+  const [trail, setTrail] = useState<{ seen: Section; stack: Section[]; back: boolean }>({ seen: section, stack: [], back: false });
+  if (trail.seen !== section) setTrail(old => ({ seen: section, back: false, stack: old.back ? old.stack : [...old.stack.filter(item => item !== section).slice(-19), old.seen] }));
+  function goBack() {
+    const target = trail.stack.at(-1) ?? "overview";
+    setTrail(old => ({ ...old, back: true, stack: old.stack.slice(0, -1) }));
+    setSection(target);
+  }
   // A settings page chosen from the employee's home opens inside «إدارة أقسام النظام» on that page
   function openPage(value: string) {
     if (!ALDEEM_SETTINGS_PAGE_IDS.includes(value)) { setSection(value as Section); return; }
@@ -571,7 +580,7 @@ export function AldeemCleanDashboard({ warehouseDirectory, costCenters = {}, mai
           : linked === "customers" ? <AldeemCustomers />
           : <AccountPosOperations section={section} go={id => setSection(id as Section)} />}
       </section>}
-      {selectedPage && !heroSection && <header className={styles.pageHeader}><span>{selectedSales ? "المبيعات" : selectedPurchase ? "المشتريات" : selectedPos ? "نقاط البيع" : selectedInventory ? "المخزون" : selectedProducer ? "الأسر المنتجة" : selectedFranchise ? "الفرنشايز" : selectedWorkshop ? "المعمل" : selectedCustomer ? "العملاء" : selectedManufacturing ? "التصنيع" : selectedDesign ? "التصميم والطباعة" : selectedFinance ? "المالية" : selectedEmployee ? "الموظفين" : selectedBranch ? "الفروع" : "الإعدادات"}</span><h1>{selectedPage.title}</h1></header>}
+      {selectedPage && !heroSection && <header className={styles.pageHeader}><button type="button" className={styles.pageBack} onClick={goBack} aria-label="رجوع إلى الصفحة السابقة"><ArrowRight size={15} aria-hidden="true" />رجوع</button><h1>{selectedPage.title}</h1></header>}
       {section === "pos-main-settings" && <AldeemPosSettingsHub pages={posSettingPages.filter(previewShows)} taxPending={taxPending} onOpen={id => setSection(id as Section)} />}
       {section === "system-sections" && <SystemSectionSettings onOpen={value => setSection(value)} />}
       {staffPending ? <AldeemEmployeePendingPage title={selectedPage?.title ?? "صفحة"} /> : section === "overview" ? (employee ? <><AldeemEmployeeHome self={employee} onOpen={openPage} />{pageActions?.overview?.includes("view") && <AldeemRealOverview onNavigate={value => openPage(value)} />}</> : preview ? <PreviewHome name={preview.name} allowed={preview.allowed} onOpen={openPage} /> : <AldeemRealOverview onNavigate={value => setSection(value as Section)} />) : section === "inventory-transfers" ? <AldeemTransfersWorkspace key={section} /> : section === "suppliers-directory" ? <AldeemSuppliersWorkspace key={section} /> : section === "discounts-management" ? <AldeemDiscountsWorkspace key={section} /> : isAldeemPeopleSection(section) ? <AldeemPeopleSection key={section} section={section} /> : isPackSection(section) ? <PackagingWorkspace key={section} section={section} directory={directory} /> : section === "inventory-disposal-orders" ? <AldeemDisposalOrders key={section} directory={directory} /> : section === "finance-treasuries" ? <AldeemOperationalPresentation key={section} section={section} /> : ALDEEM_OPERATIONAL_SECTIONS[section] && <AldeemOperationalWorkspace key={section} section={section} costCenters={costCenters} />}
