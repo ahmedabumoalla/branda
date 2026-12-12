@@ -1,6 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
+import { tellNewAccount } from "@/lib/whatsapp/agent/new-account-notice";
 import { getAdminCafes } from "@/lib/data/admin";
 import { createAdminBrandAccountWithPlans, createAdminOwnerBrand, saveAdminBrandOwner, updateAdminBrandProfile } from "@/lib/data/admin-brand-account";
 import { getAdminBrandBilling, setAdminSubscriptionPrice } from "@/lib/data/admin-brand-billing";
@@ -18,14 +20,18 @@ async function updatedBrand(id: string) {
 export async function createAdminBrandAccountAction(input: AdminBrandAccountWithPlansInput) {
   return actionResult(async () => {
     const created = await createAdminBrandAccountWithPlans(input);
-    return { cafe: await updatedBrand(created.cafeId), plansApplied: created.plansApplied };
+    const cafe = await updatedBrand(created.cafeId);
+    after(() => tellNewAccount(cafe.name, cafe.ownerPhone, "لوحة الإدارة").then(() => undefined));
+    return { cafe, plansApplied: created.plansApplied };
   }, "تعذر إنشاء حساب العلامة حاول مجددًا");
 }
 export async function createAdminOwnerBrandAction(input: AdminOwnerBrandInput) {
   return actionResult(async () => {
     const cafeId = await createAdminOwnerBrand(input);
     revalidatePath("/brands");
-    return { cafe: await updatedBrand(cafeId) };
+    const cafe = await updatedBrand(cafeId);
+    after(() => tellNewAccount(cafe.name, cafe.ownerPhone, "لوحة الإدارة لمالك موجود").then(() => undefined));
+    return { cafe };
   }, "تعذر إضافة العلامة لحساب المالك");
 }
 export async function sendBrandOwnerWelcomeAction(cafeId: string, retryUncertain: boolean) {

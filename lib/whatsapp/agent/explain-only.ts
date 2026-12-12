@@ -14,7 +14,9 @@ export type ContinueTarget = { phones: string[]; name: string | null };
 
 /** «كمل مع الرقم 05…» / «كمل رد على العميل فلان»: the customer the user lets the agent go on with. Null when it is not that order */
 export function readContinueCommand(words: string): ContinueTarget | null {
-  const match = words.match(CONTINUE_HEAD);
+  // User's word of 2026-12-12: the customer's number and «كمل», in either order, and nothing else
+  const short = words.trim().match(/^(?:(?:كم[ّ]?ل|[اأ]كمل)\s*[:：]?\s*([+\d٠-٩][\d٠-٩\s-]{7,20})|([+\d٠-٩][\d٠-٩\s-]{7,20})\s*[:：،,-]?\s*(?:كم[ّ]?ل|[اأ]كمل))[\s.!]*$/u);
+  const match = short ? [words, `${short[1] ?? short[2]}`] as unknown as RegExpMatchArray : words.match(CONTINUE_HEAD);
   if (!match) return null;
   const rest = match[1].replace(/[«»"'.،,!؟?]+/g, " ").trim();
   if (!rest) return null;

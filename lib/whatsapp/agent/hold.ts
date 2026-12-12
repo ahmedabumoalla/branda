@@ -39,6 +39,19 @@ export async function openHandoff(chatId: string, escalatedAt: string | null | u
   return (await teamAnswered(chatId, escalatedAt)) === false;
 }
 
+/**
+ * User's word of 2026-12-12 («اذا رديت على اي احد لا عاد يرد الا لما اروح ل رقمي وارسل ل رقم برندة الاساسي رقم العميل
+ * واقوله كمل»): once the team answers a customer, by hand or through a notice, the agent stays silent in that chat until
+ * the team says «كمل مع الرقم …» (`releaseChat`). The pause runs to this far date, so every path that respects a pause
+ * stays silent, and the hand-off closes so the team is not reminded of a question it answered
+ */
+export const HELD_UNTIL_WORD = "2999-12-31T00:00:00.000Z";
+export async function holdUntilWord(chatId: string) {
+  await createAdminClient().from("whatsapp_agent_chats").update({
+    escalated_at: null, paused_until: HELD_UNTIL_WORD, updated_at: new Date().toISOString(),
+  }).eq("chat_id", chatId);
+}
+
 /** The team answered: the hand-off closes and the agent waits one hour before it speaks again */
 export async function resumeAfterTeam(chatId: string) {
   const now = Date.now();

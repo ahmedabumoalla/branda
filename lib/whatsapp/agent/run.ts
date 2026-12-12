@@ -4,12 +4,12 @@ import { after } from "next/server";
 import { couponsOpenFor } from "@/lib/coupons/access";
 import { COUPON_GUIDE } from "@/lib/whatsapp/agent/coupon-guide";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
+import { BRANDA_NOTIFICATIONS_TEAM_CHAT_ID, BRANDA_TEAM_CHAT_ID } from "@/lib/whatsapp/green-api";
 import { accountPhone, customerOrigin, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { findMapLink, resolveMapLink } from "@/lib/whatsapp/agent/maps";
 import { decideReply, type HistoryItem } from "@/lib/whatsapp/agent/brain";
 import { transcribeMedia } from "@/lib/whatsapp/agent/media";
-import { downloadPrimaryMedia, lineCanReply, markPrimaryChatRead, onLine, primaryChatHistory, rememberChatLine, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary, type AgentLine } from "@/lib/whatsapp/agent/primary";
+import { downloadPrimaryMedia, lineCanReply, lineOfChat, markPrimaryChatRead, onLine, primaryChatHistory, rememberChatLine, sendFileFromPrimary, sendFromPrimary, sendUploadFromPrimary, type AgentLine } from "@/lib/whatsapp/agent/primary";
 import { ACTIVATION_ASKED, applyOwnerSetup, brandsCreatedForChat, ownedBrands, ownerSetupContext, type OwnedBrand, type SetupOutcome } from "@/lib/whatsapp/agent/owner-setup";
 import { createDraftFromLead, handleTeamDraftMessage, isTeamMemberChat } from "@/lib/whatsapp/agent/drafts";
 import { stopOutreachFor } from "@/lib/whatsapp/agent/outreach";
@@ -17,8 +17,8 @@ import { handleRenewalAnswer } from "@/lib/whatsapp/agent/renewal-reminders";
 import { handleTeamSignupMessage, pendingSignups, signupContext } from "@/lib/whatsapp/agent/signups";
 import { handleTeamConversation } from "@/lib/whatsapp/agent/team-chat";
 import { deliverTeamAnswer, readTeamOrder, type TeamAnswerDeps } from "@/lib/whatsapp/agent/team-order";
-import { heldForTeam, openHandoff, resumeAfterTeam } from "@/lib/whatsapp/agent/hold";
-import { EXPLAIN_ONLY, HOLD_UNTIL_WORD_FROM, RELEASE_KIND, RELEASED_CONTEXT, disclosedIn, findContinueChats, handedOverReply, keepHeld, readContinueCommand, releaseChat, releasedSinceHandoff, withDisclosure } from "@/lib/whatsapp/agent/explain-only";
+import { heldForTeam, holdUntilWord, openHandoff } from "@/lib/whatsapp/agent/hold";
+import { EXPLAIN_ONLY, HOLD_UNTIL_WORD_FROM, RELEASE_KIND, RELEASED_CONTEXT, disclosedIn, findContinueChats, handedOverReply, readContinueCommand, releaseChat, releasedSinceHandoff, withDisclosure } from "@/lib/whatsapp/agent/explain-only";
 
 // A personal chat: a phone number, or a WhatsApp account with a username whose number is hidden (@lid)
 const PERSONAL_CHAT = /^(?:[1-9]\d{5,15}@c\.us|\d{6,25}@lid)$/;
@@ -61,13 +61,20 @@ export async function agentSettings(): Promise<Settings | null> {
 
 /** Numbers that belong to Branda itself never get an automatic reply: the team's, the notifications number and the primary number. */
 function isOwnNumber(chatId: string) {
-  return chatId === BRANDA_TEAM_CHAT_ID || ["966558891694@c.us", "966508333556@c.us"].includes(chatId);
+  return chatId === BRANDA_TEAM_CHAT_ID || chatId === BRANDA_NOTIFICATIONS_TEAM_CHAT_ID || ["966558891694@c.us", "966508333556@c.us"].includes(chatId);
 }
 
 /** Replies an hour on the notifications number, which also carries verification codes: fewer than on the primary. */
 const NOTIFICATIONS_HOURLY = 60;
-/** The notifications number: where a customer who needs the team is announced, from the primary (user's word of 2026-12-10) */
-const TEAM_NOTICE_CHAT_ID = "966558891694@c.us";
+/**
+ * User's word of 2026-12-12 («الرقم الاساسي يرسل ل رقمي 0508424401 ورقم الاشعارات والرسائل يرسل للرقم الثاني»): a
+ * customer who needs the team is announced by the number the customer wrote to, the primary to the user's own phone and
+ * the notifications number to the second team phone. It replaces the rule of 2026-12-10 that sent every notice from the
+ * primary to the notifications number
+ */
+function teamChatOf(line: AgentLine) {
+  return line === "notifications" ? BRANDA_NOTIFICATIONS_TEAM_CHAT_ID : BRANDA_TEAM_CHAT_ID;
+}
 
 type FileData = { downloadUrl?: string; caption?: string; mimeType?: string; fileName?: string };
 type MessageData = {
@@ -165,20 +172,12 @@ const teamAnswerDeps = (kind = "text", shown?: string): TeamAnswerDeps => ({
   send: (target, text) => sendFromPrimary(target, text),
   record: (target, providerId, text) => createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: target, provider_id: providerId, role: "team", kind, body: shown ?? text }),
   pause: (target, hours) => pauseChat(target, hours),
-  // The team answered: the hand-off closes and the agent carries on an hour later
-  resume: target => resumeAfterTeam(target),
+  resume: target => holdUntilWord(target),
   say: line => sendFromPrimary(BRANDA_TEAM_CHAT_ID, line).catch(() => null),
-  // User's word of 2026-12-09: after his answer the chat stays with him until he says «كمل»
-  ...(EXPLAIN_ONLY ? { hold: (target: string) => keepHeld(target), release: (target: string) => releaseChat(target, "كمل في آخر رده على التنبيه") } : {}),
+  // User's word of 2026-12-12: after the team's answer the chat stays with the team until it says «كمل»
+  hold: (target: string) => holdUntilWord(target),
+  release: (target: string) => releaseChat(target, "كمل في آخر رده على التنبيه"),
 });
-
-/** A chat handed to the team under the rule of 2026-12-09 and not released by the user */
-async function heldUntilWord(chatId: string) {
-  if (!EXPLAIN_ONLY) return false;
-  const { data } = await createAdminClient().from("whatsapp_agent_chats").select("escalated_at").eq("chat_id", chatId).maybeSingle();
-  const at = (data as { escalated_at?: string | null } | null)?.escalated_at;
-  return Boolean(at) && Date.parse(at!) >= Date.parse(HOLD_UNTIL_WORD_FROM);
-}
 
 /** Orders already acted on: a webhook delivered twice releases a chat once */
 const continueOrdersSeen = new Set<string>();
@@ -188,13 +187,13 @@ const continueOrdersSeen = new Set<string>();
  * that customer, explaining the system only. The user is always told what happened. False when the words are not
  * this order, so they go on to the other team handlers.
  */
-async function handleContinueOrder(providerId: string, words: string, line: AgentLine): Promise<boolean> {
+async function handleContinueOrder(providerId: string, words: string, line: AgentLine, replyTo: string = BRANDA_TEAM_CHAT_ID): Promise<boolean> {
   const target = readContinueCommand(words);
   if (!target) return false;
   if (continueOrdersSeen.has(providerId)) return true;
   if (continueOrdersSeen.size > 500) continueOrdersSeen.clear();
   continueOrdersSeen.add(providerId);
-  const say = (text: string) => sendFromPrimary(BRANDA_TEAM_CHAT_ID, text).catch(() => null);
+  const say = (text: string) => sendFromPrimary(replyTo, text, line).catch(() => null);
   const chats = await findContinueChats(target).catch(() => []);
   const label = (chat: { chat_id: string; customer_name: string | null }) => {
     const phone = chat.chat_id.endsWith("@c.us") ? `+${chat.chat_id.replace(/@c\.us$/, "")}` : "رقم مخفي";
@@ -209,7 +208,9 @@ async function handleContinueOrder(providerId: string, words: string, line: Agen
     return true;
   }
   for (const chat of chats) await releaseChat(chat.chat_id, words);
-  await say(`تمام، رجعت أكمل مع ${chats.map(label).join(" و ")} شرح النظام فقط بدون أي إجراء\nولو طلب شي يحتاج إجراء أو طلب يكلمكم أرسل لك تنبيه وأوقف عنه`);
+  await say(EXPLAIN_ONLY
+    ? `تمام، رجعت أكمل مع ${chats.map(label).join(" و ")} شرح النظام فقط بدون أي إجراء\nولو طلب شي يحتاج إجراء أو طلب يكلمكم أرسل لك تنبيه وأوقف عنه`
+    : `تمام، رجعت أكمل مع ${chats.map(label).join(" و ")}\nولو طلب يكلمكم أرسل لك تنبيه، وأول ما ترد عليه أوقف عنه من جديد`);
   // A message the customer is still waiting on is answered now, on the number the chat is answered on
   const answer = () => Promise.all(chats.map(chat => answerChat(chat.chat_id, false).catch(() => "error"))).then(() => undefined, () => undefined);
   try { after(() => onLine(line, answer)); } catch { void onLine(line, answer); }
@@ -297,9 +298,8 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     const reengage = isReengageText(message?.body) || (message?.kind === "video" && await reengagedRecently(chatId).catch(() => false));
     const body = message?.body || (reengage ? "[مقطع: باقي لك ثلاث خطوات]" : null);
     await db.from("whatsapp_agent_messages").upsert({ chat_id: chatId, provider_id: providerId, role: "team", kind: message?.kind ?? "text", body }, { onConflict: "provider_id", ignoreDuplicates: true });
-    // The team wrote to the customer itself: the agent carries on an hour later (user's word of 2026-12-05)
-    // A chat handed to the user stays with him until he says «كمل» (user's word of 2026-12-09)
-    if (!reengage && !await heldUntilWord(chatId).catch(() => true)) await resumeAfterTeam(chatId);
+    // User's word of 2026-12-12: the team wrote to the customer itself, so the agent stays silent until «كمل مع الرقم …»
+    if (!reengage) await holdUntilWord(chatId);
     return null;
   }
   if (event.typeWebhook !== "incomingMessageReceived") return null;
@@ -314,7 +314,7 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     const quoted = quotedId(event.messageData);
     if (message.kind === "text" && message.body) {
       // «كمل مع الرقم …»: the user lets the agent go on with a customer it handed to him
-      if (EXPLAIN_ONLY && await handleContinueOrder(providerId, message.body, line)) return null;
+      if (await handleContinueOrder(providerId, message.body, line)) return null;
       // An answer to a registration notice is an instruction about that waiting account, never a message for a customer.
       if (await handleTeamSignupMessage(message.body, quoted).catch(() => false)) return null;
       // Approvals, rejections and edits of account drafts never reach a customer.
@@ -344,6 +344,11 @@ export async function ingestPrimaryEvent(event: GreenWebhook, settings: Settings
     const talk = () => teamTalk(providerId, message, quoted, settings.pause_hours).then(() => undefined, () => undefined);
     // The work runs after this request ended: it carries the number the team wrote on, so the answer goes there.
     try { after(() => onLine(line, talk)); } catch { void onLine(line, talk); }
+    return null;
+  }
+  // The second team phone gives the same «كمل مع الرقم …» order, answered on the number it wrote to
+  if (chatId === BRANDA_NOTIFICATIONS_TEAM_CHAT_ID) {
+    if (settings.enabled && message.kind === "text" && message.body) await handleContinueOrder(providerId, message.body, line, chatId);
     return null;
   }
   if (isOwnNumber(chatId)) return null;
@@ -440,11 +445,13 @@ async function notifyTrialRequest(chatId: string, brandName: string, location: s
     note ? `ملاحظة: ${note.slice(0, 600)}` : "",
   ].filter(Boolean).join("\n");
   let sent: string | null = null;
+  const line = await lineOfChat(chatId);
+  const team = teamChatOf(line);
   if (logo?.media_url) {
     const extension = /png/.test(logo.media_mime ?? "") ? "png" : /pdf/.test(logo.media_mime ?? "") ? "pdf" : /webp/.test(logo.media_mime ?? "") ? "webp" : "jpg";
-    sent = await sendFileFromPrimary(BRANDA_TEAM_CHAT_ID, logo.media_url, `logo.${extension}`, message).catch(() => null);
+    sent = await onLine(line, () => sendFileFromPrimary(team, logo.media_url!, `logo.${extension}`, message)).catch(() => null);
   }
-  if (!sent) sent = await sendFromPrimary(BRANDA_TEAM_CHAT_ID, logo ? `${message}\nاللوقو: تعذر إرفاقه، تلقاه في محادثة العميل` : message);
+  if (!sent) sent = await sendFromPrimary(team, logo ? `${message}\nاللوقو: تعذر إرفاقه، تلقاه في محادثة العميل` : message, line);
   if (sent && sent !== "unknown") {
     await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent, role: "notice", kind: "lead", body: message.slice(0, 8000) });
   }
@@ -457,9 +464,8 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     ? await createAdminClient().from("whatsapp_agent_chats").select("customer_name").eq("chat_id", chatId).maybeSingle()
     : { data: null };
   const who = clip((named as { customer_name?: string | null } | null)?.customer_name, 80) || "عميل";
-  // User's word of 2026-12-10: a customer who needs the team is never sent to the user's own number. The notice goes
-  // from the primary to the notifications number and the team writes to the customer from the primary
-  const toNotifications = kind !== "lead";
+  const line = await lineOfChat(chatId);
+  const onNotifications = line === "notifications";
   const title = kind === "lead" ? "عميل يبي يشترك في برندة 🎉" : kind === "failure" ? "رسالة ما قدر الوكيل يرد عليها" : "هذا العميل يبغى يتواصل مع الفريق";
   const continueWith = origin.phone ? `كمل مع الرقم +${origin.phone}` : `كمل مع العميل ${who}`;
   const message = [
@@ -469,21 +475,21 @@ async function notifyTeam(chatId: string, kind: "escalate" | "lead" | "failure",
     note ? `الملخص: ${note.slice(0, 1200)}` : "",
     lastMessage ? `آخر رسالة: ${lastMessage.slice(0, 800)}` : "",
     "",
-    ...(toNotifications ? [
-      "تواصل معه من الرقم الأساسي",
-      EXPLAIN_ONLY ? `الوكيل وقف الرد عليه، ولما تبغاه يكمل معه اكتب للرقم الأساسي من رقمك: ${continueWith}` : "الوكيل يسكت عنه ساعة ثم يرجع يرد عليه",
+    ...(onNotifications ? [
+      "العميل راسل رقم الإشعارات: رد عليه منه",
+      "أول ما ترد عليه يوقف الوكيل عنه، ولما تبغاه يكمل معه أرسل لهذا الرقم:",
+      continueWith,
     ] : EXPLAIN_ONLY ? [
       "الوكيل وقف الرد عليه لين تقول له",
       "تقدر ترد عليه هنا باقتباس هذا التنبيه ويوصله ردك من الرقم الأساسي",
       `ولما تبغى الوكيل يكمل معه شرح النظام فقط اكتب: ${continueWith}`,
     ] : [
       "اكتب ردك هنا ويوصل للعميل من الرقم الأساسي. لو عندك أكثر من استفسار مفتوح رد باقتباس التنبيه",
-      "واكتب في آخر ردك «كمل» فيكمل الوكيل مع العميل، أو «اسكت» فيسكت عنه ساعة",
+      "أول ما ترد عليه يوقف الوكيل عنه، ولما تبغاه يكمل معه اكتب «كمل» في آخر ردك أو أرسل هنا:",
+      continueWith,
     ]),
   ].filter((line, index, lines) => line !== "" || lines[index - 1] !== "").join("\n");
-  const sent = toNotifications
-    ? await sendFromPrimary(TEAM_NOTICE_CHAT_ID, message, "primary").catch(() => null)
-    : await sendFromPrimary(BRANDA_TEAM_CHAT_ID, message);
+  const sent = await sendFromPrimary(teamChatOf(line), message, line).catch(() => null);
   if (sent && sent !== "unknown") {
     await createAdminClient().from("whatsapp_agent_messages").insert({ chat_id: chatId, provider_id: sent, role: "notice", kind, body: message.slice(0, 8000) });
   }
@@ -907,8 +913,9 @@ export async function remindOpenHandoffs() {
       original,
       latest ? `${LATEST_HEAD} ${latest}` : "",
     ].filter(Boolean).join("\n");
-    // Reminders follow the notice: from the primary to the notifications number, never the user's own number
-    const sent = await sendFromPrimary(TEAM_NOTICE_CHAT_ID, message, "primary").catch(() => null);
+    // Reminders follow the notice: from the number the customer wrote to, to that number's team phone
+    const line = await lineOfChat(chat.chat_id);
+    const sent = await sendFromPrimary(teamChatOf(line), message, line).catch(() => null);
     if (sent && sent !== "unknown") await db.from("whatsapp_agent_messages").insert({ chat_id: chat.chat_id, provider_id: sent, role: "notice", kind: "escalate", body: message.slice(0, 8000) });
     return { reminded: sent ? 1 : 0 };
   }

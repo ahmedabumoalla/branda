@@ -174,6 +174,12 @@ export async function sendGreenApiOwnerCompanionGuide(phone: string, guide: Owne
 export const BRANDA_TEAM_CHAT_ID = "966508424401@c.us";
 
 /**
+ * User's word of 2026-12-12 («رقم الاشعارات والرسائل خله يرسل الاستفسارات حقته ل 0505120689 واي حساب ينشأ جديد يرسل له
+ * برضو»): the notifications number sends its own customers' hand-offs, and a notice of every new account, to this phone
+ */
+export const BRANDA_NOTIFICATIONS_TEAM_CHAT_ID = "966505120689@c.us";
+
+/**
  * Verified signup and WhatsApp link events share the same fixed internal recipient. They leave from the primary
  * number. User's word of 2026-12-01, with the primary number restricted («رقم الاشعارات ابغاه يرسل لي على رقمي اذا
  * فيه براند حاب يتفعل جديد نفس الرقم الاساسي»): while the primary number is not linked or refuses, the same notice

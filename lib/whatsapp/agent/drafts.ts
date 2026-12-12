@@ -9,6 +9,7 @@ import { BRAND_COUNTRIES, isBrandPhoneCountry, normalizeBrandPhone, type BrandPh
 import { createBrandAccountAs, sendBrandOwnerWelcomeAs } from "@/lib/data/admin-brand-onboarding";
 import { ensureBrandNearbyLocation } from "@/lib/whatsapp/agent/owner-setup";
 import { BRANDA_TEAM_CHAT_ID, ownerWelcomeCanSend } from "@/lib/whatsapp/green-api";
+import { tellNewAccount } from "@/lib/whatsapp/agent/new-account-notice";
 import { OWNER_GUIDES_LINK } from "@/lib/whatsapp/owner-guide";
 import { accountPhone, countriesDiffer, customerOrigin, hasArabicDialect, isServedCountry, regionName } from "@/lib/whatsapp/agent/dialect";
 import { setupOffer, tellActivatedOwner } from "@/lib/whatsapp/agent/signups";
@@ -538,6 +539,7 @@ export async function processApprovedDrafts(limit = 1) {
       ownerTold ? "وسألت صاحبه إذا يحتاج نضبط الحساب معه" : "وما قدرت أسأل صاحبه إذا يحتاج نضبط الحساب معه",
       customCategory ? (categoryKept ? `وتصنيفه الخاص «${customCategory}» انحفظ` : `بس تصنيفه الخاص «${customCategory}» ما انحفظ، قل لي أضبطه`) : "",
     ].filter(Boolean).join("\n")).catch(() => null);
+    await tellNewAccount(row.brand_name, row.phone, "وكيل واتساب");
     results.push("created");
   }
   return results;

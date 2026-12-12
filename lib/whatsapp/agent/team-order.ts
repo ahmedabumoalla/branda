@@ -64,10 +64,10 @@ export async function deliverTeamAnswer(deps: TeamAnswerDeps, target: string, wo
   if (deps.hold && deps.release) {
     if (order === "continue") {
       await deps.release(target);
-      await deps.say(text ? `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه شرح النظام فقط` : `تمام، الوكيل يكمل مع العميل ${customer} شرح النظام فقط`);
+      await deps.say(text ? `✅ وصل ردك للعميل ${customer}\nوالوكيل يكمل معه` : `تمام، الوكيل يكمل مع العميل ${customer}`);
     } else {
       await deps.hold(target);
-      const how = `ولما تبغاه يكمل معه شرح النظام اكتب «كمل مع الرقم ${customer}» أو «كمل» في آخر ردك`;
+      const how = `ولما تبغاه يكمل معه اكتب «كمل مع الرقم ${customer}» أو «كمل» في آخر ردك`;
       await deps.say(text ? `✅ وصل ردك للعميل ${customer}\nوالوكيل موقف عنه لين تقول له\n${how}` : `تمام، الوكيل موقف عن العميل ${customer} لين تقول له\n${how}`);
     }
     return text ? "delivered" : "order_only";
